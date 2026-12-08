@@ -211,6 +211,25 @@ Resources:
       RouteKey: $disconnect
       Target: !Sub "integrations/${DisconnectIntegration}"
 
+  # The browser extension's service worker must hear or say something every <30 s or Chrome
+  # stops it (and its socket). Those frames ({"type":"keepalive"}) end here: answered by API
+  # Gateway itself, no Lambda, no reply. Older relays without this route send them to $default.
+  KeepaliveIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Properties:
+      ApiId: !Ref RelayApi
+      IntegrationType: MOCK
+      TemplateSelectionExpression: '\$default'
+      RequestTemplates:
+        "$default": '{"statusCode": 200}'
+
+  KeepaliveRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Properties:
+      ApiId: !Ref RelayApi
+      RouteKey: keepalive
+      Target: !Sub "integrations/${KeepaliveIntegration}"
+
   DefaultRoute:
     Type: AWS::ApiGatewayV2::Route
     Properties:
@@ -229,7 +248,7 @@ Resources:
         ThrottlingBurstLimit: !Ref ThrottleBurst
         DataTraceEnabled: false # never log message bodies (they carry tokens)
         LoggingLevel: "OFF"
-    DependsOn: [ConnectRoute, DisconnectRoute, DefaultRoute]
+    DependsOn: [ConnectRoute, DisconnectRoute, DefaultRoute, KeepaliveRoute]
 
   # ------------------------------------------------------------------ Lambdas
   ConnectLogGroup:

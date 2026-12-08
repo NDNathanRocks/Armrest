@@ -104,7 +104,7 @@ def _from_pc(store: Store, gw: Gateway, conn_id: str, room_id: str, msg: dict[st
         _register_code(store, gw, conn_id, room_id, msg)
     elif kind == "ping":
         gw.send(conn_id, build("pong", room_id, {}, msg["id"]))
-    elif kind != "pong":
+    elif kind not in ("pong", "keepalive"):  # keepalive: normally answered by API Gateway
         _error(
             gw,
             conn_id,

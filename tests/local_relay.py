@@ -238,6 +238,8 @@ class LocalRelay:
                     text = raw if isinstance(raw, str) else raw.decode("utf-8")
                     with contextlib.suppress(ValueError):
                         self.frames.append((cid, json.loads(text)))
+                    if '"type":"keepalive"' in text.replace(" ", ""):
+                        continue  # template.yaml's MOCK route: API Gateway answers, no Lambda
                     relay_router.handler(self._event(cid, ip, body=text))
                     await asyncio.sleep(0)  # let the writers flush in order
             except ConnectionClosed:

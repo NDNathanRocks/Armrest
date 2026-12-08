@@ -73,3 +73,9 @@ def test_a_bad_to_is_refused_not_broadcast(world: World) -> None:
     assert world.api.to("p1") == []
     (err,) = world.api.to("pc-1", "error")
     assert err["payload"]["code"] == "bad_message"
+
+
+def test_a_keepalive_that_reaches_the_router_is_ignored_quietly(world: World) -> None:
+    world.connect_pc()
+    world.send("pc-1", msg("keepalive", {}, "ka"))
+    assert world.api.to("pc-1") == []
