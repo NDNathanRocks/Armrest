@@ -39,7 +39,8 @@ import { clearSharedLink, linkHost, readSharedLink } from "./utils/links";
 import { loadRecents, rememberCommand } from "./utils/recents";
 import { browserPairingStorage, type Pairing } from "./utils/storage";
 import { forgetTv, loadTvs, rememberTv, renameTv, type Tv } from "./utils/tvs";
-import { APPS_SINCE, INVITE_SINCE, POWER_SINCE, SHARE_SINCE, SLIDERS_SINCE, versionAtLeast } from "./utils/version";
+import { abilitiesOf } from "./utils/capabilities";
+import { GetTheApp } from "./components/GetTheApp";
 import { applyPortraitLock, loadPortraitLock, loadTab, savePortraitLock, saveTab, useLandscape, type Tab } from "./utils/layout";
 import { clearLaunchAction, readLaunchAction } from "./utils/launch";
 import { linkNote } from "./utils/linkQuality";
@@ -117,14 +118,18 @@ export default function App() {
   const lastIsError = view.log.at(-1)?.level === "error";
   // A guest phone (set on the PC) gets media, volume and voice: no touchpad, keys or PC settings.
   const guest = view.room.devices.find((d) => d.device_id === self?.deviceId)?.role === "guest";
-  const inputAllowed = view.room.remote_input && !guest;
-  // The phone app and the PC app update separately: only show sliders a PC this old can answer.
-  const canSlide = versionAtLeast(view.room.daemon_version, SLIDERS_SINCE);
-  const hasApps = versionAtLeast(view.room.daemon_version, APPS_SINCE);
-  const canShare = versionAtLeast(view.room.daemon_version, SHARE_SINCE);
-  const canPower = versionAtLeast(view.room.daemon_version, POWER_SINCE) && !guest;
+  // Windows app, Mac app or browser extension: show what this TV's agent can do (an older PC by
+  // its version), and on the extension say where whole-computer features live.
+  const abilities = abilitiesOf(view.room);
+  const pageOnly = !abilities.has("touchpad") && abilities.has("page_pointer");
+  const hasInput = abilities.has("touchpad") || abilities.has("keyboard") || abilities.has("page_pointer") || abilities.has("page_keyboard");
+  const inputAllowed = view.room.remote_input && !guest && hasInput;
+  const canSlide = abilities.has("sliders");
+  const hasApps = abilities.has("apps");
+  const canShare = abilities.has("share");
+  const canPower = abilities.has("power") && !guest;
   // a code pairs an owner, so only owners hand one out (the PC refuses guests too)
-  const canInvite = versionAtLeast(view.room.daemon_version, INVITE_SINCE) && !guest;
+  const canInvite = abilities.has("invite") && !guest;
   const voice = useSpeech({
     mode: micMode,
     disabled: !connected,
@@ -258,6 +263,8 @@ export default function App() {
     typeModeDispatch({ type: "leave" });
   };
   const padNote = linkNote(endpoint.transport, view.rttMs);
+  // the extension's pointer lives inside the TV's browser tab, not on the whole screen
+  const pageNote = [pageOnly ? "The pointer works inside the TV's browser tab." : null, padNote].filter(Boolean).join(" ") || null;
   // Slide the new tab in from the side it sits on.
   const tabIndex = TABS.findIndex((t) => t.id === tab);
   const [lastIndex, setLastIndex] = useState(tabIndex);
@@ -294,13 +301,16 @@ export default function App() {
 
   const update = view.room.update_available;
   const licence = view.room.license; // absent: paid, or a PC older than 1.0.0
-  const inputOff = (
-    <p className="glass rounded-2xl p-4 text-sm text-zinc-400">
-      {guest
-        ? "This phone is a guest: the touchpad and keyboard are for the TV owner's phones."
-        : `The TV owner turned off the touchpad and keyboard in ${APP_NAME} on the PC.`}
-    </p>
-  );
+  const inputOff =
+    !guest && !hasInput && abilities.kind === "extension" ? (
+      <GetTheApp detail={`Move the pointer and type anywhere on the computer, or turn on "Typing and clicks" in the ${APP_NAME} extension on the TV for its browser tab.`} />
+    ) : (
+      <p className="glass rounded-2xl p-4 text-sm text-zinc-400">
+        {guest
+          ? "This phone is a guest: the touchpad and keyboard are for the TV owner's phones."
+          : `The TV owner turned off the touchpad and keyboard in ${APP_NAME} on the ${abilities.kind === "extension" ? "TV" : "PC"}.`}
+      </p>
+    );
   const live = paired && view.connection !== "rejected";
   const typing = typeMode.on && live && inputAllowed;
   // Phone on its side: a laptop-like layout, touchpad on the left filling the height.
@@ -317,7 +327,7 @@ export default function App() {
     </button>
   );
   const pad = (variant: "full" | "fill") => (
-    <TouchPad variant={variant} disabled={!connected} onPointer={(e) => actions.sendPointer(e)} onType={enterTypeMode} linkNote={padNote} />
+    <TouchPad variant={variant} disabled={!connected} onPointer={(e) => actions.sendPointer(e)} onType={enterTypeMode} linkNote={pageNote} />
   );
 
   return (
@@ -529,7 +539,7 @@ export default function App() {
                   </div>
                 )}
                 {hasApps && <AppsRow disabled={!connected} onOpen={sendCommand} />}
-                <Favorites slots={favorites} connected={connected} keysAllowed={inputAllowed} daemonVersion={view.room.daemon_version} onSend={sendFavorite} onChange={changeGrid("remote")} />
+                <Favorites slots={favorites} connected={connected} keysAllowed={inputAllowed} abilities={abilities} onSend={sendFavorite} onChange={changeGrid("remote")} />
                 <TimerList timers={view.room.timers} />
                 <FriendsBar
                   devices={selectDevices(view)}
@@ -564,7 +574,7 @@ export default function App() {
                   slots={keyFavorites}
                   connected={connected}
                   keysAllowed={inputAllowed}
-                  daemonVersion={view.room.daemon_version}
+                  abilities={abilities}
                   onSend={sendFavorite}
                   onChange={changeGrid("keys")}
                 />
@@ -587,7 +597,7 @@ export default function App() {
           onText={actions.sendTyped}
           onPointer={(e) => actions.sendPointer(e)}
           onDone={leaveTypeMode}
-          linkNote={padNote}
+          linkNote={pageNote}
         />
       )}
       {settingsOpen && (
@@ -619,6 +629,7 @@ export default function App() {
           }}
           lockScreen={lockScreen.supported ? { enabled: lockScreen.enabled, choose: lockScreen.choose } : undefined}
           portraitLock={{ enabled: portraitLocked, choose: choosePortrait }}
+          abilities={abilities}
           onInvite={
             canInvite
               ? () => {

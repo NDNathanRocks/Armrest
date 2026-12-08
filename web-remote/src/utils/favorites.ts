@@ -1,6 +1,7 @@
 import type { Modifier, QuickAction } from "../protocol";
 import type { IconName } from "../components/Icon";
-import { EXTRAS_SINCE, versionAtLeast } from "./version";
+import { type Abilities, type Capability, actionCapability } from "./capabilities";
+import { EXTRAS_SINCE } from "./version";
 
 export type FavGroup = "Custom" | "Playback" | "Volume" | "Display" | "Browser" | "Keys" | "Say";
 
@@ -19,6 +20,8 @@ export interface Fav {
   send: FavSend;
   /** First PC app version that understands it (older PCs show it disabled). */
   since?: string;
+  /** What the TV's agent must be able to do (actions: worked out from the action). */
+  needs?: Capability;
 }
 
 const action = (id: string, label: string, group: FavGroup, icon: IconName, a: QuickAction, since?: string): Fav => ({
@@ -29,13 +32,14 @@ const action = (id: string, label: string, group: FavGroup, icon: IconName, a: Q
   send: { kind: "action", action: a },
   since,
 });
-const say = (id: string, label: string, icon: IconName, text: string, since?: string): Fav => ({
+const say = (id: string, label: string, icon: IconName, text: string, needs: Capability, since?: string): Fav => ({
   id,
   label,
   group: "Say",
   icon,
   send: { kind: "text", text },
   since,
+  needs,
 });
 const key = (id: string, label: string, k: string, icon?: IconName): Fav => ({
   id,
@@ -77,19 +81,23 @@ export const LIBRARY: readonly Fav[] = [
   key("key_space", "Space", "space"),
   key("key_enter", "Enter", "enter"),
   ...Array.from({ length: 12 }, (_, i) => key(`key_f${i + 1}`, `F${i + 1}`, `f${i + 1}`)).filter((f) => f.id !== "key_f11"),
-  say("say_subs_on", "Subtitles on", "cc", "subtitles on"),
-  say("say_subs_off", "Subtitles off", "cc", "subtitles off"),
-  say("say_fullscreen", "Go fullscreen", "fullscreen", "fullscreen"),
-  say("say_speed_up", "Faster", "speed", "speed up", EXTRAS_SINCE),
-  say("say_speed_down", "Slower", "speed", "slow down", EXTRAS_SINCE),
-  say("say_speed_125", "Speed 1.25×", "speed", "play at 1.25x", EXTRAS_SINCE),
-  say("say_speed_normal", "Normal speed", "speed", "normal speed", EXTRAS_SINCE),
+  say("say_subs_on", "Subtitles on", "cc", "subtitles on", "subtitles"),
+  say("say_subs_off", "Subtitles off", "cc", "subtitles off", "subtitles"),
+  say("say_fullscreen", "Go fullscreen", "fullscreen", "fullscreen", "fullscreen"),
+  say("say_speed_up", "Faster", "speed", "speed up", "speed", EXTRAS_SINCE),
+  say("say_speed_down", "Slower", "speed", "slow down", "speed", EXTRAS_SINCE),
+  say("say_speed_125", "Speed 1.25×", "speed", "play at 1.25x", "speed", EXTRAS_SINCE),
+  say("say_speed_normal", "Normal speed", "speed", "normal speed", "speed", EXTRAS_SINCE),
 ];
 
 export const FAV_GROUPS: readonly FavGroup[] = ["Custom", "Playback", "Volume", "Display", "Browser", "Keys", "Say"];
 
-/** False when the PC app is too old to understand this favourite (it is then hidden or greyed). */
-export const favSupported = (fav: Fav, daemonVersion: string): boolean => !fav.since || versionAtLeast(daemonVersion, fav.since);
+/** False when the TV's agent cannot do this favourite (it is then hidden or greyed). */
+export function favSupported(fav: Fav, abilities: Abilities): boolean {
+  if (fav.since && !abilities.atLeast(fav.since)) return false;
+  const needs = fav.needs ?? (fav.send.kind === "action" ? actionCapability(fav.send.action) : null);
+  return needs === null || abilities.has(needs);
+}
 export const SLOTS = 8;
 export const DEFAULT_FAVORITES: readonly (string | null)[] = [
   "fullscreen",

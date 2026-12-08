@@ -1,5 +1,68 @@
 {
   "$defs": {
+    "AgentInfo": {
+      "additionalProperties": false,
+      "description": "Which kind of agent this TV runs, and what it can do (PC 0.8.0+, every agent).",
+      "properties": {
+        "capabilities": {
+          "items": {
+            "enum": [
+              "media",
+              "sliders",
+              "system_volume",
+              "app_media",
+              "apps",
+              "tabs",
+              "fullscreen",
+              "subtitles",
+              "speed",
+              "skip_ad",
+              "scroll",
+              "share",
+              "assistant",
+              "voice_audio",
+              "voice_replies",
+              "touchpad",
+              "keyboard",
+              "page_pointer",
+              "page_keyboard",
+              "power",
+              "display_sleep",
+              "tv_qr",
+              "invite",
+              "bookmarks",
+              "timers",
+              "adblock",
+              "panic"
+            ],
+            "type": "string"
+          },
+          "maxItems": 64,
+          "title": "Capabilities",
+          "type": "array"
+        },
+        "kind": {
+          "enum": [
+            "windows",
+            "mac",
+            "extension"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "default": "",
+          "maxLength": 60,
+          "title": "Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "title": "AgentInfo",
+      "type": "object"
+    },
     "AgentProgress": {
       "additionalProperties": false,
       "properties": {
@@ -29,6 +92,19 @@
         "room_id": {
           "title": "Room Id",
           "type": "string"
+        },
+        "to": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "To"
         },
         "ts": {
           "title": "Ts",
@@ -153,6 +229,19 @@
           "title": "Room Id",
           "type": "string"
         },
+        "to": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "To"
+        },
         "ts": {
           "title": "Ts",
           "type": "number"
@@ -246,6 +335,19 @@
           "title": "Room Id",
           "type": "string"
         },
+        "to": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "To"
+        },
         "ts": {
           "title": "Ts",
           "type": "number"
@@ -328,6 +430,19 @@
         "room_id": {
           "title": "Room Id",
           "type": "string"
+        },
+        "to": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "To"
         },
         "ts": {
           "title": "Ts",
@@ -455,6 +570,19 @@
           "title": "Room Id",
           "type": "string"
         },
+        "to": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "To"
+        },
         "ts": {
           "title": "Ts",
           "type": "number"
@@ -564,6 +692,19 @@
         "room_id": {
           "title": "Room Id",
           "type": "string"
+        },
+        "to": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "To"
         },
         "ts": {
           "title": "Ts",
@@ -701,6 +842,19 @@
         "room_id": {
           "title": "Room Id",
           "type": "string"
+        },
+        "to": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "To"
         },
         "ts": {
           "title": "Ts",
@@ -845,6 +999,19 @@
           "title": "Room Id",
           "type": "string"
         },
+        "to": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "To"
+        },
         "ts": {
           "title": "Ts",
           "type": "number"
@@ -967,6 +1134,19 @@
           "title": "Room Id",
           "type": "string"
         },
+        "to": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "To"
+        },
         "ts": {
           "title": "Ts",
           "type": "number"
@@ -1046,6 +1226,19 @@
         "room_id": {
           "title": "Room Id",
           "type": "string"
+        },
+        "to": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "To"
         },
         "ts": {
           "title": "Ts",
@@ -1127,6 +1320,19 @@
         "room_id": {
           "title": "Room Id",
           "type": "string"
+        },
+        "to": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "To"
         },
         "ts": {
           "title": "Ts",
@@ -1212,6 +1418,19 @@
         "room_id": {
           "title": "Room Id",
           "type": "string"
+        },
+        "to": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "To"
         },
         "ts": {
           "title": "Ts",
@@ -1318,6 +1537,19 @@
         "room_id": {
           "title": "Room Id",
           "type": "string"
+        },
+        "to": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "To"
         },
         "ts": {
           "title": "Ts",
@@ -1511,6 +1743,19 @@
           "title": "Room Id",
           "type": "string"
         },
+        "to": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "To"
+        },
         "ts": {
           "title": "Ts",
           "type": "number"
@@ -1568,6 +1813,19 @@
         "room_id": {
           "title": "Room Id",
           "type": "string"
+        },
+        "to": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "To"
         },
         "ts": {
           "title": "Ts",
@@ -1664,6 +1922,19 @@
           "title": "Room Id",
           "type": "string"
         },
+        "to": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "To"
+        },
         "ts": {
           "title": "Ts",
           "type": "number"
@@ -1734,6 +2005,19 @@
         "room_id": {
           "title": "Room Id",
           "type": "string"
+        },
+        "to": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "To"
         },
         "ts": {
           "title": "Ts",
@@ -1828,6 +2112,19 @@
           "title": "Room Id",
           "type": "string"
         },
+        "to": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "To"
+        },
         "ts": {
           "title": "Ts",
           "type": "number"
@@ -1918,6 +2215,19 @@
           "title": "Room Id",
           "type": "string"
         },
+        "to": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "To"
+        },
         "ts": {
           "title": "Ts",
           "type": "number"
@@ -1974,6 +2284,19 @@
           "title": "Room Id",
           "type": "string"
         },
+        "to": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "To"
+        },
         "ts": {
           "title": "Ts",
           "type": "number"
@@ -2029,6 +2352,19 @@
         "room_id": {
           "title": "Room Id",
           "type": "string"
+        },
+        "to": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "To"
         },
         "ts": {
           "title": "Ts",
@@ -2087,6 +2423,92 @@
       "title": "PresencePayload",
       "type": "object"
     },
+    "RelayInfo": {
+      "additionalProperties": false,
+      "properties": {
+        "from": {
+          "title": "From",
+          "type": "string"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "payload": {
+          "$ref": "#/$defs/RelayInfoPayload"
+        },
+        "reply_to": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reply To"
+        },
+        "room_id": {
+          "title": "Room Id",
+          "type": "string"
+        },
+        "to": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "To"
+        },
+        "ts": {
+          "title": "Ts",
+          "type": "number"
+        },
+        "type": {
+          "const": "relay.info",
+          "default": "relay.info",
+          "title": "Type",
+          "type": "string"
+        },
+        "v": {
+          "const": 1,
+          "default": 1,
+          "title": "V",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "ts",
+        "room_id",
+        "from",
+        "payload"
+      ],
+      "title": "RelayInfo",
+      "type": "object"
+    },
+    "RelayInfoPayload": {
+      "additionalProperties": false,
+      "description": "Relay -> agent: what this relay can do. Unknown names are ignored (newer relays).",
+      "properties": {
+        "features": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 32,
+          "title": "Features",
+          "type": "array"
+        }
+      },
+      "title": "RelayInfoPayload",
+      "type": "object"
+    },
     "RoomDelete": {
       "additionalProperties": false,
       "description": "PC -> relay: forget this room (its phones and records). \"Delete my cloud data\".",
@@ -2117,6 +2539,19 @@
         "room_id": {
           "title": "Room Id",
           "type": "string"
+        },
+        "to": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "To"
         },
         "ts": {
           "title": "Ts",
@@ -2175,6 +2610,19 @@
           "title": "Room Id",
           "type": "string"
         },
+        "to": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "To"
+        },
         "ts": {
           "title": "Ts",
           "type": "number"
@@ -2231,6 +2679,19 @@
           "title": "Room Id",
           "type": "string"
         },
+        "to": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "To"
+        },
         "ts": {
           "title": "Ts",
           "type": "number"
@@ -2281,6 +2742,17 @@
     "RoomState": {
       "additionalProperties": false,
       "properties": {
+        "agent": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AgentInfo"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "bookmarks": {
           "items": {
             "$ref": "#/$defs/Bookmark"
@@ -2438,6 +2910,19 @@
           "title": "Room Id",
           "type": "string"
         },
+        "to": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "To"
+        },
         "ts": {
           "title": "Ts",
           "type": "number"
@@ -2495,6 +2980,19 @@
           "title": "Room Id",
           "type": "string"
         },
+        "to": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "To"
+        },
         "ts": {
           "title": "Ts",
           "type": "number"
@@ -2534,7 +3032,7 @@
           "type": "string"
         },
         "payload": {
-          "$ref": "#/$defs/Empty"
+          "$ref": "#/$defs/StateSyncPayload"
         },
         "reply_to": {
           "anyOf": [
@@ -2551,6 +3049,19 @@
         "room_id": {
           "title": "Room Id",
           "type": "string"
+        },
+        "to": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "To"
         },
         "ts": {
           "title": "Ts",
@@ -2576,6 +3087,18 @@
         "from"
       ],
       "title": "StateSync",
+      "type": "object"
+    },
+    "StateSyncPayload": {
+      "additionalProperties": false,
+      "properties": {
+        "relay_info": {
+          "default": false,
+          "title": "Relay Info",
+          "type": "boolean"
+        }
+      },
+      "title": "StateSyncPayload",
       "type": "object"
     },
     "Suggestion": {
@@ -2704,6 +3227,7 @@
       "ping": "#/$defs/Ping",
       "pong": "#/$defs/Pong",
       "presence": "#/$defs/Presence",
+      "relay.info": "#/$defs/RelayInfo",
       "room.delete": "#/$defs/RoomDelete",
       "room.deleted": "#/$defs/RoomDeleted",
       "room.key": "#/$defs/RoomKey",
@@ -2764,6 +3288,9 @@
     },
     {
       "$ref": "#/$defs/StateSync"
+    },
+    {
+      "$ref": "#/$defs/RelayInfo"
     },
     {
       "$ref": "#/$defs/Presence"

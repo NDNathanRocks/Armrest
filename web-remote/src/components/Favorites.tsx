@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import type { Abilities } from "../utils/capabilities";
 import type { Modifier } from "../protocol";
 import {
   FAV_GROUPS,
@@ -31,7 +32,7 @@ interface Props {
   /** Keys need the PC's remote-input setting on. */
   keysAllowed: boolean;
   /** The PC app version: buttons it is too old for are hidden or greyed. */
-  daemonVersion: string;
+  abilities: Abilities;
   onSend: (fav: Fav) => void;
   onChange: (slots: (string | null)[]) => void;
   /** The heading: "Favourites" on the Remote tab, "My buttons" on the Keys tab. */
@@ -46,7 +47,7 @@ const LONG_PRESS_MS = 550;
  * Rows of four buttons the user fills from the library. Long-press or Edit rearranges them. The
  * Remote tab's grid has eight fixed slots; a growable grid (the Keys tab) takes as many as wanted.
  */
-export function Favorites({ slots, connected, keysAllowed, daemonVersion, onSend, onChange, title = "Favourites", growable = false }: Props) {
+export function Favorites({ slots, connected, keysAllowed, abilities, onSend, onChange, title = "Favourites", growable = false }: Props) {
   const [editing, setEditing] = useState(false);
   // the slot being filled; `slots.length` on a growable grid means "a new slot at the end"
   const [picking, setPicking] = useState<number | null>(null);
@@ -69,7 +70,7 @@ export function Favorites({ slots, connected, keysAllowed, daemonVersion, onSend
   };
   useEffect(() => stopHold, []);
 
-  const usable = (fav: Fav) => connected && favSupported(fav, daemonVersion) && (fav.send.kind !== "key" || keysAllowed);
+  const usable = (fav: Fav) => connected && favSupported(fav, abilities) && (fav.send.kind !== "key" || keysAllowed);
   const changeCustom = (next: CustomButton[]) => {
     setCustom(next);
     saveCustomKeys(next);
@@ -165,7 +166,7 @@ export function Favorites({ slots, connected, keysAllowed, daemonVersion, onSend
           current={slots[picking] ?? null}
           used={slots}
           custom={custom}
-          daemonVersion={daemonVersion}
+          abilities={abilities}
           keysAllowed={keysAllowed}
           onPick={(id) => {
             if (id === null) onChange(growable ? dropSlot(slots, picking) : assign(slots, picking, null));
@@ -192,7 +193,7 @@ function Picker({
   current,
   used,
   custom,
-  daemonVersion,
+  abilities,
   keysAllowed,
   onPick,
   onCreate,
@@ -202,7 +203,7 @@ function Picker({
   current: string | null;
   used: readonly (string | null)[];
   custom: readonly CustomButton[];
-  daemonVersion: string;
+  abilities: Abilities;
   keysAllowed: boolean;
   onPick: (id: string | null) => void;
   onCreate: (made: CustomButton) => void;
@@ -292,7 +293,7 @@ function Picker({
                 </div>
               );
             }
-            const shown = LIBRARY.filter((f) => f.group === group && favSupported(f, daemonVersion));
+            const shown = LIBRARY.filter((f) => f.group === group && favSupported(f, abilities));
             if (shown.length === 0) return null;
             return (
               <div key={group} className="mb-4">

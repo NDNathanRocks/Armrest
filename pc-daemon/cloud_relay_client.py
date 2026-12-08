@@ -32,6 +32,7 @@ from contracts import (
     PairCodeOk,
     Ping,
     Presence,
+    RelayInfo,
     RoomDelete,
     RoomDeleted,
     RoomKey,
@@ -195,8 +196,10 @@ class CloudRelayClient:
         ) as ws:
             self._ws = ws
             self.phones_online = None  # a new connection: wait for the relay's presence
+            self._service.relay_unicast = False  # until this relay says otherwise (relay.info)
             self._set_status("up")
-            await ws.send(dump_message(envelope(StateSync, room_id, {})))  # hello -> room.key
+            # hello -> room.key, presence and (relay 0.8.0+) relay.info
+            await ws.send(dump_message(envelope(StateSync, room_id, {"relay_info": True})))
             await self._send_snapshot(ws)
             if self._codes is not None:
                 loop = asyncio.get_running_loop()
@@ -266,6 +269,8 @@ class CloudRelayClient:
                 continue
             if isinstance(msg, RoomKey):
                 self._store.set_room_key(msg.payload.key)
+            elif isinstance(msg, RelayInfo):
+                self._service.relay_unicast = "unicast" in msg.payload.features
             elif isinstance(msg, RoomDeleted):
                 if self._deleted is not None and not self._deleted.done():
                     self._deleted.set_result(None)

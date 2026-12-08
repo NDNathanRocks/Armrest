@@ -20,6 +20,7 @@ export type Message =
   | StateSnapshot
   | StatePatch
   | StateSync
+  | RelayInfo1
   | Presence
   | RoomKey
   | RoomDelete
@@ -37,6 +38,7 @@ export type PairCode = string | null;
 export type RoomSecret = string;
 export type ReplyTo = string | null;
 export type RoomId = string;
+export type To = string | null;
 export type Ts = number;
 export type Type = "pair.request";
 export type V = 1;
@@ -48,6 +50,7 @@ export type ExpiresAt = number;
 export type RoomId1 = string | null;
 export type ReplyTo1 = string | null;
 export type RoomId2 = string;
+export type To1 = string | null;
 export type Ts1 = number;
 export type Type1 = "pair.granted";
 export type V1 = 1;
@@ -56,6 +59,7 @@ export type Id2 = string;
 export type Reason = string;
 export type ReplyTo2 = string | null;
 export type RoomId3 = string;
+export type To2 = string | null;
 export type Ts2 = number;
 export type Type2 = "pair.denied";
 export type V2 = 1;
@@ -100,6 +104,7 @@ export type CommandId = string;
 export type IdempotencyKey = string;
 export type ReplyTo3 = string | null;
 export type RoomId4 = string;
+export type To3 = string | null;
 export type Ts3 = number;
 export type Type3 = "cmd.button";
 export type V3 = 1;
@@ -110,6 +115,7 @@ export type IdempotencyKey1 = string;
 export type Text = string;
 export type ReplyTo4 = string | null;
 export type RoomId5 = string;
+export type To4 = string | null;
 export type Ts4 = number;
 export type Type4 = "cmd.text";
 export type V4 = 1;
@@ -121,6 +127,7 @@ export type Dy = number;
 export type Scroll = number;
 export type ReplyTo5 = string | null;
 export type RoomId6 = string;
+export type To5 = string | null;
 export type Ts5 = number;
 export type Type5 = "input.pointer";
 export type V5 = 1;
@@ -137,6 +144,7 @@ export type Mods =
   | ["ctrl" | "alt" | "shift", "ctrl" | "alt" | "shift", "ctrl" | "alt" | "shift"];
 export type ReplyTo6 = string | null;
 export type RoomId7 = string;
+export type To6 = string | null;
 export type Ts6 = number;
 export type Type6 = "input.key";
 export type V6 = 1;
@@ -145,6 +153,7 @@ export type Id7 = string;
 export type Text1 = string;
 export type ReplyTo7 = string | null;
 export type RoomId8 = string;
+export type To7 = string | null;
 export type Ts7 = number;
 export type Type7 = "input.text";
 export type V7 = 1;
@@ -156,6 +165,7 @@ export type Mime = string;
 export type SampleRate = number | null;
 export type ReplyTo8 = string | null;
 export type RoomId9 = string;
+export type To8 = string | null;
 export type Ts8 = number;
 export type Type8 = "audio.begin";
 export type V8 = 1;
@@ -166,6 +176,7 @@ export type CommandId3 = string;
 export type Seq = number;
 export type ReplyTo9 = string | null;
 export type RoomId10 = string;
+export type To9 = string | null;
 export type Ts9 = number;
 export type Type9 = "audio.chunk";
 export type V9 = 1;
@@ -176,6 +187,7 @@ export type DurationMs = number;
 export type TotalChunks = number;
 export type ReplyTo10 = string | null;
 export type RoomId11 = string;
+export type To10 = string | null;
 export type Ts10 = number;
 export type Type10 = "audio.end";
 export type V10 = 1;
@@ -187,6 +199,7 @@ export type Reason1 = ("rate_limited" | "queue_full") | null;
 export type Status = "accepted" | "queued" | "duplicate" | "rejected";
 export type ReplyTo11 = string | null;
 export type RoomId12 = string;
+export type To11 = string | null;
 export type Ts11 = number;
 export type Type11 = "cmd.ack";
 export type V11 = 1;
@@ -198,6 +211,7 @@ export type Node = string;
 export type Status1 = string;
 export type ReplyTo12 = string | null;
 export type RoomId13 = string;
+export type To12 = string | null;
 export type Ts12 = number;
 export type Type12 = "agent.progress";
 export type V12 = 1;
@@ -230,11 +244,46 @@ export type Text2 = string;
 export type TierUsed = "dom" | "js" | "vision" | "os" | "none";
 export type ReplyTo13 = string | null;
 export type RoomId14 = string;
+export type To13 = string | null;
 export type Ts13 = number;
 export type Type13 = "cmd.result";
 export type V13 = 1;
 export type From14 = string;
 export type Id14 = string;
+/**
+ * @maxItems 64
+ */
+export type Capabilities = (
+  | "media"
+  | "sliders"
+  | "system_volume"
+  | "app_media"
+  | "apps"
+  | "tabs"
+  | "fullscreen"
+  | "subtitles"
+  | "speed"
+  | "skip_ad"
+  | "scroll"
+  | "share"
+  | "assistant"
+  | "voice_audio"
+  | "voice_replies"
+  | "touchpad"
+  | "keyboard"
+  | "page_pointer"
+  | "page_keyboard"
+  | "power"
+  | "display_sleep"
+  | "tv_qr"
+  | "invite"
+  | "bookmarks"
+  | "timers"
+  | "adblock"
+  | "panic"
+)[];
+export type Kind = "windows" | "mac" | "extension";
+export type Name = string;
 export type Id15 = string;
 export type Title = string;
 export type Url = string;
@@ -246,7 +295,7 @@ export type Adblock = boolean;
 export type DaemonVersion = string;
 export type DeviceId1 = string;
 export type LastSeen = number;
-export type Name = string;
+export type Name1 = string;
 export type Online = boolean;
 export type Role = "owner" | "guest";
 export type Devices = DevicePresence[];
@@ -280,6 +329,7 @@ export type Voice = "british_male" | "british_female" | "us_male" | "us_female";
 export type Volume = number;
 export type ReplyTo14 = string | null;
 export type RoomId15 = string;
+export type To14 = string | null;
 export type Ts14 = number;
 export type Type14 = "state.snapshot";
 export type V14 = 1;
@@ -287,101 +337,126 @@ export type From15 = string;
 export type Id16 = string;
 export type ReplyTo15 = string | null;
 export type RoomId16 = string;
+export type To15 = string | null;
 export type Ts15 = number;
 export type Type15 = "state.patch";
 export type V15 = 1;
 export type From16 = string;
 export type Id17 = string;
+export type RelayInfo = boolean;
 export type ReplyTo16 = string | null;
 export type RoomId17 = string;
+export type To16 = string | null;
 export type Ts16 = number;
 export type Type16 = "state.sync";
 export type V16 = 1;
 export type From17 = string;
 export type Id18 = string;
+/**
+ * @maxItems 32
+ */
+export type Features = string[];
+export type ReplyTo17 = string | null;
+export type RoomId18 = string;
+export type To17 = string | null;
+export type Ts17 = number;
+export type Type17 = "relay.info";
+export type V17 = 1;
+export type From18 = string;
+export type Id19 = string;
 export type Devices1 = DevicePresence[];
 export type PcOnline1 = boolean;
 /**
  * @maxItems 100
  */
 export type Revoked = string[];
-export type ReplyTo17 = string | null;
-export type RoomId18 = string;
-export type Ts17 = number;
-export type Type17 = "presence";
-export type V17 = 1;
-export type From18 = string;
-export type Id19 = string;
-export type Key1 = string;
-export type KeyId = string;
 export type ReplyTo18 = string | null;
 export type RoomId19 = string;
+export type To18 = string | null;
 export type Ts18 = number;
-export type Type18 = "room.key";
+export type Type18 = "presence";
 export type V18 = 1;
 export type From19 = string;
 export type Id20 = string;
+export type Key1 = string;
+export type KeyId = string;
 export type ReplyTo19 = string | null;
 export type RoomId20 = string;
+export type To19 = string | null;
 export type Ts19 = number;
-export type Type19 = "room.delete";
+export type Type19 = "room.key";
 export type V19 = 1;
 export type From20 = string;
 export type Id21 = string;
 export type ReplyTo20 = string | null;
 export type RoomId21 = string;
+export type To20 = string | null;
 export type Ts20 = number;
-export type Type20 = "room.deleted";
+export type Type20 = "room.delete";
 export type V20 = 1;
 export type From21 = string;
 export type Id22 = string;
-export type CodeHash = string;
-export type ExpiresS2 = number;
 export type ReplyTo21 = string | null;
 export type RoomId22 = string;
+export type To21 = string | null;
 export type Ts21 = number;
-export type Type21 = "pair.code";
+export type Type21 = "room.deleted";
 export type V21 = 1;
 export type From22 = string;
 export type Id23 = string;
-export type CodeHash1 = string;
+export type CodeHash = string;
+export type ExpiresS2 = number;
 export type ReplyTo22 = string | null;
 export type RoomId23 = string;
+export type To22 = string | null;
 export type Ts22 = number;
-export type Type22 = "pair.code.ok";
+export type Type22 = "pair.code";
 export type V22 = 1;
 export type From23 = string;
 export type Id24 = string;
-export type DeviceId2 = string;
+export type CodeHash1 = string;
 export type ReplyTo23 = string | null;
 export type RoomId24 = string;
+export type To23 = string | null;
 export type Ts23 = number;
-export type Type23 = "device.revoke";
+export type Type23 = "pair.code.ok";
 export type V23 = 1;
 export type From24 = string;
 export type Id25 = string;
+export type DeviceId2 = string;
 export type ReplyTo24 = string | null;
 export type RoomId25 = string;
+export type To24 = string | null;
 export type Ts24 = number;
-export type Type24 = "ping";
+export type Type24 = "device.revoke";
 export type V24 = 1;
 export type From25 = string;
 export type Id26 = string;
 export type ReplyTo25 = string | null;
 export type RoomId26 = string;
+export type To25 = string | null;
 export type Ts25 = number;
-export type Type25 = "pong";
+export type Type25 = "ping";
 export type V25 = 1;
 export type From26 = string;
 export type Id27 = string;
+export type ReplyTo26 = string | null;
+export type RoomId27 = string;
+export type To26 = string | null;
+export type Ts26 = number;
+export type Type26 = "pong";
+export type V26 = 1;
+export type From27 = string;
+export type Id28 = string;
 export type Code1 = string;
 export type Message2 = string;
 export type Retryable = boolean;
-export type ReplyTo26 = string | null;
-export type RoomId27 = string;
-export type Ts26 = number;
-export type Type26 = "error";
-export type V26 = 1;
+export type ReplyTo27 = string | null;
+export type RoomId28 = string;
+export type To27 = string | null;
+export type Ts27 = number;
+export type Type27 = "error";
+export type V27 = 1;
 
 export interface PairRequest {
   from: From;
@@ -389,6 +464,7 @@ export interface PairRequest {
   payload: PairRequestPayload;
   reply_to?: ReplyTo;
   room_id: RoomId;
+  to?: To;
   ts: Ts;
   type?: Type;
   v?: V;
@@ -404,6 +480,7 @@ export interface PairGranted {
   payload: PairGrantedPayload;
   reply_to?: ReplyTo1;
   room_id: RoomId2;
+  to?: To1;
   ts: Ts1;
   type?: Type1;
   v?: V1;
@@ -420,6 +497,7 @@ export interface PairDenied {
   payload: PairDeniedPayload;
   reply_to?: ReplyTo2;
   room_id: RoomId3;
+  to?: To2;
   ts: Ts2;
   type?: Type2;
   v?: V2;
@@ -433,6 +511,7 @@ export interface CmdButton {
   payload: CmdButtonPayload;
   reply_to?: ReplyTo3;
   room_id: RoomId4;
+  to?: To3;
   ts: Ts3;
   type?: Type3;
   v?: V3;
@@ -452,6 +531,7 @@ export interface CmdText {
   payload: CmdTextPayload;
   reply_to?: ReplyTo4;
   room_id: RoomId5;
+  to?: To4;
   ts: Ts4;
   type?: Type4;
   v?: V4;
@@ -467,6 +547,7 @@ export interface InputPointer {
   payload: InputPointerPayload;
   reply_to?: ReplyTo5;
   room_id: RoomId6;
+  to?: To5;
   ts: Ts5;
   type?: Type5;
   v?: V5;
@@ -486,6 +567,7 @@ export interface InputKey {
   payload: InputKeyPayload;
   reply_to?: ReplyTo6;
   room_id: RoomId7;
+  to?: To6;
   ts: Ts6;
   type?: Type6;
   v?: V6;
@@ -500,6 +582,7 @@ export interface InputText {
   payload: InputTextPayload;
   reply_to?: ReplyTo7;
   room_id: RoomId8;
+  to?: To7;
   ts: Ts7;
   type?: Type7;
   v?: V7;
@@ -513,6 +596,7 @@ export interface AudioBegin {
   payload: AudioBeginPayload;
   reply_to?: ReplyTo8;
   room_id: RoomId9;
+  to?: To8;
   ts: Ts8;
   type?: Type8;
   v?: V8;
@@ -529,6 +613,7 @@ export interface AudioChunk {
   payload: AudioChunkPayload;
   reply_to?: ReplyTo9;
   room_id: RoomId10;
+  to?: To9;
   ts: Ts9;
   type?: Type9;
   v?: V9;
@@ -544,6 +629,7 @@ export interface AudioEnd {
   payload: AudioEndPayload;
   reply_to?: ReplyTo10;
   room_id: RoomId11;
+  to?: To10;
   ts: Ts10;
   type?: Type10;
   v?: V10;
@@ -559,6 +645,7 @@ export interface CmdAck {
   payload: CmdAckPayload;
   reply_to?: ReplyTo11;
   room_id: RoomId12;
+  to?: To11;
   ts: Ts11;
   type?: Type11;
   v?: V11;
@@ -575,6 +662,7 @@ export interface AgentProgress {
   payload: AgentProgressPayload;
   reply_to?: ReplyTo12;
   room_id: RoomId13;
+  to?: To12;
   ts: Ts12;
   type?: Type12;
   v?: V12;
@@ -591,6 +679,7 @@ export interface CmdResult {
   payload: CmdResultPayload;
   reply_to?: ReplyTo13;
   room_id: RoomId14;
+  to?: To13;
   ts: Ts13;
   type?: Type13;
   v?: V13;
@@ -636,11 +725,13 @@ export interface StateSnapshot {
   payload: RoomState;
   reply_to?: ReplyTo14;
   room_id: RoomId15;
+  to?: To14;
   ts: Ts14;
   type?: Type14;
   v?: V14;
 }
 export interface RoomState {
+  agent?: AgentInfo | null;
   bookmarks?: Bookmarks;
   browser?: BrowserState;
   daemon_version?: DaemonVersion;
@@ -660,6 +751,14 @@ export interface RoomState {
   volume?: Volume;
 }
 /**
+ * Which kind of agent this TV runs, and what it can do (PC 0.8.0+, every agent).
+ */
+export interface AgentInfo {
+  capabilities?: Capabilities;
+  kind: Kind;
+  name?: Name;
+}
+/**
  * A page saved with "Save this page"; tapping it opens it in the current tab.
  */
 export interface Bookmark {
@@ -676,7 +775,7 @@ export interface BrowserState {
 export interface DevicePresence {
   device_id: DeviceId1;
   last_seen: LastSeen;
-  name: Name;
+  name: Name1;
   online: Online;
   role?: Role;
 }
@@ -721,6 +820,7 @@ export interface StatePatch {
   payload: Payload;
   reply_to?: ReplyTo15;
   room_id: RoomId16;
+  to?: To15;
   ts: Ts15;
   type?: Type15;
   v?: V15;
@@ -731,23 +831,44 @@ export interface Payload {
 export interface StateSync {
   from: From16;
   id: Id17;
-  payload?: Empty;
+  payload?: StateSyncPayload;
   reply_to?: ReplyTo16;
   room_id: RoomId17;
+  to?: To16;
   ts: Ts16;
   type?: Type16;
   v?: V16;
 }
-export interface Empty {}
-export interface Presence {
+export interface StateSyncPayload {
+  relay_info?: RelayInfo;
+}
+export interface RelayInfo1 {
   from: From17;
   id: Id18;
-  payload: PresencePayload;
+  payload: RelayInfoPayload;
   reply_to?: ReplyTo17;
   room_id: RoomId18;
+  to?: To17;
   ts: Ts17;
   type?: Type17;
   v?: V17;
+}
+/**
+ * Relay -> agent: what this relay can do. Unknown names are ignored (newer relays).
+ */
+export interface RelayInfoPayload {
+  features?: Features;
+}
+export interface Presence {
+  from: From18;
+  id: Id19;
+  payload: PresencePayload;
+  reply_to?: ReplyTo18;
+  room_id: RoomId19;
+  to?: To18;
+  ts: Ts18;
+  type?: Type18;
+  v?: V18;
 }
 export interface PresencePayload {
   devices: Devices1;
@@ -755,14 +876,15 @@ export interface PresencePayload {
   revoked?: Revoked;
 }
 export interface RoomKey {
-  from: From18;
-  id: Id19;
+  from: From19;
+  id: Id20;
   payload: RoomKeyPayload;
-  reply_to?: ReplyTo18;
-  room_id: RoomId19;
-  ts: Ts18;
-  type?: Type18;
-  v?: V18;
+  reply_to?: ReplyTo19;
+  room_id: RoomId20;
+  to?: To19;
+  ts: Ts19;
+  type?: Type19;
+  v?: V19;
 }
 /**
  * Per-room HS256 key the relay hands to the PC so it can verify device tokens offline.
@@ -775,40 +897,44 @@ export interface RoomKeyPayload {
  * PC -> relay: forget this room (its phones and records). "Delete my cloud data".
  */
 export interface RoomDelete {
-  from: From19;
-  id: Id20;
-  payload?: Empty;
-  reply_to?: ReplyTo19;
-  room_id: RoomId20;
-  ts: Ts19;
-  type?: Type19;
-  v?: V19;
-}
-/**
- * Relay -> PC: the room and every phone record of it are gone.
- */
-export interface RoomDeleted {
   from: From20;
   id: Id21;
   payload?: Empty;
   reply_to?: ReplyTo20;
   room_id: RoomId21;
+  to?: To20;
   ts: Ts20;
   type?: Type20;
   v?: V20;
+}
+export interface Empty {}
+/**
+ * Relay -> PC: the room and every phone record of it are gone.
+ */
+export interface RoomDeleted {
+  from: From21;
+  id: Id22;
+  payload?: Empty;
+  reply_to?: ReplyTo21;
+  room_id: RoomId22;
+  to?: To21;
+  ts: Ts21;
+  type?: Type21;
+  v?: V21;
 }
 /**
  * PC -> relay (0.6.0+): register the short pairing code shown under the QR.
  */
 export interface PairCode1 {
-  from: From21;
-  id: Id22;
+  from: From22;
+  id: Id23;
   payload: PairCodePayload;
-  reply_to?: ReplyTo21;
-  room_id: RoomId22;
-  ts: Ts21;
-  type?: Type21;
-  v?: V21;
+  reply_to?: ReplyTo22;
+  room_id: RoomId23;
+  to?: To22;
+  ts: Ts22;
+  type?: Type22;
+  v?: V22;
 }
 /**
  * PC -> relay: accept this pairing code (only its SHA-256) for a while.
@@ -821,14 +947,15 @@ export interface PairCodePayload {
  * Relay -> PC: the code is stored; the TV may show it.
  */
 export interface PairCodeOk {
-  from: From22;
-  id: Id23;
+  from: From23;
+  id: Id24;
   payload: PairCodeOkPayload;
-  reply_to?: ReplyTo22;
-  room_id: RoomId23;
-  ts: Ts22;
-  type?: Type22;
-  v?: V22;
+  reply_to?: ReplyTo23;
+  room_id: RoomId24;
+  to?: To23;
+  ts: Ts23;
+  type?: Type23;
+  v?: V23;
 }
 export interface PairCodeOkPayload {
   code_hash: CodeHash1;
@@ -837,47 +964,51 @@ export interface PairCodeOkPayload {
  * PC -> relay: cut a phone off (live connections are closed, future tokens refused).
  */
 export interface DeviceRevoke {
-  from: From23;
-  id: Id24;
+  from: From24;
+  id: Id25;
   payload: DeviceRevokePayload;
-  reply_to?: ReplyTo23;
-  room_id: RoomId24;
-  ts: Ts23;
-  type?: Type23;
-  v?: V23;
+  reply_to?: ReplyTo24;
+  room_id: RoomId25;
+  to?: To24;
+  ts: Ts24;
+  type?: Type24;
+  v?: V24;
 }
 export interface DeviceRevokePayload {
   device_id: DeviceId2;
 }
 export interface Ping {
-  from: From24;
-  id: Id25;
-  payload?: Empty;
-  reply_to?: ReplyTo24;
-  room_id: RoomId25;
-  ts: Ts24;
-  type?: Type24;
-  v?: V24;
-}
-export interface Pong {
   from: From25;
   id: Id26;
   payload?: Empty;
   reply_to?: ReplyTo25;
   room_id: RoomId26;
+  to?: To25;
   ts: Ts25;
   type?: Type25;
   v?: V25;
 }
-export interface ErrorMsg {
+export interface Pong {
   from: From26;
   id: Id27;
-  payload: ErrorPayload;
+  payload?: Empty;
   reply_to?: ReplyTo26;
   room_id: RoomId27;
+  to?: To26;
   ts: Ts26;
   type?: Type26;
   v?: V26;
+}
+export interface ErrorMsg {
+  from: From27;
+  id: Id28;
+  payload: ErrorPayload;
+  reply_to?: ReplyTo27;
+  room_id: RoomId28;
+  to?: To27;
+  ts: Ts27;
+  type?: Type27;
+  v?: V27;
 }
 export interface ErrorPayload {
   code: Code1;

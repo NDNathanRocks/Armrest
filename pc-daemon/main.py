@@ -38,6 +38,7 @@ from build_info import (
     package_family_name,
     shows_update_notice,
 )
+from capabilities import desktop_agent
 from cloud_relay_client import CloudRelayClient
 from command_queue import CommandRequest
 from config import Settings, env_value, get_settings, init_dpi_awareness, resource_root
@@ -579,6 +580,7 @@ def start_hud(rt: Runtime, settings: Settings, host: str, port: int) -> asyncio.
         return ActionResult(True, "os")
 
     rt.service.on_qr_toggle = toggle_qr
+    rt.service.state.update(agent=desktop_agent(tv_overlay=True))
     rt.service.on_activity = vm.touch
     if rt.deps is not None:
         rt.deps.qr_action = qr_action

@@ -55,7 +55,11 @@ COMMAND_TYPES = frozenset(
 VETTED_FOLLOWUP_TYPES = frozenset({"audio.chunk", "audio.end"})
 # Commands carrying an idempotency key that the relay de-duplicates
 IDEMPOTENT_TYPES = frozenset({"cmd.button", "cmd.text", "audio.begin"})
-# PC -> every phone in the room
+# What this relay can do, told to an agent that asks in its hello (contracts.RelayInfo).
+# unicast: a PC message with "to": <device_id> reaches that phone only.
+# agent_subprotocol: an agent may log in with WebSocket subprotocols (browsers cannot set headers).
+RELAY_FEATURES = ("unicast", "agent_subprotocol")
+# PC -> every phone in the room (or one phone, with "to")
 PC_BROADCAST_TYPES = frozenset(
     {"state.snapshot", "state.patch", "agent.progress", "cmd.ack", "cmd.result", "error"}
 )

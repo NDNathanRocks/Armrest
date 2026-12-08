@@ -31,6 +31,7 @@ from contracts import (
     Ping,
     Pong,
     Presence,
+    RelayInfo,
     RoomDelete,
     RoomDeleted,
     RoomKey,
@@ -65,6 +66,8 @@ SAMPLES: list[tuple[type, dict[str, object]]] = [
     (StateSnapshot, {"pc_online": True, "volume": 30, "rev": 4}),
     (StatePatch, {"volume": 40, "rev": 5}),
     (StateSync, {}),
+    (StateSync, {"relay_info": True}),
+    (RelayInfo, {"features": ["unicast", "agent_subprotocol"]}),
     (
         Presence,
         {

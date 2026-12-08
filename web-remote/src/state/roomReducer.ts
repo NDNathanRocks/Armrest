@@ -1,4 +1,4 @@
-import type { Bookmark, LicenseState } from "../contracts.gen";
+import type { AgentInfo, Bookmark, LicenseState } from "../contracts.gen";
 import type { DevicePresence, Incoming, NowPlaying, TimerInfo, VoicePrefs } from "../protocol";
 
 /**
@@ -32,6 +32,8 @@ export interface RoomSnapshot {
   update_available: string | null;
   /** Trial days left or "expired"; null once paid (and from a PC older than 1.0.0). */
   license: LicenseState | null;
+  /** Which agent runs this TV and what it can do (0.8.0+; null: an older Windows PC). */
+  agent: AgentInfo | null;
   rev: number;
 }
 
@@ -140,6 +142,7 @@ export const emptyRoom: RoomSnapshot = {
   daemon_version: "",
   update_available: null,
   license: null,
+  agent: null,
   rev: 0,
 };
 

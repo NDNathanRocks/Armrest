@@ -1,0 +1,131 @@
+import type { AgentInfo } from "../contracts.gen";
+import type { QuickAction } from "../protocol";
+import { versionAtLeast } from "./version";
+
+/** What the TV's agent can do (contracts.py Capability). */
+export type Capability = NonNullable<AgentInfo["capabilities"]>[number];
+export type AgentKind = AgentInfo["kind"];
+
+/**
+ * The phone does not care which agent runs the TV (Windows app, Mac app or the browser
+ * extension), only what it can do. Agents since 0.8.0 list that; an older Windows PC sends no
+ * list, so it is worked out from its version, exactly as the phone did before.
+ */
+export interface Abilities {
+  kind: AgentKind;
+  name: string;
+  has: (cap: Capability) => boolean;
+  /** A whole-computer feature this agent lacks but the desktop app has: say where to get it. */
+  needsApp: (cap: Capability) => boolean;
+  /** For finer gates inside a capability on PCs before 0.8.0 (they list nothing). */
+  atLeast: (version: string) => boolean;
+}
+
+/** Only the desktop app can do these: on the extension the phone says "Get the Armrest app". */
+const WHOLE_COMPUTER: ReadonlySet<Capability> = new Set<Capability>([
+  "touchpad",
+  "keyboard",
+  "system_volume",
+  "app_media",
+  "power",
+  "display_sleep",
+  "assistant",
+  "voice_audio",
+  "voice_replies",
+]);
+
+// The version each feature first shipped in, for Windows PCs before 0.8.0 (no capability list).
+const LEGACY: readonly (readonly [Capability, string])[] = [
+  ["media", "0"],
+  ["system_volume", "0"],
+  ["tabs", "0"],
+  ["fullscreen", "0"],
+  ["subtitles", "0"],
+  ["skip_ad", "0"],
+  ["scroll", "0"],
+  ["assistant", "0"],
+  ["voice_audio", "0"],
+  ["voice_replies", "0"],
+  ["touchpad", "0"],
+  ["keyboard", "0"],
+  ["display_sleep", "0"],
+  ["tv_qr", "0"],
+  ["bookmarks", "0"],
+  ["timers", "0"],
+  ["adblock", "0"],
+  ["panic", "0"],
+  ["sliders", "0.3.0"],
+  ["apps", "0.4.0"],
+  ["speed", "0.4.0"],
+  ["power", "0.6.0"],
+  ["share", "0.6.0"],
+  ["app_media", "0.6.0"],
+  ["invite", "0.8.0"],
+];
+
+export function legacyCapabilities(version: string): Set<Capability> {
+  // Before the PC answers (no version yet) assume the basics, so the remote does not flash empty.
+  const known = /^\d/.test(version);
+  return new Set(LEGACY.filter(([, since]) => since === "0" || (known && versionAtLeast(version, since))).map(([cap]) => cap));
+}
+
+export function abilitiesOf(room: { agent?: AgentInfo | null; daemon_version: string }): Abilities {
+  const agent = room.agent;
+  const caps: Set<string> = agent ? new Set(agent.capabilities ?? []) : legacyCapabilities(room.daemon_version);
+  const kind: AgentKind = agent?.kind ?? "windows";
+  return {
+    kind,
+    name: agent?.name ?? "",
+    has: (cap) => caps.has(cap),
+    needsApp: (cap) => kind === "extension" && WHOLE_COMPUTER.has(cap) && !caps.has(cap),
+    atLeast: (version) => agent != null || versionAtLeast(room.daemon_version, version),
+  };
+}
+
+/** Old PCs (and tests) that only know a version. */
+export const legacyAbilities = (version: string): Abilities => abilitiesOf({ daemon_version: version });
+
+/** The capability a button needs; buttons every agent understands need none. */
+export function actionCapability(action: QuickAction): Capability | null {
+  switch (action) {
+    case "sleep_display":
+      return "display_sleep";
+    case "show_qr":
+      return "tv_qr";
+    case "panic":
+      return "panic";
+    case "fullscreen":
+    case "exit_fullscreen":
+      return "fullscreen";
+    case "subtitles":
+      return "subtitles";
+    case "skip_ad":
+      return "skip_ad";
+    case "scroll_up":
+    case "scroll_down":
+      return "scroll";
+    case "back":
+    case "forward":
+    case "reload":
+    case "new_tab":
+    case "next_tab":
+    case "prev_tab":
+    case "close_tab":
+    case "duplicate_tab":
+      return "tabs";
+    case "pc_lock":
+    case "pc_sleep":
+    case "pc_shutdown":
+    case "pc_cancel_shutdown":
+      return "power";
+    case "open_url":
+      return "share";
+    case "invite":
+      return "invite";
+    case "volume_set":
+    case "seek_to":
+      return "sliders";
+    default:
+      return null;
+  }
+}

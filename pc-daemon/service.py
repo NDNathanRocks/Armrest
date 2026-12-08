@@ -11,6 +11,7 @@ import base64
 import binascii
 import contextlib
 import logging
+import re
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -19,6 +20,7 @@ from typing import Any, Literal, Protocol
 from pydantic import BaseModel
 
 from agent.graph import AgentRunner
+from capabilities import desktop_agent
 from command_queue import CommandQueue, CommandRequest, Priority, SubmitAck
 from contracts import (
     PHONE_TO_SERVER_TYPES,
@@ -99,6 +101,11 @@ class RoomStateStore:
         patch = {k: _plain(v) for k, v in changed.items()} | {"rev": rev}
         self._bus.publish(envelope(StatePatch, self._room_id, patch))
         return True
+
+
+def _addressable(device_id: str) -> bool:
+    """A relay device id ("dev-..."): "to" must match the contract's pattern."""
+    return bool(re.fullmatch(r"[A-Za-z0-9_-]{1,64}", device_id))
 
 
 def _plain(value: Any) -> Any:
@@ -198,7 +205,11 @@ class CommandService:
         self.remote_input_enabled = remote_input
         self.licence: LicenceGate | None = None  # set by main; None = always licensed (tests)
         self.roles = RoleStore(None)  # owner/guest phones; main gives it a file
-        self.state.update(remote_input=remote_input, daemon_version=__version__)
+        self.state.update(
+            remote_input=remote_input,
+            daemon_version=__version__,
+            agent=desktop_agent(tv_overlay=False),  # main turns tv_qr on with the overlay
+        )
         self._stt_slots = asyncio.Semaphore(MAX_CONCURRENT_STT)
         self._devices: dict[str, DevicePresence] = {}
         self._cloud_devices: list[DevicePresence] = []
@@ -211,6 +222,9 @@ class CommandService:
         # "Hand the remote to a friend": the live pairing code and its seconds left, or None
         # while the relay has not confirmed a fresh one. Set by main (pair_codes.PairCodes).
         self.invite_code: Callable[[], tuple[str, int] | None] | None = None
+        # The relay can address one phone (relay.info "unicast", 0.8.0+): then an invite code goes
+        # to the phone that asked only. Set by the relay client on every (re)connect.
+        self.relay_unicast = False
         self.on_qr_toggle: Callable[[], bool] | None = None  # set when a TV overlay exists
         self.on_open_ui: Callable[[str], None] | None = None  # opens the PC Control Center
         self._bg: set[asyncio.Task[None]] = set()
@@ -584,10 +598,14 @@ class CommandService:
             return [self._error("guest", "Only the TV owner's phones can invite someone.")]
         if not self._limiter.allow(device_id):
             return [self._error("rate_limited", "Slow down", retryable=True)]
-        # The relay sends every PC reply to every phone in the room. Owners could read the TV's
-        # code anyway; a guest must not, or it could pair again as an owner. So through the relay
-        # no code goes out while a guest is connected. (On the LAN a reply reaches only its asker.)
-        if any(d.online and self.roles.role(d.device_id) == "guest" for d in self._cloud_devices):
+        # An older relay sends every PC reply to every phone in the room. Owners could read the
+        # TV's code anyway; a guest must not, or it could pair again as an owner. So through such
+        # a relay no code goes out while a guest is connected. A 0.8.0+ relay delivers the reply
+        # to the asker only ("to"), and on the LAN a reply only ever reaches its asker.
+        guest_online = any(
+            d.online and self.roles.role(d.device_id) == "guest" for d in self._cloud_devices
+        )
+        if guest_online and not self.relay_unicast:
             return [
                 self._error(
                     "guest_present",
@@ -609,7 +627,8 @@ class CommandService:
                 tier_used="os",
                 invite=Invite(code=code, expires_s=expires_s),
             )
-        return [envelope(CmdResult, self.room_id, payload)]
+        reply = envelope(CmdResult, self.room_id, payload)
+        return [reply.model_copy(update={"to": device_id}) if _addressable(device_id) else reply]
 
     def _publish_result(self, command_id: str, ok: bool, message: str) -> None:
         self.bus.publish(

@@ -20,7 +20,6 @@ from contracts import (
     CmdButtonPayload,
     CmdText,
     CmdTextPayload,
-    Empty,
     ErrorMsg,
     StateSync,
     envelope,
@@ -263,7 +262,7 @@ async def test_an_expired_trial_refuses_commands_but_buy_still_works(env: AgentE
     assert gate.bought == 1
     results = [json.loads(e.data) for e in bus.replay_since(0) if e.type == "cmd.result"]
     assert results[-1]["payload"]["ok"] and "Store" in results[-1]["payload"]["message"]
-    sync = await service.handle_envelope(envelope(StateSync, "r1", Empty()), "phone-1")
+    sync = await service.handle_envelope(envelope(StateSync, "r1", {}), "phone-1")
     assert sync[0].type == "state.snapshot"  # phones still see the TV
     gate.allowed = True
     assert await service.handle_envelope(text, "phone-1") == []  # bought: accepted again

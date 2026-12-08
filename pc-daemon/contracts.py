@@ -139,6 +139,49 @@ class LicenseState(_Model):
     days_left: int | None = None
 
 
+AgentKind = Literal["windows", "mac", "extension"]
+# What an agent can do; the phone shows a control only when its capability is listed. Unknown
+# names from a newer agent are ignored by an older phone. Keep in step with
+# web-remote/src/utils/capabilities.ts (the legacy set for PCs that send no list).
+Capability = Literal[
+    "media",  # play/pause, seek, next/prev in the TV browser
+    "sliders",  # volume and timeline sliders
+    "system_volume",  # volume is the computer's (else the page's)
+    "app_media",  # Spotify, Apple Music & co, not only the browser
+    "apps",  # the streaming apps row (open YouTube, Netflix ...)
+    "tabs",  # new/next/previous/close/duplicate tab, back/forward/reload
+    "fullscreen",
+    "subtitles",
+    "speed",
+    "skip_ad",
+    "scroll",
+    "share",  # open_url: "Share to TV" and the Open a link box
+    "assistant",  # free-form requests understood by the AI (else fixed phrases only)
+    "voice_audio",  # recorded speech is sent to the agent (else on-device dictation only)
+    "voice_replies",  # spoken replies on the TV
+    "touchpad",  # the whole computer's pointer
+    "keyboard",  # the whole computer's keyboard
+    "page_pointer",  # a pointer inside the browser tab only
+    "page_keyboard",  # typing into the browser tab only
+    "power",  # lock, sleep, shut down
+    "display_sleep",
+    "tv_qr",  # show/hide the QR code on the TV
+    "invite",  # hand the remote to a friend
+    "bookmarks",
+    "timers",
+    "adblock",
+    "panic",
+]
+
+
+class AgentInfo(_Model):
+    """Which kind of agent this TV runs, and what it can do (PC 0.8.0+, every agent)."""
+
+    kind: AgentKind
+    name: str = Field(default="", max_length=60)  # "Chrome on Mac", "Armrest for Windows"
+    capabilities: list[Capability] = Field(default_factory=list, max_length=64)
+
+
 class RoomState(_Model):
     pc_online: bool = False
     mode: Literal["cloud", "lan"] = "cloud"
@@ -156,6 +199,7 @@ class RoomState(_Model):
     browser: BrowserState = Field(default_factory=BrowserState)
     bookmarks: list[Bookmark] = Field(default_factory=list, max_length=100)
     license: LicenseState | None = None
+    agent: AgentInfo | None = None  # absent: a Windows PC older than 0.8.0 (phone uses the version)
     rev: int = 0
 
 
@@ -355,6 +399,9 @@ class _EnvelopeBase(_Model):
     room_id: str
     from_: str = Field(alias="from")
     reply_to: str | None = None
+    # PC -> relay (relay 0.8.0+, see RelayInfo): deliver to this phone only, not the whole room.
+    # An older relay ignores it and sends to every phone, so only rely on it after relay.info.
+    to: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_-]{1,64}$")
 
 
 class PairRequest(_EnvelopeBase):
@@ -439,9 +486,29 @@ class StatePatch(_EnvelopeBase):
     payload: dict[str, Any]
 
 
+class StateSyncPayload(_Model):
+    # An agent's hello asks the relay what it supports (answered with relay.info, 0.8.0+);
+    # phones send {}.
+    relay_info: bool = False
+
+
 class StateSync(_EnvelopeBase):
     type: Literal["state.sync"] = "state.sync"
-    payload: Empty = Field(default_factory=Empty)
+    payload: StateSyncPayload = Field(default_factory=StateSyncPayload)
+
+
+RelayFeature = Literal["unicast", "agent_subprotocol"]
+
+
+class RelayInfoPayload(_Model):
+    """Relay -> agent: what this relay can do. Unknown names are ignored (newer relays)."""
+
+    features: list[str] = Field(default_factory=list, max_length=32)
+
+
+class RelayInfo(_EnvelopeBase):
+    type: Literal["relay.info"] = "relay.info"
+    payload: RelayInfoPayload
 
 
 class Presence(_EnvelopeBase):
@@ -522,6 +589,7 @@ Message = Annotated[
     | StateSnapshot
     | StatePatch
     | StateSync
+    | RelayInfo
     | Presence
     | RoomKey
     | RoomDelete

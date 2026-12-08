@@ -1,4 +1,6 @@
 import { LICENCES_URL, PRIVACY_URL, SUPPORT_URL, TERMS_URL } from "../brand";
+import type { Abilities, Capability } from "../utils/capabilities";
+import { GetTheApp } from "./GetTheApp";
 import { useEffect, useRef, useState } from "react";
 import type { Tv } from "../utils/tvs";
 import type { VoicePrefs } from "../protocol";
@@ -67,6 +69,8 @@ interface Props {
   portraitLock?: { enabled: boolean; choose: (on: boolean) => void };
   /** Show the invite QR on this phone (owners of a 0.8.0+ PC; absent = not offered). */
   onInvite?: () => void;
+  /** What the TV's agent can do; absent: everything (an older PC, and tests). */
+  abilities?: Abilities;
 }
 
 export type PowerAction = "pc_lock" | "pc_sleep" | "pc_shutdown" | "pc_cancel_shutdown";
@@ -150,7 +154,10 @@ export function SettingsSheet({
   lockScreen,
   portraitLock,
   onInvite,
+  abilities,
 }: Props) {
+  const has = (cap: Capability) => abilities?.has(cap) ?? true;
+  const agentLabel = abilities?.name || "PC app";
   const closeRef = useRef<HTMLButtonElement>(null);
   const [addingTv, setAddingTv] = useState(false);
   useEffect(() => {
@@ -178,6 +185,7 @@ export function SettingsSheet({
           </p>
         ) : (
           <>
+        {has("voice_replies") && (
         <section aria-labelledby="voice-h" className="space-y-3">
           <div className="flex items-center gap-3 rounded-2xl bg-surface p-4 ring-1 ring-line">
             <div className="min-w-0 flex-1">
@@ -265,7 +273,9 @@ export function SettingsSheet({
             </>
           )}
         </section>
+        )}
 
+        {has("adblock") && (
         <section aria-labelledby="web-h" className="mt-6 space-y-3">
           <div className="flex items-center gap-3 rounded-2xl bg-surface p-4 ring-1 ring-line">
             <div className="min-w-0 flex-1">
@@ -285,7 +295,9 @@ export function SettingsSheet({
             />
           </div>
         </section>
+        )}
 
+        {has("tv_qr") && (
         <section aria-labelledby="qr-h" className="mt-6 space-y-2">
           <h3 id="qr-h" className="text-xs font-semibold uppercase tracking-wide text-zinc-500">
             QR code on the TV
@@ -324,8 +336,14 @@ export function SettingsSheet({
             Reset QR code
           </button>
         </section>
+        )}
 
         {onPower && <PowerSection disabled={disabled} onPower={onPower} />}
+        {!onPower && abilities?.needsApp("power") && (
+          <div className="mt-6">
+            <GetTheApp compact detail="Lock, sleep and shut down the computer from this phone." />
+          </div>
+        )}
           </>
         )}
 
@@ -393,7 +411,7 @@ export function SettingsSheet({
           <h3 className="mb-2 text-sm font-medium text-zinc-300">App</h3>
           <ResetCache />
           <p className="mt-1.5 px-1 text-xs text-muted">
-            {version ? `PC app ${version}. ` : ""}Reloads the newest version of this page. You stay paired and keep your favourites.
+            {version ? `${agentLabel} ${version}. ` : ""}Reloads the newest version of this page. You stay paired and keep your favourites.
           </p>
         </section>
 

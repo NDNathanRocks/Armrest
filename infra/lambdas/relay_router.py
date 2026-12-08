@@ -17,6 +17,7 @@ from common.models import (
     IDEMPOTENT_TYPES,
     PC_BROADCAST_TYPES,
     PHONE_TYPES,
+    RELAY_FEATURES,
     VETTED_FOLLOWUP_TYPES,
     EnvelopeError,
     build,
@@ -72,10 +73,16 @@ def handler(event: dict[str, Any], context: Any = None) -> dict[str, Any]:
 def _from_pc(store: Store, gw: Gateway, conn_id: str, room_id: str, msg: dict[str, Any]) -> None:
     kind = msg["type"]
     if kind in PC_BROADCAST_TYPES:
+        to = msg.get("to")
+        if to is not None and (not isinstance(to, str) or not DEVICE_ID_RE.match(to)):
+            _error(gw, conn_id, room_id, "bad_message", "to: a device id", reply_to=msg["id"])
+            return  # never fall back to the whole room: it may be meant for one phone only
         phones = [
             c["connection_id"]
             for c in store.list_connections(room_id)
-            if c.get("role") == "phone" and c.get("authed")
+            if c.get("role") == "phone"
+            and c.get("authed")
+            and (to is None or c.get("device_id") == to)
         ]
         gw.broadcast(phones, stamp_sender(msg, room_id, "pc"))
     elif kind == "state.sync":  # the PC's hello after (re)connecting
@@ -85,6 +92,10 @@ def _from_pc(store: Store, gw: Gateway, conn_id: str, room_id: str, msg: dict[st
             build("room.key", room_id, {"key": key, "key_id": auth.key_id(key)}, msg["id"]),
         )
         gw.send(conn_id, presence_message(store, room_id))
+        if msg["payload"].get("relay_info") is True:  # older PCs do not ask, and would not parse it
+            gw.send(
+                conn_id, build("relay.info", room_id, {"features": list(RELAY_FEATURES)}, msg["id"])
+            )
     elif kind == "device.revoke":
         _revoke(store, gw, conn_id, room_id, msg)
     elif kind == "room.delete":

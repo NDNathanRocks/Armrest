@@ -2,6 +2,9 @@
 
 PC:    ?room=<id>&role=pc  + headers  Authorization: Bearer <pc_key>, X-Room-Secret-Hash: <sha256>
        The first PC to present a new room id registers it (trust on first use).
+       A browser extension cannot set headers, so it offers WebSocket subprotocols instead:
+       Sec-WebSocket-Protocol: armrest.v1, k.<pc_key>, h.<sha256>. The answer names armrest.v1
+       only (a browser refuses a handshake that does not echo one of its offers).
 Phone: ?room=<id>&token=<device JWT>      (returning device)
        ?room=<id>&pair=1                  (new device; must then send pair.request)
        ?code=<8-char code>&pair=1         (new device that typed the TV's code: the code names
@@ -34,11 +37,25 @@ NEW_ROOMS_PER_HOUR = int(os.environ.get("NEW_ROOMS_PER_HOUR", "5"))
 # never a guessing run.
 CODE_TRIES_PER_10_MIN = int(os.environ.get("CODE_TRIES_PER_10_MIN", "10"))
 CODE_RE = re.compile(r"^[A-HJ-NP-Z2-9]{8}$")  # pc-daemon/pair_codes.py ALPHABET
+SUBPROTOCOL = "armrest.v1"
 
 
 def _reject(status: int, reason: str) -> dict[str, Any]:
     log.info("connect rejected: %s", reason)
     return {"statusCode": status, "body": reason}
+
+
+def _agent_credentials(headers: dict[str, str]) -> tuple[str, str, bool]:
+    """(pc_key, secret_hash, by_subprotocol): from headers, or from a browser's subprotocols."""
+    bearer = headers.get("authorization", "")
+    if bearer.lower().startswith("bearer "):
+        return bearer[7:], headers.get("x-room-secret-hash", ""), False
+    offered = [p.strip() for p in headers.get("sec-websocket-protocol", "").split(",")]
+    if SUBPROTOCOL not in offered:
+        return "", "", False
+    key = next((p[2:] for p in offered if p.startswith("k.")), "")
+    secret_hash = next((p[2:] for p in offered if p.startswith("h.")), "")
+    return key, secret_hash, True
 
 
 def _source_ip(event: dict[str, Any]) -> str | None:
@@ -66,9 +83,7 @@ def handler(event: dict[str, Any], context: Any = None) -> dict[str, Any]:
         return _connect_with_code(store, connection_id, code, ip)
 
     if role == "pc":
-        bearer = headers.get("authorization", "")
-        pc_key = bearer[7:] if bearer.lower().startswith("bearer ") else ""
-        secret_hash = headers.get("x-room-secret-hash", "")
+        pc_key, secret_hash, by_subprotocol = _agent_credentials(headers)
         if not pc_key or not HEX64_RE.match(secret_hash):
             return _reject(401, "missing pc credentials")
         pc_key_hash = auth.sha256_hex(pc_key)
@@ -91,6 +106,8 @@ def handler(event: dict[str, Any], context: Any = None) -> dict[str, Any]:
         if previous and previous != connection_id:
             gateway.close(previous)  # one PC per room: the newer connection wins
         broadcast_presence(store, gateway, room_id, frozenset({connection_id}))
+        if by_subprotocol:
+            return {"statusCode": 200, "headers": {"Sec-WebSocket-Protocol": SUBPROTOCOL}}
         return {"statusCode": 200}
 
     if role != "phone":

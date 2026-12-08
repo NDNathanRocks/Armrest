@@ -1,4 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { legacyAbilities } from "../utils/capabilities";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "../App";
 import { Favorites } from "../components/Favorites";
@@ -180,7 +181,7 @@ describe("favourites", () => {
   it("shows 8 slots, sends the pressed one and edits through the picker", () => {
     const onSend = vi.fn();
     const onChange = vi.fn();
-    render(<Favorites daemonVersion="0.4.0" slots={[...DEFAULT_FAVORITES]} connected keysAllowed onSend={onSend} onChange={onChange} />);
+    render(<Favorites abilities={legacyAbilities("0.4.0")} slots={[...DEFAULT_FAVORITES]} connected keysAllowed onSend={onSend} onChange={onChange} />);
     fireEvent.click(screen.getByRole("button", { name: "Mute" }));
     expect(onSend).toHaveBeenCalledWith(expect.objectContaining({ id: "mute" }));
 
@@ -193,7 +194,7 @@ describe("favourites", () => {
 
   it("an empty slot offers the picker, and Remove empties a slot", () => {
     const onChange = vi.fn();
-    render(<Favorites daemonVersion="0.4.0" slots={["mute", null, null, null, null, null, null, null]} connected keysAllowed onSend={() => undefined} onChange={onChange} />);
+    render(<Favorites abilities={legacyAbilities("0.4.0")} slots={["mute", null, null, null, null, null, null, null]} connected keysAllowed onSend={() => undefined} onChange={onChange} />);
     fireEvent.click(screen.getByRole("button", { name: "Add a favourite to slot 2" }));
     expect(screen.getByRole("dialog", { name: "Choose a favourite" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "F5" }));
@@ -205,9 +206,9 @@ describe("favourites", () => {
   });
 
   it("disables everything when disconnected, and key buttons when remote input is off", () => {
-    const { rerender } = render(<Favorites daemonVersion="0.4.0" slots={["mute", "key_f11"]} connected={false} keysAllowed onSend={() => undefined} onChange={() => undefined} />);
+    const { rerender } = render(<Favorites abilities={legacyAbilities("0.4.0")} slots={["mute", "key_f11"]} connected={false} keysAllowed onSend={() => undefined} onChange={() => undefined} />);
     expect(screen.getByRole("button", { name: "Mute" })).toBeDisabled();
-    rerender(<Favorites daemonVersion="0.4.0" slots={["mute", "key_f11"]} connected keysAllowed={false} onSend={() => undefined} onChange={() => undefined} />);
+    rerender(<Favorites abilities={legacyAbilities("0.4.0")} slots={["mute", "key_f11"]} connected keysAllowed={false} onSend={() => undefined} onChange={() => undefined} />);
     expect(screen.getByRole("button", { name: "Mute" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "Full screen (F11)" })).toBeDisabled();
   });
@@ -216,7 +217,7 @@ describe("favourites", () => {
     const onSend = vi.fn();
     const onChange = vi.fn();
     const slots = ["mute", null, null, null, null, null, null, null];
-    const { unmount } = render(<Favorites daemonVersion="0.4.0" slots={slots} connected keysAllowed onSend={onSend} onChange={onChange} />);
+    const { unmount } = render(<Favorites abilities={legacyAbilities("0.4.0")} slots={slots} connected keysAllowed onSend={onSend} onChange={onChange} />);
     fireEvent.click(screen.getByRole("button", { name: "Add a favourite to slot 2" }));
     fireEvent.click(screen.getByRole("button", { name: /New button/ }));
     fireEvent.click(screen.getByRole("button", { name: "Ctrl" }));
@@ -234,7 +235,7 @@ describe("favourites", () => {
     expect(loadFavorites().slice(0, 2)).toEqual(["mute", id]); // a custom id survives a reload
     unmount();
 
-    render(<Favorites daemonVersion="0.4.0" slots={["mute", id]} connected keysAllowed onSend={onSend} onChange={onChange} />);
+    render(<Favorites abilities={legacyAbilities("0.4.0")} slots={["mute", id]} connected keysAllowed onSend={onSend} onChange={onChange} />);
     fireEvent.click(screen.getByRole("button", { name: "Reopen tab" }));
     expect(onSend).toHaveBeenCalledWith(expect.objectContaining({ send: { kind: "key", key: "t", mods: ["ctrl", "shift"] } }));
 
@@ -248,7 +249,7 @@ describe("favourites", () => {
   it("saves a command as a button: it sends the words like the command bar, even without keys", () => {
     const onSend = vi.fn();
     const onChange = vi.fn();
-    render(<Favorites daemonVersion="0.6.0" slots={[null]} connected keysAllowed={false} onSend={onSend} onChange={onChange} />);
+    render(<Favorites abilities={legacyAbilities("0.6.0")} slots={[null]} connected keysAllowed={false} onSend={onSend} onChange={onChange} />);
     fireEvent.click(screen.getByRole("button", { name: "Add a favourite to slot 1" }));
     fireEvent.click(screen.getByRole("button", { name: /New button/ }));
     fireEvent.click(screen.getByRole("button", { name: "Command" }));
@@ -260,7 +261,7 @@ describe("favourites", () => {
     const id = made[0]!.id;
     expect(onChange).toHaveBeenCalledWith([id]);
     cleanup();
-    render(<Favorites daemonVersion="0.6.0" slots={[id]} connected keysAllowed={false} onSend={onSend} onChange={onChange} />);
+    render(<Favorites abilities={legacyAbilities("0.6.0")} slots={[id]} connected keysAllowed={false} onSend={onSend} onChange={onChange} />);
     fireEvent.click(screen.getByRole("button", { name: "Movie night" })); // enabled: it is words, not keys
     expect(onSend).toHaveBeenCalledWith(expect.objectContaining({ send: { kind: "text", text: "volume 30 and fullscreen" } }));
   });
@@ -287,7 +288,7 @@ describe("favourites", () => {
   it("My buttons: the add tile appends a slot, Remove takes the slot away", () => {
     const onChange = vi.fn();
     const slots = [...DEFAULT_KEY_FAVORITES, "mute"];
-    render(<Favorites title="My buttons" growable daemonVersion="0.6.0" slots={slots} connected keysAllowed onSend={() => undefined} onChange={onChange} />);
+    render(<Favorites title="My buttons" growable abilities={legacyAbilities("0.6.0")} slots={slots} connected keysAllowed onSend={() => undefined} onChange={onChange} />);
     expect(screen.getByRole("button", { name: "Mute" })).toBeInTheDocument(); // the ninth slot shows
     fireEvent.click(screen.getByRole("button", { name: "Add a button" }));
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
@@ -313,7 +314,7 @@ describe("favourites", () => {
   });
 
   it("hides buttons an older PC cannot do, and greys them if already placed", () => {
-    render(<Favorites daemonVersion="0.3.0" slots={["exit_fullscreen", null]} connected keysAllowed onSend={() => undefined} onChange={() => undefined} />);
+    render(<Favorites abilities={legacyAbilities("0.3.0")} slots={["exit_fullscreen", null]} connected keysAllowed onSend={() => undefined} onChange={() => undefined} />);
     expect(screen.getByRole("button", { name: "Exit fullscreen" })).toBeDisabled();
     fireEvent.click(screen.getByRole("button", { name: "Add a favourite to slot 2" }));
     expect(screen.queryByRole("button", { name: "Duplicate tab" })).not.toBeInTheDocument();

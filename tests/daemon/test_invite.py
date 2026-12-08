@@ -150,3 +150,18 @@ def test_losing_owner_rights_replaces_the_code(env: AgentEnv, tmp_path: Path) ->
     service.revoke_device("p2")
     current = codes.invite(need_relay=False)
     assert current is not None and current[0] == "CCCC4444"
+
+
+async def test_a_relay_that_can_address_one_phone_gets_the_code_even_with_a_guest(
+    env: AgentEnv, tmp_path: Path
+) -> None:
+    service = service_for(env, tmp_path)
+    service.invite_code = lambda: ("K7QM4XPA", 540)
+    service.set_role("g1", "guest")
+    service.set_cloud_devices(
+        [DevicePresence(device_id="g1", name="Guest", online=True, last_seen=0)]
+    )
+    service.relay_unicast = True
+    (reply,) = await service.handle_envelope(invite_msg(), "dev-owner")
+    assert isinstance(reply, CmdResult) and reply.payload.invite is not None
+    assert reply.to == "dev-owner"  # the relay delivers it to the asker only

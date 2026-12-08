@@ -22,6 +22,7 @@ from contracts import (
     ErrorMsg,
     PairCodeOk,
     Presence,
+    RelayInfo,
     RoomDeleted,
     RoomKey,
     StateSync,
@@ -67,6 +68,7 @@ class FakeRelay:
     room_key: str = "relay-issued-room-key"
     confirm_delete: bool = True
     knows_codes: bool = True
+    features: list[str] | None = None  # relay.info answer (None: a relay before 0.8.0)
 
     async def handler(self, ws: ServerConnection) -> None:
         self.connections.append(ws)
@@ -77,6 +79,9 @@ class FakeRelay:
                 if msg["type"] == "state.sync":  # PC hello -> key + presence, like relay_router
                     key = envelope(RoomKey, msg["room_id"], {"key": self.room_key, "key_id": "k1"})
                     await ws.send(dump_message(key))
+                    if self.features is not None and msg["payload"].get("relay_info"):
+                        info = envelope(RelayInfo, msg["room_id"], {"features": self.features})
+                        await ws.send(dump_message(info))
                 elif msg["type"] == "room.delete" and self.confirm_delete:
                     done = envelope(RoomDeleted, msg["room_id"], {}, reply_to=msg["id"])
                     await ws.send(dump_message(done))
@@ -196,6 +201,19 @@ async def test_handshake_credentials_hello_and_snapshot(rig: Rig, relay: FakeRel
     )  # never sent raw
     assert relay.types()[:2] == ["state.sync", "state.snapshot"]  # hello first, then full state
     assert rig.statuses == ["up"]
+
+
+async def test_the_hello_asks_what_the_relay_supports(rig: Rig, relay: FakeRelay) -> None:
+    await until(lambda: "state.snapshot" in relay.types())
+    assert relay.received[0]["payload"] == {"relay_info": True}
+    assert rig.service.relay_unicast is False  # an older relay never answers: assume broadcast
+
+
+async def test_a_relay_that_can_address_one_phone_says_so(rig: Rig, relay: FakeRelay) -> None:
+    await until(lambda: "state.snapshot" in relay.types())
+    relay.features = ["unicast", "agent_subprotocol", "something_newer"]
+    await relay.connections[0].close()  # reconnects and says hello again
+    await until(lambda: rig.service.relay_unicast)
 
 
 async def test_room_key_from_relay_is_persisted(rig: Rig, relay: FakeRelay) -> None:
