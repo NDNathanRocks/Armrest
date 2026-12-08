@@ -50,6 +50,8 @@ def _spawn_edge(edge_path: Path, profile_dir: Path, port: int) -> None:
     subprocess.Popen(  # fixed argv, no shell
         build_edge_command(edge_path, profile_dir, port),
         creationflags=flags,
+        # a Mac or Linux: its own session, so the TV browser outlives an app restart like on Windows
+        start_new_session=sys.platform != "win32",
         stdin=subprocess.DEVNULL,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,

@@ -1,11 +1,11 @@
 """Opt-in crash reports (Sentry). Off unless the user turns them on (ARMREST_CRASH_REPORTS=true).
 
 What is sent: the error type, the code lines it went through (file and function names of this
-app), the app version and channel, and Windows' version. What is never sent: the PC or user name,
-the IP address (Sentry is told not to keep it), local variables, log lines, what is playing, web
-addresses, emails or anything that looks like a key or token (scrubbed below, also from the error
-text itself). Reports go to the free Sentry plan; when its monthly quota is used up the extra
-reports are dropped, never billed.
+app), the app version and channel, and the operating system's version. What is never sent: the
+computer or user name, the IP address (Sentry is told not to keep it), local variables, log lines,
+what is playing, web addresses, emails or anything that looks like a key or token (scrubbed below,
+also from the error text itself). Reports go to the free Sentry plan; when its monthly quota is
+used up the extra reports are dropped, never billed.
 """
 
 from __future__ import annotations
