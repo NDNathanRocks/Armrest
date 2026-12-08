@@ -1,6 +1,8 @@
 # Install guide
 
-This gets Armrest running on a Windows PC that's connected to your TV, and pairs your phone to it.
+This gets Armrest running on the computer that's connected to your TV, and pairs your phone to it. Most of this
+guide is about the Windows app; the [Mac app](#option-c-the-mac-app) and the
+[browser extension](#option-d-the-browser-extension) have their own sections and pair the same way.
 Time needed: about 10 minutes, plus a few more the first time voice is used (it downloads a speech model).
 
 ## What you need
@@ -32,6 +34,37 @@ Time needed: about 10 minutes, plus a few more the first time voice is used (it 
 2. Double-click `Armrest\Armrest.exe`. Same as steps 4-6 above.
 
 To start it at login, put a shortcut to `Armrest.exe` in `shell:startup` (press Win+R and type that).
+
+## Option C: the Mac app
+
+You need macOS 12 or later (Apple silicon or Intel) with **Google Chrome**, **Microsoft Edge** or **Brave**.
+
+1. Download **Armrest-x.y.z.dmg**, open it and drag **Armrest** to **Applications**. Open it from Applications.
+   It's signed and notarized by Apple, so it opens without a warning.
+2. Armrest lives in the **menu bar** (a small TV icon), not the Dock. A short welcome window walks you through setup.
+3. **Let your phone use this Mac:** click **Allow in System Settings**, then switch **Armrest** on in Privacy &
+   Security > Accessibility. This is what lets the touchpad, keyboard and Lock work. Buttons, media and voice work
+   without it, and the Status page shows an **Allow** button if it is ever turned off.
+4. Leave **Start Armrest when I log in** ticked if this Mac lives next to the TV (you can change it later in System
+   Settings > General > Login Items).
+5. The TV browser opens (Chrome, or Edge or Brave if that's what you have): sign in to your streaming sites once.
+6. The first time you ask for Spotify or Music, macOS asks whether Armrest may control it: choose **OK**.
+
+The room's secrets are kept with a key in your login Keychain. Updates arrive through the menu bar's **Check for
+Updates...** (and automatically once a day); your settings and paired phones stay.
+
+## Option D: the browser extension
+
+For any computer with **Chrome, Edge, Brave or Arc** (Windows, Mac, Linux, ChromeOS). It controls that browser:
+media, volume, seek, subtitles, fullscreen, tabs, search and saved pages. The Windows and Mac app add the whole
+computer (Spotify, the computer's volume, lock and sleep, the full assistant).
+
+1. Install **Armrest** from the Chrome Web Store (Chrome, Brave, Arc) or Microsoft Edge Add-ons.
+2. The setup page opens. Click **Allow** so Armrest can control the videos you play.
+3. Scan the QR code with your phone. (Later: the Armrest toolbar button shows it again, and **Show on the TV** puts it
+   full screen.)
+4. Optional: switch on **Typing and clicks** to use the phone's touchpad and keyboard inside the TV's tab. While you
+   use them, the browser shows a bar saying Armrest "started debugging this browser": that is this feature.
 
 ## Pair your phone
 

@@ -30,7 +30,9 @@ def build(root: Path, binary: bytes, *, extra: str | None = None) -> Path:
     (app / "Contents" / "Frameworks" / "Qt.framework" / "Qt").write_bytes(FAT)
     (app / "Contents" / "Info.plist").write_text("<plist/>")
     (app / "Contents" / "Resources").mkdir()
-    (app / "Contents" / "Resources" / "base_library.zip").write_bytes(b"PK" + binary)  # differs per build
+    (app / "Contents" / "Resources" / "base_library.zip").write_bytes(
+        b"PK" + binary
+    )  # differs per build
     # frameworks use symlinks; Windows only makes them with developer mode on
     with contextlib.suppress(OSError):
         os.symlink("Qt.framework/Qt", app / "Contents" / "Frameworks" / "QtLink")

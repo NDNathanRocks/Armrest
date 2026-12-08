@@ -1,6 +1,7 @@
 # Armrest
 
-**Your PC, within arm's reach.** Turn any phone into the remote for the Windows PC on your TV.
+**Your computer, within arm's reach.** Turn any phone into the remote for the computer on your TV: Windows, Mac, or
+any browser with the Armrest extension.
 
 <p align="center">
   <img src="docs/store/phone-remote-medium.png" alt="The Armrest remote on a phone: now playing with a seek bar, play controls, a volume slider and favourite buttons" width="300">
@@ -30,9 +31,12 @@ YouTube"*, drag the volume slider, skip the intro, or use your phone as a touchp
 |---|---|
 | **Windows installer** | Download `Armrest-Setup.exe` from the [latest release](https://github.com/NDNathanRocks/couch-jarvis/releases/latest) and run it. Updates install over the top; your settings and paired phones stay. |
 | **Microsoft Store** | Coming soon. |
+| **Mac** | `Armrest-<version>.dmg` from the latest release (Apple silicon and Intel, notarized). Drag it to Applications; it lives in the menu bar and updates itself. |
+| **Browser extension** | Chrome Web Store / Edge Add-ons (coming soon), for Chrome, Edge, Brave and Arc on Windows, Mac, Linux and ChromeOS. Media, tabs, search and a touchpad inside the TV's tab; the app adds the whole computer. |
 | **Phone** | Nothing to install. Scan the QR code on your TV. Optionally use *Add to Home Screen* for an app icon. |
 
-You need Windows 10 or 11 with Microsoft Edge. A step-by-step guide, including the portable zip, is in
+The Windows app needs Windows 10 or 11 with Microsoft Edge; the Mac app needs macOS 12 or later with Chrome, Edge or
+Brave. A step-by-step guide for each, including the portable zip and the extension, is in
 [docs/INSTALL.md](docs/INSTALL.md).
 
 ## Your first five minutes
@@ -111,7 +115,10 @@ The details are in the [privacy policy](docs/PRIVACY.md).
 - Voice uses your phone keyboard's own dictation (Apple's or Google's), so it works on the hosted app and on the
   backup home-network page alike. A desktop browser has no dictation key and records audio for the PC instead, which
   needs HTTPS.
-- Windows only, for now.
+- The browser extension controls its own browser. Whole-computer features (Spotify, the computer's volume, lock and
+  sleep, the full assistant) answer with a "Get the Armrest app" button on the phone.
+- On a Mac, the touchpad and keyboard need the Accessibility permission. Armrest asks once and the Status page says
+  if it was turned off.
 
 ## Help
 
@@ -131,8 +138,10 @@ More answers are in [docs/INSTALL.md](docs/INSTALL.md#troubleshooting) and [docs
 
 ## For developers
 
-Armrest is a Windows agent (Python), a serverless relay (AWS Lambda, API Gateway WebSocket and DynamoDB) and a phone
-web app (React). [docs/DEVELOPING.md](docs/DEVELOPING.md) covers the architecture, running from source, the test
+Armrest is three agents (the Windows and Mac app, one Python core with a thin platform layer each, and a Manifest V3
+browser extension in TypeScript), a serverless relay (AWS Lambda, API Gateway WebSocket and DynamoDB) and one phone
+web app (React). Every agent speaks the same contract and lists what it can do (`RoomState.agent.capabilities`); the
+phone shows only what the TV's agent supports. [docs/DEVELOPING.md](docs/DEVELOPING.md) covers the architecture, running from source, the test
 suites, deploying the relay and the phone app, building the installer, and the release rules every change follows.
 
 ```
@@ -142,9 +151,12 @@ suites, deploying the relay and the phone app, building the installer, and the r
 │ touchpad, keys   │        │ Lambda (Python 3.12)           │        │  command queue            │
 │ favourites, log  │        │ DynamoDB (rooms, phones)       │        │  agent: understand → act  │
 └──────────────────┘        └───────────────────────────────┘        │   → check → recover       │
-        └──────── home-network fallback: phone ⇄ PC directly ────────►│  Edge (CDP), Win32 input  │
+        └──────── home-network fallback: phone ⇄ PC directly ────────►│  browser (CDP), OS input  │
                                                                       │  speech, TV overlay       │
                                                                       └───────────────────────────┘
+                                          or, with the same relay and contract:
+                                          the Mac app (menu bar, Quartz input, Keychain) or
+                                          the browser extension (MV3 service worker, one browser)
 ```
 
 ## Licence

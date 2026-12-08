@@ -177,3 +177,66 @@ The full text is in `plan.md` section 12.
   settings (`USER_ONLY_OPS`) are refused unless they came from the user's own words.
 - Touchpad/keys refuse dangerous chords (`remote_input.py`); there is no Windows key.
 - Flooding is bounded: per-phone rate limits, capped queues and audio buffers, 64 KB frames, per-IP limits on the relay.
+
+## The other agents: Mac and the browser extension
+
+One relay, one contract, one phone app. Each agent announces itself in `RoomState.agent` (`kind`: `windows`, `mac`
+or `extension`, plus a `capabilities` list from `contracts.Capability`). The phone gates every control on that list
+(`web-remote/src/utils/capabilities.ts`); an older desktop app without it gets a list derived from its version.
+Pairing, revocation, guest rules, rate limits, pairing codes and licence keys behave the same on every agent.
+
+### Mac (`pc-daemon/macos/`)
+
+The Python core is shared; `platform_layer.py` picks the OS layer. `macos/` holds the Mac pieces, each with its
+decisions in pure functions so they are tested on any OS (`tests/daemon/test_macos.py`):
+
+| Module | What |
+|---|---|
+| `os_controller.py` | `MacOS`: Quartz pointer/keys/text, media keys, system volume (osascript), lock, sleep, display sleep, delayed shutdown, caffeinate. Refuses input with a clear message when Accessibility is off |
+| `keys.py` | key codes; the phone's Ctrl is Command, limited to browser and editing shortcuts (`mac_chord_allowed`) |
+| `permissions.py` | the Accessibility permission (`AXIsProcessTrusted`), its prompt and its System Settings page |
+| `keychain.py` | room secrets sealed with AES-GCM under a key in the login Keychain (replaces DPAPI) |
+| `media.py` | Spotify / Music / TV now playing and control through AppleScript; never launches an app |
+| `login_item.py` | start at login: `SMAppService` in the signed app, a LaunchAgent from source |
+| `browsers.py` | the TV browser: Chrome, Edge, Brave or Chromium, whichever is installed |
+| `updates.py` | Sparkle (framework in the bundle; "Check for Updates..." in the menu bar) |
+
+`wake.py` (all platforms) replaces the relay connection at once after sleep. On a Mac, data lives in
+`~/Library/Application Support/Armrest` (settings, room) and `.../Armrest Data` (logs, TV profile).
+
+Build on a Mac, per architecture, then merge and sign:
+
+```bash
+ARMREST_ARCH=arm64 bash installer/macos/build_mac.sh            # on Apple silicon
+ARMREST_ARCH=x86_64 bash installer/macos/build_mac.sh           # on Intel (or CI's macos-13)
+python3 scripts/merge_universal_app.py installer/dist/arm64/Armrest.app installer/dist/x86_64/Armrest.app \
+    installer/dist/universal/Armrest.app
+installer/macos/sign_and_notarize.sh installer/dist/universal/Armrest.app   # -> installer/dist/Armrest-x.y.z.dmg
+```
+
+Credentials are environment variables (`installer/macos/credentials.example.env`); CI's manual "Release - Mac"
+workflow does all of this from repository secrets. Sparkle is pinned with its SHA-256 in `build_mac.sh`. Publish the
+DMG and add an item to the appcast (`appcast-mac.xml` next to the phone app) with the `sign_update` output.
+
+### Browser extension (`browser-extension/`)
+
+Manifest V3, TypeScript, React pages, built with esbuild (`node build.mjs`; `--zip` for the stores, which needs
+`ARMREST_RELAY_WS_URL=wss://...`). Load `browser-extension/dist` unpacked to try it.
+
+| Path | What |
+|---|---|
+| `src/background/index.ts` | the service worker: relay connection, state, timers, setup pages' port |
+| `src/background/relay.ts` | logs in with WebSocket subprotocols (`armrest.v1`, `k.<pc key>`, `h.<secret hash>`), keepalive every 25 s |
+| `src/background/service.ts` | the phone messages: ack/result, queue, rate limits, guests, licence, invites |
+| `src/background/executor.ts` | runs fast-path plans in the browser; whole-computer steps answer `needs_app` |
+| `src/background/input.ts` | "Typing and clicks": trusted input through the optional `debugger` permission |
+| `src/agent/fastpath.ts` | the phrase parser, ported from Python and held to it by `shared/fixtures/fastpath_cases.json` |
+| `src/site/` | the page library injected into the TV's tab; its player snippets are generated from `executors/edge_cdp.py` |
+
+Shared sources stay in sync through generators, each with `--check` in CI: `scripts/export_contracts.py` (+
+`npm run gen:contracts` writes both apps' `contracts.gen.ts`), `scripts/export_fastpath_cases.py`,
+`scripts/export_site_scripts.py`. Permissions and their justifications: `docs/EXTENSION_STORE_LISTING.md`.
+
+Tests: `npm test` (unit, includes the fast-path parity cases); `pytest -m e2e tests/e2e/test_extension_e2e.py` builds
+the extension, loads it in Chromium against `tests/local_relay.py` (the real Lambdas) and pairs a phone with it.
+`tests/daemon/test_through_relay.py` does the same for the desktop agent.

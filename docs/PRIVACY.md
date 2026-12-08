@@ -5,23 +5,46 @@ Last updated: [DATE OF PUBLICATION]
 > Draft for the publisher to review before publishing. It describes how the app works as built; it is not legal
 > advice. Replace every [BRACKETED] item.
 
-Armrest lets your phones control the Windows PC connected to your TV. It is built to keep your data on your own
-devices: there are no accounts, no advertising and no selling or sharing of personal data.
+Armrest lets your phones control the computer connected to your TV. It comes as an app for Windows and Mac, and as a
+browser extension for Chrome, Edge, Brave and Arc. It is built to keep your data on your own devices: there are no
+accounts, no advertising and no selling or sharing of personal data.
 
 ## Who we are
 
 Armrest is published by [PUBLISHER NAME], [CITY, COUNTRY]. Contact: [SUPPORT EMAIL].
 
-## What stays on your PC
+## What stays on your computer (the Windows and Mac app)
 
 - Your settings (`config.env`), including any API keys you add yourself.
 - This TV's pairing identity, the list of paired phones and their roles (owner or guest).
 - Saved pages, spoken-reply preferences and the last few commands (so "do that again" works).
 - Logs (a few megabytes; the oldest lines are overwritten) and performance records (kept for 14 days).
-- Your sign-ins to streaming sites, inside the app's own Microsoft Edge profile.
+- Your sign-ins to streaming sites, inside the app's own browser profile (Microsoft Edge on Windows; Chrome, Edge or
+  Brave on a Mac).
+
+On Windows the pairing secrets are encrypted with Windows' own data protection for your user account. On a Mac they
+are encrypted with a key kept in your login Keychain, which never leaves the Mac.
+
+On a Mac, the Accessibility permission (which you grant in System Settings) lets Armrest move the pointer and type when
+a paired phone asks. Armrest does not record the screen or keystrokes for anyone. It may ask macOS to let it control
+Spotify, Music, Apple TV and System Events, to show what is playing and to lock or sleep the Mac.
 
 Voice commands are turned into text on your PC. Screenshots of the TV (used when the app has to find a button on the
 screen) are processed on your PC. Nothing in this list leaves your PC unless a section below says so.
+
+## The browser extension
+
+The extension keeps everything it needs in the browser's own extension storage on that computer: this TV's pairing
+identity, paired phones and their roles, saved pages, timers, your crash-report choice and any licence key. Removing
+the extension deletes it all.
+
+- **Page access** (asked for in setup, optional): lets Armrest play, pause, seek, change the volume and find buttons on
+  the page in the TV's tab, only when a paired phone asks. It never reads, stores or sends what is on the page, apart
+  from what the phones show: the title playing, its length and position, and its thumbnail address.
+- **Typing and clicks** (optional, the browser's "debugger" permission): passes taps and keys from a phone to the TV's
+  tab. Armrest sends input only; it does not read the page through it. The browser shows a bar while it is in use.
+- It never runs in other tabs on its own, has no analytics, and contacts only the relay below (and Sentry, if you turn
+  on crash reports).
 
 ## What stays on your phone
 
@@ -57,8 +80,9 @@ company and handled under its own privacy policy:
 | Google Gemini | you add a Gemini key | the text of commands, and screenshots of the TV when the app has to find something on the screen |
 | Groq | you add a Groq key | voice recordings from a desktop browser's mic, to turn them into text (a phone's dictation never reaches the PC as audio) |
 | ElevenLabs | you add an ElevenLabs key | the text of spoken replies |
-| Sentry (crash reports) | you turn on crash reports | the error and where in the app it happened, the app version and Windows version. Names, addresses, IP, keys and what you watch are removed first |
-| GitHub | direct download only, unless you turn it off | a daily check for a newer version (no personal data) |
+| Sentry (crash reports) | you turn on crash reports (app or extension) | the error and where in the app it happened, the app version and the Windows, macOS or browser version. Names, web addresses, IP, keys and what you watch are removed first |
+| GitHub | Windows direct download only, unless you turn it off | a daily check for a newer version (no personal data) |
+| Sparkle update check | Mac app | a daily request for our update list, with the app and macOS version (no personal data) |
 | Microsoft Store | Store version | your purchase and trial status, handled by Microsoft |
 
 The streaming sites you open (YouTube, Netflix and others) see what any web browser shows them. Your use of them is
