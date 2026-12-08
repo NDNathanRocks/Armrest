@@ -58,6 +58,7 @@ from llm.base import TextLLM, VisionLLM
 from llm.fake import DryRunRouter
 from local_api import create_app
 from pair_codes import PairCodes
+from platform_layer import platform_media_apps, platform_os
 from roles import RoleStore
 from room import RoomStore
 from service import CommandService
@@ -66,6 +67,7 @@ from telemetry import Telemetry
 from timers import TimerService
 from version import __version__
 from voice import VoicePrefsStore, VoiceService
+from wake import watch_for_wake
 from watchdog import EdgeWatchdog, make_edge_launcher, make_http_probe
 
 if TYPE_CHECKING:
@@ -163,7 +165,7 @@ async def prepare_brain(settings: Settings, health: Health | None = None) -> Non
 def build_voice(settings: Settings, *, on_change: Callable[[VoiceState], None]) -> VoiceService:
     """Spoken replies: ElevenLabs if a key is set, else (source builds only) Edge neural voices,
     else Windows."""
-    from voice.player import MciPlayer
+    from voice.player import system_player
     from voice.tts import (
         EdgeProvider,
         ElevenLabsProvider,
@@ -188,7 +190,7 @@ def build_voice(settings: Settings, *, on_change: Callable[[VoiceState], None]) 
     providers.append(WindowsProvider())
     engine = TtsEngine(providers, settings.voice_cache_dir)
     return VoiceService(
-        VoicePrefsStore(settings.voice_file), engine, MciPlayer(), on_change=on_change
+        VoicePrefsStore(settings.voice_file), engine, system_player(), on_change=on_change
     )
 
 
@@ -223,7 +225,6 @@ def build_runtime(settings: Settings, *, dry_run: bool) -> Runtime:
         room_id = "dry-run"
     else:
         from executors.edge_cdp import EdgeCDP
-        from executors.os_controller import WindowsOS
         from executors.vision_grounding import MssScreen
 
         profile = settings.edge_profile_dir
@@ -238,7 +239,7 @@ def build_runtime(settings: Settings, *, dry_run: bool) -> Runtime:
             telemetry=telemetry,
         )
         browser = EdgeCDP(settings.cdp_url, ensure_edge=watchdog.ensure_edge, prefs=prefs)
-        os_ctl, screen = WindowsOS(), MssScreen()
+        os_ctl, screen = platform_os(), MssScreen()
         router, vlm = build_llms(settings)
         stt = build_stt_engine(settings, telemetry)
         room_store = RoomStore(settings.room_file)
@@ -254,9 +255,7 @@ def build_runtime(settings: Settings, *, dry_run: bool) -> Runtime:
     deps.subtitles = SubtitleController(browser, grounder, os_ctl)
     deps.subtitle_lang = settings.subtitle_lang.strip().lower() or "en"
     if not dry_run:
-        from media_sessions import windows_media_sessions
-
-        deps.media_apps = windows_media_sessions()  # Spotify, VLC... (None: media keys only)
+        deps.media_apps = platform_media_apps()  # Spotify, VLC... (None: media keys only)
     service_ref: list[CommandService] = []
 
     async def on_timer(info: TimerInfo) -> None:
@@ -404,7 +403,8 @@ async def amain(args: argparse.Namespace) -> None:
         background.append(
             asyncio.create_task(prepare_brain(settings, rt.health), name="brain-warm-up")
         )
-    if settings.update_check and shows_update_notice() and not args.dry_run:
+    sparkle_updates = sys.platform == "darwin" and getattr(sys, "frozen", False)
+    if settings.update_check and shows_update_notice() and not args.dry_run and not sparkle_updates:
         service = rt.service
 
         def on_update(found: str | None) -> None:
@@ -441,6 +441,8 @@ async def amain(args: argparse.Namespace) -> None:
         # a friend's code goes through the relay, so it is offered only once the relay knows it
         rt.service.invite_code = lambda: rt.pair_codes.invite(need_relay=True)
         background.append(asyncio.create_task(cloud.run(), name="cloud-relay"))
+        # after sleep the old connection only looks alive: replace it at once
+        background.append(asyncio.create_task(watch_for_wake(cloud.reconnect), name="wake-watch"))
     elif not args.dry_run:
         log.warning("ARMREST_RELAY_WS_URL is not set: running in LAN-only mode")
     if rt.room_store is not None and sys.stdout is not None and sys.stdout.isatty():
@@ -591,11 +593,15 @@ def start_hud(rt: Runtime, settings: Settings, host: str, port: int) -> asyncio.
 
         rt.deps.show_qr = show_qr
     center = start_control_center(rt, settings, cloud_url)
+    from macos import updates as mac_updates  # Sparkle; a no-op off a Mac and in a source copy
+
+    sparkle = mac_updates.start()
     tray = QrTray(
         toggle_qr,
         reset_qr,
         lambda: lifecycle.request_exit(lifecycle.EXIT_QUIT),
         open_app=center.open,
+        check_updates=mac_updates.check_now if sparkle else None,
     )
     rt.tray = tray  # keep the tray icon alive for the life of the app
     controller = HudController(rt.service, vm, on_change=overlay.refresh)

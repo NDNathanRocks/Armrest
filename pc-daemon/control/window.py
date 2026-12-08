@@ -180,6 +180,9 @@ class ControlWindow(QWidget):
             spawn(backend.reconnect(), lambda _r: self.refresh())
         elif fix in ("brain_key", "brain_setup"):
             self.open_page("Settings")
+        elif fix == "accessibility":
+            backend.allow_accessibility()
+            QTimer.singleShot(1500, self.refresh)
         elif fix in ("buy", "enter_key"):
             self.open_page("Licence")
 

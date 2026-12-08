@@ -19,6 +19,7 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+from typing import Any
 
 import app_dirs
 from config import resource_root, user_config_file
@@ -108,8 +109,13 @@ def configure_logging(name: str) -> None:
         sys.stderr = open(os.devnull, "w")  # noqa: SIM115
 
 
+_LOCK: object = None  # the Mac's single-instance lock, held for the process's life
+
+
 def _already_running() -> bool:
-    """Single instance per Windows session (named mutex)."""
+    """Single instance per login: a named mutex on Windows, a locked file on a Mac."""
+    if sys.platform == "darwin":
+        return _mac_already_running()
     if sys.platform != "win32":
         return False
     kernel32 = ctypes.windll.kernel32
@@ -118,6 +124,26 @@ def _already_running() -> bool:
         kernel32.CreateMutexW(None, False, name)  # kept open until the process exits
         running = running or kernel32.GetLastError() == 183  # ERROR_ALREADY_EXISTS
     return running
+
+
+def _mac_already_running() -> bool:
+    import importlib
+
+    fcntl: Any = importlib.import_module("fcntl")  # POSIX only: never imported on Windows
+
+    from app_dirs import roaming_dir
+
+    global _LOCK
+    path = roaming_dir() / "armrest.lock"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    handle = open(path, "w")  # noqa: SIM115 - kept open (and locked) until the process exits
+    try:
+        fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        handle.close()
+        return True
+    _LOCK = handle
+    return False
 
 
 def toggle_running_qr(port: int | None = None) -> bool | None:

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sys
 from collections.abc import Callable
 
 from PySide6.QtCore import QTimer
@@ -33,6 +34,15 @@ def _text(text: str, muted: bool = False) -> QLabel:
     return label
 
 
+def _browser() -> str:
+    if sys.platform == "darwin":
+        from config import get_settings
+        from macos.browsers import browser_name
+
+        return browser_name(get_settings().edge_path)
+    return "Microsoft Edge"
+
+
 class WelcomeWizard(QWizard):
     def __init__(self, backend: ControlBackend, on_finished: Callable[[], None]) -> None:
         super().__init__()
@@ -44,8 +54,10 @@ class WelcomeWizard(QWizard):
         self.setOption(QWizard.WizardOption.NoBackButtonOnStartPage)
         self.resize(720, 540)
         self._paired_at_start = len(backend.devices())
+        mac = [self._mac_access()] if sys.platform == "darwin" else []
         for page in (
             self._welcome(),
+            *mac,
             self._streaming(),
             self._brain(),
             self._privacy(),
@@ -83,10 +95,64 @@ class WelcomeWizard(QWizard):
         layout.addStretch(1)
         return page
 
+    def _mac_access(self) -> QWizardPage:
+        """A Mac: the Accessibility permission (input) and starting at login."""
+        from macos import login_item
+        from macos.permissions import accessibility_trusted
+
+        page = QWizardPage()
+        page.setTitle("Let your phone use this Mac")
+        page.setSubTitle("macOS asks once. You can change it later in System Settings.")
+        layout = QVBoxLayout(page)
+        layout.addWidget(
+            _text(
+                f"To move the pointer, type and press keys from your phone, {APP_NAME} needs the "
+                "Accessibility permission. It only acts when one of your paired phones asks, "
+                "and it never reads what is on the screen to send anywhere."
+            )
+        )
+        button = QPushButton("Allow in System Settings")
+        button.setObjectName("primary")
+        button.setAccessibleDescription("Opens the Accessibility list, where you switch Armrest on")
+        self.access_note = _text("", muted=True)
+        self.access_note.setAccessibleName("Accessibility permission status")
+
+        def refresh() -> None:
+            ok = accessibility_trusted()
+            button.setVisible(not ok)
+            self.access_note.setText(
+                "Allowed. The touchpad and keyboard will work."
+                if ok
+                else "Not allowed yet. Switch Armrest on in the list, then come back here. "
+                "Buttons and voice work without it."
+            )
+
+        def allow() -> None:
+            self.backend.allow_accessibility()
+            refresh()
+
+        button.clicked.connect(allow)
+        row = QHBoxLayout()
+        row.addWidget(button)
+        row.addStretch(1)
+        layout.addLayout(row)
+        layout.addWidget(self.access_note)
+        self.start_at_login = QCheckBox(f"Start {APP_NAME} when I log in")
+        self.start_at_login.setChecked(True)
+        layout.addWidget(self.start_at_login)
+        self._login_item = login_item
+        timer = QTimer(page)
+        timer.setInterval(1000)  # the switch is flipped in System Settings: follow it live
+        timer.timeout.connect(refresh)
+        timer.start()
+        refresh()
+        layout.addStretch(1)
+        return page
+
     def _streaming(self) -> QWizardPage:
         page = QWizardPage()
         page.setTitle("Sign in to your streaming sites")
-        page.setSubTitle(f"{APP_NAME} plays things in its own Microsoft Edge window on the TV.")
+        page.setSubTitle(f"{APP_NAME} plays things in its own {_browser()} window on the TV.")
         layout = QVBoxLayout(page)
         layout.addWidget(
             _text(
@@ -101,9 +167,9 @@ class WelcomeWizard(QWizard):
             lambda: spawn(
                 self.backend.open_browser(),
                 lambda ok: self.browser_note.setText(
-                    "Edge is open on the TV. Sign in there, then come back here."
+                    f"{_browser()} is open on the TV. Sign in there, then come back here."
                     if ok
-                    else "Edge did not start. Is Microsoft Edge installed?"
+                    else f"{_browser()} did not start. Is it installed?"
                 ),
             )
         )
@@ -232,6 +298,8 @@ class WelcomeWizard(QWizard):
     def finish_setup(self) -> list[str]:
         """Save what was chosen (also when the wizard is closed early), then restart if needed."""
         self._pair_timer.stop()
+        if sys.platform == "darwin":
+            self._login_item.set_enabled(self.start_at_login.isChecked())
         changed = settings_file.save(self.backend.config_path, self.choices())
         self._on_finished()
         if changed:

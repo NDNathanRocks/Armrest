@@ -79,3 +79,40 @@ class MciPlayer:
     def stop(self) -> None:
         if self._alias is not None:
             self._close(self._alias)
+
+
+class AfplayPlayer:
+    """The Mac's built-in afplay: plays mp3, aac and wav; stopping kills the process at once."""
+
+    def __init__(self) -> None:
+        self._proc: asyncio.subprocess.Process | None = None
+
+    async def play(self, path: Path) -> None:
+        self.stop()
+        try:
+            proc = await asyncio.create_subprocess_exec(
+                "afplay",
+                str(path),
+                stdout=asyncio.subprocess.DEVNULL,
+                stderr=asyncio.subprocess.DEVNULL,
+            )
+        except OSError as exc:
+            log.warning("could not play the spoken reply: %s", exc)
+            return
+        self._proc = proc
+        try:
+            await proc.wait()
+        finally:
+            if self._proc is proc:
+                self._proc = None
+
+    def stop(self) -> None:
+        if self._proc is not None and self._proc.returncode is None:
+            with contextlib.suppress(ProcessLookupError):
+                self._proc.terminate()
+        self._proc = None
+
+
+def system_player() -> Player:
+    """The speakers' player for this OS."""
+    return AfplayPlayer() if sys.platform == "darwin" else MciPlayer()

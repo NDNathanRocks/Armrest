@@ -1,7 +1,8 @@
 """Persistent room identity: room_id, room_secret (in the QR) and pc_key (never leaves the PC).
 
-Secrets are encrypted at rest with Windows DPAPI (current-user scope). On other platforms the
-file is written as plain base64 with 0600 permissions, which is only meant for tests/dev.
+Secrets are encrypted at rest: Windows DPAPI (current-user scope) on Windows, AES-GCM with a key
+in the login Keychain on a Mac (macos/keychain.py). Elsewhere (tests, dev on Linux) the file is
+plain base64 with 0600 permissions.
 """
 
 from __future__ import annotations
@@ -46,11 +47,23 @@ def _dpapi(data: bytes, *, protect: bool) -> bytes:
 
 
 def protect_bytes(data: bytes) -> bytes:
-    return _dpapi(data, protect=True) if sys.platform == "win32" else data
+    if sys.platform == "win32":
+        return _dpapi(data, protect=True)
+    if sys.platform == "darwin":
+        from macos.keychain import KeychainBox
+
+        return KeychainBox().seal(data)
+    return data
 
 
 def unprotect_bytes(data: bytes) -> bytes:
-    return _dpapi(data, protect=False) if sys.platform == "win32" else data
+    if sys.platform == "win32":
+        return _dpapi(data, protect=False)
+    if sys.platform == "darwin":
+        from macos.keychain import KeychainBox
+
+        return KeychainBox().open(data)
+    return data
 
 
 @dataclass(frozen=True)

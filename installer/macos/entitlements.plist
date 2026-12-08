@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Hardened-runtime exceptions Armrest.app needs, and nothing more:
+  - allow-unsigned-executable-memory: the Python runtime and ctranslate2 (speech) map code
+  - disable-library-validation: PyInstaller's bundled libraries are signed with our identity,
+    but Python extension modules load through dlopen paths the strict check rejects
+  - automation.apple-events: control Spotify, Music and System Events (power) from the phone
+  No sandbox: input events and other apps' media need what the sandbox forbids, which is why
+  Armrest ships outside the Mac App Store (Developer ID, notarized).
+-->
+<plist version="1.0">
+<dict>
+  <key>com.apple.security.cs.allow-unsigned-executable-memory</key>
+  <true/>
+  <key>com.apple.security.cs.disable-library-validation</key>
+  <true/>
+  <key>com.apple.security.automation.apple-events</key>
+  <true/>
+</dict>
+</plist>

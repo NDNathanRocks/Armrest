@@ -44,6 +44,10 @@ def env_value(name: str) -> str | None:
 
 
 def _default_edge_path() -> Path:
+    if sys.platform == "darwin":  # Chrome, Edge, Brave or Chromium: whichever is installed
+        from macos.browsers import find_browser
+
+        return find_browser()
     for candidate in _EDGE_CANDIDATES:
         if Path(candidate).exists():
             return Path(candidate)

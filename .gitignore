@@ -33,3 +33,7 @@ installer/THIRD_PARTY_NOTICES.txt
 
 # browser extension store packages (built by browser-extension/build.mjs --zip)
 browser-extension/armrest-extension-*.zip
+# Mac build outputs (installer/macos/build_mac.sh)
+installer/macos/Armrest.iconset/
+installer/macos/Armrest.icns
+installer/macos/menubarTemplate*.png

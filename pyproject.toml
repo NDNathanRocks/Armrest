@@ -28,7 +28,7 @@ explicit_package_bases = true
 namespace_packages = true
 
 [[tool.mypy.overrides]]
-module = ["faster_whisper.*", "ctranslate2.*", "comtypes.*", "boto3.*", "botocore.*", "moto.*", "jwt.*", "pycaw.*", "pyautogui.*", "mss.*", "segno.*", "qasync.*"]
+module = ["faster_whisper.*", "ctranslate2.*", "comtypes.*", "boto3.*", "botocore.*", "moto.*", "jwt.*", "pycaw.*", "pyautogui.*", "mss.*", "segno.*", "qasync.*", "Quartz.*", "AppKit.*", "ApplicationServices.*", "ServiceManagement.*", "keyring.*", "objc.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

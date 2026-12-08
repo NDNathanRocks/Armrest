@@ -72,6 +72,8 @@ class RuntimeBackend:
             licence_days=lic.days_left,
             licence_source=lic.source,
             phones_online=sum(1 for d in devices if d.online),
+            browser_name=browser_label(self._settings.edge_path),
+            accessibility=accessibility_state(),
         )
         return self._last_rows
 
@@ -111,6 +113,15 @@ class RuntimeBackend:
         if self._ensure is None:
             return await self._probe()
         return await self._ensure()
+
+    def allow_accessibility(self) -> bool:
+        """A Mac: show macOS's prompt, or open the settings page if it was refused before."""
+        from macos.permissions import open_accessibility_settings, request_accessibility
+
+        if request_accessibility():
+            return True
+        open_accessibility_settings()
+        return False
 
     async def reconnect(self) -> None:
         reconnect = getattr(self._cloud(), "reconnect", None)
@@ -199,3 +210,21 @@ def _brain_script() -> Path | None:
         if candidate.is_file():
             return candidate
     return None
+
+
+def browser_label(path: Path) -> str:
+    """'Google Chrome' on a Mac (from the .app), 'Microsoft Edge' on Windows."""
+    if sys.platform == "darwin":
+        from macos.browsers import browser_name
+
+        return browser_name(path)
+    return "Microsoft Edge"
+
+
+def accessibility_state() -> bool | None:
+    """The Mac's Accessibility permission, live (it can be switched off any time); else None."""
+    if sys.platform != "darwin":
+        return None
+    from macos.permissions import accessibility_trusted
+
+    return accessibility_trusted()

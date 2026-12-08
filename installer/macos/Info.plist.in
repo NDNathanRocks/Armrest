@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Armrest.app's Info.plist; armrest-mac.spec fills in the version, the appcast and the Sparkle key. -->
+<plist version="1.0">
+<dict>
+  <key>CFBundleName</key>
+  <string>Armrest</string>
+  <key>CFBundleDisplayName</key>
+  <string>Armrest</string>
+  <key>CFBundleIdentifier</key>
+  <string>app.armrest.mac</string>
+  <key>CFBundlePackageType</key>
+  <string>APPL</string>
+  <key>LSApplicationCategoryType</key>
+  <string>public.app-category.utilities</string>
+  <key>LSMinimumSystemVersion</key>
+  <string>12.0</string>
+  <!-- A menu-bar app: no Dock icon, no app menu. -->
+  <key>LSUIElement</key>
+  <true/>
+  <key>NSHighResolutionCapable</key>
+  <true/>
+  <key>NSSupportsAutomaticGraphicsSwitching</key>
+  <true/>
+  <!-- Shown by macOS the first time Armrest asks Spotify, Music or System Events for something. -->
+  <key>NSAppleEventsUsageDescription</key>
+  <string>Armrest controls Spotify, Music and the Mac's power from your phone, and shows what is playing.</string>
+  <!-- Sparkle: the appcast and the EdDSA public key every update must be signed with. -->
+  <key>SUFeedURL</key>
+  <string>https://armrest-app.pages.dev/appcast-mac.xml</string>
+  <key>SUPublicEDKey</key>
+  <string>REPLACE_WITH_SPARKLE_PUBLIC_ED_KEY</string>
+  <key>SUEnableAutomaticChecks</key>
+  <true/>
+  <key>SUScheduledCheckInterval</key>
+  <integer>86400</integer>
+</dict>
+</plist>

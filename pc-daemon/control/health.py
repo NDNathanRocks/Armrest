@@ -11,7 +11,9 @@ from dataclasses import dataclass, field
 from typing import Literal
 
 Tone = Literal["good", "warn", "bad"]
-Fix = Literal["open_browser", "brain_setup", "brain_key", "reconnect", "buy", "enter_key"]
+Fix = Literal[
+    "open_browser", "brain_setup", "brain_key", "reconnect", "buy", "enter_key", "accessibility"
+]
 
 
 @dataclass
@@ -43,8 +45,22 @@ def rows(
     licence_days: int | None,
     licence_source: str,
     phones_online: int,
+    browser_name: str = "Microsoft Edge",
+    accessibility: bool | None = None,  # a Mac's Accessibility permission; None elsewhere
 ) -> list[Row]:
     out: list[Row] = []
+    if accessibility is False:
+        out.append(
+            Row(
+                "Accessibility",
+                "bad",
+                "Not allowed: the touchpad, keyboard and power buttons can't work.",
+                "accessibility",
+                "Allow",
+            )
+        )
+    elif accessibility:
+        out.append(Row("Accessibility", "good", "Allowed: the touchpad and keyboard work."))
     if relay is None:
         out.append(Row("Internet relay", "warn", "Not set up: phones work on this Wi-Fi only."))
     elif relay == "up":
@@ -65,10 +81,17 @@ def rows(
         )
 
     if browser_ok:
-        out.append(Row("TV browser", "good", "Microsoft Edge is ready."))
+        out.append(Row("TV browser", "good", f"{browser_name} is ready."))
     else:
+        short = browser_name.removeprefix("Microsoft ").removeprefix("Google ")
         out.append(
-            Row("TV browser", "bad", "Edge is not running.", "open_browser", "Open the TV browser")
+            Row(
+                "TV browser",
+                "bad",
+                f"{short} is not running.",
+                "open_browser",
+                "Open the TV browser",
+            )
         )
 
     state = health.brain_state

@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import logging
 import os
+import sys
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -32,11 +33,19 @@ _NOTE_TEXT = (
 
 
 def roaming_base() -> Path:
-    return Path(os.environ.get("APPDATA") or str(Path.home() / ".config"))
+    if os.environ.get("APPDATA"):
+        return Path(os.environ["APPDATA"])
+    if sys.platform == "darwin":  # ~/Library/Application Support/Armrest
+        return Path.home() / "Library" / "Application Support"
+    return Path.home() / ".config"
 
 
 def local_base() -> Path:
-    return Path(os.environ.get("LOCALAPPDATA") or str(Path.home() / ".local" / "share"))
+    if os.environ.get("LOCALAPPDATA"):
+        return Path(os.environ["LOCALAPPDATA"])
+    if sys.platform == "darwin":  # ~/Library/Caches would be purged: the TV profile must stay
+        return Path.home() / "Library" / "Application Support" / "Armrest Data"
+    return Path.home() / ".local" / "share"
 
 
 def _pick(base: Path) -> Path:

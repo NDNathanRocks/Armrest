@@ -30,3 +30,9 @@ winrt-Windows.Services.Store>=3; sys_platform == "win32"
 winrt-Windows.Media.Control>=3; sys_platform == "win32"
 winrt-Windows.Storage.Streams>=3; sys_platform == "win32"  # types the media properties reference
 edge-tts>=7,<8  # free Microsoft neural voices for spoken replies
+# the Mac platform layer (pc-daemon/macos): Quartz input and media keys, the Accessibility
+# check, launch at login, and room secrets in the Keychain
+pyobjc-framework-Quartz>=10.3,<12; sys_platform == "darwin"
+pyobjc-framework-ApplicationServices>=10.3,<12; sys_platform == "darwin"
+pyobjc-framework-ServiceManagement>=10.3,<12; sys_platform == "darwin"
+keyring>=25,<26; sys_platform == "darwin"
