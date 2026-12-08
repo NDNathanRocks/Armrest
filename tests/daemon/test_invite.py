@@ -136,3 +136,17 @@ async def test_no_code_goes_through_the_relay_while_a_guest_is_connected(
 def test_the_agent_never_plans_an_invite() -> None:
     with pytest.raises(ValueError):
         plan_button("invite")
+
+
+def test_losing_owner_rights_replaces_the_code(env: AgentEnv, tmp_path: Path) -> None:
+    # a code shown to a phone before it was revoked or made a guest must stop working
+    codes = codes_with(Clock(), "AAAA2222", "BBBB3333", "CCCC4444")
+    service = service_for(env, tmp_path)
+    service.on_access_lost = codes.rotate
+    service.invite_code = lambda: codes.invite(need_relay=False)
+    assert service.invite_code() == ("AAAA2222", CODE_TTL_S)
+    service.set_role("p2", "guest")
+    assert not codes.check("AAAA2222")
+    service.revoke_device("p2")
+    current = codes.invite(need_relay=False)
+    assert current is not None and current[0] == "CCCC4444"

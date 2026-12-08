@@ -364,6 +364,7 @@ async def amain(args: argparse.Namespace) -> None:
     lan_auth = LanAuth(rt.room_store, rt.pair_codes) if rt.room_store is not None else None
     if lan_auth is not None:
         rt.service.on_revoke = lan_auth.revoke
+        rt.service.on_access_lost = rt.pair_codes.rotate
         rt.service.revoked |= set(rt.room_store.identity.revoked)  # type: ignore[union-attr]
     app = create_app(
         rt.service,

@@ -204,6 +204,9 @@ class CommandService:
         self._cloud_devices: list[DevicePresence] = []
         self.revoked: set[str] = set()
         self.on_revoke: Callable[[str], None] = lambda _device_id: None
+        # A phone lost owner rights (revoked, or made a guest): main replaces the pairing code so
+        # one it may have been shown before stops working.
+        self.on_access_lost: Callable[[], None] = lambda: None
         self.on_activity: Callable[[], None] = lambda: None  # any phone message (HUD wake-up)
         # "Hand the remote to a friend": the live pairing code and its seconds left, or None
         # while the relay has not confirmed a fresh one. Set by main (pair_codes.PairCodes).
@@ -251,6 +254,8 @@ class CommandService:
     def set_role(self, device_id: str, role: Role) -> None:
         """Make a phone an owner or a guest (Control Center); every phone sees it at once."""
         if self.roles.set_role(device_id, role):
+            if role == "guest":
+                self.on_access_lost()
             self._push_devices()
 
     def revoke_device(self, device_id: str) -> None:
@@ -258,6 +263,7 @@ class CommandService:
         self.revoked.add(device_id)
         self.roles.forget(device_id)
         self.on_revoke(device_id)
+        self.on_access_lost()
         self._devices.pop(device_id, None)
         self._cloud_devices = [d for d in self._cloud_devices if d.device_id != device_id]
         self._push_devices()
@@ -576,6 +582,8 @@ class CommandService:
         """
         if self.roles.role(device_id) == "guest":
             return [self._error("guest", "Only the TV owner's phones can invite someone.")]
+        if not self._limiter.allow(device_id):
+            return [self._error("rate_limited", "Slow down", retryable=True)]
         # The relay sends every PC reply to every phone in the room. Owners could read the TV's
         # code anyway; a guest must not, or it could pair again as an owner. So through the relay
         # no code goes out while a guest is connected. (On the LAN a reply reaches only its asker.)
