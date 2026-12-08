@@ -79,8 +79,10 @@ what's on the screen. The **[full list of commands](docs/COMMANDS.md)** has ever
 - Drag to move the pointer, tap to click, use two fingers to scroll or right-click, and press and hold then drag to
   select. Choose Slow, Normal or Fast. A slow finger is precise and a quick flick crosses the whole TV. Hold the
   scroll buttons to keep scrolling slowly.
-- Type on your phone's keyboard straight into the TV from the Remote tab. The Keys tab adds arrows, Esc, F1-F12 and
-  Ctrl/Alt/Shift shortcuts.
+- Type on your phone's keyboard straight into the TV from the Touchpad tab. Type mode keeps a strip of touchpad
+  above the keyboard, so you can point and type without the keyboard closing. The same tab adds arrows, Esc, F1-F12
+  and Ctrl/Alt/Shift shortcuts.
+- Turn the phone on its side for a laptop-style layout: a big touchpad on the left, the remote on the right.
 
 ### Share it safely
 - **Owner and guest phones:** guests get playback, volume and voice. Only owners get the touchpad, the keyboard and

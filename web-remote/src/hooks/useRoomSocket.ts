@@ -27,6 +27,9 @@ export interface RoomSocketOptions {
 
 export interface RoomActions {
   sendButton(action: QuickAction, args?: Record<string, string | number | boolean>): boolean;
+  /** Ask the PC for a pairing code to show a friend (answer: view.invite). */
+  requestInvite(): boolean;
+  closeInvite(): void;
   /** A QR read by the in-app scanner: pair with that TV (another TV is added to the list). */
   pairWith(params: PairParams): void;
   /** The short code typed from under the TV's QR. */
@@ -38,6 +41,8 @@ export interface RoomActions {
   sendKey(key: string, mods?: Modifier[]): boolean;
   sendTyped(text: string): boolean;
   unpair(): Promise<void>;
+  /** The saved pairing changed (another TV picked): reconnect to it without reloading the page. */
+  reconnect(): Promise<void>;
   dismiss(toastId: string): void;
   dismissAsk(): void;
   notify(text: string): void;
@@ -98,6 +103,8 @@ export function useRoomSocket(options: RoomSocketOptions): { view: RoomView; act
   const actions = useMemo<RoomActions>(
     () => ({
       sendButton: (a, args) => connection.current?.sendButton(a, args) ?? false,
+      requestInvite: () => connection.current?.requestInvite() ?? false,
+      closeInvite: () => dispatch({ type: "invite_closed" }),
       pairWith: (params) => void connection.current?.start(params),
       pairWithCode: (code) => connection.current?.startWithCode(code),
       sendSlider: (a, v) => connection.current?.sendSlider(a, v) ?? false,
@@ -108,6 +115,9 @@ export function useRoomSocket(options: RoomSocketOptions): { view: RoomView; act
       sendTyped: (t) => connection.current?.sendTyped(t) ?? false,
       unpair: async () => {
         await connection.current?.unpair();
+      },
+      reconnect: async () => {
+        await connection.current?.restart();
       },
       dismiss: (id) => dispatch({ type: "dismiss", id }),
       dismissAsk: () => dispatch({ type: "dismiss_ask" }),

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { RoomConnection, type PairParams } from "../connection/roomConnection";
-import type { RoomAction } from "../state/roomReducer";
+import { initialView, roomReducer, type RoomAction } from "../state/roomReducer";
 import { resolveEndpoint } from "../utils/config";
 import type { Pairing, PairingStorage } from "../utils/storage";
 import { FakeSocket, flush, incoming } from "./helpers";
@@ -248,6 +248,38 @@ describe("liveness", () => {
     FakeSocket.last.receive(incoming("pong", {}));
     r.advance(25_000);
     expect(FakeSocket.last.types()).toEqual(["state.sync", "ping", "ping"]);
+  });
+
+  it("times the round trip of a ping by the pong that names it, and smooths it", async () => {
+    const r = setup();
+    await r.conn.start(null);
+    FakeSocket.last.open();
+    r.advance(25_000);
+    const ping = FakeSocket.last.sent.at(-1)!;
+    expect(ping["type"]).toBe("ping");
+    FakeSocket.last.receive(incoming("pong", {}, { reply_to: "someone-else" })); // not ours: ignored
+    r.advance(240);
+    FakeSocket.last.receive(incoming("pong", {}, { reply_to: ping["id"] as string }));
+    await Promise.resolve();
+    const rtts = r.actions.filter((a) => a.type === "rtt");
+    expect(rtts).toEqual([{ type: "rtt", ms: 240 }]);
+    let view = roomReducer(initialView, { type: "rtt", ms: 240 });
+    expect(view.rttMs).toBe(240);
+    view = roomReducer(view, { type: "rtt", ms: 40 });
+    expect(view.rttMs).toBe(160); // one quick ping does not erase a slow link at once
+  });
+
+  it("restart drops this room's state and reconnects with the newly saved pairing", async () => {
+    const r = setup();
+    await r.conn.start(null);
+    const first = FakeSocket.last;
+    first.open();
+    r.storage.saved = { ...saved, roomId: "bedroom-tv1", deviceToken: "bedroom-token" };
+    await r.conn.restart();
+    expect(first.closedWith).toBe(1000);
+    expect(r.actions.some((a) => a.type === "reset")).toBe(true);
+    expect(FakeSocket.instances).toHaveLength(2);
+    expect(FakeSocket.last.url).toContain("bedroom-token");
   });
 
   it("a half-open socket (no traffic for 70 s) is torn down and replaced", async () => {

@@ -79,6 +79,8 @@ export class RoomConnection {
   private lastMessageAt = 0;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private heartbeatTimer: ReturnType<typeof setInterval> | null = null;
+  /** ping id -> when it went out, to time the round trip when the pong names it (reply_to). */
+  private pings = new Map<string, number>();
   private readonly rng: () => number;
   private readonly now: () => number;
 
@@ -112,6 +114,16 @@ export class RoomConnection {
     this.generation++;
     this.clearTimers();
     this.detachSocket(1000);
+  }
+
+  /** Another TV became the saved pairing: drop this room's state and connect to that one in place. */
+  async restart(): Promise<void> {
+    this.stop();
+    this.attempts = 0;
+    this.handshakeFailures = 0;
+    this.pings.clear();
+    this.opts.dispatch({ type: "reset" });
+    await this.start(null);
   }
 
   /** The short code typed from under the TV's QR. One try: a wrong code ends with pair.denied. */
@@ -211,6 +223,14 @@ export class RoomConnection {
       if (firstPairing) this.send("state.sync", {}); // ask for the current TV state
       return;
     }
+    if (msg.type === "pong") {
+      const sentAt = msg.reply_to ? this.pings.get(msg.reply_to) : undefined;
+      if (sentAt !== undefined) {
+        this.pings.delete(msg.reply_to as string);
+        this.opts.dispatch({ type: "rtt", ms: Math.max(0, this.now() - sentAt) });
+      }
+      return;
+    }
     if (msg.type === "pair.denied" && this.mode.kind === "code") {
       this.codeFailed();
       return;
@@ -265,8 +285,15 @@ export class RoomConnection {
         this.forceReconnect(); // half-open socket: the network died without a close frame
         return;
       }
-      this.send("ping", {});
+      this.ping();
     }, every);
+  }
+
+  private ping(): void {
+    const id = this.send("ping", {});
+    if (!id) return;
+    if (this.pings.size > 8) this.pings.clear(); // pongs that never came (a LAN PC may not answer)
+    this.pings.set(id, this.now());
   }
 
   private stopHeartbeat(): void {
@@ -335,6 +362,16 @@ export class RoomConnection {
     const id = this.send("cmd.button", { command_id: commandId, idempotency_key: uuid(), action, args });
     if (!id) return this.notConnected();
     this.opts.dispatch({ type: "sent", messageId: id, commandId, label: "Sending...", at: this.now() });
+    return true;
+  }
+
+  /** "Hand the remote to a friend": ask the PC (0.8.0+) for its pairing code. */
+  requestInvite(): boolean {
+    const commandId = uuid();
+    const id = this.send("cmd.button", { command_id: commandId, idempotency_key: uuid(), action: "invite", args: {} });
+    if (!id) return this.notConnected();
+    this.opts.dispatch({ type: "sent", messageId: id, commandId, label: "Getting a code...", at: this.now() });
+    this.opts.dispatch({ type: "invite_asked", commandId });
     return true;
   }
 

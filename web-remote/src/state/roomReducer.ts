@@ -54,6 +54,15 @@ export interface Toast {
   suggest?: { label: string; text: string };
 }
 
+/** "Hand the remote to a friend": the TV's one-use pairing code, as this phone shows it. */
+export interface InviteView {
+  code: string;
+  /** Seconds it still works for, counted from when it arrived (the sheet notes that moment). */
+  expiresS: number;
+  /** The reply's id: a new one means a new answer, even with the same code. */
+  id: string;
+}
+
 /** A question from the assistant, waiting for the next thing this phone says or taps. */
 export interface AskCard {
   id: string;
@@ -78,6 +87,14 @@ export interface RoomView {
   pending: Record<string, string>;
   /** command_id -> when it was sent (ms), so a command the PC never answers can time out. */
   pendingAt: Record<string, number>;
+  /** Last ping round trip in ms (null until measured): the touchpad warns on a slow link. */
+  rttMs: number | null;
+  /** A pairing code this phone asked for to hand the remote to a friend (PC 0.8.0+). */
+  invite: InviteView | null;
+  /** The invite request waiting for its answer: that answer is never a toast. */
+  inviteAsked: string | null;
+  /** Why the PC will not hand out a code right now (a guest phone is connected): shown on the sheet. */
+  inviteBlocked: string | null;
   toasts: Toast[];
   /** A patch arrived with a revision gap: ask the PC for a fresh snapshot. */
   needsSync: boolean;
@@ -97,6 +114,9 @@ export type RoomAction =
   | { type: "dismiss"; id: string }
   | { type: "dismiss_ask" }
   | { type: "synced" }
+  | { type: "rtt"; ms: number }
+  | { type: "invite_asked"; commandId: string }
+  | { type: "invite_closed" }
   | { type: "reset" };
 
 const MAX_TOASTS = 4;
@@ -132,6 +152,10 @@ export const initialView: RoomView = {
   relayDevices: null,
   pending: {},
   pendingAt: {},
+  rttMs: null,
+  invite: null,
+  inviteAsked: null,
+  inviteBlocked: null,
   toasts: [],
   needsSync: false,
   sent: [],
@@ -210,6 +234,13 @@ export function roomReducer(view: RoomView, action: RoomAction): RoomView {
       return { ...initialView, log: view.log }; // keep the log: it explains how we got here
     case "clear_log":
       return { ...view, log: [] };
+    case "invite_asked":
+      return { ...view, inviteAsked: action.commandId };
+    case "invite_closed":
+      return { ...view, invite: null, inviteAsked: null, inviteBlocked: null };
+    case "rtt":
+      // smoothed, so one slow ping does not flash the warning
+      return { ...view, rttMs: view.rttMs === null ? action.ms : Math.round(view.rttMs * 0.6 + action.ms * 0.4) };
     case "connection": {
       if (action.connection === view.connection) return view;
       const next = { ...view, connection: action.connection };
@@ -312,8 +343,20 @@ function reduceMessage(view: RoomView, msg: Incoming): RoomView {
       return mine ? withLog(next, { id: msg.id, at: msgTime(msg), level: "error", text, detail: `rejected: ${msg.payload.reason ?? "unknown"}` }) : next;
     }
     case "cmd.result": {
-      const { command_id, ok, message, heard, detail, tier_used, latency_ms, suggest, ask } = msg.payload;
+      const { command_id, ok, message, heard, detail, tier_used, latency_ms, suggest, ask, invite } = msg.payload;
       const mine = command_id in view.pending;
+      if (invite || command_id === view.inviteAsked) {
+        // an invite is shown by its sheet, never as a toast, and never on a friend's phone
+        if (command_id !== view.inviteAsked) return view;
+        return {
+          ...view,
+          pending: omit(view.pending, command_id),
+          pendingAt: omit(view.pendingAt, command_id),
+          inviteAsked: null,
+          // not ready yet (ok false, no invite): the sheet asks again in a moment
+          invite: invite ? { code: invite.code, expiresS: invite.expires_s, id: msg.id } : view.invite,
+        };
+      }
       const pending = omit(view.pending, command_id);
       const pendingAt = omit(view.pendingAt, command_id);
       const card: AskCard | null =
@@ -352,6 +395,10 @@ function reduceMessage(view: RoomView, msg: Incoming): RoomView {
       // Errors broadcast by the PC for a friend's message carry that message's id: ignore those.
       if (msg.reply_to !== null && !view.sent.includes(msg.reply_to)) return view;
       if (msg.payload.code === "rate_limited") return view; // touchpad bursts: noise, not news
+      if (msg.payload.code === "guest_present" || (msg.payload.code === "guest" && view.inviteAsked !== null)) {
+        // the invite sheet says why, instead of a toast each time it would ask again
+        return { ...view, inviteAsked: null, invite: null, inviteBlocked: msg.payload.message };
+      }
       const text = msg.payload.code === "pc_offline" ? "The PC is offline" : msg.payload.message;
       return withLog(
         { ...view, toasts: pushToast(view.toasts, { id: msg.id, kind: "error", text, mine: true }) },

@@ -769,6 +769,8 @@ def plan_button(
         raise ValueError(f"{action} is a slider: the service applies it directly")
     if action == "buy":
         raise ValueError("buy is handled by the service (licensing), never by the agent")
+    if action == "invite":
+        raise ValueError("invite is handled by the service (pairing codes), never by the agent")
     if action == "open_url":
         url = str((args or {}).get("url", ""))
         return _plan(Intent.NAVIGATE, [ActionStep(op="open_url", args={"url": url})])

@@ -16,10 +16,17 @@
   color-scheme: dark;
 }
 
+/* min-height, not height: 100%. A fixed 100% height is what iOS Safari mis-measures after a
+   rotation with the keyboard up; dvh follows the real visible height (vh is the fallback). */
 html,
 body,
 #root {
-  height: 100%;
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+#root {
+  display: flex;
+  flex-direction: column;
 }
 
 body {

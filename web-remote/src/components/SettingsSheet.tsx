@@ -63,6 +63,10 @@ interface Props {
   onCode?: (code: string) => void;
   /** Lock-screen player controls (Media Session). Absent: this phone's browser has none. */
   lockScreen?: { enabled: boolean; choose: (on: boolean) => void };
+  /** Keep the upright layout when the phone is turned on its side (and lock it where allowed). */
+  portraitLock?: { enabled: boolean; choose: (on: boolean) => void };
+  /** Show the invite QR on this phone (owners of a 0.8.0+ PC; absent = not offered). */
+  onInvite?: () => void;
 }
 
 export type PowerAction = "pc_lock" | "pc_sleep" | "pc_shutdown" | "pc_cancel_shutdown";
@@ -144,6 +148,8 @@ export function SettingsSheet({
   onScan,
   onCode,
   lockScreen,
+  portraitLock,
+  onInvite,
 }: Props) {
   const closeRef = useRef<HTMLButtonElement>(null);
   const [addingTv, setAddingTv] = useState(false);
@@ -366,6 +372,23 @@ export function SettingsSheet({
           </section>
         )}
 
+        {portraitLock && (
+          <section aria-labelledby="portrait-h" className="mt-6">
+            <div className="flex items-center gap-3 rounded-2xl bg-surface p-4 ring-1 ring-line">
+              <div className="min-w-0 flex-1">
+                <h3 id="portrait-h" className="text-[15px] font-semibold">
+                  Lock to portrait
+                </h3>
+                <p className="mt-0.5 text-xs text-muted">
+                  Off: turn the phone on its side for a big touchpad next to the remote, like a laptop. On: the remote stays
+                  upright.
+                </p>
+              </div>
+              <Switch label="Lock to portrait" checked={portraitLock.enabled} disabled={false} onChange={portraitLock.choose} />
+            </div>
+          </section>
+        )}
+
         <section className="mt-6" aria-label="App">
           <h3 className="mb-2 text-sm font-medium text-zinc-300">App</h3>
           <ResetCache />
@@ -376,6 +399,15 @@ export function SettingsSheet({
 
         <section aria-label="Your TVs" className="mt-6">
           <h3 className="text-sm font-semibold text-zinc-300">Your TVs</h3>
+          {onInvite && (
+            <button
+              type="button"
+              onClick={onInvite}
+              className="press mt-2 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-accent font-semibold text-ink"
+            >
+              Hand the remote to a friend
+            </button>
+          )}
           <ul className="mt-2 space-y-2">
             {tvs.map((t) => (
               <li key={t.pairing.roomId} className="flex items-center gap-2">
@@ -384,7 +416,7 @@ export function SettingsSheet({
                   defaultValue={t.label}
                   maxLength={32}
                   onBlur={(e) => onRenameTv?.(t.pairing.roomId, e.target.value)}
-                  className="glass min-h-11 flex-1 rounded-xl px-3 text-sm"
+                  className="glass min-h-11 flex-1 rounded-xl px-3 text-base"
                 />
                 {t.pairing.roomId === currentRoom && <span className="text-xs text-accent">This one</span>}
               </li>

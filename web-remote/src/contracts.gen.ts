@@ -94,7 +94,8 @@ export type Action =
   | "pc_sleep"
   | "pc_shutdown"
   | "pc_cancel_shutdown"
-  | "open_url";
+  | "open_url"
+  | "invite";
 export type CommandId = string;
 export type IdempotencyKey = string;
 export type ReplyTo3 = string | null;
@@ -219,6 +220,8 @@ export type Question = string;
 export type CommandId7 = string;
 export type Detail1 = string;
 export type Heard = string;
+export type Code = string;
+export type ExpiresS1 = number;
 export type LatencyMs = number;
 export type Message1 = string;
 export type Ok = boolean;
@@ -333,7 +336,7 @@ export type V20 = 1;
 export type From21 = string;
 export type Id22 = string;
 export type CodeHash = string;
-export type ExpiresS1 = number;
+export type ExpiresS2 = number;
 export type ReplyTo21 = string | null;
 export type RoomId22 = string;
 export type Ts21 = number;
@@ -371,7 +374,7 @@ export type Type25 = "pong";
 export type V25 = 1;
 export type From26 = string;
 export type Id27 = string;
-export type Code = string;
+export type Code1 = string;
 export type Message2 = string;
 export type Retryable = boolean;
 export type ReplyTo26 = string | null;
@@ -597,6 +600,7 @@ export interface CmdResultPayload {
   command_id: CommandId7;
   detail?: Detail1;
   heard?: Heard;
+  invite?: Invite | null;
   latency_ms?: LatencyMs;
   message: Message1;
   ok: Ok;
@@ -611,6 +615,13 @@ export interface AskPrompt {
   expires_s?: ExpiresS;
   listen?: Listen;
   question: Question;
+}
+/**
+ * A pairing code for a friend's phone (pair_codes.py): one use, gone after ``expires_s``.
+ */
+export interface Invite {
+  code: Code;
+  expires_s: ExpiresS1;
 }
 /**
  * A one-tap follow-up offered with a failed result: the phone sends ``text`` as a command.
@@ -804,7 +815,7 @@ export interface PairCode1 {
  */
 export interface PairCodePayload {
   code_hash: CodeHash;
-  expires_s: ExpiresS1;
+  expires_s: ExpiresS2;
 }
 /**
  * Relay -> PC: the code is stored; the TV may show it.
@@ -869,7 +880,7 @@ export interface ErrorMsg {
   v?: V26;
 }
 export interface ErrorPayload {
-  code: Code;
+  code: Code1;
   message: Message2;
   retryable?: Retryable;
 }

@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useReducer, useRef, useState, type CSSProperties } from "react";
+import { flushSync } from "react-dom";
 import { ConnectionBadge } from "./components/ConnectionBadge";
 import { FriendsBar } from "./components/FriendsBar";
 import { CommandBar } from "./components/CommandBar";
@@ -7,7 +8,7 @@ import { Icon } from "./components/Icon";
 import { KeyPad } from "./components/KeyPad";
 import { LogPanel } from "./components/LogPanel";
 import { NowPlayingCard } from "./components/NowPlayingCard";
-import { QRScanner, readPairParams, stripPairParams } from "./components/QRScanner";
+import { QRScanner, readPairCode, readPairParams, stripPairParams } from "./components/QRScanner";
 import type { PairParams } from "./connection/roomConnection";
 import { SettingsSheet } from "./components/SettingsSheet";
 import { APP_NAME } from "./brand";
@@ -18,7 +19,8 @@ import { Suggestions } from "./components/Suggestions";
 import { TimerList } from "./components/TimerList";
 import { Toasts } from "./components/Toasts";
 import { TouchPad } from "./components/TouchPad";
-import { TypeBox } from "./components/TypeBox";
+import { TypeMode } from "./components/TypeMode";
+import { InviteSheet } from "./components/InviteSheet";
 import { Transport } from "./components/Transport";
 import { VolumeSlider } from "./components/VolumeSlider";
 import { HomeScreenGuide } from "./components/HomeScreenGuide";
@@ -26,6 +28,7 @@ import { OpenLink } from "./components/OpenLink";
 import { useRoomSocket } from "./hooks/useRoomSocket";
 import { useLockScreen } from "./hooks/useLockScreen";
 import { useSpeech } from "./hooks/useSpeech";
+import { useViewport } from "./hooks/useViewport";
 import { loadMicMode, saveMicMode, type MicMode } from "./hooks/useVoice";
 import { selectDevices } from "./state/roomReducer";
 import { resolveEndpoint } from "./utils/config";
@@ -36,13 +39,16 @@ import { clearSharedLink, linkHost, readSharedLink } from "./utils/links";
 import { loadRecents, rememberCommand } from "./utils/recents";
 import { browserPairingStorage, type Pairing } from "./utils/storage";
 import { forgetTv, loadTvs, rememberTv, renameTv, type Tv } from "./utils/tvs";
-import { APPS_SINCE, POWER_SINCE, SHARE_SINCE, SLIDERS_SINCE, versionAtLeast } from "./utils/version";
+import { APPS_SINCE, INVITE_SINCE, POWER_SINCE, SHARE_SINCE, SLIDERS_SINCE, versionAtLeast } from "./utils/version";
+import { applyPortraitLock, loadPortraitLock, loadTab, savePortraitLock, saveTab, useLandscape, type Tab } from "./utils/layout";
+import { clearLaunchAction, readLaunchAction } from "./utils/launch";
+import { linkNote } from "./utils/linkQuality";
+import { typeModeOff, typeModeReducer } from "./utils/typeMode";
 
-type Tab = "remote" | "saved" | "keys";
 const TABS: readonly { id: Tab; label: string; aria?: string }[] = [
   { id: "remote", label: "Remote" },
   { id: "saved", label: "Saved" },
-  { id: "keys", label: "Keys", aria: "Touchpad & keys" },
+  { id: "touchpad", label: "Touchpad", aria: "Touchpad & keys" },
 ];
 
 const RELEASES_URL = "https://github.com/NDNathanRocks/couch-jarvis/releases/latest";
@@ -56,8 +62,10 @@ export default function App() {
     [],
   );
   const pairParams = useMemo(() => readPairParams(window.location.search), []);
+  // keeps --vvh / --kb on <html> for the dock and Type mode; the numbers drive Type mode's exit
+  const viewport = useViewport();
   const [self, setSelf] = useState<Pairing | null>(null);
-  const [tab, setTab] = useState<Tab>("remote");
+  const [tab, setTab] = useState<Tab>(loadTab);
   const [logOpen, setLogOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [recents, setRecents] = useState<string[]>(loadRecents);
@@ -71,6 +79,15 @@ export default function App() {
   // A link from Android's share menu (/share?url=...), opened on the TV once connected.
   const [shared, setShared] = useState<string | null>(() => readSharedLink(window.location));
   const [showGuide, setShowGuide] = useState(() => wantsHomeScreenGuide() && !guideDismissed());
+  // An Android app shortcut (?do=play_pause ...): pressed once the TV is connected.
+  const [launch, setLaunch] = useState(() => readLaunchAction(window.location));
+  // Another TV was picked: its name while we reconnect to it (no page reload any more).
+  const [switchingTo, setSwitchingTo] = useState<string | null>(null);
+  const [portraitLocked, setPortraitLocked] = useState(loadPortraitLock);
+  const landscape = useLandscape(portraitLocked);
+  const [typeMode, typeModeDispatch] = useReducer(typeModeReducer, typeModeOff);
+  const typeInput = useRef<HTMLTextAreaElement | null>(null);
+  const [inviteOpen, setInviteOpen] = useState(false);
 
   const { view, actions } = useRoomSocket({
     endpoint,
@@ -106,6 +123,8 @@ export default function App() {
   const hasApps = versionAtLeast(view.room.daemon_version, APPS_SINCE);
   const canShare = versionAtLeast(view.room.daemon_version, SHARE_SINCE);
   const canPower = versionAtLeast(view.room.daemon_version, POWER_SINCE) && !guest;
+  // a code pairs an owner, so only owners hand one out (the PC refuses guests too)
+  const canInvite = versionAtLeast(view.room.daemon_version, INVITE_SINCE) && !guest;
   const voice = useSpeech({
     mode: micMode,
     disabled: !connected,
@@ -128,6 +147,21 @@ export default function App() {
   const openLink = (url: string) => {
     tap();
     if (actions.sendButton("open_url", { url })) actions.notify(`Opening ${linkHost(url)} on the TV`);
+  };
+
+  // A friend's invite link (?code=, from InviteSheet): pair with it once, and take it out of the
+  // address bar at once so a reload does not try a used code again.
+  const linkCode = useRef(pairParams === null ? readPairCode(window.location.search) : null);
+  useEffect(() => {
+    const code = linkCode.current;
+    if (!code) return;
+    linkCode.current = null;
+    stripPairParams();
+    pairWithCode(code);
+  });
+  const closeInvite = () => {
+    setInviteOpen(false);
+    actions.closeInvite();
   };
 
   // A shared link waits for the connection, then opens once (a reload must not open it again).
@@ -165,25 +199,65 @@ export default function App() {
     (grid === "keys" ? setKeyFavorites : setFavorites)(next);
     saveFavorites(next, grid);
   };
-  // Another TV: make it the active pairing and start again (the connection only knows one).
+  // Another TV: make it the active pairing and reconnect in place (the connection only knows one).
+  // The reset happens in the same tick as the banner, so the old TV's state never shows under it.
+  const connectTo = async (tv: Tv) => {
+    await browserPairingStorage.save(tv.pairing);
+    setSwitchingTo(tv.label);
+    void actions.reconnect();
+  };
   const switchTv = async (roomId: string) => {
     const target = tvs.find((t) => t.pairing.roomId === roomId);
     if (!target || roomId === self?.roomId) return;
-    await browserPairingStorage.save(target.pairing);
-    window.location.reload();
+    await connectTo(target);
   };
   // Forget only this TV; with others left, switch to one of them instead of unpairing.
   const forgetThisTv = async () => {
     const rest = self ? forgetTv(self.roomId) : tvs;
     setTvs(rest);
     const next = rest[0];
-    if (next) {
-      await browserPairingStorage.save(next.pairing);
-      window.location.reload();
-    } else {
-      await actions.unpair();
-    }
+    if (next) await connectTo(next);
+    else await actions.unpair();
   };
+  // the banner goes once the new TV answers, or once it is clear it will not
+  const switchSettled = view.hasSnapshot || view.connection === "unreachable" || view.connection === "rejected";
+  useEffect(() => {
+    if (switchingTo && switchSettled) setTimeout(() => setSwitchingTo(null), 0);
+  }, [switchingTo, switchSettled]);
+
+  // An Android app shortcut waits for the connection like a shared link, then runs once.
+  const launchSent = useRef(false);
+  useEffect(() => {
+    clearLaunchAction();
+  }, []);
+  useEffect(() => {
+    if (!launch || launchSent.current || !connected) return;
+    launchSent.current = true;
+    if (launch.kind === "button") actions.sendButton(launch.action);
+    else if (voice.supported && voice.engine === "record" && !voice.active) voice.toggle();
+    else actions.notify("Tap the mic below and speak"); // keyboard dictation needs a tap of its own
+    setTimeout(() => setLaunch(null), 0);
+  });
+
+  const choosePortrait = (on: boolean) => {
+    setPortraitLocked(on);
+    savePortraitLock(on);
+  };
+  useEffect(() => applyPortraitLock(portraitLocked), [portraitLocked]);
+
+  // Type mode: the keyboard and a touchpad strip together (components/TypeMode.tsx).
+  useEffect(() => {
+    typeModeDispatch({ type: "viewport", vvh: viewport.vvh, kb: viewport.kb, wide: viewport.wide });
+  }, [viewport]);
+  const enterTypeMode = () => {
+    flushSync(() => typeModeDispatch({ type: "enter", vvh: viewport.vvh, wide: viewport.wide }));
+    typeInput.current?.focus({ preventScroll: true }); // inside the tap, or iOS shows no keyboard
+  };
+  const leaveTypeMode = () => {
+    typeInput.current?.blur();
+    typeModeDispatch({ type: "leave" });
+  };
+  const padNote = linkNote(endpoint.transport, view.rttMs);
   // Slide the new tab in from the side it sits on.
   const tabIndex = TABS.findIndex((t) => t.id === tab);
   const [lastIndex, setLastIndex] = useState(tabIndex);
@@ -191,6 +265,7 @@ export default function App() {
   const chooseTab = (next: Tab) => {
     setLastIndex(tabIndex);
     setTab(next);
+    saveTab(next);
   };
 
   // A spoken command that ended in a question: let the answer be spoken too. Wait for the TV to
@@ -223,12 +298,44 @@ export default function App() {
     <p className="glass rounded-2xl p-4 text-sm text-zinc-400">
       {guest
         ? "This phone is a guest: the touchpad and keyboard are for the TV owner's phones."
-        : "Touchpad and keyboard are turned off on the PC (CJ_REMOTE_INPUT=false)."}
+        : `The TV owner turned off the touchpad and keyboard in ${APP_NAME} on the PC.`}
     </p>
+  );
+  const live = paired && view.connection !== "rejected";
+  const typing = typeMode.on && live && inputAllowed;
+  // Phone on its side: a laptop-like layout, touchpad on the left filling the height.
+  const twoColumn = landscape && live && inputAllowed && tab !== "saved";
+  const typeEntry = (
+    <button
+      type="button"
+      disabled={!connected}
+      onClick={enterTypeMode}
+      className="glass flex min-h-12 w-full items-center gap-3 rounded-2xl px-4 py-3 text-left text-base text-zinc-400 disabled:opacity-40"
+    >
+      <Icon name="keyboard" size={18} />
+      Tap here to type on the TV
+    </button>
+  );
+  const pad = (variant: "full" | "fill") => (
+    <TouchPad variant={variant} disabled={!connected} onPointer={(e) => actions.sendPointer(e)} onType={enterTypeMode} linkNote={padNote} />
   );
 
   return (
-    <main className="mx-auto flex min-h-full w-full max-w-md flex-col gap-4 px-4 pb-[calc(env(safe-area-inset-bottom)+6rem)] pt-[calc(env(safe-area-inset-top)+1rem)]">
+    <main
+      className={
+        twoColumn
+          ? "mx-auto grid w-full max-w-5xl flex-1 grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] gap-4 pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))]"
+          : "mx-auto flex w-full flex-1 max-w-md flex-col gap-4 px-4 pb-[calc(env(safe-area-inset-bottom)+6rem)] pt-[calc(env(safe-area-inset-top)+1rem)]"
+      }
+      data-layout={twoColumn ? "landscape" : "portrait"}
+    >
+      {twoColumn && (
+        <div className="sticky top-0 flex h-[var(--vvh,100dvh)] min-h-0 flex-col py-3" data-testid="pad-column">
+          {pad("fill")}
+        </div>
+      )}
+      {/* portrait: "contents", so everything below is laid out by <main> as before */}
+      <div className={twoColumn ? "flex min-w-0 flex-col gap-4 pb-3 pt-3" : "contents"}>
       <header className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
         <h1 className="whitespace-nowrap bg-gradient-to-r from-white to-accent bg-clip-text text-xl font-bold tracking-tight text-transparent">{APP_NAME}</h1>
         <div className="flex items-center gap-2">
@@ -238,7 +345,7 @@ export default function App() {
               <select
                 value={self?.roomId ?? ""}
                 onChange={(e) => void switchTv(e.target.value)}
-                className="max-w-28 bg-transparent font-semibold outline-none"
+                className="max-w-28 bg-transparent text-base font-semibold outline-none"
               >
                 {tvs.map((t) => (
                   <option key={t.pairing.roomId} value={t.pairing.roomId}>
@@ -295,7 +402,14 @@ export default function App() {
         </aside>
       )}
 
-      {paired && view.connection !== "rejected" && (
+      {switchingTo && (
+        <aside className="glass rise flex items-center gap-3 rounded-2xl p-3 text-sm" role="status" aria-label="Switching TV">
+          <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-accent" aria-hidden />
+          <span className="min-w-0 flex-1 truncate">Switching to {switchingTo}…</span>
+        </aside>
+      )}
+
+      {live && (
         <>
           {update && update !== dismissedUpdate && (
             <aside className="glass rise flex items-center gap-3 rounded-2xl p-3 text-sm" aria-label="Update available">
@@ -363,6 +477,8 @@ export default function App() {
           <div key={tab} className="view flex flex-col gap-4" style={{ "--from": from } as CSSProperties}>
             {tab === "remote" && (
               <>
+                {/* landscape: the command bar heads the right column, where the thumb already is */}
+                {twoColumn && <CommandBar variant="pill" disabled={!connected} voice={voice} micMode={micMode} onSend={sendTyped} />}
                 {view.ask && (
                   <QuestionCard
                     ask={view.ask}
@@ -414,16 +530,12 @@ export default function App() {
                 )}
                 {hasApps && <AppsRow disabled={!connected} onOpen={sendCommand} />}
                 <Favorites slots={favorites} connected={connected} keysAllowed={inputAllowed} daemonVersion={view.room.daemon_version} onSend={sendFavorite} onChange={changeGrid("remote")} />
-                {inputAllowed ? (
-                  <>
-                    <TouchPad disabled={!connected} onPointer={(e) => actions.sendPointer(e)} />
-                    <TypeBox title="Keyboard" disabled={!connected} onKey={actions.sendKey} onText={actions.sendTyped} />
-                  </>
-                ) : (
-                  inputOff
-                )}
                 <TimerList timers={view.room.timers} />
-                <FriendsBar devices={selectDevices(view)} selfId={self?.deviceId ?? null} />
+                <FriendsBar
+                  devices={selectDevices(view)}
+                  selfId={self?.deviceId ?? null}
+                  onInvite={canInvite ? () => setInviteOpen(true) : undefined}
+                />
               </>
             )}
 
@@ -434,8 +546,17 @@ export default function App() {
               </>
             )}
 
-            {tab === "keys" && (
+            {tab === "touchpad" && (
               <>
+                {inputAllowed ? (
+                  <>
+                    {/* landscape: the pad is already the whole left column */}
+                    {!twoColumn && pad("full")}
+                    {typeEntry}
+                  </>
+                ) : (
+                  inputOff
+                )}
                 {/* more buttons of your own: the same choices as Favourites, kept separately */}
                 <Favorites
                   title="My buttons"
@@ -447,15 +568,27 @@ export default function App() {
                   onSend={sendFavorite}
                   onChange={changeGrid("keys")}
                 />
-                {inputAllowed ? <KeyPad disabled={!connected} onKey={actions.sendKey} /> : inputOff}
+                {inputAllowed && <KeyPad disabled={!connected} onKey={actions.sendKey} />}
               </>
             )}
           </div>
         </>
       )}
+      </div>
       <Toasts toasts={view.toasts} onDismiss={actions.dismiss} onSuggest={sendCommand} />
-      {paired && view.connection !== "rejected" && tab === "remote" && (
+      {live && tab === "remote" && !twoColumn && !typing && (
         <CommandBar disabled={!connected} voice={voice} micMode={micMode} onSend={sendTyped} />
+      )}
+      {typing && (
+        <TypeMode
+          disabled={!connected}
+          inputRef={typeInput}
+          onKey={actions.sendKey}
+          onText={actions.sendTyped}
+          onPointer={(e) => actions.sendPointer(e)}
+          onDone={leaveTypeMode}
+          linkNote={padNote}
+        />
       )}
       {settingsOpen && (
         <SettingsSheet
@@ -485,7 +618,25 @@ export default function App() {
             pairWithCode(code);
           }}
           lockScreen={lockScreen.supported ? { enabled: lockScreen.enabled, choose: lockScreen.choose } : undefined}
+          portraitLock={{ enabled: portraitLocked, choose: choosePortrait }}
+          onInvite={
+            canInvite
+              ? () => {
+                  setSettingsOpen(false);
+                  setInviteOpen(true);
+                }
+              : undefined
+          }
           onClose={() => setSettingsOpen(false)}
+        />
+      )}
+      {inviteOpen && live && (
+        <InviteSheet
+          invite={view.invite}
+          blocked={view.inviteBlocked}
+          deviceCount={selectDevices(view).length}
+          onRequest={actions.requestInvite}
+          onClose={closeInvite}
         />
       )}
       {logOpen && <LogPanel entries={view.log} onClear={actions.clearLog} onClose={() => setLogOpen(false)} />}

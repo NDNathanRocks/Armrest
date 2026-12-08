@@ -67,6 +67,31 @@ else the app needs an AI model ("the brain"). Without one you will hear *"My bra
   Without a GPU, local answers take several seconds: a Gemini key is much faster.
 - With both, the key is used first and the local model is the fallback. Armrest starts Ollama and loads the model for you at startup.
 
+## On the phone
+
+- **Touchpad tab.** The touchpad, typing, the special keys and *My buttons* live here, so the Remote tab is a short
+  page you can scroll without hitting the pad. The phone reopens on the tab you used last.
+- **Type mode.** Tap the keyboard button above the touchpad (or *Tap here to type on the TV*). The phone keyboard opens
+  with a strip of touchpad right above it, so you can move the pointer between words without the keyboard closing.
+  The row above the pad has Esc, Tab, the arrows, Backspace (hold to repeat) and Ctrl / Alt / Shift: tap one, then a
+  key or a letter (Ctrl, then *c*, sends Ctrl+C). *Sent* shows the last few characters that went to the TV. Done, a
+  swipe down on the panel, or closing the keyboard ends it.
+- **Turn the phone on its side** for a big touchpad on the left and the remote on the right, like a laptop. Prefer
+  it upright? **Settings -> Lock to portrait** keeps the upright layout (and locks the screen where the phone allows
+  it, which is the installed Android app).
+- **Hand the remote to a friend** (PC app 0.8.0 or later, owner phones). Tap **Invite a friend** at the bottom of
+  the Remote tab, or in Settings. Your phone shows a QR code and a short code: a friend scans it with their phone
+  camera, types the code into Armrest, or you send them the link with **Share link**. A code works once and for about
+  ten minutes. When a friend joins, the next code appears on its own. Friends join as full owners; to limit one to
+  playback, volume and voice, make them a guest in the Armrest window on the PC.
+- **Android home-screen shortcuts.** With Armrest added to the home screen, long-press its icon for *Play / Pause*,
+  *Mute* and *Voice*.
+- **Volume buttons.** A web page cannot read the phone's own volume buttons: they change the phone's volume, not
+  the TV's. Use the volume slider, or turn on **Settings -> Lock-screen controls** for play, pause, next and previous
+  on the lock screen.
+- **On the cloud relay the pointer can lag.** When the round trip is slow, the touchpad says so (for example
+  "Remote link: ~250 ms").
+
 ## The Armrest window
 
 Open **Armrest** from the Start menu (or the tray icon's menu) while it is running to get its window:
@@ -160,10 +185,10 @@ Tap **Log** at the top of the phone app first: it shows what the PC heard and wh
 | **"My brain is not set up"** / **"missing its model"** | Run **Set up AI brain** from the Start menu, or add a Gemini key (see *Free-form commands* above) |
 | **"My brain took too long"** | The local model is slow on a CPU. Add a Gemini key, or use a smaller model: `ARMREST_OLLAMA_TEXT_MODEL=qwen2.5:1.5b` (faster, understands less) |
 | It misunderstands a command | The Log shows what it heard. Free-form commands need the AI brain (above) |
-| Fullscreen doesn't work | Tap it twice (ad pages swallow the first click). The Log shows what failed. If Edge's tab strip still shows, use **Touchpad & keys -> F11** or say "press F11" |
+| Fullscreen doesn't work | Tap it twice (ad pages swallow the first click). The Log shows what failed. If Edge's tab strip still shows, use **Touchpad -> F11** or say "press F11" |
 | Edge doesn't open / commands do nothing | Close every Edge window and restart Armrest; it owns the TV browser on debug port 9222 |
 | I want to remove someone's access | On the PC: `curl.exe http://127.0.0.1:8765/api/devices` lists phones; `curl.exe -X POST http://127.0.0.1:8765/api/devices/<id>/revoke` removes one. Or delete `%APPDATA%\Armrest\room.json` and restart: that makes a new room and QR, and every phone has to pair again |
-| Touchpad / keyboard tab is missing | `ARMREST_REMOTE_INPUT=false` is set on the PC, or the phone isn't connected |
+| The Touchpad tab says the touchpad and keyboard are off | `ARMREST_REMOTE_INPUT=false` is set on the PC, or that phone was made a guest |
 
 ---
 

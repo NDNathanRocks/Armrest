@@ -1,17 +1,46 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import type { PointerAction } from "../protocol";
 import { TouchpadGesture, type PointerEmit } from "../utils/gestures";
 import { tap } from "../utils/haptics";
+import { Icon } from "./Icon";
 
 interface Props {
   onPointer: (e: PointerEmit) => void;
   disabled: boolean;
+  /**
+   * full: the Touchpad tab. fill: as tall as its column (landscape). strip: the short pad above
+   * the keyboard in Type mode (no header or buttons: Type mode has its own toolbar).
+   */
+  variant?: "full" | "fill" | "strip";
+  /** Type mode: touching the pad must not take focus from this field, or the keyboard closes. */
+  keepFocus?: RefObject<HTMLElement | null>;
+  /** Show the keyboard button in the header: enter Type mode. */
+  onType?: () => void;
+  /** A slow link to the PC (cloud relay round trip), shown so lag is not blamed on the pad. */
+  linkNote?: string | null;
 }
 
 /** Cursor speed choices; acceleration is on for all of them (slow finger = precise). */
 export const PAD_SPEEDS = { slow: 1.1, normal: 1.6, fast: 2.4 } as const;
 export type PadSpeed = keyof typeof PAD_SPEEDS;
 const SPEED_KEY = "cj.touchpad.speed";
+const HINT_KEY = "cj.touchpad.hinted";
+
+function hintDone(): boolean {
+  try {
+    return localStorage.getItem(HINT_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function rememberHintDone(): void {
+  try {
+    localStorage.setItem(HINT_KEY, "1");
+  } catch {
+    /* private mode: shown again next time */
+  }
+}
 
 /** Scroll buttons: one notch on the tap, then while held, one notch every REPEAT_MS after a pause. */
 export const SCROLL_HOLD_DELAY_MS = 350;
@@ -36,10 +65,14 @@ function savePadSpeed(speed: PadSpeed): void {
 }
 
 /** A relative-motion touchpad for the PC cursor. The page itself must never scroll under it. */
-export function TouchPad({ onPointer, disabled }: Props) {
+export function TouchPad({ onPointer, disabled, variant = "full", keepFocus, onType, linkNote }: Props) {
   const gesture = useRef<TouchpadGesture | null>(null);
   const emit = useRef(onPointer);
+  const pad = useRef<HTMLDivElement | null>(null);
   const [speed, setSpeed] = useState<PadSpeed>(loadPadSpeed);
+  // the how-to line goes once the cursor has moved: they know how it works now
+  const [hinted, setHinted] = useState(hintDone);
+  const hintedRef = useRef(hinted);
   useEffect(() => {
     emit.current = onPointer;
   });
@@ -49,22 +82,53 @@ export function TouchPad({ onPointer, disabled }: Props) {
       accel: 1,
       emit: (e) => {
         if (e.action === "click" || e.action === "right_click" || e.action === "drag_start") tap(8);
+        if (!hintedRef.current && (e.dx || e.dy)) {
+          hintedRef.current = true;
+          rememberHintDone();
+          setHinted(true);
+        }
         emit.current(e);
       },
     });
     return () => gesture.current?.cancel();
   }, [speed]);
 
+  // iOS moves focus (and drops the keyboard) on touchstart, before any pointer handler can stop
+  // it. A native, non-passive listener can: preventDefault there cancels the focus change and the
+  // emulated mouse events, while pointer events (the gestures) still arrive.
+  useEffect(() => {
+    const el = pad.current;
+    if (!el || !keepFocus) return;
+    const hold = (e: TouchEvent) => e.preventDefault();
+    el.addEventListener("touchstart", hold, { passive: false });
+    return () => el.removeEventListener("touchstart", hold);
+  }, [keepFocus]);
+
   const click = (action: PointerAction) => () => {
     tap(8);
     onPointer({ action });
   };
   const button = "press glass-btn min-h-12 flex-1 !rounded-2xl text-sm font-medium";
+  const strip = variant === "strip";
+  const fill = variant === "fill";
+  const padSize = strip ? "" : fill ? "min-h-40 flex-1" : "h-[min(22rem,48vh)] min-h-56";
 
   return (
-    <section aria-label="Touchpad" className="space-y-2.5">
-      <div className="flex items-center justify-between px-1">
+    <section aria-label="Touchpad" className={fill ? "flex h-full min-h-0 flex-col gap-2.5" : strip ? "" : "space-y-2.5"}>
+      {!strip && (
+      <div className="flex items-center justify-between gap-2 px-1">
         <h2 className="text-xs font-semibold uppercase tracking-widest text-muted">Touchpad</h2>
+        {onType && (
+          <button
+            type="button"
+            disabled={disabled}
+            onClick={onType}
+            aria-label="Type with the keyboard"
+            className="press glass-btn ml-auto min-h-11 min-w-11"
+          >
+            <Icon name="keyboard" size={18} />
+          </button>
+        )}
         <div role="radiogroup" aria-label="Cursor speed" className="glass flex rounded-full p-0.5 text-xs">
           {(Object.keys(PAD_SPEEDS) as PadSpeed[]).map((s) => (
             <button
@@ -83,12 +147,20 @@ export function TouchPad({ onPointer, disabled }: Props) {
           ))}
         </div>
       </div>
+      )}
       <div
+        ref={pad}
         role="application"
         aria-label="Touchpad area: drag to move the cursor, tap to click, two fingers to scroll"
         data-testid="touchpad"
-        className={`glass relative h-[min(22rem,48vh)] min-h-56 touch-none select-none rounded-[28px] ${disabled ? "opacity-40" : ""}`}
+        className={`glass relative touch-none select-none rounded-[28px] ${padSize} ${disabled ? "opacity-40" : ""}`}
+        style={strip ? { height: "calc(var(--vvh, 100vh) * 0.35)" } : undefined}
         onPointerDown={(e) => {
+          if (keepFocus) {
+            e.preventDefault(); // keep the keyboard up while the pad is used
+            const field = keepFocus.current;
+            if (field && document.activeElement !== field) field.focus({ preventScroll: true });
+          }
           if (disabled) return;
           e.currentTarget.setPointerCapture?.(e.pointerId);
           gesture.current?.down(e.pointerId, e.clientX, e.clientY);
@@ -98,10 +170,18 @@ export function TouchPad({ onPointer, disabled }: Props) {
         onPointerCancel={() => gesture.current?.cancel()}
         onContextMenu={(e) => e.preventDefault()}
       >
-        <p className="pointer-events-none absolute inset-0 flex items-center justify-center px-6 text-center text-xs text-zinc-600">
-          Drag to move · tap to click · two fingers to scroll or right-click · hold then drag to select
-        </p>
+        {!hinted && (
+          <p className="pointer-events-none absolute inset-0 flex items-center justify-center px-6 text-center text-xs text-zinc-400">
+            Drag to move · tap to click · two fingers to scroll or right-click · hold then drag to select
+          </p>
+        )}
+        {linkNote && (
+          <p className="pointer-events-none absolute inset-x-0 bottom-2 px-4 text-center text-[11px] text-amber-200/90" role="status">
+            {linkNote}
+          </p>
+        )}
       </div>
+      {!strip && (
       <div className="flex gap-3">
         <ScrollButton direction={-1} disabled={disabled} onPointer={onPointer} className={button} />
         <ScrollButton direction={1} disabled={disabled} onPointer={onPointer} className={button} />
@@ -109,6 +189,7 @@ export function TouchPad({ onPointer, disabled }: Props) {
           Right click
         </button>
       </div>
+      )}
     </section>
   );
 }

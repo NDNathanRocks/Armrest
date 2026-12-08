@@ -52,7 +52,7 @@ export function OpenLink({ disabled, onOpen }: Props) {
           autoCapitalize="none"
           autoCorrect="off"
           enterKeyHint="go"
-          className="min-h-11 min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted"
+          className="min-h-11 min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted"
         />
         {link ? (
           <button type="submit" disabled={disabled} className="press min-h-11 rounded-full bg-accent px-4 text-sm font-semibold text-ink disabled:opacity-40">

@@ -21,3 +21,5 @@ export const EXTRAS_SINCE = "0.4.0";
 /** The first PC app version that can lock, sleep and shut down the PC, and open shared links. */
 export const POWER_SINCE = "0.6.0";
 export const SHARE_SINCE = "0.6.0";
+/** The first PC app version that hands out its pairing code to an owner's phone (Invite a friend). */
+export const INVITE_SINCE = "0.8.0";

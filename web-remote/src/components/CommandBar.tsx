@@ -10,6 +10,8 @@ interface Props {
   voice: Speech;
   micMode: MicMode;
   onSend: (text: string) => boolean;
+  /** dock: fixed to the bottom of the screen. pill: in the page flow (landscape's right column). */
+  variant?: "dock" | "pill";
 }
 
 const BARS = [10, 22, 34, 18, 40, 26, 12, 30, 20, 36, 14, 24, 8];
@@ -19,7 +21,8 @@ const BARS = [10, 22, 34, 18, 40, 26, 12, 30, 20, 36, 14, 24, 8];
  * thumb reaches it, stays one row tall until you talk, and only then grows into a short
  * "listening" panel that shows the words as they are heard.
  */
-export function CommandBar({ disabled, voice, micMode, onSend }: Props) {
+export function CommandBar({ disabled, voice, micMode, onSend, variant = "dock" }: Props) {
+  const Dock = variant === "pill" ? Pill : FixedDock;
   const [text, setText] = useState("");
   const input = useRef<HTMLInputElement | null>(null);
   const hold = micMode === "hold" && voice.engine !== "keyboard";
@@ -117,7 +120,7 @@ export function CommandBar({ disabled, voice, micMode, onSend }: Props) {
           aria-label="Type a command"
           enterKeyHint="send"
           autoCapitalize="none"
-          className="h-[52px] min-w-0 flex-1 rounded-full bg-surface px-5 text-[15px] text-zinc-100 ring-1 ring-line placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-accent"
+          className="h-[52px] min-w-0 flex-1 rounded-full bg-surface px-5 text-base text-zinc-100 ring-1 ring-line placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-accent"
         />
         {hasText ? (
           <button
@@ -161,10 +164,20 @@ export function CommandBar({ disabled, voice, micMode, onSend }: Props) {
   );
 }
 
-function Dock({ children }: { children: React.ReactNode }) {
+function FixedDock({ children }: { children: React.ReactNode }) {
   return (
-    <div className="fixed inset-x-0 bottom-0 z-40 border-t border-line/60 bg-canvas/95 backdrop-blur">
+    // bottom: --kb (useViewport) keeps the dock on top of the keyboard, and back at the very bottom
+    // after a rotation, instead of trusting iOS to re-anchor `bottom: 0` by itself
+    <div className="fixed inset-x-0 z-40 border-t border-line/60 bg-canvas/95 backdrop-blur" style={{ bottom: "var(--kb, 0px)" }} data-testid="dock">
       <div className="mx-auto max-w-md px-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] pt-2.5">{children}</div>
+    </div>
+  );
+}
+
+function Pill({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="glass rounded-[28px] p-2" data-testid="command-pill">
+      {children}
     </div>
   );
 }

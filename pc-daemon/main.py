@@ -417,6 +417,9 @@ async def amain(args: argparse.Namespace) -> None:
         background.append(start_hud(rt, settings, host, port))
     if rt.watchdog is not None and not args.no_watchdog:
         background.append(asyncio.create_task(rt.watchdog.run(), name="edge-watchdog"))
+    if rt.room_store is not None:
+        # LAN only: the PC checks a friend's code itself (lan_auth), no relay to wait for
+        rt.service.invite_code = lambda: rt.pair_codes.invite(need_relay=False)
     if rt.room_store is not None and rt.bus is not None and settings.relay_ws_url:
         service = rt.service
 
@@ -433,6 +436,8 @@ async def amain(args: argparse.Namespace) -> None:
             pair_codes=rt.pair_codes,
         )
         rt.cloud = cloud
+        # a friend's code goes through the relay, so it is offered only once the relay knows it
+        rt.service.invite_code = lambda: rt.pair_codes.invite(need_relay=True)
         background.append(asyncio.create_task(cloud.run(), name="cloud-relay"))
     elif not args.dry_run:
         log.warning("ARMREST_RELAY_WS_URL is not set: running in LAN-only mode")

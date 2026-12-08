@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { APP_NAME } from "../brand";
 import { normalizeCode, type PairParams } from "../connection/roomConnection";
-import { readPairParams } from "./QRScanner";
+import { readPairCode, readPairParams } from "./QRScanner";
 import { Icon } from "./Icon";
 
 interface Props {
@@ -20,9 +20,10 @@ export function PairPanel({ onScan, onCode, busy = false }: Props) {
   if (mode === "scan") {
     return (
       <Scanner
-        onFound={(params) => {
+        onFound={(found) => {
           setMode("buttons");
-          onScan(params);
+          if ("code" in found) onCode(found.code); // a friend's phone showed its invite QR
+          else onScan(found);
         }}
         onCancel={() => setMode("buttons")}
         onTypeInstead={() => setMode("code")}
@@ -111,6 +112,15 @@ function CodeForm({ busy, onCode, onCancel }: { busy: boolean; onCode: (code: st
 const SCAN_WIDTH = 960;
 const SCAN_EVERY_MS = 150;
 
+/** The invite link a friend's phone shows (?code=K7QM4XPA), or null for anything else. */
+export function pairCodeFromScan(text: string): string | null {
+  try {
+    return readPairCode(new URL(text.trim()).search);
+  } catch {
+    return null;
+  }
+}
+
 /** The pairing link inside a scanned QR, or null for anything else. */
 export function pairParamsFromScan(text: string): PairParams | null {
   try {
@@ -125,7 +135,7 @@ function Scanner({
   onCancel,
   onTypeInstead,
 }: {
-  onFound: (params: PairParams) => void;
+  onFound: (found: PairParams | { code: string }) => void;
   onCancel: () => void;
   onTypeInstead: () => void;
 }) {
@@ -192,7 +202,8 @@ function Scanner({
           }
         }
         if (text) {
-          const params = pairParamsFromScan(text);
+          const code = pairCodeFromScan(text);
+          const params = code ? { code } : pairParamsFromScan(text);
           if (params) {
             navigator.vibrate?.(30);
             found.current(params);

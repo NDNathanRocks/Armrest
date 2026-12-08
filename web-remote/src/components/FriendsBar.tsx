@@ -1,4 +1,5 @@
 import type { DevicePresence } from "../protocol";
+import { Icon } from "./Icon";
 
 export function initials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -7,14 +8,35 @@ export function initials(name: string): string {
   return (first + second).toUpperCase();
 }
 
-export function FriendsBar({ devices, selfId }: { devices: DevicePresence[]; selfId: string | null }) {
+export function FriendsBar({
+  devices,
+  selfId,
+  onInvite,
+}: {
+  devices: DevicePresence[];
+  selfId: string | null;
+  /** Show "Invite" (an owner's phone, PC 0.8.0+): opens the invite QR on this phone. */
+  onInvite?: () => void;
+}) {
   const online = devices.filter((d) => d.online);
-  if (devices.length === 0) return null;
+  if (devices.length === 0 && !onInvite) return null;
   return (
     <section aria-label="Connected friends" className="space-y-2">
-      <h2 className="text-xs font-semibold uppercase tracking-wide text-zinc-500">
-        Connected · {online.length}
-      </h2>
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="text-xs font-semibold uppercase tracking-wide text-zinc-500">
+          Connected · {online.length}
+        </h2>
+        {onInvite && (
+          <button
+            type="button"
+            onClick={onInvite}
+            className="press glass-btn min-h-11 gap-1.5 px-4 text-sm font-semibold"
+          >
+            <Icon name="plus" size={16} />
+            Invite a friend
+          </button>
+        )}
+      </div>
       <ul className="flex flex-wrap gap-2">
         {devices.map((d) => (
           <li

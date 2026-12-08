@@ -629,7 +629,8 @@
             "pc_sleep",
             "pc_shutdown",
             "pc_cancel_shutdown",
-            "open_url"
+            "open_url",
+            "invite"
           ],
           "title": "Action",
           "type": "string"
@@ -757,6 +758,17 @@
           "maxLength": 500,
           "title": "Heard",
           "type": "string"
+        },
+        "invite": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Invite"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "latency_ms": {
           "default": 0.0,
@@ -1348,6 +1360,29 @@
         "text"
       ],
       "title": "InputTextPayload",
+      "type": "object"
+    },
+    "Invite": {
+      "additionalProperties": false,
+      "description": "A pairing code for a friend's phone (pair_codes.py): one use, gone after ``expires_s``.",
+      "properties": {
+        "code": {
+          "pattern": "^[A-HJ-NP-Z2-9]{8}$",
+          "title": "Code",
+          "type": "string"
+        },
+        "expires_s": {
+          "maximum": 900,
+          "minimum": 1,
+          "title": "Expires S",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "code",
+        "expires_s"
+      ],
+      "title": "Invite",
       "type": "object"
     },
     "LicenseState": {

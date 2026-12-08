@@ -99,6 +99,19 @@ class PairCodes:
             return None
         return display(code)
 
+    def invite(self, *, need_relay: bool) -> tuple[str, int] | None:
+        """The live code and its seconds left, for a phone to show a friend ("K7QM4XPA", 540).
+
+        The same code the TV shows: it works once, so the next friend gets a fresh one. None
+        while the relay has not confirmed it yet (just rotated); the phone asks again shortly.
+        """
+        code = self.fresh()
+        current = self._current
+        assert current is not None
+        if need_relay and not current.confirmed:
+            return None
+        return code, max(1, int(current.expires_at - self._clock()))
+
     def check(self, typed: str) -> bool:
         """Local network pairing: is this the live code? A right code is used up."""
         current = self._current

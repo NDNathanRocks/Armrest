@@ -1,5 +1,5 @@
 import { APP_NAME, GET_URL, PRIVACY_URL, TAGLINE, TERMS_URL } from "../brand";
-import type { PairParams } from "../connection/roomConnection";
+import { normalizeCode, type PairParams } from "../connection/roomConnection";
 import type { Connection } from "../state/roomReducer";
 import { PairPanel } from "./PairPanel";
 
@@ -15,12 +15,19 @@ export function readPairParams(search: string): PairParams | null {
   return { roomId, secret };
 }
 
-/** Remove the room secret from the address bar/history once it has been exchanged for a token. */
+/** A friend's invite link (?code=K7QM4XPA, see InviteSheet): the TV's one-use pairing code. */
+export function readPairCode(search: string): string | null {
+  const code = new URLSearchParams(search).get("code");
+  return code ? normalizeCode(code) : null;
+}
+
+/** Remove the room secret (or invite code) from the address bar/history once it has been used. */
 export function stripPairParams(win: Pick<Window, "location" | "history"> = window): void {
   const url = new URL(win.location.href);
-  if (!url.searchParams.has("secret") && !url.searchParams.has("room")) return;
+  if (!url.searchParams.has("secret") && !url.searchParams.has("room") && !url.searchParams.has("code")) return;
   url.searchParams.delete("secret");
   url.searchParams.delete("room");
+  url.searchParams.delete("code");
   win.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
 }
 

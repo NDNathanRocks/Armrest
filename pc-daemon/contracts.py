@@ -52,6 +52,9 @@ QuickAction = Literal[
     "pc_shutdown",
     "pc_cancel_shutdown",
     "open_url",  # PC 0.6.0+, args: url (http/https) - "Share to TV" and the Open a link box
+    # PC 0.8.0+, owners only: "Hand the remote to a friend". Answered at once with a pairing code
+    # (CmdResultPayload.invite) for the phone to show as a QR or send as a link; never queued.
+    "invite",
 ]
 
 PointerAction = Literal[
@@ -297,6 +300,13 @@ class AskPrompt(_Model):
     expires_s: int = Field(default=60, ge=5, le=300)
 
 
+class Invite(_Model):
+    """A pairing code for a friend's phone (pair_codes.py): one use, gone after ``expires_s``."""
+
+    code: str = Field(pattern=r"^[A-HJ-NP-Z2-9]{8}$")
+    expires_s: int = Field(ge=1, le=900)
+
+
 class CmdResultPayload(_Model):
     command_id: str
     ok: bool
@@ -307,6 +317,7 @@ class CmdResultPayload(_Model):
     detail: str = Field(default="", max_length=400)  # why it failed, for the phone's log
     suggest: Suggestion | None = None  # "no search bar here: open a new tab and search?"
     ask: AskPrompt | None = None  # a question for the user: the next thing they say answers it
+    invite: Invite | None = None  # the answer to an "invite" button (PC 0.8.0+)
 
 
 class PresencePayload(_Model):

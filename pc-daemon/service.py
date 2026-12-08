@@ -40,6 +40,7 @@ from contracts import (
     InputKey,
     InputPointer,
     InputText,
+    Invite,
     Message,
     NowPlaying,
     Pong,
@@ -204,6 +205,9 @@ class CommandService:
         self.revoked: set[str] = set()
         self.on_revoke: Callable[[str], None] = lambda _device_id: None
         self.on_activity: Callable[[], None] = lambda: None  # any phone message (HUD wake-up)
+        # "Hand the remote to a friend": the live pairing code and its seconds left, or None
+        # while the relay has not confirmed a fresh one. Set by main (pair_codes.PairCodes).
+        self.invite_code: Callable[[], tuple[str, int] | None] | None = None
         self.on_qr_toggle: Callable[[], bool] | None = None  # set when a TV overlay exists
         self.on_open_ui: Callable[[str], None] | None = None  # opens the PC Control Center
         self._bg: set[asyncio.Task[None]] = set()
@@ -320,6 +324,8 @@ class CommandService:
             return []
         if self.licence is not None and not self.licence.allows():
             return [self._error("trial_ended", self.licence.refusal())]
+        if isinstance(msg, CmdButton) and msg.payload.action == "invite":
+            return self._invite(msg.payload.command_id, device_id)
         if isinstance(msg, CmdButton):
             button = msg.payload
             if button.action in ("volume_set", "seek_to"):
@@ -561,6 +567,41 @@ class CommandService:
                 text=transcript.text,
             )
         )
+
+    def _invite(self, command_id: str, device_id: str) -> list[Message]:
+        """A pairing code for this phone to show a friend. Owners only: a code pairs an owner.
+
+        Through the relay every reply reaches all of this TV's phones, which already could read
+        the same code off the TV; only the phone that asked shows it.
+        """
+        if self.roles.role(device_id) == "guest":
+            return [self._error("guest", "Only the TV owner's phones can invite someone.")]
+        # The relay sends every PC reply to every phone in the room. Owners could read the TV's
+        # code anyway; a guest must not, or it could pair again as an owner. So through the relay
+        # no code goes out while a guest is connected. (On the LAN a reply reaches only its asker.)
+        if any(d.online and self.roles.role(d.device_id) == "guest" for d in self._cloud_devices):
+            return [
+                self._error(
+                    "guest_present",
+                    "A guest phone is connected, so the code can't be sent to this phone. "
+                    "Show the QR on the TV instead.",
+                )
+            ]
+        got = self.invite_code() if self.invite_code is not None else None
+        if got is None:
+            payload = CmdResultPayload(
+                command_id=command_id, ok=False, message="Getting a code, one moment..."
+            )
+        else:
+            code, expires_s = got
+            payload = CmdResultPayload(
+                command_id=command_id,
+                ok=True,
+                message="Invite ready",
+                tier_used="os",
+                invite=Invite(code=code, expires_s=expires_s),
+            )
+        return [envelope(CmdResult, self.room_id, payload)]
 
     def _publish_result(self, command_id: str, ok: bool, message: str) -> None:
         self.bus.publish(

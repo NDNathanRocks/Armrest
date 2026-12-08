@@ -87,7 +87,8 @@ def test_normalize() -> None:
 
 
 SLIDERS = ("volume_set", "seek_to")  # applied directly by the service, never planned
-SERVICE_ONLY = (*SLIDERS, "buy")  # "buy" opens the Store/website (licensing), never the agent
+# "buy" opens the Store/website (licensing) and "invite" answers with a pairing code: no agent
+SERVICE_ONLY = (*SLIDERS, "buy", "invite")
 
 
 @pytest.mark.parametrize("action", [a for a in get_args(QuickAction) if a not in SERVICE_ONLY])

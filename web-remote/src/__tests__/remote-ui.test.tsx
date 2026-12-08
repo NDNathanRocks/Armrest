@@ -425,9 +425,10 @@ describe("the remote page", () => {
     return sock;
   }
 
-  it("lays out the page: seek, transport, volume, favourites, then the trackpad", async () => {
+  it("lays out the page: seek, transport, volume, then favourites (the trackpad has its own tab)", async () => {
     await pairedRemote("0.3.0");
-    const order = ["Now playing", "Transport", "Volume", "Favourites", "Touchpad"].map((name) => {
+    expect(screen.queryByTestId("touchpad")).not.toBeInTheDocument();
+    const order = ["Now playing", "Transport", "Volume", "Favourites"].map((name) => {
       const el = screen.getAllByLabelText(name, { selector: "section, div" })[0]!;
       return el;
     });
@@ -509,14 +510,15 @@ describe("the remote page", () => {
     expect(screen.getByRole("progressbar")).toBeInTheDocument();
   });
 
-  it("the Remote page has the trackpad and the type box; the Keys tab holds the special keys", async () => {
+  it("the Touchpad tab holds the trackpad, typing and the special keys; the Remote page does not scroll into a pad", async () => {
     await pairedRemote("0.3.0");
-    expect(screen.getByTestId("touchpad")).toBeInTheDocument();
-    expect(screen.getByRole("textbox", { name: "Type on the TV" })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("tab", { name: "Touchpad & keys" }));
-    expect(await screen.findByRole("group", { name: "Function keys" })).toBeInTheDocument();
     expect(screen.queryByTestId("touchpad")).not.toBeInTheDocument();
-    expect(screen.queryByRole("textbox", { name: "Type on the TV" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /type on the TV/i })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab", { name: "Touchpad & keys" }));
+    expect(screen.getByRole("tab", { name: "Touchpad & keys" })).toHaveTextContent("Touchpad");
+    expect(screen.getByTestId("touchpad")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Tap here to type on the TV/ })).toBeInTheDocument();
+    expect(await screen.findByRole("group", { name: "Function keys" })).toBeInTheDocument();
   });
 
   it("Reset app cache is in Settings and asks first", async () => {
@@ -602,6 +604,7 @@ describe("the remote page", () => {
     await act(async () => {
       sock.receive(incoming("state.snapshot", { pc_online: true, rev: 1, daemon_version: "1.0.0", devices: [me] }));
     });
+    fireEvent.click(await screen.findByRole("tab", { name: "Touchpad & keys" }));
     expect(await screen.findByRole("region", { name: "Touchpad" })).toBeInTheDocument();
     await act(async () => {
       sock.receive(incoming("state.patch", { rev: 2, devices: [{ ...me, role: "guest" }] }));
