@@ -32,6 +32,7 @@ ALLOWED = {
     # until the GitHub repo is renamed (GitHub then redirects the old address)
     "pc-daemon/update_check.py": 1,
     "web-remote/src/App.tsx": 1,
+    "web-remote/public/appcast-mac.xml": 2,  # the Mac release download and its notes
 }
 
 
