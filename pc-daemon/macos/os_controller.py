@@ -24,7 +24,15 @@ from collections.abc import Callable, Sequence
 from agent.policy import key_allowed
 from executors.base import SHUTDOWN_DELAY_S, ActionResult, MediaKey, PowerAction
 from macos import permissions
-from macos.keys import FLAG_COMMAND, FLAG_CONTROL, MEDIA_KEYS, key_code, media_event_data, mod_flags
+from macos.keys import (
+    FLAG_COMMAND,
+    FLAG_CONTROL,
+    MEDIA_KEYS,
+    key_code,
+    mac_chord_allowed,
+    media_event_data,
+    mod_flags,
+)
 
 log = logging.getLogger(__name__)
 
@@ -225,6 +233,8 @@ class MacOS:
         return await self.press_key(key, tuple(mods))
 
     async def press_key(self, key: str, mods: tuple[str, ...]) -> ActionResult:
+        if not mac_chord_allowed(key, mods):  # Cmd+Q, Cmd+Space, Cmd+Tab... (macos/keys.py)
+            return ActionResult(False, "os", "That shortcut can't be pressed from the phone")
         code = key_code(key)
         if code is None:
             return ActionResult(False, "os", f"unknown key: {key}")

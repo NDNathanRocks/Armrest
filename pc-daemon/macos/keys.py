@@ -59,3 +59,25 @@ def mod_flags(mods: tuple[str, ...] | list[str]) -> int:
 def media_event_data(key: int, down: bool) -> int:
     """data1 of the NSSystemDefined event macOS's own media keys post."""
     return (key << 16) | ((0xA if down else 0xB) << 8)
+
+
+# Command is far more powerful on a Mac than Ctrl on Windows: Cmd+Q quits apps, Cmd+Space opens
+# Spotlight (and so anything), Cmd+Tab switches apps, Cmd+H / Cmd+M hide windows, Cmd+Shift+3/4/5
+# capture the screen. So a phone's Ctrl (= Command) chord is refused unless it is one of these
+# browser and editing shortcuts. This is on top of remote_input.key_combo_allowed (no Ctrl+Alt).
+COMMAND_KEYS = frozenset(
+    {
+        "t", "w", "n", "f", "l", "r", "c", "v", "x", "a", "z", "d", "g", "y",  # tabs, find, edit
+        "=", "-", "0",  # zoom
+        "left", "right", "up", "down", "enter", "backspace", "delete",
+    }
+)  # fmt: skip
+
+
+def mac_chord_allowed(key: str, mods: tuple[str, ...] | list[str]) -> bool:
+    held = {m.lower() for m in mods}
+    if held & {"cmd", "control"}:  # never from a phone: only "ctrl" maps to Command
+        return False
+    if "ctrl" in held:
+        return "alt" not in held and key.lower() in COMMAND_KEYS
+    return True

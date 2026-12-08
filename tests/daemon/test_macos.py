@@ -13,7 +13,14 @@ import pytest
 from control.health import Health, rows
 from macos.browsers import browser_name, find_browser
 from macos.keychain import MAGIC, KeychainBox
-from macos.keys import FLAG_COMMAND, FLAG_SHIFT, key_code, media_event_data, mod_flags
+from macos.keys import (
+    FLAG_COMMAND,
+    FLAG_SHIFT,
+    key_code,
+    mac_chord_allowed,
+    media_event_data,
+    mod_flags,
+)
 from macos.login_item import LABEL, agent_path, agent_plist, set_enabled
 from macos.media import APPS, MacMediaApps, command_script, parse, pick, read_script, seek_script
 from macos.os_controller import VOLUME_READ, MacOS, parse_volume, volume_script
@@ -36,6 +43,38 @@ def test_windows_ctrl_shortcuts_become_command_shortcuts() -> None:
 def test_media_keys_post_what_the_keyboard_posts() -> None:
     assert media_event_data(16, True) == 0x100A00  # play/pause, key down
     assert media_event_data(16, False) == 0x100B00
+
+
+@pytest.mark.parametrize(
+    ("key", "mods", "ok"),
+    [
+        ("t", ("ctrl",), True),  # new tab
+        ("f", ("ctrl",), True),
+        ("t", ("ctrl", "shift"), True),  # reopen the closed tab
+        ("q", ("ctrl",), False),  # quits the app
+        ("q", ("ctrl", "shift"), False),  # logs out
+        ("space", ("ctrl",), False),  # Spotlight: would open anything
+        ("tab", ("ctrl",), False),  # app switcher
+        ("h", ("ctrl",), False),
+        ("m", ("ctrl",), False),
+        ("3", ("ctrl", "shift"), False),  # screenshots
+        ("5", ("ctrl", "shift"), False),
+        ("esc", ("ctrl", "alt"), False),  # force quit
+        ("a", ("cmd",), False),  # the contract never sends these; refuse them anyway
+        ("a", ("control",), False),
+        ("f", (), True),
+        ("left", ("shift",), True),
+    ],
+)
+def test_command_shortcuts_are_limited_to_browser_and_editing_keys(
+    key: str, mods: tuple[str, ...], ok: bool
+) -> None:
+    assert mac_chord_allowed(key, mods) is ok
+
+
+async def test_a_refused_shortcut_is_never_pressed() -> None:
+    result = await MacOS(run=lambda args: done()).press_key("q", ("ctrl",))
+    assert not result.ok and "can't be pressed" in (result.error or "")
 
 
 # ---------------------------------------------------------------------------- volume, power
