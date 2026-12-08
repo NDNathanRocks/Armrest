@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { APP_NAME, GET_URL } from "../brand";
 import type { Toast } from "../state/roomReducer";
 
 const KIND = {
@@ -18,7 +19,7 @@ interface ItemProps {
 }
 
 function ToastItem({ toast, onDismiss, onSuggest }: ItemProps) {
-  const ms = toast.suggest ? SUGGEST_TOAST_MS : TOAST_MS;
+  const ms = toast.suggest || toast.getApp ? SUGGEST_TOAST_MS : TOAST_MS;
   useEffect(() => {
     const id = setTimeout(() => onDismiss(toast.id), ms);
     return () => clearTimeout(id);
@@ -46,6 +47,31 @@ function ToastItem({ toast, onDismiss, onSuggest }: ItemProps) {
             className="min-h-11 rounded-full px-4 text-sm text-zinc-200 ring-1 ring-line active:bg-surface-2"
           >
             Not now
+          </button>
+        </div>
+      </li>
+    );
+  }
+  if (toast.getApp) {
+    return (
+      <li className="pointer-events-auto rounded-2xl bg-surface p-4 text-sm shadow-lg ring-1 ring-line">
+        <p className="font-medium text-zinc-100">{toast.text}</p>
+        <div className="mt-3 flex gap-2">
+          <a
+            href={GET_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={() => onDismiss(toast.id)}
+            className="flex min-h-11 flex-1 items-center justify-center rounded-full bg-accent px-4 text-sm font-bold text-ink active:brightness-90"
+          >
+            Get the {APP_NAME} app
+          </a>
+          <button
+            type="button"
+            onClick={() => onDismiss(toast.id)}
+            className="min-h-11 rounded-full px-4 text-sm text-zinc-200 ring-1 ring-line active:bg-surface-2"
+          >
+            OK
           </button>
         </div>
       </li>

@@ -54,6 +54,8 @@ export interface Toast {
   mine: boolean;
   /** A one-tap follow-up the PC offers ("open a new tab and search?"): sent as a text command. */
   suggest?: { label: string; text: string };
+  /** This needs the desktop app (the TV runs the browser extension): link to where to get it. */
+  getApp?: boolean;
 }
 
 /** "Hand the remote to a friend": the TV's one-use pairing code, as this phone shows it. */
@@ -384,6 +386,7 @@ function reduceMessage(view: RoomView, msg: Incoming): RoomView {
           mine,
           // only the phone that asked is offered the follow-up, not its friends
           ...(mine && suggest ? { suggest: { label: suggest.label, text: suggest.text } } : {}),
+          ...(mine && !ok && detail === "needs_app" ? { getApp: true } : {}),
         }),
       };
       if (!mine) return next;
@@ -404,7 +407,10 @@ function reduceMessage(view: RoomView, msg: Incoming): RoomView {
       }
       const text = msg.payload.code === "pc_offline" ? "The PC is offline" : msg.payload.message;
       return withLog(
-        { ...view, toasts: pushToast(view.toasts, { id: msg.id, kind: "error", text, mine: true }) },
+        {
+          ...view,
+          toasts: pushToast(view.toasts, { id: msg.id, kind: "error", text, mine: true, ...(msg.payload.code === "needs_app" ? { getApp: true } : {}) }),
+        },
         { id: msg.id, at: msgTime(msg), level: "error", text, detail: `code: ${msg.payload.code}` },
       );
     }
