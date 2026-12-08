@@ -31,7 +31,8 @@ export const MEDIA_HOSTS = new Set([
 
 /** What a guest phone may not do: drive the keyboard, reset the QR, change this TV's settings,
  * delete saved pages, or power. Media, volume, search and streaming sites stay open. */
-export const GUEST_BLOCKED_OPS = new Set(["press_key", "type", "qr_control", "browser_pref", "voice_pref", "power"]);
+// show_qr too: a guest scanning the pairing QR with another phone would come back as an owner
+export const GUEST_BLOCKED_OPS = new Set(["press_key", "type", "qr_control", "show_qr", "browser_pref", "voice_pref", "power"]);
 export const GUEST_REFUSAL = "Guests can't do that. Ask the person who owns this TV.";
 
 function parse(url: string): URL | null {

@@ -62,6 +62,7 @@ describe("the rules every agent shares", () => {
     expect(guestRefusal([{ op: "media_key", args: { key: "play" } }])).toBeNull();
     expect(guestRefusal([{ op: "press_key", args: { key: "f" } }])).toMatch(/Guests/);
     expect(guestRefusal([{ op: "bookmark", args: { action: "remove" } }])).toMatch(/Guests/);
+    expect(guestRefusal([{ op: "show_qr", args: {} }])).toMatch(/Guests/); // would let them pair again as an owner
     expect(guestRefusal([{ op: "open_url", args: { url: "https://evil.example/" } }])).toMatch(/streaming/);
     expect(guestRefusal([{ op: "open_url", args: { url: "https://www.youtube.com/watch?v=x" } }])).toBeNull();
   });

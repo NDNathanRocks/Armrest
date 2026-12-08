@@ -40,11 +40,12 @@ MEDIA_HOSTS: frozenset[str] = frozenset(
 )  # fmt: skip
 
 
-# What a guest phone may not do (roles.py): drive the keyboard, reset the pairing QR, change the
+# What a guest phone may not do (roles.py): drive the keyboard, show or reset the pairing QR (a
+# guest scanning it with another phone would come back as an owner), change the
 # PC's own settings, delete saved pages, or lock, sleep or shut down the PC. Media, volume,
 # search and opening streaming sites stay open.
 GUEST_BLOCKED_OPS = frozenset(
-    {"press_key", "type", "qr_control", "browser_pref", "voice_pref", "power"}
+    {"press_key", "type", "qr_control", "show_qr", "browser_pref", "voice_pref", "power"}
 )
 GUEST_REFUSAL = "Guests can't do that. Ask the person who owns this TV."
 

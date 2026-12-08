@@ -139,6 +139,12 @@ def test_guests_share_only_streaming_links() -> None:
     assert refusal is not None and "streaming" in refusal
 
 
+def test_a_guest_cannot_show_the_pairing_qr() -> None:
+    """Scanning it with another phone would bring them back as an owner."""
+    assert guest_refusal([("show_qr", {})]) is not None
+    assert guest_refusal([("qr_control", {"action": "show"})]) is not None
+
+
 @pytest.mark.parametrize(
     ("url", "ok"),
     [
