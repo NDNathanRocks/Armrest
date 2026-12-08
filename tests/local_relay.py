@@ -13,6 +13,7 @@ the code that runs in AWS.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import os
 import sys
@@ -27,8 +28,6 @@ ROOT = Path(__file__).resolve().parents[1]
 for extra in (ROOT / "infra" / "lambdas", ROOT / "pc-daemon"):
     if str(extra) not in sys.path:
         sys.path.insert(0, str(extra))
-
-import contextlib
 
 from botocore.exceptions import ClientError  # noqa: E402
 from websockets.asyncio.server import ServerConnection, serve  # noqa: E402
