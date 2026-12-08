@@ -66,6 +66,16 @@ spctl --assess --type open --context context:primary-signature --verbose "$dmg"
 
 if [[ -n "${SPARKLE_PRIVATE_KEY_FILE:-}" ]]; then
   echo "== Sparkle signature for the appcast"
-  "$repo/installer/build/sparkle-"*/bin/sign_update --ed-key-file "$SPARKLE_PRIVATE_KEY_FILE" "$dmg"
+  version_line="$(grep -E '^SPARKLE_(VERSION|SHA256)=' "$here/build_mac.sh")"
+  eval "$version_line"  # the same pinned Sparkle as the build
+  tools="$repo/installer/build/sparkle-$SPARKLE_VERSION"
+  if [[ ! -x "$tools/bin/sign_update" ]]; then
+    mkdir -p "$tools"
+    curl -fsSL -o "$tools/sparkle.tar.xz"       "https://github.com/sparkle-project/Sparkle/releases/download/$SPARKLE_VERSION/Sparkle-$SPARKLE_VERSION.tar.xz"
+    echo "$SPARKLE_SHA256  $tools/sparkle.tar.xz" | shasum -a 256 -c -
+    tar -xJf "$tools/sparkle.tar.xz" -C "$tools"
+  fi
+  # prints sparkle:edSignature="..." length="...": paste it into the appcast item
+  "$tools/bin/sign_update" --ed-key-file "$SPARKLE_PRIVATE_KEY_FILE" "$dmg"
 fi
 echo "ready: $dmg"

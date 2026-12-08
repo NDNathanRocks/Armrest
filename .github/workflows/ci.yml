@@ -40,6 +40,10 @@ jobs:
         run: mypy --strict pc-daemon infra/lambdas
       - name: Contracts are up to date
         run: python scripts/export_contracts.py --check
+      - name: Shared fast-path cases and page snippets are up to date
+        run: |
+          python scripts/export_fastpath_cases.py --check
+          python scripts/export_site_scripts.py --check
       - name: Pytest (daemon + infra, no real hardware or network)
         env:
           QT_QPA_PLATFORM: offscreen
@@ -65,6 +69,117 @@ jobs:
       - run: npm run lint
       - run: npx vitest run
       - run: npm run build
+
+  extension:
+    name: Browser extension - types, lint, tests, store build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: browser-extension
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: browser-extension/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
+      - name: Store package builds (placeholder relay; the real one comes from release secrets)
+        env:
+          ARMREST_RELAY_WS_URL: wss://relay.example.invalid/prod
+        run: npm run package
+      - uses: actions/upload-artifact@v4
+        with:
+          name: armrest-extension
+          path: browser-extension/armrest-extension-*.zip
+
+  extension-e2e:
+    name: Browser extension - end to end through the local relay (Chromium)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: requirements*.txt
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: browser-extension/package-lock.json
+      - run: python -m pip install -r requirements-dev.txt
+      - run: python -m playwright install --with-deps chromium
+      - run: npm ci
+        working-directory: browser-extension
+      - name: Pair a phone with the extension, play and pause a video
+        run: pytest -q -m e2e tests/e2e/test_extension_e2e.py --timeout=300
+
+  mac:
+    name: Mac (${{ matrix.arch }}) - tests and an unsigned app build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: arm64
+            runner: macos-latest
+          - arch: x86_64
+            runner: macos-13
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: requirements*.txt
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Install
+        run: |
+          python -m venv .venv
+          .venv/bin/python -m pip install -r requirements-dev.txt -r requirements-build.txt
+      - name: Mac platform layer and the agent through the relay
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: .venv/bin/python -m pytest -q tests/daemon/test_macos.py tests/daemon/test_through_relay.py tests/test_merge_universal_app.py --timeout=120
+      - name: Build Armrest.app
+        env:
+          ARMREST_ARCH: ${{ matrix.arch }}
+          ARMREST_RELAY_WS_URL: wss://relay.example.invalid/prod
+        run: |
+          bash installer/macos/build_mac.sh
+          # zipped with ditto: artifacts would drop the bundle's symlinks and executable bits
+          ditto -c -k --keepParent installer/dist/${{ matrix.arch }}/Armrest.app Armrest-${{ matrix.arch }}.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: armrest-mac-${{ matrix.arch }}
+          path: Armrest-${{ matrix.arch }}.zip
+
+  mac-universal:
+    name: Mac - universal app (arm64 + x86_64)
+    needs: mac
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: armrest-mac-*
+          path: builds
+      - name: Merge with lipo and check both architectures are there
+        run: |
+          ditto -x -k builds/armrest-mac-arm64/Armrest-arm64.zip arm64
+          ditto -x -k builds/armrest-mac-x86_64/Armrest-x86_64.zip x86_64
+          python3 scripts/merge_universal_app.py arm64/Armrest.app x86_64/Armrest.app universal/Armrest.app
+          lipo -archs universal/Armrest.app/Contents/MacOS/Armrest | grep -q "x86_64 arm64\|arm64 x86_64"
 
   infra:
     name: Infra - SAM validate and build
