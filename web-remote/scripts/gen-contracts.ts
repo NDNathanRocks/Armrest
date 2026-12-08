@@ -12,7 +12,8 @@ import { compile, type JSONSchema } from "json-schema-to-typescript";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const schemaPath = resolve(here, "../../shared/contracts/envelope.schema.json");
-const outPath = resolve(here, "../src/contracts.gen.ts");
+// The phone app and the browser extension share one contract.
+const outPaths = [resolve(here, "../src/contracts.gen.ts"), resolve(here, "../../browser-extension/src/contracts.gen.ts")];
 
 const schema = JSON.parse(readFileSync(schemaPath, "utf8")) as JSONSchema;
 const banner =
@@ -25,14 +26,16 @@ const ts = await compile(schema, "Message", {
   format: true,
 });
 
-if (process.argv.includes("--check")) {
-  const current = existsSync(outPath) ? readFileSync(outPath, "utf8") : "";
-  if (current.replace(/\r\n/g, "\n") !== ts) {
-    console.error("contracts.gen.ts is stale: run `npm run gen:contracts`");
-    process.exit(1);
+for (const outPath of outPaths) {
+  if (process.argv.includes("--check")) {
+    const current = existsSync(outPath) ? readFileSync(outPath, "utf8") : "";
+    if (current.replace(/\r\n/g, "\n") !== ts) {
+      console.error(`${outPath} is stale: run \`npm run gen:contracts\``);
+      process.exit(1);
+    }
+    console.log(`${outPath}: up to date`);
+  } else {
+    writeFileSync(outPath, ts, { encoding: "utf8" });
+    console.log(`wrote ${outPath}`);
   }
-  console.log("contracts.gen.ts: up to date");
-} else {
-  writeFileSync(outPath, ts, { encoding: "utf8" });
-  console.log(`wrote ${outPath}`);
 }

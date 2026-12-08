@@ -2,6 +2,8 @@
 
 python scripts/make_icons.py
 python scripts/make_icons.py --msix DIR     # the Windows package tiles (installer/build_msix.ps1)
+python scripts/make_icons.py --extension    # browser-extension/public/icons (committed)
+python scripts/make_icons.py --mac DIR      # the Mac app's .iconset and menu-bar template images
 """
 
 from __future__ import annotations
@@ -63,9 +65,70 @@ def msix_assets(out: Path) -> None:
         img.save(out / name)
 
 
+def tile(size: int, *, pad: float) -> Image.Image:
+    """The glyph on a rounded dark square with transparent margins (store and app icons),
+    drawn 4x larger and scaled down so small sizes stay smooth."""
+    big = size * 4
+    img = Image.new("RGBA", (big, big), (0, 0, 0, 0))
+    inset = round(big * pad)
+    side = big - 2 * inset
+    mask = Image.new("L", (side, side), 0)
+    corner = side * 0.225
+    ImageDraw.Draw(mask).rounded_rectangle([0, 0, side - 1, side - 1], radius=corner, fill=255)
+    img.paste(draw(side, maskable=False), (inset, inset), mask)
+    return img.resize((size, size), Image.Resampling.LANCZOS)
+
+
+def extension_icons() -> None:
+    out = OUT.parent.parent.parent / "browser-extension" / "public" / "icons"
+    out.mkdir(parents=True, exist_ok=True)
+    for size in (16, 32, 48, 128):
+        # Chrome's guidance: a 128 px icon is 96 px of artwork with 16 px of transparent margin
+        tile(size, pad=0.125 if size >= 48 else 0.0).save(out / f"icon-{size}.png")
+    print(f"wrote extension icons to {out}")
+
+
+def menu_bar_template(size: int) -> Image.Image:
+    """macOS menu-bar icon: black on transparent (a "template image"; macOS tints it)."""
+    big = size * 4
+    img = Image.new("RGBA", (big, big), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    w, h = big * 0.42, big * 0.86
+    x0, y0 = (big - w) / 2, (big - h) / 2
+    stroke = round(big * 0.08)
+    d.rounded_rectangle(
+        [x0, y0, x0 + w, y0 + h], radius=w * 0.3, outline=(0, 0, 0, 255), width=stroke
+    )
+    cx = big / 2
+    r = w * 0.17
+    d.ellipse([cx - r, y0 + h * 0.2 - r, cx + r, y0 + h * 0.2 + r], fill=(0, 0, 0, 255))
+    for row in range(2):
+        by = y0 + h * (0.55 + row * 0.2)
+        d.ellipse([cx - r * 0.8, by - r * 0.8, cx + r * 0.8, by + r * 0.8], fill=(0, 0, 0, 255))
+    return img.resize((size, size), Image.Resampling.LANCZOS)
+
+
+def mac_assets(out: Path) -> None:
+    iconset = out / "Armrest.iconset"
+    iconset.mkdir(parents=True, exist_ok=True)
+    for base in (16, 32, 128, 256, 512):
+        # Apple's grid: the rounded square fills about 80% of the canvas
+        tile(base, pad=0.1).save(iconset / f"icon_{base}x{base}.png")
+        tile(base * 2, pad=0.1).save(iconset / f"icon_{base}x{base}@2x.png")
+    menu_bar_template(18).save(out / "menubarTemplate.png")
+    menu_bar_template(36).save(out / "menubarTemplate@2x.png")
+    print(f"wrote {iconset} and the menu-bar template images")
+
+
 def main() -> None:
     if sys.argv[1:2] == ["--msix"]:
         msix_assets(Path(sys.argv[2]))
+        return
+    if sys.argv[1:2] == ["--extension"]:
+        extension_icons()
+        return
+    if sys.argv[1:2] == ["--mac"]:
+        mac_assets(Path(sys.argv[2]))
         return
     OUT.mkdir(parents=True, exist_ok=True)
     draw(192, maskable=False).save(OUT / "icon-192.png")

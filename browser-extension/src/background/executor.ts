@@ -1,0 +1,356 @@
+/**
+ * Runs a plan's steps in this browser: the extension's version of the desktop app's executors.
+ * Everything that touches Chrome goes through Env, so tests drive it with fakes.
+ *
+ * Whole-computer steps (power, screen off, spoken replies) are not failures here: the answer
+ * says the Armrest app does them, matching the phone's "Get the Armrest app for full control".
+ */
+import type { ArgValue, Plan, Step } from "../agent/fastpath";
+import { sharedUrlAllowed, urlAllowed } from "../agent/policy";
+import languages from "../agent/languages.gen.json";
+import type { Item } from "../site/snippets.gen.js";
+import type { Lib, LibCall, LibResult } from "../site/lib";
+import type { Bookmark } from "../protocol";
+
+export interface TabInfo {
+  id: number;
+  url: string;
+  title: string;
+}
+export type NavAction = "back" | "forward" | "reload" | "next_tab" | "prev_tab" | "duplicate_tab" | "new_tab" | "close_tab";
+
+export interface Env {
+  page<K extends keyof Lib>(...call: Extract<LibCall, [K, ...unknown[]]>): Promise<LibResult<K>>;
+  pageAny<K extends keyof Lib>(useful: (r: LibResult<K>) => boolean, ...call: Extract<LibCall, [K, ...unknown[]]>): Promise<LibResult<K> | null>;
+  netflixSeek(a: { to?: number; by?: number }): Promise<boolean>;
+  tab(): Promise<TabInfo | null>;
+  open(url: string, opts?: { newTab?: boolean }): Promise<void>;
+  nav(action: NavAction): Promise<boolean>;
+  windowFullscreen(on: boolean): Promise<void>;
+  waitForLoad(): Promise<void>;
+  key(name: string, mods: string[]): Promise<boolean>;
+  inputAllowed(): Promise<boolean>;
+  bookmarks: {
+    list(): Bookmark[];
+    add(b: { title: string; url: string }): Promise<Bookmark>;
+    remove(id: string): Promise<void>;
+  };
+  timer(minutes: number, label: string, action: "pause" | "notify"): Promise<void>;
+  qr(action: "show" | "hide" | "toggle" | "reset"): Promise<void>;
+  /** Re-read the page soon (now playing, volume) after a command. */
+  refresh(): void;
+}
+
+export interface Outcome {
+  ok: boolean;
+  message: string;
+  detail?: string;
+  suggest?: { label: string; text: string };
+}
+
+const APP = "the Armrest app";
+const needsApp = (what: string): Outcome => ({
+  ok: false,
+  message: `Get ${APP} for full control: ${what} needs the app on the computer.`,
+  detail: "needs_app",
+});
+const fail = (message: string, detail?: string): Outcome => ({ ok: false, message, ...(detail ? { detail } : {}) });
+const done = (message: string): Outcome => ({ ok: true, message });
+
+const NAMES: Record<string, string[]> = languages.names;
+const hostOf = (url: string): string => {
+  try {
+    return new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return url;
+  }
+};
+
+/** Best item for spoken text: exact, then starts-with, then contains (case-insensitive). */
+export function matchText(items: Item[], text: string): Item | null {
+  const want = text.toLowerCase().trim();
+  const norm = (s: string) => s.toLowerCase().replace(/\s+/g, " ").trim();
+  return (
+    items.find((i) => norm(i.text) === want) ??
+    items.find((i) => norm(i.text).startsWith(want)) ??
+    items.find((i) => norm(i.text).includes(want)) ??
+    null
+  );
+}
+
+/** "episode 4" / "the 2nd result": which collected item. */
+export function pickItem(items: Item[], args: Record<string, ArgValue>): Item | null {
+  const episode = typeof args["episode"] === "number" ? args["episode"] : null;
+  if (episode !== null) {
+    const re = new RegExp(String.raw`(?:^|\b)(?:episode|ep\.?|e)\s*0*${episode}\b|^0*${episode}[.:)\s-]`, "i");
+    return items.find((i) => re.test(i.text.trim())) ?? null;
+  }
+  const n = typeof args["result"] === "number" ? args["result"] : typeof args["index"] === "number" ? args["index"] + 1 : null;
+  if (n === null || n < 1) return null;
+  const results = items.filter((i) => i.group === "result");
+  return (results.length ? results : items.filter((i) => i.onscreen))[n - 1] ?? null;
+}
+
+export class Executor {
+  constructor(private readonly env: Env) {}
+
+  async run(plan: Plan): Promise<Outcome> {
+    let last: Outcome = done("Done");
+    for (const step of plan.steps) {
+      last = await this.step(step);
+      if (!last.ok) return last;
+    }
+    this.env.refresh();
+    return last;
+  }
+
+  async step(step: Step): Promise<Outcome> {
+    const a = step.args;
+    switch (step.op) {
+      case "media_key":
+        return this.mediaKey(String(a["key"]), a);
+      case "volume_set": {
+        const v = await this.env.pageAny((r) => r !== null, "volume", { set: Number(a["level"]) });
+        return v ? done(`Volume ${v.volume}%`) : fail("There's nothing playing to change the volume of.");
+      }
+      case "seek":
+        return this.seek({ by: Number(a["delta_s"]) });
+      case "speed": {
+        const r = await this.env.pageAny((x) => x !== false, "speed", a["rate"] !== undefined ? { rate: Number(a["rate"]) } : { by: Number(a["delta"]) });
+        return r ? done(`Speed ${r}×`) : fail("There's no video here to speed up or slow down.");
+      }
+      case "subtitles":
+        return this.subtitles(String(a["state"]), a["lang"] ? String(a["lang"]) : undefined);
+      case "fullscreen": {
+        await this.env.windowFullscreen(true);
+        const filled = await this.env.page("fill", true);
+        return done(filled ? "Fullscreen" : "Full screen (no video on this page)");
+      }
+      case "close_ad":
+        return (await this.env.pageAny((x) => x === true, "skipAd")) ? done("Skipped the ad") : fail("No ad to skip right now.");
+      case "navigate":
+        return this.navigate(a);
+      case "open_url": {
+        const url = String(a["url"] ?? "");
+        if (!sharedUrlAllowed(url)) return fail("That link can't be opened.");
+        await this.env.open(url);
+        return done(`Opening ${hostOf(url)}`);
+      }
+      case "web_search": {
+        const query = String(a["query"]);
+        const engine = String(a["engine"] ?? "google");
+        const base =
+          engine === "bing" ? "https://www.bing.com/search?q=" : engine === "duckduckgo" ? "https://duckduckgo.com/?q=" : "https://www.google.com/search?q=";
+        await this.env.open(base + encodeURIComponent(query), { newTab: true });
+        return done(`Searching for ${query}`);
+      }
+      case "page_search":
+        return this.pageSearch(String(a["query"]));
+      case "click_item":
+        return this.clickItem(a);
+      case "click_text":
+        return this.clickText(String(a["text"]));
+      case "browser_nav":
+        return this.browserNav(String(a["action"]));
+      case "close_tab":
+        return (await this.env.nav("close_tab")) ? done("Closed the tab") : fail("There's no tab to close.");
+      case "bookmark":
+        return this.bookmark(a);
+      case "timer_start": {
+        const minutes = Number(a["minutes"]);
+        await this.env.timer(minutes, String(a["label"]), a["action"] === "pause" ? "pause" : "notify");
+        return done(a["action"] === "pause" ? `Sleep timer: pausing in ${a["label"]}` : `Timer set for ${a["label"]}`);
+      }
+      case "qr_control":
+        await this.env.qr(String(a["action"]) as "hide" | "toggle" | "reset");
+        return done(a["action"] === "reset" ? "New QR code: old ones no longer pair" : a["action"] === "hide" ? "QR code hidden" : "QR code shown");
+      case "show_qr":
+        await this.env.qr("show");
+        return done("Showing the QR code on the TV");
+      case "press_key": {
+        if (!(await this.env.inputAllowed())) return fail('Turn on "Typing and clicks" in Armrest on the TV to press keys there.', "input_off");
+        const mods = a["mods"] ? String(a["mods"]).split("+") : [];
+        return (await this.env.key(String(a["key"]), mods)) ? done("Pressed") : fail("That key can't be pressed from the phone.");
+      }
+      case "power":
+        return needsApp("locking, sleeping and shutting down");
+      case "sleep_display":
+        return needsApp("turning the screen off");
+      case "voice_pref":
+        return needsApp("spoken replies");
+      case "browser_pref":
+        return needsApp("pop-up protection");
+      default:
+        return needsApp("that");
+    }
+  }
+
+  private async mediaKey(key: string, a: Record<string, ArgValue>): Promise<Outcome> {
+    switch (key) {
+      case "play":
+      case "pause":
+      case "play_pause": {
+        const action = key === "play_pause" ? "toggle" : key;
+        const r = await this.env.pageAny((x) => x.ok || x.reason === "blocked", "media", action);
+        if (!r) return fail("There's nothing to play on this page.");
+        if (!r.ok) return fail("The page wants a click first: press play on the TV once, then Armrest can take over.", "autoplay_blocked");
+        return done(r.playing ? "Playing" : "Paused");
+      }
+      case "next":
+      case "prev": {
+        const hit = await this.env.pageAny((x) => x === true, key === "next" ? "next" : "prev");
+        if (hit) return done(key === "next" ? "Next" : "Previous");
+        return key === "prev" ? this.seek({ to: 0 }, "Back to the start") : fail("This page has no next button Armrest can press.");
+      }
+      case "vol_up":
+      case "vol_down": {
+        const step = (Number(a["repeat"] ?? 5) || 5) * 2;
+        const v = await this.env.pageAny((x) => x !== null, "volume", { by: key === "vol_up" ? step : -step });
+        return v ? done(`Volume ${v.volume}%`) : fail("There's nothing playing to change the volume of.");
+      }
+      case "mute": {
+        const state = String(a["state"] ?? "toggle") as "on" | "off" | "toggle";
+        const v = await this.env.pageAny((x) => x !== null, "volume", { mute: state });
+        return v ? done(v.muted ? "Muted" : "Sound on") : fail("There's nothing playing to mute.");
+      }
+      default:
+        return fail("Unknown key");
+    }
+  }
+
+  private async seek(a: { to?: number; by?: number }, said?: string): Promise<Outcome> {
+    const tab = await this.env.tab();
+    const ok = tab && /(^|\.)netflix\.com$/.test(hostOf(tab.url)) ? await this.env.netflixSeek(a) : !!(await this.env.pageAny((x) => x === true, "seek", a));
+    if (!ok) return fail("There's no video here to skip in.");
+    if (said) return done(said);
+    if (a.to !== undefined) return done("Jumped");
+    const by = a.by ?? 0;
+    if (by <= -100_000) return done("From the start");
+    const n = Math.abs(by);
+    const amount = n % 60 === 0 && n >= 60 ? `${n / 60} minute${n === 60 ? "" : "s"}` : `${n} seconds`;
+    return done(by >= 0 ? `Skipped ahead ${amount}` : `Back ${amount}`);
+  }
+
+  private async subtitles(state: string, lang?: string): Promise<Outcome> {
+    const names = lang ? (NAMES[lang] ?? [lang]).concat(lang) : [];
+    const r = await this.env.pageAny((x) => x.ok, "subtitles", { state, names });
+    if (!r) return fail("This player has no subtitles Armrest can find.");
+    const language = lang ? ` (${(NAMES[lang] ?? [lang])[0]})` : "";
+    return done(r.state === "off" ? "Subtitles off" : r.state === "on" ? `Subtitles on${language}` : "Subtitles switched");
+  }
+
+  private async navigate(a: Record<string, ArgValue>): Promise<Outcome> {
+    if (a["url"] !== undefined) {
+      const url = String(a["url"]);
+      if (!urlAllowed(url)) return fail("That site can't be opened from a phrase.");
+      await this.env.open(url);
+      return done(`Opening ${hostOf(url)}`);
+    }
+    const query = String(a["query"] ?? "").trim();
+    if (!query) return fail("What should I look for?");
+    const music = a["source"] === "ytmusic";
+    const url = music ? `https://music.youtube.com/search?q=${encodeURIComponent(query)}` : `https://www.youtube.com/results?search_query=${encodeURIComponent(query)}`;
+    await this.env.open(url);
+    if (!a["play"]) return done(`Searching ${music ? "YouTube Music" : "YouTube"} for ${query}`);
+    await this.env.waitForLoad();
+    const played = await this.env.page("playFirstResult");
+    return played ? done(`Playing ${query}`) : fail(`Found results for ${query}, but couldn't start one. Say "play the first one".`);
+  }
+
+  private async pageSearch(query: string): Promise<Outcome> {
+    const tab = await this.env.tab();
+    const host = tab ? hostOf(tab.url) : "";
+    if (host === "youtube.com" || host === "m.youtube.com") {
+      await this.env.open(`https://www.youtube.com/results?search_query=${encodeURIComponent(query)}`);
+      return done(`Searching for ${query}`);
+    }
+    if (host === "music.youtube.com") {
+      await this.env.open(`https://music.youtube.com/search?q=${encodeURIComponent(query)}`);
+      return done(`Searching for ${query}`);
+    }
+    const r = await this.env.page("pageSearch", query);
+    if (r.ok) return done(`Searching for ${query}`);
+    return {
+      ok: false,
+      message: "This page has no search box.",
+      suggest: { label: "Search YouTube in a new tab", text: `search ${query} on youtube in a new tab` },
+    };
+  }
+
+  private async clickItem(a: Record<string, ArgValue>): Promise<Outcome> {
+    const items = await this.env.page("items", 200);
+    const hit = pickItem(items, a);
+    if (!hit) return fail(a["episode"] !== undefined ? `I can't see episode ${a["episode"]} on this page.` : "I can't see that one on this page.");
+    return (await this.env.page("clickItem", hit.index)) ? done(`Opening ${hit.text.split("\n")[0]!.slice(0, 60)}`) : fail("That item moved before I could open it.");
+  }
+
+  private async clickText(text: string): Promise<Outcome> {
+    const items = await this.env.page("items", 400);
+    const hit = matchText(items, text);
+    if (!hit) return fail(`I can't see "${text}" on this page.`);
+    return (await this.env.page("clickItem", hit.index)) ? done(`Clicked ${hit.text.split("\n")[0]!.slice(0, 60)}`) : fail("That item moved before I could click it.");
+  }
+
+  private async browserNav(action: string): Promise<Outcome> {
+    switch (action) {
+      case "scroll_up":
+      case "scroll_down":
+        await this.env.page("scroll", action === "scroll_up" ? "up" : "down");
+        return done(action === "scroll_up" ? "Scrolled up" : "Scrolled down");
+      case "exit_fullscreen":
+        await this.env.page("exitFullscreen").catch(() => false);
+        await this.env.windowFullscreen(false);
+        return done("Left fullscreen");
+      case "back":
+      case "forward":
+      case "reload":
+      case "next_tab":
+      case "prev_tab":
+      case "duplicate_tab":
+      case "new_tab": {
+        const ok = await this.env.nav(action);
+        const said: Record<string, string> = {
+          back: "Back",
+          forward: "Forward",
+          reload: "Reloaded",
+          next_tab: "Next tab",
+          prev_tab: "Previous tab",
+          duplicate_tab: "Duplicated the tab",
+          new_tab: "New tab",
+        };
+        return ok ? done(said[action]!) : fail(action === "back" ? "There's no page to go back to." : action === "forward" ? "There's no page to go forward to." : "Couldn't do that here.");
+      }
+      default:
+        return fail("Unknown browser action");
+    }
+  }
+
+  private async bookmark(a: Record<string, ArgValue>): Promise<Outcome> {
+    const action = String(a["action"]);
+    const list = this.env.bookmarks.list();
+    if (action === "add") {
+      const tab = await this.env.tab();
+      if (!tab || !/^https?:/.test(tab.url)) return fail("There's no page to save here.");
+      const b = await this.env.bookmarks.add({ title: tab.title || hostOf(tab.url), url: tab.url });
+      return done(`Saved ${b.title}`);
+    }
+    let hit: Bookmark | undefined;
+    if (a["current"]) {
+      const tab = await this.env.tab();
+      hit = list.find((b) => b.url === tab?.url);
+    } else {
+      const name = String(a["name"] ?? "").toLowerCase();
+      hit =
+        list.find((b) => b.title.toLowerCase() === name) ??
+        list.find((b) => b.title.toLowerCase().includes(name)) ??
+        list.find((b) => hostOf(b.url).includes(name.replace(/\s+/g, "")));
+    }
+    if (!hit) return fail("I can't find that saved page.");
+    if (action === "remove") {
+      await this.env.bookmarks.remove(hit.id);
+      return done(`Removed ${hit.title}`);
+    }
+    await this.env.open(hit.url);
+    return done(`Opening ${hit.title}`);
+  }
+}

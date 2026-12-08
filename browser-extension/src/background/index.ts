@@ -1,0 +1,476 @@
+/**
+ * The extension's service worker: Armrest's agent for this browser. It keeps one connection to
+ * the relay, answers the phones and drives the TV's tab. Chrome may stop a service worker at
+ * any time; everything here is rebuilt from chrome.storage when it starts again, and an alarm
+ * wakes it every minute to make sure the connection is up.
+ */
+import { capabilities } from "../agent/capabilities";
+import type { Bookmark, DevicePresence, Envelope, TimerInfo } from "../protocol";
+import { FROM_PHONES, envelope } from "../protocol";
+import { CrashReporter } from "./crash";
+import { type Env, Executor, type NavAction, type TabInfo } from "./executor";
+import { IdentityStore, pairingUrl, sha256Hex } from "./identity";
+import { PageInput, inputAllowed } from "./input";
+import { LicenceManager } from "./licence";
+import { PairCodes } from "./pairCodes";
+import { RelayConnection } from "./relay";
+import { AgentService, type Role, describeFailure } from "./service";
+import { StateStore } from "./state";
+import { chromeLocal } from "./store";
+import { NoPageError, call, callAnyFrame, hasPageAccess, netflixSeek, restricted, tvTab, watchWindows } from "./tv";
+import type { UiRequest, UiStatus } from "./ui";
+
+const RELAY_URL = __RELAY_URL__;
+const APP_URL = __APP_URL__;
+const BUY_URL = `${APP_URL}/get.html`;
+const POLL_MS = 2000;
+
+const identity = new IdentityStore();
+const codes = new PairCodes();
+const licence = new LicenceManager(chromeLocal, __VERSION__);
+const crash = new CrashReporter(__CRASH_DSN__, __VERSION__);
+const input = new PageInput();
+let roomId = "";
+let devices: DevicePresence[] = [];
+let knownDevices: Set<string> | null = null;
+let roles: Record<string, Role> = {};
+let bookmarks: Bookmark[] = [];
+let timers: TimerInfo[] = [];
+let lastTvTab: number | null = null;
+const ui = new Set<chrome.runtime.Port>();
+
+const state = new StateStore((patch) => {
+  relay.send(envelope("state.patch", roomId, patch));
+  pushStatus();
+});
+
+const relay = new RelayConnection({
+  url: RELAY_URL,
+  credentials: async () => {
+    const id = await identity.load();
+    roomId = id.roomId;
+    return { roomId: id.roomId, pcKey: id.pcKey, secretHash: await sha256Hex(id.roomSecret) };
+  },
+  onOpen: (send) => {
+    send(envelope("state.snapshot", roomId, state.snapshot()));
+    void codes.fresh().then(() => codes.announce());
+  },
+  onMessage: (msg) => void onRelayMessage(msg),
+  onStatus: () => pushStatus(),
+});
+
+// --------------------------------------------------------------------------- relay messages
+async function onRelayMessage(msg: Envelope): Promise<void> {
+  try {
+    const p = msg.payload as Record<string, unknown>;
+    switch (msg.type) {
+      case "presence":
+        return onPresence(p["devices"] as DevicePresence[], (p["revoked"] as string[] | undefined) ?? []);
+      case "pair.code.ok":
+        codes.confirm(String(p["code_hash"]));
+        return;
+      case "relay.info":
+      case "room.key":
+      case "pong":
+        return pushStatus();
+      case "room.deleted":
+        return;
+      case "error":
+        return;
+      default:
+        break;
+    }
+    if (!FROM_PHONES.has(msg.type)) return;
+    const id = await identity.load();
+    if (id.revoked.includes(msg.from)) return; // the relay refuses them too; belt and braces
+    const replies = await service.handle(msg, msg.from);
+    for (const reply of replies) {
+      // answers to one phone stay with that phone when the relay can address it
+      if (relay.features.has("unicast") && !reply.to && reply.type !== "state.snapshot") reply.to = msg.from;
+      relay.send(reply);
+    }
+  } catch (err) {
+    void crash.report(err, `relay:${msg.type}`);
+  }
+}
+
+function onPresence(list: DevicePresence[], revoked: string[]): void {
+  const ids = new Set(list.map((d) => d.device_id));
+  if (knownDevices && [...ids].some((i) => !knownDevices!.has(i))) void codes.rotate(); // a phone just paired: that code is used up
+  knownDevices = ids;
+  devices = list;
+  if (revoked.length) void identity.addRevoked(revoked);
+  publishDevices();
+  if (list.some((d) => d.online)) startPolling();
+  else stopPolling();
+}
+
+function publishDevices(): void {
+  state.update({ devices: devices.map((d) => ({ ...d, role: roles[d.device_id] ?? "owner" })) });
+}
+
+// --------------------------------------------------------------------------- the TV page
+async function tabInfo(): Promise<TabInfo | null> {
+  const tab = await tvTab();
+  return tab?.id ? { id: tab.id, url: tab.url ?? "", title: tab.title ?? "" } : null;
+}
+
+async function waitForLoad(tabId?: number, ms = 15_000): Promise<void> {
+  const id = tabId ?? (await tvTab())?.id;
+  if (!id) return;
+  const end = Date.now() + ms;
+  await new Promise((r) => setTimeout(r, 300));
+  while (Date.now() < end) {
+    const tab = await chrome.tabs.get(id).catch(() => null);
+    if (!tab || tab.status === "complete") return;
+    await new Promise((r) => setTimeout(r, 200));
+  }
+}
+
+async function nav(action: NavAction): Promise<boolean> {
+  const tab = await tvTab();
+  if (!tab?.id) return false;
+  switch (action) {
+    case "back":
+      return chrome.tabs.goBack(tab.id).then(
+        () => true,
+        () => false,
+      );
+    case "forward":
+      return chrome.tabs.goForward(tab.id).then(
+        () => true,
+        () => false,
+      );
+    case "reload":
+      await chrome.tabs.reload(tab.id);
+      return true;
+    case "new_tab":
+      await chrome.tabs.create({ windowId: tab.windowId, active: true });
+      return true;
+    case "duplicate_tab":
+      await chrome.tabs.duplicate(tab.id);
+      return true;
+    case "close_tab":
+      await chrome.tabs.remove(tab.id);
+      return true;
+    case "next_tab":
+    case "prev_tab": {
+      const tabs = await chrome.tabs.query({ windowId: tab.windowId });
+      if (tabs.length < 2) return false;
+      const i = tabs.findIndex((t) => t.id === tab.id);
+      const next = tabs[(i + (action === "next_tab" ? 1 : -1) + tabs.length) % tabs.length]!;
+      await chrome.tabs.update(next.id!, { active: true });
+      return true;
+    }
+  }
+}
+
+async function windowFullscreen(on: boolean): Promise<void> {
+  const tab = await tvTab();
+  if (!tab) return;
+  const win = await chrome.windows.get(tab.windowId);
+  if (on && win.state !== "fullscreen") {
+    await chrome.storage.session.set({ [`win.${win.id}`]: win.state });
+    await chrome.windows.update(win.id!, { state: "fullscreen" });
+  } else if (!on && win.state === "fullscreen") {
+    const prev = (await chrome.storage.session.get(`win.${win.id}`))[`win.${win.id}`] as chrome.windows.WindowState | undefined;
+    await chrome.windows.update(win.id!, { state: prev && prev !== "fullscreen" ? prev : "maximized" });
+  }
+}
+
+async function open(url: string, opts: { newTab?: boolean } = {}): Promise<void> {
+  const tab = await tvTab();
+  // never replace Armrest's own QR page: open beside it
+  if (!tab?.id || opts.newTab || (tab.url ?? "").startsWith(TV_PAGE())) {
+    const made = await chrome.tabs.create({ url, active: true, ...(tab ? { windowId: tab.windowId } : {}) });
+    lastTvTab = made.id ?? null;
+    return;
+  }
+  await chrome.tabs.update(tab.id, { url, active: true });
+}
+
+// --------------------------------------------------------------------------- saved pages, timers
+async function loadSaved(): Promise<void> {
+  const got = await chrome.storage.local.get(["bookmarks.v1", "timers.v1", "roles.v1", "crash.v1"]);
+  bookmarks = Array.isArray(got["bookmarks.v1"]) ? got["bookmarks.v1"] : [];
+  timers = (Array.isArray(got["timers.v1"]) ? (got["timers.v1"] as TimerInfo[]) : []).filter((t) => t.ends_at > Date.now() / 1000);
+  roles = (got["roles.v1"] as Record<string, Role> | undefined) ?? {};
+  crash.enabled = got["crash.v1"] === true;
+  state.update({ bookmarks, timers });
+}
+
+const bookmarkStore: Env["bookmarks"] = {
+  list: () => bookmarks,
+  async add(b) {
+    const existing = bookmarks.find((x) => x.url === b.url);
+    if (existing) return existing;
+    const made: Bookmark = { id: crypto.randomUUID().slice(0, 12), title: b.title.slice(0, 120), url: b.url.slice(0, 2000) };
+    bookmarks = [...bookmarks, made].slice(-100);
+    await chrome.storage.local.set({ "bookmarks.v1": bookmarks });
+    state.update({ bookmarks });
+    return made;
+  },
+  async remove(id) {
+    bookmarks = bookmarks.filter((b) => b.id !== id);
+    await chrome.storage.local.set({ "bookmarks.v1": bookmarks });
+    state.update({ bookmarks });
+  },
+};
+
+async function startTimer(minutes: number, label: string, action: "pause" | "notify"): Promise<void> {
+  const timer: TimerInfo = { timer_id: crypto.randomUUID().slice(0, 12), label, ends_at: Date.now() / 1000 + minutes * 60, action };
+  timers = [...timers, timer];
+  await chrome.storage.local.set({ "timers.v1": timers });
+  await chrome.alarms.create(`timer:${timer.timer_id}`, { when: timer.ends_at * 1000 });
+  state.update({ timers });
+}
+
+async function timerDone(id: string): Promise<void> {
+  const timer = timers.find((t) => t.timer_id === id);
+  timers = timers.filter((t) => t.timer_id !== id);
+  await chrome.storage.local.set({ "timers.v1": timers });
+  state.update({ timers });
+  if (timer?.action === "pause") await call("media", "pause").catch(() => undefined);
+}
+
+// --------------------------------------------------------------------------- the QR page
+const TV_PAGE = () => chrome.runtime.getURL("tv.html");
+
+async function qr(action: "show" | "hide" | "toggle" | "reset"): Promise<void> {
+  if (action === "reset") {
+    await identity.rotateSecret();
+    relay.restart(); // the relay learns the new secret's hash on the next login
+    pushStatus();
+    return;
+  }
+  const open_ = await chrome.tabs.query({ url: TV_PAGE() });
+  if (action === "hide" || (action === "toggle" && open_.length)) {
+    await Promise.all(open_.map((t) => chrome.tabs.remove(t.id!)));
+    if (lastTvTab) await chrome.tabs.update(lastTvTab, { active: true }).catch(() => undefined);
+    return;
+  }
+  const current = await tvTab();
+  if (current?.id && !current.url?.startsWith(TV_PAGE())) lastTvTab = current.id;
+  if (open_[0]?.id) await chrome.tabs.update(open_[0].id, { active: true });
+  else await chrome.tabs.create({ url: TV_PAGE(), active: true, ...(current ? { windowId: current.windowId } : {}) });
+}
+
+// --------------------------------------------------------------------------- the executor
+const env: Env = {
+  page: (...args) => call(...args),
+  pageAny: (useful, ...args) => callAnyFrame(useful, ...args),
+  netflixSeek,
+  tab: tabInfo,
+  open,
+  nav,
+  windowFullscreen,
+  waitForLoad: () => waitForLoad(),
+  key: (name, mods) => input.key(name, mods),
+  inputAllowed,
+  bookmarks: bookmarkStore,
+  timer: startTimer,
+  qr,
+  refresh: () => setTimeout(() => void poll(), 600),
+};
+const executor = new Executor(env);
+
+const service = new AgentService({
+  roomId: () => roomId,
+  executor,
+  role: (id) => roles[id] ?? "owner",
+  licence,
+  buy: async () => {
+    await open(BUY_URL, { newTab: true });
+    return "The Armrest website is open on the TV.";
+  },
+  inviteCode: () => codes.invite(),
+  unicast: () => relay.features.has("unicast"),
+  onlineDevices: () => devices,
+  input: {
+    enabled: inputAllowed,
+    pointer: (p) => input.pointer(p),
+    key: (name, mods) => input.key(name, mods),
+    text: (text) => input.text(text),
+  },
+  slider: async (action, value) => {
+    try {
+      if (action === "volume_set") {
+        const v = await callAnyFrame((r) => r !== null, "volume", { set: value });
+        if (!v) return { ok: false, message: "There's nothing playing to change the volume of." };
+        state.update({ volume: v.volume, muted: v.muted });
+        return { ok: true, message: "" };
+      }
+      const tab = await tvTab();
+      const ok = tab?.url && /(^|\.)netflix\.com$/.test(new URL(tab.url).hostname) ? await netflixSeek({ to: value }) : !!(await callAnyFrame((r) => r === true, "seek", { to: value }));
+      env.refresh();
+      return ok ? { ok: true, message: "" } : { ok: false, message: "There is nothing here to seek in" };
+    } catch (err) {
+      return describeFailure(err);
+    }
+  },
+  snapshot: () => state.snapshot() as unknown as Record<string, unknown>,
+  publish: (msg) => relay.send(msg),
+});
+
+// --------------------------------------------------------------------------- now playing
+let polling: ReturnType<typeof setInterval> | null = null;
+function startPolling(): void {
+  if (polling) return;
+  polling = setInterval(() => void poll(), POLL_MS);
+  void poll();
+}
+function stopPolling(): void {
+  if (polling) clearInterval(polling);
+  polling = null;
+}
+
+async function poll(): Promise<void> {
+  try {
+    const tab = await tvTab();
+    if (!tab?.id || restricted(tab.url) || !(await hasPageAccess())) {
+      state.update({ now_playing: null });
+      return;
+    }
+    const snap = (await callAnyFrame((r) => r.is_playing !== null, "snapshot")) ?? (await call("snapshot"));
+    const host = snap.host.replace(/^www\./, "");
+    const hasMedia = snap.is_playing !== null;
+    state.update({
+      now_playing: hasMedia
+        ? {
+            title: (snap.title || tab.title || host).slice(0, 300),
+            source: host === "music.youtube.com" ? "ytmusic" : /(^|\.)youtube\.com$/.test(host) ? "youtube" : "other",
+            is_playing: !!snap.is_playing,
+            position_s: Math.max(0, snap.position_s || 0),
+            duration_s: Math.max(0, snap.duration_s || 0),
+            thumbnail_url: snap.thumbnail_url && /^https:/.test(snap.thumbnail_url) ? snap.thumbnail_url : null,
+          }
+        : null,
+      ...(snap.volume !== null ? { volume: snap.volume, muted: !!snap.muted } : {}),
+    });
+  } catch (err) {
+    if (!(err instanceof NoPageError)) state.update({ now_playing: null });
+  }
+}
+
+// --------------------------------------------------------------------------- setup pages
+async function status(): Promise<UiStatus> {
+  const id = await identity.load();
+  return {
+    version: __VERSION__,
+    relayConfigured: !!RELAY_URL,
+    relay: relay.status,
+    pairingUrl: pairingUrl(APP_URL, id),
+    code: relay.status === "up" ? await codes.shown() : null,
+    devices: state.current.devices ?? [],
+    pageAccess: await hasPageAccess(),
+    pageInput: await inputAllowed(),
+    crashReports: crash.enabled,
+    licence: licence.current,
+    appUrl: APP_URL,
+  };
+}
+
+function pushStatus(): void {
+  if (!ui.size) return;
+  void status().then((s) => {
+    for (const port of ui) port.postMessage(s);
+  });
+}
+
+async function onUi(req: UiRequest): Promise<void> {
+  switch (req.do) {
+    case "role":
+      roles = { ...roles, [req.id]: req.role };
+      await chrome.storage.local.set({ "roles.v1": roles });
+      if (req.role === "guest") await codes.rotate(); // a code it may have seen stops working
+      publishDevices();
+      break;
+    case "revoke":
+      relay.send(envelope("device.revoke", roomId, { device_id: req.id }));
+      await identity.addRevoked([req.id]);
+      delete roles[req.id];
+      await chrome.storage.local.set({ "roles.v1": roles });
+      devices = devices.filter((d) => d.device_id !== req.id);
+      await codes.rotate();
+      publishDevices();
+      break;
+    case "reset-qr":
+      await qr("reset");
+      break;
+    case "forget":
+      relay.send(envelope("room.delete", roomId, {})); // the relay forgets the room and its phones
+      await identity.reset();
+      roles = {};
+      devices = [];
+      knownDevices = null;
+      await chrome.storage.local.set({ "roles.v1": {} });
+      relay.restart();
+      break;
+    case "crash":
+      crash.enabled = req.on;
+      await chrome.storage.local.set({ "crash.v1": req.on });
+      break;
+    case "key": {
+      const got = await licence.enterKey(req.key);
+      for (const port of ui) port.postMessage({ keyResult: got ? "ok" : "bad" });
+      state.update({ license: licence.state() });
+      break;
+    }
+    case "show-qr":
+      await qr("show");
+      break;
+    case "status":
+      break;
+  }
+  pushStatus();
+}
+
+chrome.runtime.onConnect.addListener((port) => {
+  if (port.name !== "ui" || port.sender?.id !== chrome.runtime.id) return;
+  ui.add(port);
+  port.onDisconnect.addListener(() => ui.delete(port));
+  port.onMessage.addListener((req: UiRequest) => void onUi(req).catch((err) => void crash.report(err, `ui:${req.do}`)));
+  pushStatus();
+});
+
+// --------------------------------------------------------------------------- start
+async function refreshAgent(): Promise<void> {
+  state.update({ agent: capabilities(await inputAllowed()), remote_input: true });
+}
+
+async function start(): Promise<void> {
+  await loadSaved();
+  await licence.refresh();
+  state.update({ license: licence.state() });
+  await refreshAgent();
+  const id = await identity.load();
+  roomId = id.roomId;
+  codes.onNew = (hash, ttl) => relay.send(envelope("pair.code", roomId, { code_hash: hash, expires_s: ttl }));
+  codes.onChange = pushStatus;
+  watchWindows();
+  relay.start();
+  await chrome.alarms.create("keepalive", { periodInMinutes: 1 });
+}
+
+chrome.alarms.onAlarm.addListener((alarm) => {
+  if (alarm.name === "keepalive") relay.ensure();
+  else if (alarm.name.startsWith("timer:")) void timerDone(alarm.name.slice(6));
+});
+chrome.permissions.onAdded.addListener(() => void refreshAgent().then(pushStatus));
+chrome.permissions.onRemoved.addListener(() => {
+  void input.detach();
+  void refreshAgent().then(pushStatus);
+});
+chrome.tabs.onActivated.addListener(() => polling && void poll());
+chrome.tabs.onUpdated.addListener((_id, info) => polling && info.status === "complete" && void poll());
+chrome.runtime.onInstalled.addListener((details) => {
+  if (details.reason === "install") void chrome.tabs.create({ url: chrome.runtime.getURL("setup.html") });
+});
+self.addEventListener("online", () => relay.restart());
+self.addEventListener("error", (e) => void crash.report((e as ErrorEvent).error ?? (e as ErrorEvent).message, "worker"));
+self.addEventListener("unhandledrejection", (e) => void crash.report((e as PromiseRejectionEvent).reason, "promise"));
+
+start().catch((err: unknown) => {
+  console.error("Armrest could not start", err);
+  void crash.report(err, "start");
+});

@@ -1,0 +1,177 @@
+/**
+ * "Typing and clicks": the phone's touchpad and keyboard inside the TV's browser tab, through
+ * the browser's own input pipeline (chrome.debugger, Input.* commands). Pages see real,
+ * trusted input, so it works where synthetic events do not (players, sign-in boxes, games).
+ *
+ * Optional and off until the person turns it on in setup (the "debugger" permission). The
+ * browser shows a "started debugging this browser" bar while it is attached, so it attaches
+ * only while the touchpad or keyboard is in use and lets go after a minute without input. It
+ * only ever sends input events; it never reads the page.
+ */
+import { keyComboAllowed, sanitizeTypedText } from "../agent/policy";
+import { call, tvTab } from "./tv";
+
+export const IDLE_DETACH_MS = 60_000;
+const PROTOCOL = "1.3";
+
+export async function inputAllowed(): Promise<boolean> {
+  return chrome.permissions.contains({ permissions: ["debugger"] });
+}
+
+interface NamedKey {
+  key: string;
+  code: string;
+  vk: number;
+}
+const NAMED: Record<string, NamedKey> = {
+  enter: { key: "Enter", code: "Enter", vk: 13 },
+  backspace: { key: "Backspace", code: "Backspace", vk: 8 },
+  delete: { key: "Delete", code: "Delete", vk: 46 },
+  tab: { key: "Tab", code: "Tab", vk: 9 },
+  esc: { key: "Escape", code: "Escape", vk: 27 },
+  space: { key: " ", code: "Space", vk: 32 },
+  left: { key: "ArrowLeft", code: "ArrowLeft", vk: 37 },
+  up: { key: "ArrowUp", code: "ArrowUp", vk: 38 },
+  right: { key: "ArrowRight", code: "ArrowRight", vk: 39 },
+  down: { key: "ArrowDown", code: "ArrowDown", vk: 40 },
+  home: { key: "Home", code: "Home", vk: 36 },
+  end: { key: "End", code: "End", vk: 35 },
+  pageup: { key: "PageUp", code: "PageUp", vk: 33 },
+  pagedown: { key: "PageDown", code: "PageDown", vk: 34 },
+  "=": { key: "=", code: "Equal", vk: 187 },
+  "-": { key: "-", code: "Minus", vk: 189 },
+};
+
+/** The CDP description of a remote key ("a", "f5", "enter"). */
+export function describeKey(name: string, shift: boolean): NamedKey & { text?: string } {
+  const named = NAMED[name];
+  if (named) return name === "space" ? { ...named, text: " " } : name.length === 1 ? { ...named, text: named.key } : named;
+  const f = /^f([1-9]|1[0-2])$/.exec(name);
+  if (f) return { key: `F${f[1]}`, code: `F${f[1]}`, vk: 111 + Number(f[1]) };
+  if (/^[a-z]$/.test(name)) {
+    const key = shift ? name.toUpperCase() : name;
+    return { key, code: `Key${name.toUpperCase()}`, vk: name.toUpperCase().charCodeAt(0), text: key };
+  }
+  if (/^[0-9]$/.test(name)) return { key: name, code: `Digit${name}`, vk: name.charCodeAt(0), text: name };
+  return { key: name, code: "", vk: 0 };
+}
+
+const MOD_BITS: Record<string, number> = { alt: 1, ctrl: 2, shift: 8 };
+const modifiers = (mods: readonly string[]): number => mods.reduce((n, m) => n | (MOD_BITS[m] ?? 0), 0);
+
+export class PageInput {
+  private attached: number | null = null;
+  private idle: ReturnType<typeof setTimeout> | null = null;
+  private x = 0;
+  private y = 0;
+  private dragging = false;
+  private listening = false;
+
+  // chrome.debugger exists only once "Typing and clicks" is allowed (an optional permission), so
+  // nothing here may touch it when the service worker loads: that would stop it starting at all.
+  private listen(): void {
+    if (this.listening) return;
+    this.listening = true;
+    chrome.debugger.onDetach.addListener((source) => {
+      if (source.tabId === this.attached) this.attached = null; // the person cancelled the bar, or the tab closed
+    });
+  }
+
+  private async target(): Promise<number> {
+    if (!(await inputAllowed())) throw new Error("input_off");
+    const tab = await tvTab();
+    if (!tab?.id) throw new Error("no_tab");
+    if (this.attached !== tab.id) {
+      await this.detach();
+      this.listen();
+      await chrome.debugger.attach({ tabId: tab.id }, PROTOCOL);
+      this.attached = tab.id;
+      const vp = await call("viewport");
+      this.x = Math.round(vp.w / 2);
+      this.y = Math.round(vp.h / 2);
+    }
+    if (this.idle) clearTimeout(this.idle);
+    this.idle = setTimeout(() => void this.detach(), IDLE_DETACH_MS);
+    return tab.id;
+  }
+
+  async detach(): Promise<void> {
+    if (this.idle) clearTimeout(this.idle);
+    this.idle = null;
+    const tabId = this.attached;
+    this.attached = null;
+    if (tabId !== null && chrome.debugger) await chrome.debugger.detach({ tabId }).catch(() => undefined);
+  }
+
+  private send(tabId: number, method: string, params: Record<string, unknown>): Promise<unknown> {
+    return chrome.debugger.sendCommand({ tabId }, method, params);
+  }
+
+  private mouse(tabId: number, type: string, extra: Record<string, unknown> = {}): Promise<unknown> {
+    return this.send(tabId, "Input.dispatchMouseEvent", { type, x: this.x, y: this.y, ...extra });
+  }
+
+  async pointer(p: { dx?: number; dy?: number; scroll?: number; action?: string | null }): Promise<void> {
+    const tabId = await this.target();
+    if (p.dx || p.dy) {
+      const vp = await call("viewport");
+      this.x = Math.max(0, Math.min(vp.w - 1, this.x + (p.dx ?? 0)));
+      this.y = Math.max(0, Math.min(vp.h - 1, this.y + (p.dy ?? 0)));
+      await this.mouse(tabId, "mouseMoved", this.dragging ? { button: "left", buttons: 1 } : {});
+      await call("showCursor", this.x, this.y);
+    }
+    if (p.scroll) await this.mouse(tabId, "mouseWheel", { deltaX: 0, deltaY: p.scroll * 100 });
+    switch (p.action) {
+      case "click":
+      case "right_click":
+      case "middle_click": {
+        const button = p.action === "click" ? "left" : p.action === "right_click" ? "right" : "middle";
+        await this.mouse(tabId, "mousePressed", { button, clickCount: 1 });
+        await this.mouse(tabId, "mouseReleased", { button, clickCount: 1 });
+        await call("showCursor", this.x, this.y);
+        break;
+      }
+      case "double_click":
+        for (const clickCount of [1, 2]) {
+          await this.mouse(tabId, "mousePressed", { button: "left", clickCount });
+          await this.mouse(tabId, "mouseReleased", { button: "left", clickCount });
+        }
+        break;
+      case "drag_start":
+        this.dragging = true;
+        await this.mouse(tabId, "mousePressed", { button: "left", clickCount: 1 });
+        break;
+      case "drag_end":
+        this.dragging = false;
+        await this.mouse(tabId, "mouseReleased", { button: "left", clickCount: 1 });
+        break;
+      default:
+        break;
+    }
+  }
+
+  /** One key or chord; refused chords (contracts' pattern, policy) never reach the page. */
+  async key(name: string, mods: readonly string[]): Promise<boolean> {
+    if (!keyComboAllowed(name, mods)) return false;
+    const tabId = await this.target();
+    const k = describeKey(name, mods.includes("shift"));
+    const bits = modifiers(mods);
+    const base = { key: k.key, code: k.code, windowsVirtualKeyCode: k.vk, nativeVirtualKeyCode: k.vk, modifiers: bits };
+    // text only for plain typing: a chord (Ctrl+T) must not also type a "t"
+    const text = k.text && !(bits & 3) ? { text: k.text, unmodifiedText: k.text } : {};
+    await this.send(tabId, "Input.dispatchKeyEvent", { type: text.text ? "keyDown" : "rawKeyDown", ...base, ...text });
+    await this.send(tabId, "Input.dispatchKeyEvent", { type: "keyUp", ...base });
+    return true;
+  }
+
+  async text(raw: string): Promise<void> {
+    const text = sanitizeTypedText(raw);
+    if (!text) return;
+    const tabId = await this.target();
+    const lines = text.split("\n");
+    for (const [i, line] of lines.entries()) {
+      if (line) await this.send(tabId, "Input.insertText", { text: line });
+      if (i < lines.length - 1) await this.key("enter", []);
+    }
+  }
+}

@@ -1,0 +1,276 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { type Env, Executor, matchText, pickItem } from "../src/background/executor";
+import { KEEPALIVE_MS, RelayConnection, backoffDelay } from "../src/background/relay";
+import { AgentService, type ServiceDeps, describeFailure } from "../src/background/service";
+import { type Envelope, envelope } from "../src/protocol";
+
+// ----------------------------------------------------------------------------- the relay client
+class FakeSocket {
+  static last: FakeSocket;
+  readyState = 0;
+  sent: string[] = [];
+  onopen: (() => void) | null = null;
+  onmessage: ((e: { data: string }) => void) | null = null;
+  onclose: (() => void) | null = null;
+  onerror: (() => void) | null = null;
+  constructor(
+    public url: string,
+    public protocols: string[],
+  ) {
+    FakeSocket.last = this;
+  }
+  send(data: string) {
+    this.sent.push(data);
+  }
+  close() {
+    this.readyState = 3;
+    this.onclose?.();
+  }
+  open() {
+    this.readyState = 1;
+    this.onopen?.();
+  }
+  receive(msg: object) {
+    this.onmessage?.({ data: JSON.stringify(msg) });
+  }
+}
+
+describe("the relay connection", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.stubGlobal("WebSocket", { OPEN: 1 });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  function make() {
+    const got: Envelope[] = [];
+    const relay = new RelayConnection({
+      url: "wss://relay.test/prod",
+      credentials: async () => ({ roomId: "room-abcdef12", pcKey: "KEY", secretHash: "f".repeat(64) }),
+      onMessage: (m) => got.push(m),
+      onOpen: (send) => send(envelope("state.snapshot", "room-abcdef12", {})),
+      socket: (url, protocols) => new FakeSocket(url, protocols) as unknown as WebSocket,
+      rng: () => 1,
+    });
+    return { relay, got };
+  }
+
+  it("logs in with subprotocols (never the URL), says hello and sends its state", async () => {
+    const { relay } = make();
+    relay.start();
+    await vi.advanceTimersByTimeAsync(0);
+    const ws = FakeSocket.last;
+    expect(ws.url).toBe("wss://relay.test/prod?room=room-abcdef12&role=pc");
+    expect(ws.protocols).toEqual(["armrest.v1", "k.KEY", `h.${"f".repeat(64)}`]);
+    ws.open();
+    expect(ws.sent.map((s) => JSON.parse(s).type)).toEqual(["state.sync", "state.snapshot"]);
+    expect(JSON.parse(ws.sent[0]!).payload).toEqual({ relay_info: true });
+  });
+
+  it("keeps the worker alive: a free keepalive on a new relay, a ping on an old one", async () => {
+    const { relay } = make();
+    relay.start();
+    await vi.advanceTimersByTimeAsync(0);
+    const ws = FakeSocket.last;
+    ws.open();
+    await vi.advanceTimersByTimeAsync(KEEPALIVE_MS);
+    expect(JSON.parse(ws.sent.at(-1)!).type).toBe("ping");
+    ws.receive(envelope("relay.info", "r", { features: ["unicast", "keepalive"] }));
+    expect(relay.features.has("unicast")).toBe(true);
+    await vi.advanceTimersByTimeAsync(KEEPALIVE_MS);
+    expect(ws.sent.at(-1)).toBe('{"type":"keepalive"}');
+    expect(KEEPALIVE_MS).toBeLessThan(30_000); // Chrome stops an idle worker at 30 s
+  });
+
+  it("reconnects with jittered backoff after a drop", async () => {
+    const { relay } = make();
+    relay.start();
+    await vi.advanceTimersByTimeAsync(0);
+    const first = FakeSocket.last;
+    first.open();
+    first.close();
+    expect(relay.status).toBe("down");
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(FakeSocket.last).not.toBe(first);
+    expect(backoffDelay(10, () => 1)).toBe(60);
+    expect(backoffDelay(0, () => 0)).toBe(0.5);
+  });
+});
+
+// ----------------------------------------------------------------------------- the service
+function deps(over: Partial<ServiceDeps> = {}) {
+  const published: Envelope[] = [];
+  const run = vi.fn(async () => ({ ok: true, message: "Paused" }));
+  const d: ServiceDeps = {
+    roomId: () => "r1",
+    executor: { run } as unknown as Executor,
+    role: (id) => (id === "guest" ? "guest" : "owner"),
+    licence: { allows: () => true, refusal: () => "Trial ended" },
+    buy: async () => "The Armrest website is open on the TV.",
+    inviteCode: async () => ["K7QM4XPA", 540],
+    unicast: () => true,
+    onlineDevices: () => [],
+    input: { enabled: async () => true, pointer: vi.fn(async () => undefined), key: vi.fn(async () => true), text: vi.fn(async () => undefined) },
+    slider: vi.fn(async () => ({ ok: true, message: "" })),
+    snapshot: () => ({ rev: 3 }),
+    publish: (m) => published.push(m),
+    ...over,
+  };
+  return { d, published, run };
+}
+const button = (action: string, args = {}) => envelope("cmd.button", "r1", { command_id: "c1", idempotency_key: "k", action, args });
+const text = (t: string) => envelope("cmd.text", "r1", { command_id: "c2", idempotency_key: "k2", text: t });
+
+describe("answering phones", () => {
+  it("acks a button at once, then every phone sees the result", async () => {
+    const { d, published, run } = deps();
+    const s = new AgentService(d);
+    const replies = await s.handle(button("play_pause"), "dev-1");
+    expect(replies.map((r) => [r.type, r.payload])).toEqual([["cmd.ack", { command_id: "c1", status: "accepted" }]]);
+    await vi.waitFor(() => expect(published).toHaveLength(1));
+    expect(run).toHaveBeenCalledWith(expect.objectContaining({ steps: [expect.objectContaining({ op: "media_key" })] }));
+    expect(published[0]!.payload).toMatchObject({ command_id: "c1", ok: true, message: "Paused" });
+    expect(published[0]!.to).toBeUndefined();
+  });
+
+  it("says plainly when a phrase needs the desktop app", async () => {
+    const { d } = deps();
+    const replies = await new AgentService(d).handle(text("what's the best film to watch with kids tonight on this"), "dev-1");
+    expect(replies[1]!.payload).toMatchObject({ ok: false, detail: "needs_app" });
+    expect(String((replies[1]!.payload as { message: string }).message)).toMatch(/Armrest app/);
+  });
+
+  it("refuses a guest the keyboard and settings, but not media", async () => {
+    const { d } = deps();
+    const s = new AgentService(d);
+    expect((await s.handle(envelope("input.key", "r1", { key: "a", mods: [] }), "guest"))[0]!.payload).toMatchObject({ code: "guest" });
+    expect((await s.handle(text("press f11"), "guest"))[0]!.payload).toMatchObject({ code: "guest" });
+    expect((await s.handle(button("mute"), "guest"))[0]!.type).toBe("cmd.ack");
+  });
+
+  it("an expired trial refuses commands but Buy still works", async () => {
+    const { d } = deps({ licence: { allows: () => false, refusal: () => "Trial ended" } });
+    const s = new AgentService(d);
+    expect((await s.handle(button("mute"), "dev-1"))[0]!.payload).toMatchObject({ code: "trial_ended" });
+    expect((await s.handle(button("buy"), "dev-1"))[0]!.payload).toMatchObject({ ok: true });
+  });
+
+  it("invites go to the owner that asked only, and never to a guest", async () => {
+    const { d } = deps();
+    const s = new AgentService(d);
+    const [reply] = await s.handle(button("invite"), "dev-owner");
+    expect(reply!.to).toBe("dev-owner");
+    expect(reply!.payload).toMatchObject({ ok: true, invite: { code: "K7QM4XPA", expires_s: 540 } });
+    expect((await s.handle(button("invite"), "guest"))[0]!.payload).toMatchObject({ code: "guest" });
+    const old = deps({ unicast: () => false, onlineDevices: () => [{ device_id: "guest", name: "G", online: true, last_seen: 0 }] });
+    expect((await new AgentService(old.d).handle(button("invite"), "dev-owner"))[0]!.payload).toMatchObject({ code: "guest_present" });
+  });
+
+  it("sliders skip the queue; recorded voice points to the phone keyboard's mic", async () => {
+    const { d } = deps();
+    const s = new AgentService(d);
+    expect(await s.handle(button("volume_set", { level: 30 }), "dev-1")).toEqual([]);
+    expect(d.slider).toHaveBeenCalledWith("volume_set", 30);
+    const audio = await s.handle(envelope("audio.begin", "r1", { command_id: "a", idempotency_key: "k", mime: "audio/webm" }), "dev-1");
+    expect(audio[0]!.payload).toMatchObject({ code: "needs_app" });
+  });
+
+  it("touchpad input needs Typing and clicks turned on", async () => {
+    const { d } = deps({ input: { enabled: async () => false, pointer: vi.fn(), key: vi.fn(), text: vi.fn() } });
+    const r = await new AgentService(d).handle(envelope("input.pointer", "r1", { dx: 3, dy: 0 }), "dev-1");
+    expect(r[0]!.payload).toMatchObject({ code: "input_disabled" });
+  });
+
+  it("explains errors in words a person can act on", () => {
+    expect(describeFailure(Object.assign(new Error("x"), { reason: "no_access" })).message).toMatch(/Allow/);
+    expect(describeFailure(new Error("Cannot access contents of url")).detail).toBe("no_access");
+  });
+});
+
+// ----------------------------------------------------------------------------- the executor
+function fakeEnv(over: Partial<Env> = {}): Env & { opened: string[] } {
+  const opened: string[] = [];
+  return {
+    opened,
+    page: vi.fn(async (name: string) => {
+      if (name === "items") return [];
+      if (name === "playFirstResult") return true;
+      if (name === "fill") return true;
+      if (name === "pageSearch") return { ok: false };
+      return null;
+    }) as unknown as Env["page"],
+    pageAny: vi.fn(async (_useful: unknown, name: string) => {
+      if (name === "media") return { ok: true, playing: false };
+      if (name === "volume") return { volume: 40, muted: false };
+      if (name === "seek") return true;
+      if (name === "subtitles") return { ok: true, state: "on" };
+      return null;
+    }) as unknown as Env["pageAny"],
+    netflixSeek: vi.fn(async () => true),
+    tab: async () => ({ id: 1, url: "https://www.youtube.com/watch?v=x", title: "Lofi" }),
+    open: vi.fn(async (url: string) => {
+      opened.push(url);
+    }),
+    nav: vi.fn(async () => true),
+    windowFullscreen: vi.fn(async () => undefined),
+    waitForLoad: async () => undefined,
+    key: vi.fn(async () => true),
+    inputAllowed: async () => false,
+    bookmarks: { list: () => [], add: async (b) => ({ id: "b1", ...b }), remove: async () => undefined },
+    timer: vi.fn(async () => undefined),
+    qr: vi.fn(async () => undefined),
+    refresh: () => undefined,
+    ...over,
+  };
+}
+
+describe("running plans in the browser", () => {
+  it("plays YouTube searches and opens the streaming apps", async () => {
+    const env = fakeEnv();
+    const ex = new Executor(env);
+    const { planText } = await import("../src/agent/fastpath");
+    expect(await ex.run(planText("play lofi beats on youtube")!)).toEqual({ ok: true, message: "Playing lofi beats" });
+    expect(env.opened[0]).toBe("https://www.youtube.com/results?search_query=lofi%20beats");
+    expect((await ex.run(planText("open netflix")!)).message).toBe("Opening netflix.com");
+  });
+
+  it("media, volume, subtitles and seeking", async () => {
+    const ex = new Executor(fakeEnv());
+    const { planButton, planText } = await import("../src/agent/fastpath");
+    expect((await ex.run(planButton("play_pause"))).message).toBe("Paused");
+    expect((await ex.run(planText("volume 40")!)).message).toBe("Volume 40%");
+    expect((await ex.run(planText("spanish subtitles")!)).message).toBe("Subtitles on (spanish)");
+    expect((await ex.run(planText("skip ahead 2 minutes")!)).message).toBe("Skipped ahead 2 minutes");
+  });
+
+  it("whole-computer requests point to the app instead of failing silently", async () => {
+    const ex = new Executor(fakeEnv());
+    const { planText } = await import("../src/agent/fastpath");
+    const out = await ex.run(planText("shut down the computer")!);
+    expect(out).toMatchObject({ ok: false, detail: "needs_app" });
+    expect(out.message).toMatch(/Get the Armrest app for full control/);
+  });
+
+  it("a page without a search box offers YouTube in a new tab", async () => {
+    const env = fakeEnv({ tab: async () => ({ id: 1, url: "https://example.com/", title: "x" }) });
+    const out = await new Executor(env).run((await import("../src/agent/fastpath")).planText("search cats")!);
+    expect(out.suggest).toEqual({ label: "Search YouTube in a new tab", text: "search cats on youtube in a new tab" });
+  });
+
+  it("finds things on the page by what they say, and episodes by number", () => {
+    const items = [
+      { index: 0, text: "Home", group: "", onscreen: true },
+      { index: 1, text: "Season 1", group: "", onscreen: true },
+      { index: 2, text: "Episode 4: The Long Night", group: "", onscreen: true },
+      { index: 3, text: "Cats compilation", group: "result", onscreen: true },
+      { index: 4, text: "Dogs compilation", group: "result", onscreen: true },
+    ];
+    expect(matchText(items, "season 1")?.index).toBe(1);
+    expect(matchText(items, "season")?.index).toBe(1);
+    expect(pickItem(items, { episode: 4 })?.index).toBe(2);
+    expect(pickItem(items, { result: 2 })?.index).toBe(4);
+  });
+});

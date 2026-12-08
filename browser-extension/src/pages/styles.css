@@ -1,0 +1,49 @@
+@import "tailwindcss";
+@source "./";
+
+/* The phone app's look (web-remote/src/index.css): a deep ground, glass surfaces, one accent. */
+@theme {
+  --color-canvas: #0b0c10;
+  --color-surface: rgb(255 255 255 / 0.06);
+  --color-surface-2: rgb(255 255 255 / 0.11);
+  --color-line: rgb(255 255 255 / 0.09);
+  --color-muted: #9aa0ae;
+  --color-accent: #8b9bff;
+  --color-ink: #0e0f13;
+}
+
+:root {
+  color-scheme: dark;
+}
+body {
+  margin: 0;
+  background: #0b0c10;
+  color: #ecedf3;
+  font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+body.glow::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background:
+    radial-gradient(60% 40% at 15% -5%, rgb(139 155 255 / 0.22), transparent 70%),
+    radial-gradient(50% 35% at 100% 8%, rgb(236 130 210 / 0.12), transparent 70%),
+    radial-gradient(70% 40% at 50% 110%, rgb(80 200 255 / 0.1), transparent 70%);
+}
+.glass {
+  background: linear-gradient(180deg, rgb(255 255 255 / 0.09), rgb(255 255 255 / 0.04));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.12), 0 10px 30px -12px rgb(0 0 0 / 0.6);
+  border: 1px solid rgb(255 255 255 / 0.07);
+}
+/* visible keyboard focus everywhere (setup is keyboard and screen-reader friendly) */
+:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 3px;
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    animation: none !important;
+  }
+}

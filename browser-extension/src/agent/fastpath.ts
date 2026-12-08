@@ -1,0 +1,670 @@
+/**
+ * The desktop app's fixed phrases (pc-daemon/agent/fastpath.py), for the browser extension.
+ *
+ * A line-for-line port: same patterns, same order, same plans. tests/fastpath.test.ts replays
+ * shared/fixtures/fastpath_cases.json (written by the Python original), so a phrase means the
+ * same thing on every agent. Change the Python first, export the cases, then mirror it here.
+ */
+import type { QuickAction } from "../protocol";
+import languages from "./languages.gen.json";
+
+export type Intent =
+  | "media.play"
+  | "media.control"
+  | "volume"
+  | "video.fullscreen"
+  | "browser.tab"
+  | "browser.navigate"
+  | "timer"
+  | "system";
+export type ArgValue = string | number | boolean;
+export interface Step {
+  op: string;
+  args: Record<string, ArgValue>;
+  expect?: string;
+}
+export interface Plan {
+  intent: Intent;
+  slots: Record<string, string | number>;
+  steps: Step[];
+}
+
+const SPOKEN_LANGUAGES: Record<string, string> = languages.spoken;
+
+/** Python's re.escape (spaces too), so alternations sort exactly as the original's. */
+const pyEscape = (s: string): string => s.replace(/[.*+?^${}()|[\]\\\s#&~-]/g, (c) => `\\${c}`);
+const byLengthDesc = (items: string[]): string[] => [...items].sort((a, b) => b.length - a.length);
+const cache = new Map<string, RegExp>();
+/** re.fullmatch */
+function full(pattern: string, text: string): RegExpMatchArray | null {
+  let re = cache.get(pattern);
+  if (!re) {
+    re = new RegExp(`^(?:${pattern})$`);
+    cache.set(pattern, re);
+  }
+  return text.match(re);
+}
+const g = (m: RegExpMatchArray, i: number): string | undefined => m[i] ?? undefined;
+
+const FILLER = /^(?:hey |ok |okay )?(?:(?:armrest|jarvis)[, ]+)?(?:please[, ]+)?/;
+const TRAILING = /[\s.!?,]+$/;
+const MEDIA_NOUN = String.raw`(?: the| this)?(?: video| music| song| track| it)?`;
+const NUM = String.raw`(\d{1,3})`;
+
+const SPOKEN_FIXES: [RegExp, string][] = [
+  [/\byou tube\b/g, "youtube"],
+  [/\b(?:yt|y t) music\b/g, "youtube music"],
+  [/\byoutube[.,] music\b/g, "youtube music"],
+  [/\bnew tab[.,] and\b/g, "new tab and"],
+];
+
+export function normalize(utterance: string): string {
+  let text = utterance.trim().toLowerCase();
+  text = text.replace(FILLER, "");
+  for (const [pattern, fix] of SPOKEN_FIXES) text = text.replace(pattern, fix);
+  text = text.replace(TRAILING, "").trim();
+  return text.replace(/(?:,? please)+$/, "").trim();
+}
+
+const plan = (intent: Intent, steps: Step[], slots: Record<string, string | number> = {}): Plan => ({ intent, slots, steps });
+const step = (op: string, args: Record<string, ArgValue> = {}, expect?: string): Step => (expect ? { op, args, expect } : { op, args });
+
+const media = (key: string, expect?: string, extra: Record<string, ArgValue> = {}): Plan =>
+  plan("media.control", [step("media_key", { key, ...extra }, expect)]);
+const volumeKey = (key: string, repeat = 5): Plan => plan("volume", [step("media_key", { key, repeat })]);
+function mute(state: string): Plan {
+  const expect = ({ on: "muted", off: "unmuted" } as Record<string, string>)[state];
+  return plan("volume", [step("media_key", { key: "mute", state }, expect)]);
+}
+const seek = (delta: number): Plan => plan("media.control", [step("seek", { delta_s: delta })]);
+const power = (action: string): Plan => plan("system", [step("power", { action })]);
+
+const ORDINALS: Record<string, number> = {
+  first: 1,
+  second: 2,
+  third: 3,
+  fourth: 4,
+  fifth: 5,
+  sixth: 6,
+  seventh: 7,
+  eighth: 8,
+  ninth: 9,
+  tenth: 10,
+};
+const ORD = String.raw`(\d{1,3})(?:st|nd|rd|th)|(${Object.keys(ORDINALS).join("|")})`;
+const PICK_VERB = String.raw`(?:(?:play|watch|put on|open|start|click|select|choose|pick)(?: on)? )?`;
+
+function seconds(m: RegExpMatchArray, fallback: number): number {
+  if (!(g(m, 1) || g(m, 2))) return fallback;
+  const count = g(m, 1) ? Number.parseInt(g(m, 1)!, 10) : 1;
+  return (g(m, 3) || "s").startsWith("m") ? count * 60 : count;
+}
+function ordinal(m: RegExpMatchArray, first: number): number {
+  const digits = g(m, first);
+  return digits ? Number.parseInt(digits, 10) : ORDINALS[g(m, first + 1)!]!;
+}
+const pickPlan = (args: Record<string, number>): Plan => plan("media.play", [step("click_item", { ...args })]);
+function searchPlan(query: string, music: boolean): Plan {
+  const source = music ? "ytmusic" : "youtube";
+  return plan("media.play", [step("navigate", { query, source, play: false })], { query });
+}
+
+const SUBS = String.raw`(?:subtitles?|closed captions?|captions?|cc)`;
+const LANG = byLengthDesc(Object.keys(SPOKEN_LANGUAGES)).join("|");
+
+function subtitles(state: string, lang?: string): Plan {
+  const args: Record<string, ArgValue> = { state };
+  if (lang) args["lang"] = SPOKEN_LANGUAGES[lang]!;
+  return plan("media.control", [step("subtitles", args)]);
+}
+
+function planSubtitles(t: string): Plan | null {
+  const end = String.raw`(?: please)?`;
+  if (full(String.raw`(?:turn off|switch off|disable|hide|remove|stop)(?: the)? ${SUBS}${end}`, t)) return subtitles("off");
+  if (full(String.raw`${SUBS} off${end}`, t)) return subtitles("off");
+  const on = String.raw`(?:turn on|switch on|enable|show|display|put on|activate)`;
+  let m = full(String.raw`${on}(?: the)?(?: (${LANG}))? ${SUBS}(?: in (${LANG}))?${end}`, t);
+  if (m) return subtitles("on", g(m, 1) || g(m, 2));
+  m = full(String.raw`(?:the )?(?:(${LANG}) )?${SUBS}(?: on)?(?: in (${LANG}))?${end}`, t);
+  if (m) {
+    const lang = g(m, 1) || g(m, 2);
+    return subtitles(lang || t.endsWith(" on") ? "on" : "toggle", lang);
+  }
+  return null;
+}
+
+const browser = (action: string): Plan => plan("browser.tab", [step("browser_nav", { action })]);
+
+function planBrowser(t: string): Plan | null {
+  if (full(String.raw`(?:open |make |start |create |give me )?(?:a )?new tab(?: please)?`, t)) return browser("new_tab");
+  if (
+    full(
+      String.raw`(?:go back|back a page|navigate back|(?:go (?:back )?to )?(?:the )?previous page` +
+        String.raw`|go back to (?:the )?(?:previous|last) page)`,
+      t,
+    )
+  )
+    return browser("back");
+  if (full(String.raw`(?:go forward|forward a page|navigate forward|next page)`, t)) return browser("forward");
+  if (full(String.raw`(?:reload|refresh)(?: the| this)?(?: page| tab)?`, t)) return browser("reload");
+  if (full(String.raw`(?:next|switch to the next|go to the next) tab`, t)) return browser("next_tab");
+  if (full(String.raw`(?:previous|prev|last|switch to the previous|go to the previous) tab`, t)) return browser("prev_tab");
+  if (
+    full(
+      String.raw`(?:duplicate|clone|copy)(?: this| the(?: current)?)? tab` +
+        String.raw`|(?:open|make) (?:a )?(?:copy|duplicate) of (?:this|the(?: current)?) tab`,
+      t,
+    )
+  )
+    return browser("duplicate_tab");
+  const m = full(String.raw`scroll (up|down)(?: a (?:bit|little)| some| more| a lot)?`, t);
+  if (m) return browser(`scroll_${g(m, 1)}`);
+  return null;
+}
+
+const ENGINE_NAMES: Record<string, string> = {
+  google: "google",
+  bing: "bing",
+  duckduckgo: "duckduckgo",
+  edge: "bing",
+  "the web": "bing",
+  "the internet": "bing",
+};
+
+function planPageActions(t: string): Plan | null {
+  const site = "(youtube music|yt music|youtube)";
+  let m = full(String.raw`(?:search|look up)(?: for)? (.+?) on ${site} in a new tab`, t);
+  if (m) {
+    const music = g(m, 2)!.includes("music") || g(m, 2) === "yt music";
+    return plan("media.play", [step("browser_nav", { action: "new_tab" }), ...searchPlan(g(m, 1)!, music).steps], { query: g(m, 1)! });
+  }
+  const engines = "(google|bing|duckduckgo|edge|the web|the internet)";
+  for (const pattern of [
+    String.raw`(?:search|look up|find)(?: for)? (.+?) (?:on|in|with|using) ${engines}`,
+    String.raw`(?:search|look up) ${engines} for (.+)`,
+    String.raw`google (.+)`,
+  ]) {
+    m = full(pattern, t);
+    if (m) {
+      const groups = m.slice(1).filter((x): x is string => x !== undefined);
+      const named = groups.filter((x) => x in ENGINE_NAMES);
+      const query = groups.find((x) => !(x in ENGINE_NAMES))!.trim();
+      const engine = named.length ? ENGINE_NAMES[named[0]!]! : "google";
+      return plan("browser.navigate", [step("web_search", { query, engine })], { query });
+    }
+  }
+  m = full(String.raw`(?:search|look up)(?: for)? (.+?) on ${site}`, t);
+  if (m) return searchPlan(g(m, 1)!, g(m, 2)!.includes("music") || g(m, 2) === "yt music");
+  m = full(String.raw`search ${site} for (.+)`, t);
+  if (m) return searchPlan(g(m, 2)!, g(m, 1)!.includes("music") || g(m, 1) === "yt music");
+  m = full(String.raw`(?:search(?: for)?|look up) (.+)`, t);
+  if (m) {
+    const query = g(m, 1)!.trim();
+    return plan("browser.navigate", [step("page_search", { query })], { query });
+  }
+
+  const ep = String.raw`(?:episode|ep\.?)(?: number)? ?${NUM}`;
+  m = full(String.raw`${PICK_VERB}(?:the )?${ep}(?: please)?`, t);
+  if (m) return pickPlan({ episode: Number.parseInt(g(m, 1)!, 10) });
+  m = full(String.raw`${PICK_VERB}(?:the )?(?:${ORD}) episode(?: please)?`, t);
+  if (m) return pickPlan({ episode: ordinal(m, 1) });
+  m = full(String.raw`${PICK_VERB}(?:the )?(?:${ORD})(?: one| result| video| link| item| song| track)?` + String.raw`(?: please)?`, t);
+  if (m && (g(m, 1) || g(m, 2))) return pickPlan({ result: ordinal(m, 1) });
+  m = full(String.raw`${PICK_VERB}(?:number|no\.?|#) ?${NUM}(?: please)?`, t);
+  if (m) return pickPlan({ result: Number.parseInt(g(m, 1)!, 10) });
+  return null;
+}
+
+const CLICK_NOT_TEXT = new Set(["it", "that", "this", "there", "here", "screen", "the screen", "mouse", "button"]);
+
+function planClickText(t: string): Plan | null {
+  const q = "\"'“”";
+  const m = full(
+    String.raw`(?:click|press|tap|hit|select|choose|touch)(?: on)?(?: the)?` +
+      String.raw`(?: (?:button|link|option|tab|text|word|menu|dropdown|drop down))?` +
+      String.raw`(?: (?:that |which )?(?:says|reads|called|named|labeled|labelled|with))?` +
+      `[ ${q}]*(.+?)[ ${q}]*` +
+      String.raw`(?: (?:on|in) (?:the|this) (?:screen|page|tv))?(?: (?:button|link|option|tab))?` +
+      String.raw`(?: please)?`,
+    t,
+  );
+  if (!m) return null;
+  const text = g(m, 1)!.trim();
+  if (CLICK_NOT_TEXT.has(text) || text.length > 60) return null;
+  return plan("browser.navigate", [step("click_text", { text })], { text });
+}
+
+const SITES: Record<string, string> = { "youtube music": "ytmusic", youtube: "youtube" };
+const SITE_URLS: Record<string, string> = { "youtube music": "https://music.youtube.com/", youtube: "https://www.youtube.com/" };
+/** "open netflix": the home page of the sites people watch (the phone's Apps row sends these too). */
+export const OPEN_URLS: Record<string, string> = {
+  netflix: "https://www.netflix.com/",
+  spotify: "https://open.spotify.com/",
+  "disney plus": "https://www.disneyplus.com/",
+  "disney+": "https://www.disneyplus.com/",
+  disney: "https://www.disneyplus.com/",
+  "prime video": "https://www.primevideo.com/",
+  "amazon prime": "https://www.primevideo.com/",
+  prime: "https://www.primevideo.com/",
+  twitch: "https://www.twitch.tv/",
+  plex: "https://app.plex.tv/",
+  crunchyroll: "https://www.crunchyroll.com/",
+  hulu: "https://www.hulu.com/",
+  max: "https://play.max.com/",
+  "apple tv": "https://tv.apple.com/",
+};
+const newTab = (): Step => step("browser_nav", { action: "new_tab" });
+
+function planSite(t: string): Plan | null {
+  const site = "(youtube music|youtube)";
+  let m = full(
+    String.raw`(?:play|put on|queue up|start)(?: some)? (.+?) (?:on|in|from|using|with) (?:the )?${site}` +
+      String.raw`(?: (?:app|website|site))?( in a new tab)?`,
+    t,
+  );
+  if (m) {
+    const query = g(m, 1)!.trim();
+    const name = g(m, 2)!;
+    const play = step("navigate", { query, source: SITES[name]!, play: true }, "video_playing");
+    return plan("media.play", g(m, 3) ? [newTab(), play] : [play], { query, site: name });
+  }
+  m = full(
+    String.raw`(?:open|go to|launch|take me to|bring up|start)(?: up)?(?: the)? ${site}` + String.raw`(?: (?:app|website|site|home ?page))?( in a new tab)?`,
+    t,
+  );
+  if (m) {
+    const name = g(m, 1)!;
+    const go = step("navigate", { url: SITE_URLS[name]! }, "navigated");
+    return plan("browser.navigate", g(m, 2) ? [newTab(), go] : [go], { site: name });
+  }
+  const others = byLengthDesc(Object.keys(OPEN_URLS).map(pyEscape)).join("|");
+  m = full(
+    String.raw`(?:open|go to|launch|take me to|bring up|start|put on)(?: up)?(?: the)? (${others})` +
+      String.raw`(?: (?:app|website|site|home ?page))?( in a new tab)?`,
+    t,
+  );
+  if (m) {
+    const name = g(m, 1)!;
+    const go = step("navigate", { url: OPEN_URLS[name]! }, "navigated");
+    return plan("browser.navigate", g(m, 2) ? [newTab(), go] : [go], { site: name });
+  }
+  return null;
+}
+
+const VOICE_NAMES: Record<string, string> = {
+  sterling: "british_male",
+  aurora: "british_female",
+  jarvis: "british_male",
+  "british male": "british_male",
+  british: "british_male",
+  butler: "british_male",
+  friday: "british_female",
+  "british female": "british_female",
+  chill: "us_male",
+  "american male": "us_male",
+  "us male": "us_male",
+  aria: "us_female",
+  "american female": "us_female",
+  "us female": "us_female",
+};
+const STYLE_NAMES: Record<string, string> = {
+  jarvis: "jarvis",
+  butler: "jarvis",
+  formal: "jarvis",
+  polite: "jarvis",
+  friendly: "friendly",
+  casual: "friendly",
+  chatty: "friendly",
+  brief: "brief",
+  short: "brief",
+  concise: "brief",
+  minimal: "brief",
+};
+const voice = (args: Record<string, ArgValue>): Plan => plan("system", [step("voice_pref", args)]);
+
+function planBrowserPrefs(t: string): Plan | null {
+  const blocker = String.raw`(?:ad ?block(?:ing|er)?|pop[- ]?up blocker|pop[- ]?up blocking|pop[- ]?up protection)`;
+  const allow = String.raw`(?:allow|let|stop blocking) (?:all )?(?:ads?|pop[- ]?ups?)(?: through)?`;
+  if (full(String.raw`(?:turn off|switch off|disable|stop|deactivate) (?:the )?${blocker}`, t) || full(allow, t))
+    return plan("system", [step("browser_pref", { adblock: false })]);
+  if (full(String.raw`(?:turn on|switch on|enable|start|activate) (?:the )?${blocker}`, t) || full(String.raw`block (?:all )?(?:ads?|pop[- ]?ups?)`, t))
+    return plan("system", [step("browser_pref", { adblock: true })]);
+  return null;
+}
+
+const SAVED = String.raw`(?:bookmarks?|bookmarked|saved|favou?rites?|favou?rite)`;
+const bookmark = (args: Record<string, ArgValue>): Plan => plan("system", [step("bookmark", { ...args })]);
+
+function planBookmarks(t: string): Plan | null {
+  const thisPage = String.raw`(?:this|the current|the open)(?: page| site| tab| link| website)?`;
+  const mine = String.raw`(?:my |the )?${SAVED}(?: pages| list)?`;
+  if (full(String.raw`(?:save|bookmark|favou?rite|pin|keep) ${thisPage}(?: for later)?`, t)) return bookmark({ action: "add" });
+  if (full(String.raw`(?:add|put) ${thisPage} (?:to|in|into|on) ${mine}`, t)) return bookmark({ action: "add" });
+  if (full(String.raw`(?:remove|delete|forget|unsave|unbookmark|take) ${thisPage} (?:from )?${mine}`, t))
+    return bookmark({ action: "remove", current: true });
+  if (full(String.raw`(?:unsave|unbookmark) (?:this|it)(?: page)?`, t)) return bookmark({ action: "remove", current: true });
+  const named = String.raw`(?: page| site| link)?(?: for| called| named|:)? (.+)`;
+  let m = full(String.raw`(?:remove|delete|forget|unsave|unbookmark) (?:the |my )?${SAVED}${named}`, t);
+  if (m) return bookmark({ action: "remove", name: g(m, 1)!.trim() });
+  m =
+    full(String.raw`(?:open|go to|load|show|pull up|take me to|play) (?:my |the |a )?${SAVED}${named}`, t) ||
+    full(String.raw`(?:open|go to|load|pull up|take me to) (.+?) (?:from|in|on) ${mine}`, t);
+  if (m) return bookmark({ action: "open", name: g(m, 1)!.trim() });
+  return null;
+}
+
+function planVoice(t: string): Plan | null {
+  const noun = String.raw`(?:the )?(?:voice|spoken|talking|audio) (?:replies|reply|responses|feedback)`;
+  let m = full(String.raw`(?:(?:turn|switch|set) )?${noun} (on|off)`, t) || full(String.raw`(?:turn|switch) (on|off) ${noun}`, t);
+  if (m) return voice({ enabled: g(m, 1) === "on" });
+  if (full("stop talking|stop replying|stop speaking|no more talking", t)) return voice({ enabled: false });
+  if (full("start talking|talk to me|speak to me|start replying", t)) return voice({ enabled: true });
+  if (full(String.raw`(?:also )?(?:speak|talk|reply) (?:for|on) (?:the )?buttons?(?: taps?)?`, t)) return voice({ buttons: true });
+  if (full(String.raw`(?:don't|do not|stop) (?:speak|talk|reply) (?:for|on) (?:the )?buttons?`, t)) return voice({ buttons: false });
+  if (full(String.raw`(?:test|try|check)(?: out)?(?: the| your)? voice|say something`, t)) return voice({ test: true });
+  const styles = byLengthDesc(Object.keys(STYLE_NAMES)).join("|");
+  m = full(String.raw`(?:(?:set|change|use) )?(?:the )?(?:voice |reply )?style(?: to)? (${styles})`, t);
+  m = m || full(String.raw`(?:be|sound|talk|reply)(?: a bit)?(?: more)? (${styles})`, t);
+  if (m) return voice({ style: STYLE_NAMES[g(m, 1)!]! });
+  const names = byLengthDesc(Object.keys(VOICE_NAMES)).join("|");
+  m = full(String.raw`(?:use|switch to|change to|set|try)(?: the)? (${names}) voice`, t);
+  m = m || full(String.raw`(?:use|switch to|change to|set|try)(?: the)? (${names})`, t);
+  m = m || full(String.raw`(?:change|set|switch)(?: the| your)? voice(?: to)?(?: the)? (${names})`, t);
+  if (m) {
+    const name = g(m, 1)!;
+    if (["sterling", "aurora", "jarvis", "friday", "chill", "aria"].includes(name) || name.includes(" ") || t.includes("voice")) {
+      return voice({ voice: VOICE_NAMES[name]! });
+    }
+  }
+  return null;
+}
+
+/** A plan for a recognized command, else null (the desktop app would ask its AI). */
+export function planText(utterance: string): Plan | null {
+  if (SEARCH_THEN_PICK.test(normalize(utterance))) return null; // needs a look at the results
+  return planSingle(utterance) ?? planWebQuestion(utterance) ?? planCompound(utterance);
+}
+
+const SEARCH_THEN_PICK = new RegExp(
+  String.raw`^(?:search|look up|find|google)\b.+?\b(?:and|then|and then)\s+(?:play|open|click|pick|choose|` +
+    String.raw`select|watch|put on|start)\b.+\b(?:with|by|featuring|feat|from|where|that|which|any|the ` +
+    String.raw`(?:best|newest|latest|first|top|most))\b`,
+);
+const WEB_QUESTION = new RegExp(
+  String.raw`^(?:what(?:'s| is| are| was| were)|who(?:'s| is| was| are| won| wins| invented| made| wrote)|` +
+    String.raw`when (?:is|was|did|does)|` +
+    String.raw`where (?:is|are|was)|why (?:is|are|do|does|did)|` +
+    String.raw`how (?:do|does|did|many|much|old|tall|far|long)` +
+    String.raw`(?: i| you| to)?|how's|how is|can you tell me|tell me|do you know)\b.+` +
+    String.raw`|^.*\b(?:weather|forecast|temperature|news|score|scores|stock price|exchange rate)\b.*$`,
+);
+const ABOUT_THE_SCREEN = new RegExp(
+  String.raw`\b(?:this|that|these|those|it|its|playing|on (?:the )?screen|here|current|now playing|` +
+    String.raw`i (?:just )?(?:said|asked|played)|you (?:just )?(?:did|said|played|opened))\b`,
+);
+
+function stripChars(s: string, chars: string): string {
+  let a = 0;
+  let b = s.length;
+  while (a < b && chars.includes(s[a]!)) a++;
+  while (b > a && chars.includes(s[b - 1]!)) b--;
+  return s.slice(a, b);
+}
+
+function planWebQuestion(utterance: string): Plan | null {
+  const t = normalize(utterance);
+  if (t.split(/\s+/).filter(Boolean).length < 3 || !WEB_QUESTION.test(t) || ABOUT_THE_SCREEN.test(t)) return null;
+  const query = stripChars(t.replace(/^(?:can you )?(?:tell me|do you know)\s+/, ""), " ?.!");
+  return plan("browser.navigate", [step("web_search", { query })], { query });
+}
+
+const JOINERS = /\s*(?:,\s*(?:and\s+)?(?:then\s+)?|\band then\b|\bthen\b|\band\b)\s*/g;
+const MAX_PARTS = 4;
+
+function planCompound(utterance: string): Plan | null {
+  const t = normalize(utterance);
+  const cuts = [...t.matchAll(JOINERS)].map((m) => [m.index!, m.index! + m[0].length] as const);
+  if (!cuts.length || cuts.length > MAX_PARTS * 2) return null;
+  let best: Plan[] = [];
+  for (let mask = 1; mask < 2 ** cuts.length; mask++) {
+    const chosen = cuts.filter((_, i) => (mask >> i) & 1);
+    if (chosen.length + 1 > MAX_PARTS || chosen.length + 1 <= best.length) continue;
+    const bounds = [0, ...chosen.flat(), t.length];
+    const pieces: string[] = [];
+    for (let i = 0; i < bounds.length; i += 2) pieces.push(t.slice(bounds[i], bounds[i + 1]).trim());
+    const plans = pieces.map((piece) => (piece ? planSingle(piece) : null));
+    if (plans.every((p) => p !== null)) best = plans as Plan[];
+  }
+  if (best.length < 2) return null;
+  return mergePlans(best);
+}
+
+const sameStep = (a: Step, b: Step): boolean => a.op === b.op && a.expect === b.expect && JSON.stringify(a.args) === JSON.stringify(b.args);
+
+export function mergePlans(plans: Plan[]): Plan | null {
+  const steps: Step[] = [];
+  const slots: Record<string, string | number> = {};
+  for (const p of plans) {
+    for (const s of p.steps) {
+      const last = steps.at(-1);
+      if (!(last && sameStep(last, s) && s.op === "browser_nav")) steps.push(s); // no double tabs
+    }
+    Object.assign(slots, p.slots);
+  }
+  if (steps.length > 8) return null;
+  slots["parts"] = plans.length;
+  return { intent: plans.at(-1)!.intent, slots, steps };
+}
+
+const KEY_NAMES: Record<string, string> = {
+  escape: "esc",
+  esc: "esc",
+  enter: "enter",
+  return: "enter",
+  tab: "tab",
+  space: "space",
+  spacebar: "space",
+  "space bar": "space",
+  backspace: "backspace",
+  delete: "delete",
+  home: "home",
+  end: "end",
+  "page up": "pageup",
+  "page down": "pagedown",
+  left: "left",
+  right: "right",
+  up: "up",
+  down: "down",
+  "left arrow": "left",
+  "right arrow": "right",
+  "up arrow": "up",
+  "down arrow": "down",
+};
+const MOD_NAMES: Record<string, string> = { control: "ctrl", ctrl: "ctrl", alt: "alt", shift: "shift" };
+const KEY_WORD = byLengthDesc(Object.keys(KEY_NAMES).map(pyEscape)).join("|");
+const MOD_WORD = Object.keys(MOD_NAMES).join("|");
+const ONE_KEY = String.raw`(?:f ?(?:1[0-2]|[1-9])|${KEY_WORD}|[a-z0-9])`;
+const PRESS = String.raw`(?:press|hit|tap|push|send)(?: the)?` + String.raw`((?: (?:${MOD_WORD})(?: key)?(?: and| plus|\+)?)*) ?(${ONE_KEY})(?: key| button)?`;
+
+function planKeypress(t: string): Plan | null {
+  const m = full(PRESS, t);
+  if (!m) return null;
+  const mods = [...(g(m, 1) ?? "").matchAll(new RegExp(MOD_WORD, "g"))].map((x) => MOD_NAMES[x[0]]!);
+  const name = g(m, 2)!.replace("f ", "f"); // "f 11" is how it hears "F11"
+  const args: Record<string, ArgValue> = { key: KEY_NAMES[name] ?? name };
+  if (mods.length) args["mods"] = [...new Set(mods)].join("+");
+  return plan("system", [step("press_key", args)]);
+}
+
+const SPEED_WORDS: Record<string, number> = { half: 0.5, normal: 1.0, regular: 1.0, double: 2.0 };
+const RATE = String.raw`(\d(?:\.\d{1,2})?|\.\d{1,2}|\d point \d{1,2})`;
+const TIMES = String.raw`(?: ?x| times| ?×)?`;
+const SPEED_NOUN = String.raw`(?:(?:playback|play|video|player) )?speed`;
+const speed = (args: Record<string, number>): Plan => plan("media.control", [step("speed", { ...args })]);
+
+function planSpeed(t: string): Plan | null {
+  const of = String.raw`(?: of)?(?: the)?(?: video| player| playback)?`;
+  let m =
+    full(String.raw`(?:(?:set|change|put|make|turn)(?: the)? )?${SPEED_NOUN}${of}` + String.raw`(?: to| at)? ${RATE}${TIMES}(?: speed)?`, t) ||
+    full(String.raw`(?:play|watch|go|run|set it|put it)(?: it| this| the video)?` + String.raw` (?:at|on) ${RATE}${TIMES}(?: speed)?`, t) ||
+    full(String.raw`${RATE}${TIMES} speed|speed ${RATE}${TIMES}`, t);
+  if (m) {
+    const rate = Number.parseFloat(m.slice(1).find((x) => x)!.replace(" point ", "."));
+    return rate >= 0.25 && rate <= 4 ? speed({ rate }) : null;
+  }
+  const words = Object.keys(SPEED_WORDS).join("|");
+  m = full(String.raw`(?:(?:set|change|put|go back to|back to|reset to|play at|play it at|use)(?: it)?` + String.raw`(?: to)?(?: the)? )?(${words}) ${SPEED_NOUN}`, t);
+  if (m) return speed({ rate: SPEED_WORDS[g(m, 1)!]! });
+  if (full(String.raw`reset(?: the)? ${SPEED_NOUN}`, t)) return speed({ rate: 1.0 });
+  if (full(String.raw`speed (?:it |this |the video )?up|play faster|faster|increase(?: the)? ${SPEED_NOUN}`, t)) return speed({ delta: 0.25 });
+  if (full(String.raw`slow (?:it |this |the video )?down|play slower|slower|decrease(?: the)? ${SPEED_NOUN}`, t)) return speed({ delta: -0.25 });
+  return null;
+}
+
+function capitalize(s: string): string {
+  return s.charAt(0).toUpperCase() + s.slice(1).toLowerCase();
+}
+
+function planSingle(utterance: string): Plan | null {
+  const t = normalize(utterance);
+  const page =
+    planVoice(t) ??
+    planSpeed(t) ??
+    planKeypress(t) ??
+    planBookmarks(t) ??
+    planBrowserPrefs(t) ??
+    planSubtitles(t) ??
+    planBrowser(t) ??
+    planSite(t) ??
+    planPageActions(t) ??
+    planClickText(t);
+  if (page) return page;
+
+  if (full(String.raw`(?:pause|stop|hold on|hold up)${MEDIA_NOUN}`, t)) return media("pause", "paused");
+  if (full(String.raw`(?:resume|continue|unpause|play|start)${MEDIA_NOUN}`, t)) return media("play", "video_playing");
+  if (full(String.raw`(?:next|skip|skip to next|play next)${MEDIA_NOUN}`, t)) return media("next");
+  if (full(String.raw`(?:previous|prev|last|play previous)${MEDIA_NOUN}`, t)) return media("prev");
+
+  const m =
+    full(String.raw`(?:set |turn |change )?(?:the )?volume (?:(?:to|at) )?${NUM}(?: percent|%)?`, t) ||
+    full(String.raw`(?:set |make it |turn it to )${NUM}(?: percent|%)? ?volume`, t);
+  if (m) {
+    const level = Math.min(100, Number.parseInt(g(m, 1)!, 10));
+    return plan("volume", [step("volume_set", { level }, "volume_set")], { level });
+  }
+  if (full(String.raw`(?:volume up|turn (?:it |the volume )?up|louder|raise the volume)`, t)) return volumeKey("vol_up");
+  if (full(String.raw`(?:volume down|turn (?:it |the volume )?down|quieter|lower the volume)`, t)) return volumeKey("vol_down");
+  if (full(String.raw`(?:mute|silence|be quiet)(?: the)?(?: tv| sound| audio)?`, t)) return mute("on");
+  if (full(String.raw`(?:unmute|turn the sound back on)(?: the)?(?: tv| sound| audio)?`, t)) return mute("off");
+
+  if (full(String.raw`(?:(?:make it |go |turn on |enter )?full ?screen|maximize(?: the video)?)`, t))
+    return plan("video.fullscreen", [step("fullscreen", {}, "is_fullscreen")]);
+  if (
+    full(
+      String.raw`(?:exit|leave|get out of|close|stop|turn off|undo|cancel)(?: the)? full ?screen(?: mode)?` +
+        String.raw`|(?:un-?|no |not )full ?screen|(?:minimi[sz]e|shrink)(?: the)?(?: video| player)?`,
+      t,
+    )
+  )
+    return browser("exit_fullscreen");
+  if (full(String.raw`(?:play |go to |watch |start )?(?:the )?next episode`, t))
+    return plan("browser.navigate", [step("click_text", { text: "Next Episode" })]);
+  let k = full(String.raw`skip(?: the| this)? (intro|recap|credits|opening)`, t);
+  if (k) return plan("browser.navigate", [step("click_text", { text: `Skip ${capitalize(g(k, 1)!)}` })]);
+  if (
+    full(
+      String.raw`(?:restart|start over|start again|replay)(?: the| this)?(?: video| episode| song| movie)?` +
+        String.raw`(?: from the (?:beginning|start))?` +
+        String.raw`|(?:play|go back to|start) from the (?:beginning|start)`,
+      t,
+    )
+  )
+    return seek(-100_000); // clamped to the start
+  if (full(String.raw`(?:skip|skip this ad|skip the ad|close|get rid of)(?: the| this)? ads?`, t))
+    return plan("media.control", [step("close_ad", {}, "no_ad")]);
+  if (full(String.raw`close(?: this| the)? tab`, t)) return plan("browser.tab", [step("close_tab")]);
+
+  const span = String.raw`(?: (?:by )?(?:${NUM}|(a|an|one)) ?(seconds?|secs?|minutes?|mins?))?`;
+  k = full(String.raw`(?:skip ahead|skip forward|seek forward|forward|fast forward|jump ahead|go forward)` + span, t);
+  if (k) return seek(seconds(k, 10));
+  k = full(String.raw`(?:skip back(?:ward)?|seek back(?:ward)?|rewind|back|jump back)` + span, t);
+  if (k) return seek(-seconds(k, 10));
+  k = full(String.raw`go back` + span, t); // plain "go back" is the browser's back button
+  if (k && (g(k, 1) || g(k, 2))) return seek(-seconds(k, 10));
+
+  k = full(String.raw`(?:set (?:a |an )?|start (?:a |an )?)?(sleep )?timer (?:for |of )?${NUM} ?` + String.raw`(seconds?|secs?|minutes?|mins?|hours?|hrs?)?`, t);
+  if (k) {
+    const amount = Number.parseInt(g(k, 2)!, 10);
+    const unit = (g(k, 3) || "minutes")[0];
+    const minutes = unit === "s" ? amount / 60 : unit === "h" ? amount * 60 : amount;
+    return plan("timer", [step("timer_start", { minutes, label: `${amount} ${g(k, 3) || "minutes"}`, action: g(k, 1) ? "pause" : "notify" })], { minutes });
+  }
+
+  const qr = String.raw`(?:the |a |my )?(?:pairing )?qr(?: code)?(?: on (?:the )?(?:tv|screen))?`;
+  if (full(String.raw`(?:hide|remove|clear|dismiss|get rid of|turn off|take down|stop showing) ${qr}`, t))
+    return plan("system", [step("qr_control", { action: "hide" })]);
+  if (full(String.raw`(?:toggle|flip) ${qr}`, t)) return plan("system", [step("qr_control", { action: "toggle" })]);
+  if (full(String.raw`(?:reset|refresh|regenerate|renew|rotate|change|new|make a new|generate a new) ${qr}`, t))
+    return plan("system", [step("qr_control", { action: "reset" })]);
+  if (
+    full(String.raw`(?:show|display|bring up|pull up)(?: me)?(?: the| a)?(?: pairing)? ?qr(?: code)?`, t) ||
+    full(String.raw`(?:pair|add|connect)(?: a| another)? (?:friend|phone|device)s?`, t)
+  )
+    return plan("system", [step("show_qr")]);
+  if (full(String.raw`(?:sleep|turn off|blank)(?: the)? (?:screen|display|tv)`, t)) return plan("system", [step("sleep_display")]);
+  return powerPhrase(t);
+}
+
+const PC = String.raw`(?:the |my |this )?(?:pc|computer|laptop)`;
+
+function powerPhrase(t: string): Plan | null {
+  if (full(String.raw`lock(?: up)? (?:${PC}|(?:the )?windows)|lock (?:the )?screen`, t)) return power("lock");
+  if (full(String.raw`(?:put|send) ${PC} to sleep|sleep ${PC}|${PC} go to sleep`, t)) return power("sleep");
+  if (
+    full(
+      String.raw`(?:cancel|stop|abort|undo)(?: the)? (?:shut ?down|power off)(?: of ${PC})?` + String.raw`|(?:don'?t|do not) (?:shut ?down|turn off|power off)(?: ${PC})?`,
+      t,
+    )
+  )
+    return power("cancel_shutdown");
+  if (full(String.raw`(?:shut ?down|turn off|power off|power down|switch off) ${PC}` + String.raw`|(?:shut|turn|power|switch) ${PC} (?:down|off)`, t))
+    return power("shutdown");
+  return null;
+}
+
+/** A phone button's one-step plan (sliders, buy and invite are handled before this). */
+export function planButton(action: QuickAction, args: Record<string, ArgValue> = {}): Plan {
+  if (action === "volume_set" || action === "seek_to" || action === "buy" || action === "invite") {
+    throw new Error(`${action} is handled by the service, never planned`);
+  }
+  if (action === "open_url") return plan("browser.navigate", [step("open_url", { url: String(args["url"] ?? "") })]);
+  if (action.startsWith("pc_")) return power(action.slice(3));
+  const table: Record<string, () => Plan> = {
+    play_pause: () => media("play_pause"),
+    next: () => media("next"),
+    prev: () => media("prev"),
+    vol_up: () => volumeKey("vol_up"),
+    vol_down: () => volumeKey("vol_down"),
+    mute: () => mute("toggle"),
+    fullscreen: () => plan("video.fullscreen", [step("fullscreen", {}, "is_fullscreen")]),
+    skip_ad: () => plan("media.control", [step("close_ad", {}, "no_ad")]),
+    close_tab: () => plan("browser.tab", [step("close_tab")]),
+    seek_fwd_10: () => seek(10),
+    seek_back_10: () => seek(-10),
+    sleep_display: () => plan("system", [step("sleep_display")]),
+    show_qr: () => plan("system", [step("show_qr")]),
+    panic: () => media("pause", "paused"),
+    back: () => browser("back"),
+    forward: () => browser("forward"),
+    reload: () => browser("reload"),
+    new_tab: () => browser("new_tab"),
+    next_tab: () => browser("next_tab"),
+    prev_tab: () => browser("prev_tab"),
+    scroll_up: () => browser("scroll_up"),
+    scroll_down: () => browser("scroll_down"),
+    subtitles: () => subtitles("toggle"),
+    exit_fullscreen: () => browser("exit_fullscreen"),
+    duplicate_tab: () => browser("duplicate_tab"),
+  };
+  return table[action]!();
+}

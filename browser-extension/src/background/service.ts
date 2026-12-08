@@ -1,0 +1,241 @@
+/**
+ * What the extension does with each phone message: the browser extension's version of the desktop
+ * app's CommandService (pc-daemon/service.py). Same answers, same rules:
+ *
+ * - commands are acknowledged at once and run one at a time; sliders, touchpad and keys skip
+ *   the line and have their own rate limits;
+ * - guests get media, volume and search, not the keyboard, settings or invites;
+ * - an expired licence still shows the TV but refuses commands (Buy still works);
+ * - anything only the desktop app can do answers "Get the Armrest app for full control".
+ */
+import { type Plan, planButton, planText } from "../agent/fastpath";
+import { guestRefusal } from "../agent/policy";
+import type { DevicePresence, Envelope, QuickAction } from "../protocol";
+import { envelope } from "../protocol";
+import type { Executor, Outcome } from "./executor";
+
+export type Role = "owner" | "guest";
+
+/** Burst immediate actions, refilled at `rate` per second (per phone). */
+export class TokenBucket {
+  private buckets = new Map<string, [number, number]>();
+  constructor(
+    private readonly rate: number,
+    private readonly burst: number,
+    private readonly clock: () => number = () => performance.now() / 1000,
+  ) {}
+  allow(key: string): boolean {
+    const now = this.clock();
+    const [tokens, last] = this.buckets.get(key) ?? [this.burst, now];
+    const fresh = Math.min(this.burst, tokens + (now - last) * this.rate);
+    if (fresh < 1) {
+      this.buckets.set(key, [fresh, now]);
+      return false;
+    }
+    this.buckets.set(key, [fresh - 1, now]);
+    return true;
+  }
+}
+
+export interface ServiceDeps {
+  roomId: () => string;
+  executor: Executor;
+  role: (deviceId: string) => Role;
+  licence: { allows(): boolean; refusal(): string };
+  buy: () => Promise<string>;
+  inviteCode: () => Promise<[string, number] | null>;
+  /** The relay can address one phone (relay.info "unicast"). */
+  unicast: () => boolean;
+  onlineDevices: () => DevicePresence[];
+  input: {
+    enabled: () => Promise<boolean>;
+    pointer(p: { dx?: number; dy?: number; scroll?: number; action?: string | null }): Promise<void>;
+    key(name: string, mods: string[]): Promise<boolean>;
+    text(text: string): Promise<void>;
+  };
+  slider: (action: "volume_set" | "seek_to", value: number) => Promise<Outcome>;
+  snapshot: () => Record<string, unknown>;
+  /** Send to every phone (results the whole room sees, like the desktop app). */
+  publish: (msg: Envelope) => void;
+  onActivity?: () => void;
+}
+
+const SLIDERS = new Set(["volume_set", "seek_to"]);
+
+export class AgentService {
+  private readonly buttons = new TokenBucket(4, 12);
+  private readonly sliders = new TokenBucket(12, 30);
+  private readonly pointer = new TokenBucket(60, 150);
+  private queue: Promise<void> = Promise.resolve();
+
+  constructor(private readonly deps: ServiceDeps) {}
+
+  private error(code: string, message: string, replyTo: string | null, retryable = false): Envelope {
+    return envelope("error", this.deps.roomId(), { code, message, retryable }, { replyTo });
+  }
+
+  private ack(commandId: string, replyTo: string): Envelope {
+    return envelope("cmd.ack", this.deps.roomId(), { command_id: commandId, status: "accepted" }, { replyTo });
+  }
+
+  private result(commandId: string, outcome: Outcome, started: number, heard = "", to?: string): Envelope {
+    const payload = {
+      command_id: commandId,
+      ok: outcome.ok,
+      message: outcome.message,
+      tier_used: outcome.ok ? "dom" : "none",
+      latency_ms: Math.round(performance.now() - started),
+      heard: heard.slice(0, 500),
+      detail: (outcome.detail ?? "").slice(0, 400),
+      ...(outcome.suggest ? { suggest: outcome.suggest } : {}),
+    };
+    return envelope("cmd.result", this.deps.roomId(), payload, to ? { to } : {});
+  }
+
+  /** Replies to send straight back; results arrive later through publish(). */
+  async handle(msg: Envelope, from: string): Promise<Envelope[]> {
+    this.deps.onActivity?.();
+    const p = msg.payload as Record<string, unknown>;
+    switch (msg.type) {
+      case "state.sync":
+        return [envelope("state.snapshot", this.deps.roomId(), this.deps.snapshot(), { replyTo: msg.id })];
+      case "cmd.button":
+        return this.button(msg, from, p);
+      case "cmd.text":
+        return this.text(msg, from, p);
+      case "input.pointer":
+      case "input.key":
+      case "input.text":
+        return this.inputMsg(msg, from, p);
+      case "audio.begin":
+        return [
+          this.error(
+            "needs_app",
+            "Voice needs the Armrest app on the computer. Use your phone keyboard's microphone instead: it types what you say.",
+            msg.id,
+          ),
+        ];
+      case "audio.chunk":
+      case "audio.end":
+        return [];
+      default:
+        return [this.error("forbidden_type", `${msg.type} is not accepted`, msg.id)];
+    }
+  }
+
+  private async button(msg: Envelope, from: string, p: Record<string, unknown>): Promise<Envelope[]> {
+    const commandId = String(p["command_id"] ?? "");
+    const action = String(p["action"] ?? "") as QuickAction;
+    const args = (p["args"] ?? {}) as Record<string, string | number | boolean>;
+    if (action === "invite") return this.invite(commandId, from);
+    if (action === "buy") {
+      const message = await this.deps.buy();
+      return [this.result(commandId, { ok: true, message }, performance.now())];
+    }
+    if (!this.deps.licence.allows()) return [this.error("trial_ended", this.deps.licence.refusal(), msg.id)];
+    if (SLIDERS.has(action)) {
+      if (!this.sliders.allow(from)) return [this.error("rate_limited", "Slow down", msg.id, true)];
+      const value = Number(action === "volume_set" ? args["level"] : args["position_s"]);
+      if (!Number.isFinite(value)) return [this.error("bad_message", "A number is needed", msg.id)];
+      const out = await this.deps.slider(action as "volume_set" | "seek_to", value);
+      return out.ok ? [] : [this.error(action === "seek_to" ? "seek_failed" : "volume_failed", out.message, msg.id)];
+    }
+    if (!this.buttons.allow(from)) return [this.error("rate_limited", "Slow down", msg.id, true)];
+    let plan: Plan;
+    try {
+      plan = planButton(action, args);
+    } catch {
+      return [this.error("bad_message", "Unknown button", msg.id)];
+    }
+    return this.enqueue(msg, from, commandId, plan, "");
+  }
+
+  private async text(msg: Envelope, from: string, p: Record<string, unknown>): Promise<Envelope[]> {
+    const commandId = String(p["command_id"] ?? "");
+    const said = String(p["text"] ?? "").slice(0, 500);
+    if (!this.deps.licence.allows()) return [this.error("trial_ended", this.deps.licence.refusal(), msg.id)];
+    if (!this.buttons.allow(from)) return [this.error("rate_limited", "Slow down", msg.id, true)];
+    const plan = planText(said);
+    if (!plan) {
+      const outcome: Outcome = {
+        ok: false,
+        message: "I know the simple phrases here, like \"pause\", \"open netflix\" or \"search cats on youtube\". Get the Armrest app on the computer for the full assistant.",
+        detail: "needs_app",
+      };
+      return [this.ack(commandId, msg.id), this.result(commandId, outcome, performance.now(), said)];
+    }
+    return this.enqueue(msg, from, commandId, plan, said);
+  }
+
+  private enqueue(msg: Envelope, from: string, commandId: string, plan: Plan, heard: string): Envelope[] {
+    if (this.deps.role(from) === "guest") {
+      const why = guestRefusal(plan.steps);
+      if (why) return [this.error("guest", why, msg.id)];
+    }
+    const started = performance.now();
+    this.queue = this.queue.then(async () => {
+      let outcome: Outcome;
+      try {
+        outcome = await this.deps.executor.run(plan);
+      } catch (err) {
+        outcome = describeFailure(err);
+      }
+      this.deps.publish(this.result(commandId, outcome, started, heard));
+    });
+    return [this.ack(commandId, msg.id)];
+  }
+
+  private async invite(commandId: string, from: string): Promise<Envelope[]> {
+    if (this.deps.role(from) === "guest") return [this.error("guest", "Only the TV owner's phones can invite someone.", null)];
+    if (!this.buttons.allow(from)) return [this.error("rate_limited", "Slow down", null, true)];
+    const guestOnline = this.deps.onlineDevices().some((d) => d.online && this.deps.role(d.device_id) === "guest");
+    if (guestOnline && !this.deps.unicast()) {
+      return [this.error("guest_present", "A guest phone is connected, so the code can't be sent to this phone. Show the QR on the TV instead.", null)];
+    }
+    const got = await this.deps.inviteCode();
+    if (!got) return [this.result(commandId, { ok: false, message: "Getting a code, one moment..." }, performance.now())];
+    const [code, expires] = got;
+    const reply = this.result(commandId, { ok: true, message: "Invite ready" }, performance.now(), "", /^[A-Za-z0-9_-]{1,64}$/.test(from) ? from : undefined);
+    (reply.payload as Record<string, unknown>)["invite"] = { code, expires_s: Math.min(900, expires) };
+    (reply.payload as Record<string, unknown>)["tier_used"] = "os";
+    return [reply];
+  }
+
+  private async inputMsg(msg: Envelope, from: string, p: Record<string, unknown>): Promise<Envelope[]> {
+    if (this.deps.role(from) === "guest") return [this.error("guest", "Guests can't use the touchpad or keyboard.", msg.id)];
+    if (!(await this.deps.input.enabled())) {
+      return [this.error("input_disabled", 'Turn on "Typing and clicks" in Armrest on the TV to use the touchpad there.', msg.id)];
+    }
+    if (!this.pointer.allow(from)) return [this.error("rate_limited", "Slow down", msg.id, true)];
+    try {
+      if (msg.type === "input.pointer") {
+        await this.deps.input.pointer({
+          dx: Number(p["dx"] ?? 0),
+          dy: Number(p["dy"] ?? 0),
+          scroll: Number(p["scroll"] ?? 0),
+          action: (p["action"] as string | null | undefined) ?? null,
+        });
+      } else if (msg.type === "input.key") {
+        const mods = Array.isArray(p["mods"]) ? (p["mods"] as string[]) : [];
+        if (!(await this.deps.input.key(String(p["key"] ?? ""), mods))) return [this.error("key_refused", "That key can't be sent from the phone.", msg.id)];
+      } else {
+        await this.deps.input.text(String(p["text"] ?? ""));
+      }
+    } catch (err) {
+      return [this.error("input_failed", describeFailure(err).message, msg.id)];
+    }
+    return [];
+  }
+}
+
+/** A thrown error as something a person can act on. */
+export function describeFailure(err: unknown): Outcome {
+  const reason = err instanceof Error ? ((err as { reason?: string }).reason ?? err.message) : String(err);
+  if (reason === "no_access") return { ok: false, message: "Armrest can't reach web pages yet. On the TV, open Armrest and choose Allow.", detail: "no_access" };
+  if (reason === "restricted") return { ok: false, message: "Open a web page on the TV first: browsers don't let extensions control their own pages.", detail: "restricted" };
+  if (reason === "no_tab") return { ok: false, message: "Open a browser window on the TV first.", detail: "no_tab" };
+  if (reason === "input_off") return { ok: false, message: 'Turn on "Typing and clicks" in Armrest on the TV.', detail: "input_off" };
+  if (/Cannot access|cannot be scripted|Missing host permission/i.test(reason)) return { ok: false, message: "Armrest isn't allowed on this page.", detail: "no_access" };
+  if (/Another debugger is already attached/i.test(reason)) return { ok: false, message: "The browser's developer tools are using this tab. Close them and try again.", detail: "debugger_busy" };
+  return { ok: false, message: "That didn't work on this page.", detail: reason.slice(0, 200) };
+}

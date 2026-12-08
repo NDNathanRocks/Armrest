@@ -30,3 +30,6 @@ installer/THIRD_PARTY_NOTICES.txt
 
 # brag/launch-video working files (the published video lives in docs/media/)
 /brag-output/
+
+# browser extension store packages (built by browser-extension/build.mjs --zip)
+browser-extension/armrest-extension-*.zip

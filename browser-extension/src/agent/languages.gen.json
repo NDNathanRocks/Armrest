@@ -1,0 +1,80 @@
+{
+ "spoken": {
+  "english": "en",
+  "spanish": "es",
+  "french": "fr",
+  "german": "de",
+  "italian": "it",
+  "portuguese": "pt",
+  "dutch": "nl",
+  "russian": "ru",
+  "turkish": "tr",
+  "japanese": "ja",
+  "korean": "ko",
+  "chinese": "zh",
+  "hindi": "hi",
+  "arabic": "ar",
+  "english us": "en",
+  "mexican spanish": "es"
+ },
+ "names": {
+  "en": [
+   "english"
+  ],
+  "es": [
+   "spanish",
+   "español",
+   "espanol"
+  ],
+  "fr": [
+   "french",
+   "français",
+   "francais"
+  ],
+  "de": [
+   "german",
+   "deutsch"
+  ],
+  "it": [
+   "italian",
+   "italiano"
+  ],
+  "pt": [
+   "portuguese",
+   "português",
+   "portugues"
+  ],
+  "nl": [
+   "dutch",
+   "nederlands"
+  ],
+  "ru": [
+   "russian",
+   "русский"
+  ],
+  "tr": [
+   "turkish",
+   "türkçe"
+  ],
+  "ja": [
+   "japanese",
+   "日本語"
+  ],
+  "ko": [
+   "korean",
+   "한국어"
+  ],
+  "zh": [
+   "chinese",
+   "中文"
+  ],
+  "hi": [
+   "hindi",
+   "हिन्दी"
+  ],
+  "ar": [
+   "arabic",
+   "العربية"
+  ]
+ }
+}

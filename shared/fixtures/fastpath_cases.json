@@ -1,0 +1,4563 @@
+{
+ "_generated_by": "scripts/export_fastpath_cases.py from pc-daemon/agent/fastpath.py",
+ "spoken_languages": {
+  "english": "en",
+  "spanish": "es",
+  "french": "fr",
+  "german": "de",
+  "italian": "it",
+  "portuguese": "pt",
+  "dutch": "nl",
+  "russian": "ru",
+  "turkish": "tr",
+  "japanese": "ja",
+  "korean": "ko",
+  "chinese": "zh",
+  "hindi": "hi",
+  "arabic": "ar",
+  "english us": "en",
+  "mexican spanish": "es"
+ },
+ "languages": {
+  "en": [
+   "english"
+  ],
+  "es": [
+   "spanish",
+   "español",
+   "espanol"
+  ],
+  "fr": [
+   "french",
+   "français",
+   "francais"
+  ],
+  "de": [
+   "german",
+   "deutsch"
+  ],
+  "it": [
+   "italian",
+   "italiano"
+  ],
+  "pt": [
+   "portuguese",
+   "português",
+   "portugues"
+  ],
+  "nl": [
+   "dutch",
+   "nederlands"
+  ],
+  "ru": [
+   "russian",
+   "русский"
+  ],
+  "tr": [
+   "turkish",
+   "türkçe"
+  ],
+  "ja": [
+   "japanese",
+   "日本語"
+  ],
+  "ko": [
+   "korean",
+   "한국어"
+  ],
+  "zh": [
+   "chinese",
+   "中文"
+  ],
+  "hi": [
+   "hindi",
+   "हिन्दी"
+  ],
+  "ar": [
+   "arabic",
+   "العربية"
+  ]
+ },
+ "phrases": [
+  {
+   "text": ", and",
+   "plan": null
+  },
+  {
+   "text": "05. The Hamburger",
+   "plan": null
+  },
+  {
+   "text": "1.5x speed",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "speed",
+      "args": {
+       "rate": 1.5
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "30 minutes",
+   "plan": null
+  },
+  {
+   "text": "A new tab",
+   "plan": {
+    "intent": "browser.tab",
+    "slots": {},
+    "steps": [
+     {
+      "op": "browser_nav",
+      "args": {
+       "action": "new_tab"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "Ad blocking switch, and which tabs a page may open.",
+   "plan": null
+  },
+  {
+   "text": "BBC News",
+   "plan": null
+  },
+  {
+   "text": "Big Bang",
+   "plan": null
+  },
+  {
+   "text": "Big Bang Theory renamed",
+   "plan": null
+  },
+  {
+   "text": "Bruno Mars - 24K Magic",
+   "plan": null
+  },
+  {
+   "text": "Bruno Mars - Uptown Funk",
+   "plan": null
+  },
+  {
+   "text": "Continue S1 · E5",
+   "plan": null
+  },
+  {
+   "text": "E5 · The Hamburger Postulate",
+   "plan": null
+  },
+  {
+   "text": "Episode 4: x",
+   "plan": null
+  },
+  {
+   "text": "Episode 5: The Hamburger Postulate",
+   "plan": null
+  },
+  {
+   "text": "Episode 6: y",
+   "plan": null
+  },
+  {
+   "text": "Hand the remote to a friend (PC 0.8.0): an owner's phone shows the TV's pairing code.",
+   "plan": null
+  },
+  {
+   "text": "Hello there",
+   "plan": null
+  },
+  {
+   "text": "Hey Armrest, pause",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "media_key",
+      "args": {
+       "key": "pause"
+      },
+      "expect": "paused"
+     }
+    ]
+   }
+  },
+  {
+   "text": "Hey Jarvis, open a new tab and play the weeknd on YT music please",
+   "plan": {
+    "intent": "media.play",
+    "slots": {
+     "query": "the weeknd",
+     "site": "youtube music",
+     "parts": 2
+    },
+    "steps": [
+     {
+      "op": "browser_nav",
+      "args": {
+       "action": "new_tab"
+      }
+     },
+     {
+      "op": "navigate",
+      "args": {
+       "query": "the weeknd",
+       "source": "ytmusic",
+       "play": true
+      },
+      "expect": "video_playing"
+     }
+    ]
+   }
+  },
+  {
+   "text": "Hey Jarvis, please Pause!!",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "media_key",
+      "args": {
+       "key": "pause"
+      },
+      "expect": "paused"
+     }
+    ]
+   }
+  },
+  {
+   "text": "I stayed on this page.",
+   "plan": null
+  },
+  {
+   "text": "I think you want music!",
+   "plan": null
+  },
+  {
+   "text": "I'm afraid that didn't work. No search bar found.",
+   "plan": null
+  },
+  {
+   "text": "Much later",
+   "plan": null
+  },
+  {
+   "text": "New QR code ready",
+   "plan": null
+  },
+  {
+   "text": "New tab",
+   "plan": {
+    "intent": "browser.tab",
+    "slots": {},
+    "steps": [
+     {
+      "op": "browser_nav",
+      "args": {
+       "action": "new_tab"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "New tab, then playing The Weeknd",
+   "plan": null
+  },
+  {
+   "text": "Next Episode",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {},
+    "steps": [
+     {
+      "op": "click_text",
+      "args": {
+       "text": "Next Episode"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "No search bar",
+   "plan": null
+  },
+  {
+   "text": "No search bar found.",
+   "plan": null
+  },
+  {
+   "text": "No search bar.",
+   "plan": null
+  },
+  {
+   "text": "Now playing it.",
+   "plan": null
+  },
+  {
+   "text": "One more please",
+   "plan": null
+  },
+  {
+   "text": "Open a new tab and play The Weeknd on YouTube Music",
+   "plan": {
+    "intent": "media.play",
+    "slots": {
+     "query": "the weeknd",
+     "site": "youtube music",
+     "parts": 2
+    },
+    "steps": [
+     {
+      "op": "browser_nav",
+      "args": {
+       "action": "new_tab"
+      }
+     },
+     {
+      "op": "navigate",
+      "args": {
+       "query": "the weeknd",
+       "source": "ytmusic",
+       "play": true
+      },
+      "expect": "video_playing"
+     }
+    ]
+   }
+  },
+  {
+   "text": "Opened your link on the TV",
+   "plan": null
+  },
+  {
+   "text": "Pause the video",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "media_key",
+      "args": {
+       "key": "pause"
+      },
+      "expect": "paused"
+     }
+    ]
+   }
+  },
+  {
+   "text": "Playback speed, leaving fullscreen and duplicating a tab: by voice and by button.",
+   "plan": null
+  },
+  {
+   "text": "Playing lofi hip hop",
+   "plan": null
+  },
+  {
+   "text": "Pop-up protection off",
+   "plan": null
+  },
+  {
+   "text": "Requests made of several commands run as one ordered plan.",
+   "plan": null
+  },
+  {
+   "text": "Save this page, open a saved page in the current tab, remove it.",
+   "plan": {
+    "intent": "system",
+    "slots": {
+     "parts": 2
+    },
+    "steps": [
+     {
+      "op": "bookmark",
+      "args": {
+       "action": "add"
+      }
+     },
+     {
+      "op": "bookmark",
+      "args": {
+       "action": "open",
+       "name": "in the current tab, remove it"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "Saved this page",
+   "plan": null
+  },
+  {
+   "text": "Set up AI brain",
+   "plan": null
+  },
+  {
+   "text": "Shutdown cancelled",
+   "plan": null
+  },
+  {
+   "text": "Skip Intro",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {},
+    "steps": [
+     {
+      "op": "click_text",
+      "args": {
+       "text": "Skip Intro"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "Sorry, I did not catch that.",
+   "plan": null
+  },
+  {
+   "text": "Sorry, that did not work. Try again.",
+   "plan": null
+  },
+  {
+   "text": "Spoken key presses (\"press F11\") and the function keys a phone may send.",
+   "plan": null
+  },
+  {
+   "text": "Spoken replies: phrasing, provider fallback, saved preferences and the agent hook.",
+   "plan": null
+  },
+  {
+   "text": "Subtitles (default English, any player) and \"search\" that uses the page's own search bar.",
+   "plan": null
+  },
+  {
+   "text": "TBBT S1",
+   "plan": null
+  },
+  {
+   "text": "That took too long.",
+   "plan": null
+  },
+  {
+   "text": "The Big Bang Theory - Heartive",
+   "plan": null
+  },
+  {
+   "text": "The Weeknd",
+   "plan": null
+  },
+  {
+   "text": "The phone's Apps row (web-remote/src/components/AppsRow.tsx) sends these exact phrases.",
+   "plan": null
+  },
+  {
+   "text": "Touchpad / keyboard / manual keys from a paired phone, and the browser quick actions.",
+   "plan": null
+  },
+  {
+   "text": "Voice replies off",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "voice_pref",
+      "args": {
+       "enabled": false
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "What's the capital of Greece?",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "query": "what's the capital of greece"
+    },
+    "steps": [
+     {
+      "op": "web_search",
+      "args": {
+       "query": "what's the capital of greece"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "You got it",
+   "plan": null
+  },
+  {
+   "text": "YouTube Music",
+   "plan": null
+  },
+  {
+   "text": "```not json```",
+   "plan": null
+  },
+  {
+   "text": "add another phone",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "show_qr",
+      "args": {}
+     }
+    ]
+   }
+  },
+  {
+   "text": "add this page to my bookmarks",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "bookmark",
+      "args": {
+       "action": "add"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "allow popups",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "browser_pref",
+      "args": {
+       "adblock": false
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "be more friendly",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "voice_pref",
+      "args": {
+       "style": "friendly"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "best pizza near me",
+   "plan": null
+  },
+  {
+   "text": "big bang",
+   "plan": null
+  },
+  {
+   "text": "big bang episode",
+   "plan": null
+  },
+  {
+   "text": "big bang theory",
+   "plan": null
+  },
+  {
+   "text": "big bran hypothesis",
+   "plan": null
+  },
+  {
+   "text": "block ads",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "browser_pref",
+      "args": {
+       "adblock": true
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "blorp the frobnicator",
+   "plan": null
+  },
+  {
+   "text": "bookmark this",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "bookmark",
+      "args": {
+       "action": "add"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "bookmark this page for later",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "bookmark",
+      "args": {
+       "action": "add"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "bruno mars",
+   "plan": null
+  },
+  {
+   "text": "cancel the shutdown",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "power",
+      "args": {
+       "action": "cancel_shutdown"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "captions in german please",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "subtitles",
+      "args": {
+       "state": "on",
+       "lang": "de"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "change the speed of the player to 1.25 times speed",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "speed",
+      "args": {
+       "rate": 1.25
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "click episode 5",
+   "plan": {
+    "intent": "media.play",
+    "slots": {},
+    "steps": [
+     {
+      "op": "click_item",
+      "args": {
+       "episode": 5
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "click it",
+   "plan": null
+  },
+  {
+   "text": "click on \"Watch now\"",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "text": "watch now"
+    },
+    "steps": [
+     {
+      "op": "click_text",
+      "args": {
+       "text": "watch now"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "click on Season 2",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "text": "season 2"
+    },
+    "steps": [
+     {
+      "op": "click_text",
+      "args": {
+       "text": "season 2"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "click on season 1",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "text": "season 1"
+    },
+    "steps": [
+     {
+      "op": "click_text",
+      "args": {
+       "text": "season 1"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "click on the first one",
+   "plan": {
+    "intent": "media.play",
+    "slots": {},
+    "steps": [
+     {
+      "op": "click_item",
+      "args": {
+       "result": 1
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "click on the season 1 on the screen",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "text": "season 1"
+    },
+    "steps": [
+     {
+      "op": "click_text",
+      "args": {
+       "text": "season 1"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "click the first result",
+   "plan": {
+    "intent": "media.play",
+    "slots": {},
+    "steps": [
+     {
+      "op": "click_item",
+      "args": {
+       "result": 1
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "click_text:season 1",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "text": "_text:season 1"
+    },
+    "steps": [
+     {
+      "op": "click_text",
+      "args": {
+       "text": "_text:season 1"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "clone the current tab",
+   "plan": {
+    "intent": "browser.tab",
+    "slots": {},
+    "steps": [
+     {
+      "op": "browser_nav",
+      "args": {
+       "action": "duplicate_tab"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "close everything for me please",
+   "plan": null
+  },
+  {
+   "text": "close the new tab and play x",
+   "plan": null
+  },
+  {
+   "text": "close this tab",
+   "plan": {
+    "intent": "browser.tab",
+    "slots": {},
+    "steps": [
+     {
+      "op": "close_tab",
+      "args": {}
+     }
+    ]
+   }
+  },
+  {
+   "text": "command: \"([^\"]+)\"",
+   "plan": null
+  },
+  {
+   "text": "did not catch",
+   "plan": null
+  },
+  {
+   "text": "didn't catch",
+   "plan": null
+  },
+  {
+   "text": "disable the popup blocker",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "browser_pref",
+      "args": {
+       "adblock": false
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "do not turn off the pc",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "power",
+      "args": {
+       "action": "cancel_shutdown"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "do the thing",
+   "plan": null
+  },
+  {
+   "text": "don't shut down",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "power",
+      "args": {
+       "action": "cancel_shutdown"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "duplicate tab",
+   "plan": {
+    "intent": "browser.tab",
+    "slots": {},
+    "steps": [
+     {
+      "op": "browser_nav",
+      "args": {
+       "action": "duplicate_tab"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "duplicate this tab",
+   "plan": {
+    "intent": "browser.tab",
+    "slots": {},
+    "steps": [
+     {
+      "op": "browser_nav",
+      "args": {
+       "action": "duplicate_tab"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "enable closed captions",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "subtitles",
+      "args": {
+       "state": "on"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "english subtitles",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "subtitles",
+      "args": {
+       "state": "on",
+       "lang": "en"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "episode 12",
+   "plan": {
+    "intent": "media.play",
+    "slots": {},
+    "steps": [
+     {
+      "op": "click_item",
+      "args": {
+       "episode": 12
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "episode 4",
+   "plan": {
+    "intent": "media.play",
+    "slots": {},
+    "steps": [
+     {
+      "op": "click_item",
+      "args": {
+       "episode": 4
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "exit fullscreen",
+   "plan": {
+    "intent": "browser.tab",
+    "slots": {},
+    "steps": [
+     {
+      "op": "browser_nav",
+      "args": {
+       "action": "exit_fullscreen"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "fullscreen",
+   "plan": {
+    "intent": "video.fullscreen",
+    "slots": {},
+    "steps": [
+     {
+      "op": "fullscreen",
+      "args": {},
+      "expect": "is_fullscreen"
+     }
+    ]
+   }
+  },
+  {
+   "text": "generate a new qr code",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "qr_control",
+      "args": {
+       "action": "reset"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "get rid of the qr code on the tv",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "qr_control",
+      "args": {
+       "action": "hide"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "go back",
+   "plan": {
+    "intent": "browser.tab",
+    "slots": {},
+    "steps": [
+     {
+      "op": "browser_nav",
+      "args": {
+       "action": "back"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "go back 30 seconds",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "seek",
+      "args": {
+       "delta_s": -30
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "go back to the previous page",
+   "plan": {
+    "intent": "browser.tab",
+    "slots": {},
+    "steps": [
+     {
+      "op": "browser_nav",
+      "args": {
+       "action": "back"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "go forward",
+   "plan": {
+    "intent": "browser.tab",
+    "slots": {},
+    "steps": [
+     {
+      "op": "browser_nav",
+      "args": {
+       "action": "forward"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "go to disney plus",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "site": "disney plus"
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "url": "https://www.disneyplus.com/"
+      },
+      "expect": "navigated"
+     }
+    ]
+   }
+  },
+  {
+   "text": "go to the saved page big bang",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "bookmark",
+      "args": {
+       "action": "open",
+       "name": "big bang"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "google best pizza near me",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "query": "best pizza near me"
+    },
+    "steps": [
+     {
+      "op": "web_search",
+      "args": {
+       "query": "best pizza near me",
+       "engine": "google"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "half speed",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "speed",
+      "args": {
+       "rate": 0.5
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "hello world",
+   "plan": null
+  },
+  {
+   "text": "hey armrest, lock the screen",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "power",
+      "args": {
+       "action": "lock"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "hey armrest, pause please",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "media_key",
+      "args": {
+       "key": "pause"
+      },
+      "expect": "paused"
+     }
+    ]
+   }
+  },
+  {
+   "text": "hey jarvis play ep 7 please",
+   "plan": {
+    "intent": "media.play",
+    "slots": {},
+    "steps": [
+     {
+      "op": "click_item",
+      "args": {
+       "episode": 7
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "hey jarvis search cats",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "query": "cats"
+    },
+    "steps": [
+     {
+      "op": "page_search",
+      "args": {
+       "query": "cats"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "hey jarvis, please stop the music!",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "media_key",
+      "args": {
+       "key": "pause"
+      },
+      "expect": "paused"
+     }
+    ]
+   }
+  },
+  {
+   "text": "hide the captions",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "subtitles",
+      "args": {
+       "state": "off"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "hide the qr code",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "qr_control",
+      "args": {
+       "action": "hide"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "hit escape",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "press_key",
+      "args": {
+       "key": "esc"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "hit it",
+   "plan": null
+  },
+  {
+   "text": "how many people live in canada",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "query": "how many people live in canada"
+    },
+    "steps": [
+     {
+      "op": "web_search",
+      "args": {
+       "query": "how many people live in canada"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "leave full screen mode",
+   "plan": {
+    "intent": "browser.tab",
+    "slots": {},
+    "steps": [
+     {
+      "op": "browser_nav",
+      "args": {
+       "action": "exit_fullscreen"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "lock my computer",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "power",
+      "args": {
+       "action": "lock"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "lock the pc",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "power",
+      "args": {
+       "action": "lock"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "lofi hip hop",
+   "plan": null
+  },
+  {
+   "text": "look up bruno mars on youtube",
+   "plan": {
+    "intent": "media.play",
+    "slots": {
+     "query": "bruno mars"
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "query": "bruno mars",
+       "source": "youtube",
+       "play": false
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "look up cats on edge",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "query": "cats"
+    },
+    "steps": [
+     {
+      "op": "web_search",
+      "args": {
+       "query": "cats",
+       "engine": "bing"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "look up the office",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "query": "the office"
+    },
+    "steps": [
+     {
+      "op": "page_search",
+      "args": {
+       "query": "the office"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "louder",
+   "plan": {
+    "intent": "volume",
+    "slots": {},
+    "steps": [
+     {
+      "op": "media_key",
+      "args": {
+       "key": "vol_up",
+       "repeat": 5
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "make it full screen",
+   "plan": {
+    "intent": "video.fullscreen",
+    "slots": {},
+    "steps": [
+     {
+      "op": "fullscreen",
+      "args": {},
+      "expect": "is_fullscreen"
+     }
+    ]
+   }
+  },
+  {
+   "text": "mute",
+   "plan": {
+    "intent": "volume",
+    "slots": {},
+    "steps": [
+     {
+      "op": "media_key",
+      "args": {
+       "key": "mute",
+       "state": "on"
+      },
+      "expect": "muted"
+     }
+    ]
+   }
+  },
+  {
+   "text": "mute, new tab and fullscreen",
+   "plan": {
+    "intent": "video.fullscreen",
+    "slots": {
+     "parts": 3
+    },
+    "steps": [
+     {
+      "op": "media_key",
+      "args": {
+       "key": "mute",
+       "state": "on"
+      },
+      "expect": "muted"
+     },
+     {
+      "op": "browser_nav",
+      "args": {
+       "action": "new_tab"
+      }
+     },
+     {
+      "op": "fullscreen",
+      "args": {},
+      "expect": "is_fullscreen"
+     }
+    ]
+   }
+  },
+  {
+   "text": "mute, open a new tab and go fullscreen",
+   "plan": {
+    "intent": "video.fullscreen",
+    "slots": {
+     "parts": 3
+    },
+    "steps": [
+     {
+      "op": "media_key",
+      "args": {
+       "key": "mute",
+       "state": "on"
+      },
+      "expect": "muted"
+     },
+     {
+      "op": "browser_nav",
+      "args": {
+       "action": "new_tab"
+      }
+     },
+     {
+      "op": "fullscreen",
+      "args": {},
+      "expect": "is_fullscreen"
+     }
+    ]
+   }
+  },
+  {
+   "text": "new tab",
+   "plan": {
+    "intent": "browser.tab",
+    "slots": {},
+    "steps": [
+     {
+      "op": "browser_nav",
+      "args": {
+       "action": "new_tab"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "new tab and then play the weeknd on you tube music",
+   "plan": {
+    "intent": "media.play",
+    "slots": {
+     "query": "the weeknd",
+     "site": "youtube music",
+     "parts": 2
+    },
+    "steps": [
+     {
+      "op": "browser_nav",
+      "args": {
+       "action": "new_tab"
+      }
+     },
+     {
+      "op": "navigate",
+      "args": {
+       "query": "the weeknd",
+       "source": "ytmusic",
+       "play": true
+      },
+      "expect": "video_playing"
+     }
+    ]
+   }
+  },
+  {
+   "text": "next",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "media_key",
+      "args": {
+       "key": "next"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "next episode",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {},
+    "steps": [
+     {
+      "op": "click_text",
+      "args": {
+       "text": "Next Episode"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "next song",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "media_key",
+      "args": {
+       "key": "next"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "next tab",
+   "plan": {
+    "intent": "browser.tab",
+    "slots": {},
+    "steps": [
+     {
+      "op": "browser_nav",
+      "args": {
+       "action": "next_tab"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "no result",
+   "plan": null
+  },
+  {
+   "text": "no shutdown",
+   "plan": null
+  },
+  {
+   "text": "normal speed",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "speed",
+      "args": {
+       "rate": 1.0
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "not json",
+   "plan": null
+  },
+  {
+   "text": "nothing like it",
+   "plan": null
+  },
+  {
+   "text": "open a new tab",
+   "plan": {
+    "intent": "browser.tab",
+    "slots": {},
+    "steps": [
+     {
+      "op": "browser_nav",
+      "args": {
+       "action": "new_tab"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "open a new tab and do a barrel roll",
+   "plan": null
+  },
+  {
+   "text": "open a new tab and play the weeknd on youtube music",
+   "plan": {
+    "intent": "media.play",
+    "slots": {
+     "query": "the weeknd",
+     "site": "youtube music",
+     "parts": 2
+    },
+    "steps": [
+     {
+      "op": "browser_nav",
+      "args": {
+       "action": "new_tab"
+      }
+     },
+     {
+      "op": "navigate",
+      "args": {
+       "query": "the weeknd",
+       "source": "ytmusic",
+       "play": true
+      },
+      "expect": "video_playing"
+     }
+    ]
+   }
+  },
+  {
+   "text": "open a new tab and play x",
+   "plan": null
+  },
+  {
+   "text": "open a new tab and play x on youtube music",
+   "plan": {
+    "intent": "media.play",
+    "slots": {
+     "query": "x",
+     "site": "youtube music",
+     "parts": 2
+    },
+    "steps": [
+     {
+      "op": "browser_nav",
+      "args": {
+       "action": "new_tab"
+      }
+     },
+     {
+      "op": "navigate",
+      "args": {
+       "query": "x",
+       "source": "ytmusic",
+       "play": true
+      },
+      "expect": "video_playing"
+     }
+    ]
+   }
+  },
+  {
+   "text": "open a new tab, then play the weeknd on youtube music",
+   "plan": {
+    "intent": "media.play",
+    "slots": {
+     "query": "the weeknd",
+     "site": "youtube music",
+     "parts": 2
+    },
+    "steps": [
+     {
+      "op": "browser_nav",
+      "args": {
+       "action": "new_tab"
+      }
+     },
+     {
+      "op": "navigate",
+      "args": {
+       "query": "the weeknd",
+       "source": "ytmusic",
+       "play": true
+      },
+      "expect": "video_playing"
+     }
+    ]
+   }
+  },
+  {
+   "text": "open bbc from my bookmarks",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "bookmark",
+      "args": {
+       "action": "open",
+       "name": "bbc"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "open calculator",
+   "plan": null
+  },
+  {
+   "text": "open my bookmark bbc",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "bookmark",
+      "args": {
+       "action": "open",
+       "name": "bbc"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "open my bookmark netflix",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "bookmark",
+      "args": {
+       "action": "open",
+       "name": "netflix"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "open my bookmark tbbt",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "bookmark",
+      "args": {
+       "action": "open",
+       "name": "tbbt"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "open my bookmark zzz",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "bookmark",
+      "args": {
+       "action": "open",
+       "name": "zzz"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "open netflix",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "site": "netflix"
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "url": "https://www.netflix.com/"
+      },
+      "expect": "navigated"
+     }
+    ]
+   }
+  },
+  {
+   "text": "open netflix in a new tab",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "site": "netflix"
+    },
+    "steps": [
+     {
+      "op": "browser_nav",
+      "args": {
+       "action": "new_tab"
+      }
+     },
+     {
+      "op": "navigate",
+      "args": {
+       "url": "https://www.netflix.com/"
+      },
+      "expect": "navigated"
+     }
+    ]
+   }
+  },
+  {
+   "text": "open the 10th episode",
+   "plan": {
+    "intent": "media.play",
+    "slots": {},
+    "steps": [
+     {
+      "op": "click_item",
+      "args": {
+       "episode": 10
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "open the 4th video",
+   "plan": {
+    "intent": "media.play",
+    "slots": {},
+    "steps": [
+     {
+      "op": "click_item",
+      "args": {
+       "result": 4
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "open youtube music in a new tab",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "site": "youtube music"
+    },
+    "steps": [
+     {
+      "op": "browser_nav",
+      "args": {
+       "action": "new_tab"
+      }
+     },
+     {
+      "op": "navigate",
+      "args": {
+       "url": "https://music.youtube.com/"
+      },
+      "expect": "navigated"
+     }
+    ]
+   }
+  },
+  {
+   "text": "page_search:big bang theory",
+   "plan": null
+  },
+  {
+   "text": "pair a friend",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "show_qr",
+      "args": {}
+     }
+    ]
+   }
+  },
+  {
+   "text": "pair of shoes",
+   "plan": null
+  },
+  {
+   "text": "pause",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "media_key",
+      "args": {
+       "key": "pause"
+      },
+      "expect": "paused"
+     }
+    ]
+   }
+  },
+  {
+   "text": "pause the world",
+   "plan": null
+  },
+  {
+   "text": "play",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "media_key",
+      "args": {
+       "key": "play"
+      },
+      "expect": "video_playing"
+     }
+    ]
+   }
+  },
+  {
+   "text": "play at 1.25x",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "speed",
+      "args": {
+       "rate": 1.25
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "play at 2x",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "speed",
+      "args": {
+       "rate": 2.0
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "play at 9x",
+   "plan": null
+  },
+  {
+   "text": "play bruno mars",
+   "plan": null
+  },
+  {
+   "text": "play episode 5",
+   "plan": {
+    "intent": "media.play",
+    "slots": {},
+    "steps": [
+     {
+      "op": "click_item",
+      "args": {
+       "episode": 5
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "play from the beginning",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "seek",
+      "args": {
+       "delta_s": -100000
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "play lofi hip hop on youtube",
+   "plan": {
+    "intent": "media.play",
+    "slots": {
+     "query": "lofi hip hop",
+     "site": "youtube"
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "query": "lofi hip hop",
+       "source": "youtube",
+       "play": true
+      },
+      "expect": "video_playing"
+     }
+    ]
+   }
+  },
+  {
+   "text": "play lofi on youtube",
+   "plan": {
+    "intent": "media.play",
+    "slots": {
+     "query": "lofi",
+     "site": "youtube"
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "query": "lofi",
+       "source": "youtube",
+       "play": true
+      },
+      "expect": "video_playing"
+     }
+    ]
+   }
+  },
+  {
+   "text": "play number 2",
+   "plan": {
+    "intent": "media.play",
+    "slots": {},
+    "steps": [
+     {
+      "op": "click_item",
+      "args": {
+       "result": 2
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "play something chill",
+   "plan": null
+  },
+  {
+   "text": "play something nice",
+   "plan": null
+  },
+  {
+   "text": "play the second one",
+   "plan": {
+    "intent": "media.play",
+    "slots": {},
+    "steps": [
+     {
+      "op": "click_item",
+      "args": {
+       "result": 2
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "play the third episode",
+   "plan": {
+    "intent": "media.play",
+    "slots": {},
+    "steps": [
+     {
+      "op": "click_item",
+      "args": {
+       "episode": 3
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "play the weeknd on youtube music",
+   "plan": {
+    "intent": "media.play",
+    "slots": {
+     "query": "the weeknd",
+     "site": "youtube music"
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "query": "the weeknd",
+       "source": "ytmusic",
+       "play": true
+      },
+      "expect": "video_playing"
+     }
+    ]
+   }
+  },
+  {
+   "text": "play the weeknd on youtube music in a new tab",
+   "plan": {
+    "intent": "media.play",
+    "slots": {
+     "query": "the weeknd",
+     "site": "youtube music"
+    },
+    "steps": [
+     {
+      "op": "browser_nav",
+      "args": {
+       "action": "new_tab"
+      }
+     },
+     {
+      "op": "navigate",
+      "args": {
+       "query": "the weeknd",
+       "source": "ytmusic",
+       "play": true
+      },
+      "expect": "video_playing"
+     }
+    ]
+   }
+  },
+  {
+   "text": "play tom and jerry on youtube",
+   "plan": {
+    "intent": "media.play",
+    "slots": {
+     "query": "tom and jerry",
+     "site": "youtube"
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "query": "tom and jerry",
+       "source": "youtube",
+       "play": true
+      },
+      "expect": "video_playing"
+     }
+    ]
+   }
+  },
+  {
+   "text": "play x on youtube",
+   "plan": {
+    "intent": "media.play",
+    "slots": {
+     "query": "x",
+     "site": "youtube"
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "query": "x",
+       "source": "youtube",
+       "play": true
+      },
+      "expect": "video_playing"
+     }
+    ]
+   }
+  },
+  {
+   "text": "play x on youtube music",
+   "plan": {
+    "intent": "media.play",
+    "slots": {
+     "query": "x",
+     "site": "youtube music"
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "query": "x",
+       "source": "ytmusic",
+       "play": true
+      },
+      "expect": "video_playing"
+     }
+    ]
+   }
+  },
+  {
+   "text": "power off my pc",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "power",
+      "args": {
+       "action": "shutdown"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "press F 11",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "press_key",
+      "args": {
+       "key": "f11"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "press F11",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "press_key",
+      "args": {
+       "key": "f11"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "press alt f4",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "press_key",
+      "args": {
+       "key": "f4",
+       "mods": "alt"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "press alt left arrow",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "press_key",
+      "args": {
+       "key": "left",
+       "mods": "alt"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "press control L",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "press_key",
+      "args": {
+       "key": "l",
+       "mods": "ctrl"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "press control shift t",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "press_key",
+      "args": {
+       "key": "t",
+       "mods": "ctrl+shift"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "press ctrl and shift tab",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "press_key",
+      "args": {
+       "key": "tab",
+       "mods": "ctrl+shift"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "press escape and play something",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "text": "escape and play something"
+    },
+    "steps": [
+     {
+      "op": "click_text",
+      "args": {
+       "text": "escape and play something"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "press play",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "text": "play"
+    },
+    "steps": [
+     {
+      "op": "click_text",
+      "args": {
+       "text": "play"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "press the enter key",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "press_key",
+      "args": {
+       "key": "enter"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "previous page",
+   "plan": {
+    "intent": "browser.tab",
+    "slots": {},
+    "steps": [
+     {
+      "op": "browser_nav",
+      "args": {
+       "action": "back"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "previous tab",
+   "plan": {
+    "intent": "browser.tab",
+    "slots": {},
+    "steps": [
+     {
+      "op": "browser_nav",
+      "args": {
+       "action": "prev_tab"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "previous track",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "media_key",
+      "args": {
+       "key": "prev"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "put my computer to sleep",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "power",
+      "args": {
+       "action": "sleep"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "put the pc to sleep",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "power",
+      "args": {
+       "action": "sleep"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "refresh the qr code",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "qr_control",
+      "args": {
+       "action": "reset"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "reload",
+   "plan": {
+    "intent": "browser.tab",
+    "slots": {},
+    "steps": [
+     {
+      "op": "browser_nav",
+      "args": {
+       "action": "reload"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "reload the page",
+   "plan": {
+    "intent": "browser.tab",
+    "slots": {},
+    "steps": [
+     {
+      "op": "browser_nav",
+      "args": {
+       "action": "reload"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "remove the QR code",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "qr_control",
+      "args": {
+       "action": "hide"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "remove the bookmark for bbc",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "bookmark",
+      "args": {
+       "action": "remove",
+       "name": "bbc"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "remove this page from my bookmarks",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "bookmark",
+      "args": {
+       "action": "remove",
+       "current": true
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "reset the qr code",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "qr_control",
+      "args": {
+       "action": "reset"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "reset the speed",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "speed",
+      "args": {
+       "rate": 1.0
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "restart the video",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "seek",
+      "args": {
+       "delta_s": -100000
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "rewind 2 minutes",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "seek",
+      "args": {
+       "delta_s": -120
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "rewind 30 seconds",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "seek",
+      "args": {
+       "delta_s": -30
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "save this page",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "bookmark",
+      "args": {
+       "action": "add"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "scroll down",
+   "plan": {
+    "intent": "browser.tab",
+    "slots": {},
+    "steps": [
+     {
+      "op": "browser_nav",
+      "args": {
+       "action": "scroll_down"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "scroll up a bit",
+   "plan": {
+    "intent": "browser.tab",
+    "slots": {},
+    "steps": [
+     {
+      "op": "browser_nav",
+      "args": {
+       "action": "scroll_up"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "search bar",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "query": "bar"
+    },
+    "steps": [
+     {
+      "op": "page_search",
+      "args": {
+       "query": "bar"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "search big bang theory",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "query": "big bang theory"
+    },
+    "steps": [
+     {
+      "op": "page_search",
+      "args": {
+       "query": "big bang theory"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "search bruno mars on youtube",
+   "plan": {
+    "intent": "media.play",
+    "slots": {
+     "query": "bruno mars"
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "query": "bruno mars",
+       "source": "youtube",
+       "play": false
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "search cats on bing",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "query": "cats"
+    },
+    "steps": [
+     {
+      "op": "web_search",
+      "args": {
+       "query": "cats",
+       "engine": "bing"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "search for big bang theory on youtube in a new tab",
+   "plan": {
+    "intent": "media.play",
+    "slots": {
+     "query": "big bang theory"
+    },
+    "steps": [
+     {
+      "op": "browser_nav",
+      "args": {
+       "action": "new_tab"
+      }
+     },
+     {
+      "op": "navigate",
+      "args": {
+       "query": "big bang theory",
+       "source": "youtube",
+       "play": false
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "search for bruno mars",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "query": "bruno mars"
+    },
+    "steps": [
+     {
+      "op": "page_search",
+      "args": {
+       "query": "bruno mars"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "search for bruno mars on youtube",
+   "plan": {
+    "intent": "media.play",
+    "slots": {
+     "query": "bruno mars"
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "query": "bruno mars",
+       "source": "youtube",
+       "play": false
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "search for cats",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "query": "cats"
+    },
+    "steps": [
+     {
+      "op": "page_search",
+      "args": {
+       "query": "cats"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "search for cats on google",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "query": "cats"
+    },
+    "steps": [
+     {
+      "op": "web_search",
+      "args": {
+       "query": "cats",
+       "engine": "google"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "search for uptown funk on youtube music",
+   "plan": {
+    "intent": "media.play",
+    "slots": {
+     "query": "uptown funk"
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "query": "uptown funk",
+       "source": "ytmusic",
+       "play": false
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "search google for cats",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "query": "cats"
+    },
+    "steps": [
+     {
+      "op": "web_search",
+      "args": {
+       "query": "cats",
+       "engine": "google"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "search tom and jerry",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "query": "tom and jerry"
+    },
+    "steps": [
+     {
+      "op": "page_search",
+      "args": {
+       "query": "tom and jerry"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "search uptown funk on youtube music",
+   "plan": {
+    "intent": "media.play",
+    "slots": {
+     "query": "uptown funk"
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "query": "uptown funk",
+       "source": "ytmusic",
+       "play": false
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "search x on youtube",
+   "plan": {
+    "intent": "media.play",
+    "slots": {
+     "query": "x"
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "query": "x",
+       "source": "youtube",
+       "play": false
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "search youtube for bruno mars",
+   "plan": {
+    "intent": "media.play",
+    "slots": {
+     "query": "bruno mars"
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "query": "bruno mars",
+       "source": "youtube",
+       "play": false
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "select the subscribe button",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "text": "subscribe"
+    },
+    "steps": [
+     {
+      "op": "click_text",
+      "args": {
+       "text": "subscribe"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "set a sleep timer for 30 minutes",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 30.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 30.0,
+       "label": "30 minutes",
+       "action": "pause"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "set a timer for 2 hours",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 120
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 120,
+       "label": "2 hours",
+       "action": "notify"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "set playback speed to 0.75",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "speed",
+      "args": {
+       "rate": 0.75
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "set the style to brief",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "voice_pref",
+      "args": {
+       "style": "brief"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "set the volume to 45 percent",
+   "plan": {
+    "intent": "volume",
+    "slots": {
+     "level": 45
+    },
+    "steps": [
+     {
+      "op": "volume_set",
+      "args": {
+       "level": 45
+      },
+      "expect": "volume_set"
+     }
+    ]
+   }
+  },
+  {
+   "text": "show pairing QR code",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "show_qr",
+      "args": {}
+     }
+    ]
+   }
+  },
+  {
+   "text": "show subtitles",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "subtitles",
+      "args": {
+       "state": "on"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "show the qr code",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "show_qr",
+      "args": {}
+     }
+    ]
+   }
+  },
+  {
+   "text": "shut down the computer",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "power",
+      "args": {
+       "action": "shutdown"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "shut down the pc",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "power",
+      "args": {
+       "action": "shutdown"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "shutdown the computer",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "power",
+      "args": {
+       "action": "shutdown"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "skip ahead",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "seek",
+      "args": {
+       "delta_s": 10
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "skip forward a minute",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "seek",
+      "args": {
+       "delta_s": 60
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "skip intro",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {},
+    "steps": [
+     {
+      "op": "click_text",
+      "args": {
+       "text": "Skip Intro"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "skip the ad",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "close_ad",
+      "args": {},
+      "expect": "no_ad"
+     }
+    ]
+   }
+  },
+  {
+   "text": "skip this song",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "media_key",
+      "args": {
+       "key": "next"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "sleep the display",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "sleep_display",
+      "args": {}
+     }
+    ]
+   }
+  },
+  {
+   "text": "sleep the laptop",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "power",
+      "args": {
+       "action": "sleep"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "sleep timer 30 minutes",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 30.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 30.0,
+       "label": "30 minutes",
+       "action": "pause"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "slow down",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "speed",
+      "args": {
+       "delta": -0.25
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "speed 1 point 5",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "speed",
+      "args": {
+       "rate": 1.5
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "speed it up",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "speed",
+      "args": {
+       "delta": 0.25
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "stop shutdown",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "power",
+      "args": {
+       "action": "cancel_shutdown"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "stop talking",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "voice_pref",
+      "args": {
+       "enabled": false
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "subtitles in spanish",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "subtitles",
+      "args": {
+       "state": "on",
+       "lang": "es"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "subtitles off",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "subtitles",
+      "args": {
+       "state": "off"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "subtitles on",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "subtitles",
+      "args": {
+       "state": "on"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "switch to friday",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "voice_pref",
+      "args": {
+       "voice": "british_female"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "talk to me",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "voice_pref",
+      "args": {
+       "enabled": true
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "tap space bar",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "press_key",
+      "args": {
+       "key": "space"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "tap the button that says Next Episode",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "text": "next episode"
+    },
+    "steps": [
+     {
+      "op": "click_text",
+      "args": {
+       "text": "next episode"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "tell me the latest news",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "query": "the latest news"
+    },
+    "steps": [
+     {
+      "op": "web_search",
+      "args": {
+       "query": "the latest news"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "the latest news",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "query": "the latest news"
+    },
+    "steps": [
+     {
+      "op": "web_search",
+      "args": {
+       "query": "the latest news"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "the third one",
+   "plan": {
+    "intent": "media.play",
+    "slots": {},
+    "steps": [
+     {
+      "op": "click_item",
+      "args": {
+       "result": 3
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "timer 90 seconds",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 1.5
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 1.5,
+       "label": "90 seconds",
+       "action": "notify"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "toggle the qr code",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "qr_control",
+      "args": {
+       "action": "toggle"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "turn it down",
+   "plan": {
+    "intent": "volume",
+    "slots": {},
+    "steps": [
+     {
+      "op": "media_key",
+      "args": {
+       "key": "vol_down",
+       "repeat": 5
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "turn off ad blocking",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "browser_pref",
+      "args": {
+       "adblock": false
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "turn off pop-up protection",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "browser_pref",
+      "args": {
+       "adblock": false
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "turn off subtitles",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "subtitles",
+      "args": {
+       "state": "off"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "turn off the pc",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "power",
+      "args": {
+       "action": "shutdown"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "turn off the qr",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "qr_control",
+      "args": {
+       "action": "hide"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "turn off the screen",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "sleep_display",
+      "args": {}
+     }
+    ]
+   }
+  },
+  {
+   "text": "turn off the tv",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "sleep_display",
+      "args": {}
+     }
+    ]
+   }
+  },
+  {
+   "text": "turn on ad blocking",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "browser_pref",
+      "args": {
+       "adblock": true
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "turn on french subtitles",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "subtitles",
+      "args": {
+       "state": "on",
+       "lang": "fr"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "turn on spanish subtitles",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "subtitles",
+      "args": {
+       "state": "on",
+       "lang": "es"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "turn on subtitles",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "subtitles",
+      "args": {
+       "state": "on"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "turn on the captions",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "subtitles",
+      "args": {
+       "state": "on"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "turn on the popup protection",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "browser_pref",
+      "args": {
+       "adblock": true
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "turn the computer off",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "power",
+      "args": {
+       "action": "shutdown"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "turn voice replies off",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "voice_pref",
+      "args": {
+       "enabled": false
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "unmute",
+   "plan": {
+    "intent": "volume",
+    "slots": {},
+    "steps": [
+     {
+      "op": "media_key",
+      "args": {
+       "key": "mute",
+       "state": "off"
+      },
+      "expect": "unmuted"
+     }
+    ]
+   }
+  },
+  {
+   "text": "unsave this page",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "bookmark",
+      "args": {
+       "action": "remove",
+       "current": true
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "use the british female voice",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "voice_pref",
+      "args": {
+       "voice": "british_female"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "voice replies on",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "voice_pref",
+      "args": {
+       "enabled": true
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "volume 30",
+   "plan": {
+    "intent": "volume",
+    "slots": {
+     "level": 30
+    },
+    "steps": [
+     {
+      "op": "volume_set",
+      "args": {
+       "level": 30
+      },
+      "expect": "volume_set"
+     }
+    ]
+   }
+  },
+  {
+   "text": "volume 35",
+   "plan": {
+    "intent": "volume",
+    "slots": {
+     "level": 35
+    },
+    "steps": [
+     {
+      "op": "volume_set",
+      "args": {
+       "level": 35
+      },
+      "expect": "volume_set"
+     }
+    ]
+   }
+  },
+  {
+   "text": "volume at 250",
+   "plan": {
+    "intent": "volume",
+    "slots": {
+     "level": 100
+    },
+    "steps": [
+     {
+      "op": "volume_set",
+      "args": {
+       "level": 100
+      },
+      "expect": "volume_set"
+     }
+    ]
+   }
+  },
+  {
+   "text": "volume to 30",
+   "plan": {
+    "intent": "volume",
+    "slots": {
+     "level": 30
+    },
+    "steps": [
+     {
+      "op": "volume_set",
+      "args": {
+       "level": 30
+      },
+      "expect": "volume_set"
+     }
+    ]
+   }
+  },
+  {
+   "text": "volume up",
+   "plan": {
+    "intent": "volume",
+    "slots": {},
+    "steps": [
+     {
+      "op": "media_key",
+      "args": {
+       "key": "vol_up",
+       "repeat": 5
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "watch episode number 3",
+   "plan": {
+    "intent": "media.play",
+    "slots": {},
+    "steps": [
+     {
+      "op": "click_item",
+      "args": {
+       "episode": 3
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "what is the weather like today",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "query": "what is the weather like today"
+    },
+    "steps": [
+     {
+      "op": "web_search",
+      "args": {
+       "query": "what is the weather like today"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "what's the capital of greece",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "query": "what's the capital of greece"
+    },
+    "steps": [
+     {
+      "op": "web_search",
+      "args": {
+       "query": "what's the capital of greece"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "what's the weather in london tomorrow",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "query": "what's the weather in london tomorrow"
+    },
+    "steps": [
+     {
+      "op": "web_search",
+      "args": {
+       "query": "what's the weather in london tomorrow"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "who won the football last night",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "query": "who won the football last night"
+    },
+    "steps": [
+     {
+      "op": "web_search",
+      "args": {
+       "query": "who won the football last night"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "who won the world cup in 2022",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "query": "who won the world cup in 2022"
+    },
+    "steps": [
+     {
+      "op": "web_search",
+      "args": {
+       "query": "who won the world cup in 2022"
+      }
+     }
+    ]
+   }
+  }
+ ],
+ "buttons": [
+  {
+   "action": "play_pause",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "media_key",
+      "args": {
+       "key": "play_pause"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "action": "next",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "media_key",
+      "args": {
+       "key": "next"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "action": "prev",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "media_key",
+      "args": {
+       "key": "prev"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "action": "vol_up",
+   "plan": {
+    "intent": "volume",
+    "slots": {},
+    "steps": [
+     {
+      "op": "media_key",
+      "args": {
+       "key": "vol_up",
+       "repeat": 5
+      }
+     }
+    ]
+   }
+  },
+  {
+   "action": "vol_down",
+   "plan": {
+    "intent": "volume",
+    "slots": {},
+    "steps": [
+     {
+      "op": "media_key",
+      "args": {
+       "key": "vol_down",
+       "repeat": 5
+      }
+     }
+    ]
+   }
+  },
+  {
+   "action": "mute",
+   "plan": {
+    "intent": "volume",
+    "slots": {},
+    "steps": [
+     {
+      "op": "media_key",
+      "args": {
+       "key": "mute",
+       "state": "toggle"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "action": "fullscreen",
+   "plan": {
+    "intent": "video.fullscreen",
+    "slots": {},
+    "steps": [
+     {
+      "op": "fullscreen",
+      "args": {},
+      "expect": "is_fullscreen"
+     }
+    ]
+   }
+  },
+  {
+   "action": "skip_ad",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "close_ad",
+      "args": {},
+      "expect": "no_ad"
+     }
+    ]
+   }
+  },
+  {
+   "action": "close_tab",
+   "plan": {
+    "intent": "browser.tab",
+    "slots": {},
+    "steps": [
+     {
+      "op": "close_tab",
+      "args": {}
+     }
+    ]
+   }
+  },
+  {
+   "action": "seek_fwd_10",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "seek",
+      "args": {
+       "delta_s": 10
+      }
+     }
+    ]
+   }
+  },
+  {
+   "action": "seek_back_10",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "seek",
+      "args": {
+       "delta_s": -10
+      }
+     }
+    ]
+   }
+  },
+  {
+   "action": "sleep_display",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "sleep_display",
+      "args": {}
+     }
+    ]
+   }
+  },
+  {
+   "action": "show_qr",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "show_qr",
+      "args": {}
+     }
+    ]
+   }
+  },
+  {
+   "action": "panic",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "media_key",
+      "args": {
+       "key": "pause"
+      },
+      "expect": "paused"
+     }
+    ]
+   }
+  },
+  {
+   "action": "back",
+   "plan": {
+    "intent": "browser.tab",
+    "slots": {},
+    "steps": [
+     {
+      "op": "browser_nav",
+      "args": {
+       "action": "back"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "action": "forward",
+   "plan": {
+    "intent": "browser.tab",
+    "slots": {},
+    "steps": [
+     {
+      "op": "browser_nav",
+      "args": {
+       "action": "forward"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "action": "reload",
+   "plan": {
+    "intent": "browser.tab",
+    "slots": {},
+    "steps": [
+     {
+      "op": "browser_nav",
+      "args": {
+       "action": "reload"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "action": "new_tab",
+   "plan": {
+    "intent": "browser.tab",
+    "slots": {},
+    "steps": [
+     {
+      "op": "browser_nav",
+      "args": {
+       "action": "new_tab"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "action": "next_tab",
+   "plan": {
+    "intent": "browser.tab",
+    "slots": {},
+    "steps": [
+     {
+      "op": "browser_nav",
+      "args": {
+       "action": "next_tab"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "action": "prev_tab",
+   "plan": {
+    "intent": "browser.tab",
+    "slots": {},
+    "steps": [
+     {
+      "op": "browser_nav",
+      "args": {
+       "action": "prev_tab"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "action": "scroll_up",
+   "plan": {
+    "intent": "browser.tab",
+    "slots": {},
+    "steps": [
+     {
+      "op": "browser_nav",
+      "args": {
+       "action": "scroll_up"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "action": "scroll_down",
+   "plan": {
+    "intent": "browser.tab",
+    "slots": {},
+    "steps": [
+     {
+      "op": "browser_nav",
+      "args": {
+       "action": "scroll_down"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "action": "subtitles",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "subtitles",
+      "args": {
+       "state": "toggle"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "action": "exit_fullscreen",
+   "plan": {
+    "intent": "browser.tab",
+    "slots": {},
+    "steps": [
+     {
+      "op": "browser_nav",
+      "args": {
+       "action": "exit_fullscreen"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "action": "duplicate_tab",
+   "plan": {
+    "intent": "browser.tab",
+    "slots": {},
+    "steps": [
+     {
+      "op": "browser_nav",
+      "args": {
+       "action": "duplicate_tab"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "action": "pc_lock",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "power",
+      "args": {
+       "action": "lock"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "action": "pc_sleep",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "power",
+      "args": {
+       "action": "sleep"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "action": "pc_shutdown",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "power",
+      "args": {
+       "action": "shutdown"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "action": "pc_cancel_shutdown",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "power",
+      "args": {
+       "action": "cancel_shutdown"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "action": "open_url",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {},
+    "steps": [
+     {
+      "op": "open_url",
+      "args": {
+       "url": "https://example.com/"
+      }
+     }
+    ]
+   }
+  }
+ ]
+}

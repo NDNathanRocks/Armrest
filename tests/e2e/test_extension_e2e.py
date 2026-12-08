@@ -1,0 +1,297 @@
+"""End to end: the browser extension, built and loaded into a real Chromium, logs in to the local
+relay (the real Lambdas, tests/local_relay.py); a phone pairs with it through the relay, sees
+it as an extension agent, and its commands are answered (including the plain "Allow" message
+when the extension has no page access yet, and the QR page opening on the TV).
+
+Needs Node (to build the extension) and Playwright's Chromium. Run with: pytest -m e2e tests/e2e/test_extension_e2e.py
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import os
+import shutil
+import subprocess
+import threading
+from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Any
+from urllib.parse import urlencode
+
+import pytest
+from playwright.sync_api import BrowserContext, sync_playwright
+from websockets.asyncio.client import ClientConnection, connect
+
+from local_relay import LocalRelay
+
+pytestmark = pytest.mark.e2e
+ROOT = Path(__file__).resolve().parents[2]
+EXT = ROOT / "browser-extension"
+
+
+def frame(type_: str, payload: dict[str, Any], room_id: str) -> str:
+    return json.dumps(
+        {
+            "v": 1,
+            "type": type_,
+            "id": os.urandom(8).hex(),
+            "ts": 0,
+            "room_id": room_id,
+            "from": "",
+            "payload": payload,
+        }
+    )
+
+
+async def receive(ws: ClientConnection, type_: str, timeout: float = 10.0) -> dict[str, Any]:
+    async with asyncio.timeout(timeout):
+        while True:
+            msg: dict[str, Any] = json.loads(await ws.recv())
+            if msg["type"] == type_:
+                return msg
+
+
+def run_async(coro: Any) -> None:
+    """Playwright's sync API owns this thread's event loop: the phone runs in its own thread."""
+    with ThreadPoolExecutor(1) as pool:
+        pool.submit(asyncio.run, coro).result()
+
+
+@pytest.fixture(scope="module")
+def relay() -> Iterator[LocalRelay]:
+    with LocalRelay() as running:
+        yield running
+
+
+def build(relay: LocalRelay, out: Path, *flags: str) -> Path:
+    if not shutil.which("node"):
+        pytest.skip("Node is needed to build the extension")
+    env = {**os.environ, "ARMREST_RELAY_WS_URL": relay.url, "ARMREST_CRASH_DSN": ""}
+    subprocess.run(["node", "build.mjs", *flags], cwd=EXT, env=env, check=True, capture_output=True)  # noqa: S607
+    shutil.copytree(EXT / "dist", out / "dist")
+    return out / "dist"
+
+
+@pytest.fixture(scope="module")
+def built(relay: LocalRelay, tmp_path_factory: pytest.TempPathFactory) -> Path:
+    return build(relay, tmp_path_factory.mktemp("ext"))
+
+
+@pytest.fixture(scope="module")
+def granted(relay: LocalRelay, tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """The same extension with page access already allowed (a robot can't click Allow)."""
+    return build(relay, tmp_path_factory.mktemp("ext-granted"), "--test-grant")
+
+
+VIDEO_PAGE = b"""<!doctype html><title>Test video</title>
+<canvas id=c width=64 height=36></canvas><video id=v muted playsinline width=640 height=360></video>
+<script>
+const c = document.getElementById('c'), g = c.getContext('2d'); let n = 0;
+setInterval(() => { g.fillStyle = 'hsl(' + (n++ % 360) + ',80%,50%)'; g.fillRect(0, 0, 64, 36); }, 40);
+const v = document.getElementById('v'); v.srcObject = c.captureStream(25); v.play();
+</script>"""
+
+
+@pytest.fixture(scope="module")
+def site() -> Iterator[str]:
+    class Page(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:  # noqa: N802
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html")
+            self.end_headers()
+            self.wfile.write(VIDEO_PAGE)
+
+        def log_message(self, *args: Any) -> None:
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Page)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    yield f"http://127.0.0.1:{server.server_address[1]}/watch"
+    server.shutdown()
+
+
+def launch(p: Any, dist: Path, profile: Path) -> BrowserContext:
+    return p.chromium.launch_persistent_context(
+        str(profile),
+        channel="chromium",
+        headless=True,
+        args=[f"--disable-extensions-except={dist}", f"--load-extension={dist}"],
+    )
+
+
+@pytest.fixture
+def browser(built: Path, tmp_path: Path) -> Iterator[BrowserContext]:
+    with sync_playwright() as p:
+        ctx = p.chromium.launch_persistent_context(
+            str(tmp_path / "profile"),
+            channel="chromium",
+            headless=True,
+            args=[f"--disable-extensions-except={built}", f"--load-extension={built}"],
+        )
+        yield ctx
+        ctx.close()
+
+
+def identity(ctx: BrowserContext) -> dict[str, str]:
+    worker = ctx.service_workers[0] if ctx.service_workers else ctx.wait_for_event("serviceworker")
+    for _ in range(100):
+        got = worker.evaluate(
+            "chrome.storage.local.get('identity.v1').then(r => r['identity.v1'] || null)"
+        )
+        if got:
+            return dict(got)
+        ctx.pages[0].wait_for_timeout(100) if ctx.pages else None
+    raise AssertionError("the extension never made a room")
+
+
+async def pair_phone(relay: LocalRelay, room_id: str, secret: str) -> ClientConnection:
+    async with asyncio.timeout(15):
+        while True:  # the extension may still be logging in: the room exists once it has
+            ws = await connect(f"{relay.url}?{urlencode({'room': room_id, 'pair': '1'})}")
+            await ws.send(
+                frame("pair.request", {"room_secret": secret, "device_name": "Pixel"}, room_id)
+            )
+            msg = json.loads(await ws.recv())
+            await ws.close()
+            if msg["type"] == "pair.granted":
+                break
+            await asyncio.sleep(0.3)
+    token = msg["payload"]["device_token"]
+    phone = await connect(f"{relay.url}?{urlencode({'room': room_id, 'token': token})}")
+    await phone.send(frame("state.sync", {}, room_id))
+    return phone
+
+
+def test_a_phone_pairs_with_the_extension_and_gets_answers(
+    relay: LocalRelay, browser: BrowserContext
+) -> None:
+    ident = identity(browser)
+    room = ident["roomId"]
+
+    async def phone_side() -> None:
+        phone = await pair_phone(relay, room, ident["roomSecret"])
+        snap = await receive(phone, "state.snapshot")
+        agent = snap["payload"]["agent"]
+        assert agent["kind"] == "extension"
+        assert "media" in agent["capabilities"] and "touchpad" not in agent["capabilities"]
+
+        # no page access granted yet: a clear way forward, not a silent failure
+        await phone.send(
+            frame(
+                "cmd.button",
+                {"command_id": "c1", "idempotency_key": "k1", "action": "play_pause", "args": {}},
+                room,
+            )
+        )
+        ack = await receive(phone, "cmd.ack")
+        assert ack["payload"]["command_id"] == "c1"
+        result = await receive(phone, "cmd.result")
+        assert result["payload"]["ok"] is False
+        assert "Allow" in result["payload"]["message"] or "web page" in result["payload"]["message"]
+
+        # a whole-computer request points to the app
+        await phone.send(
+            frame(
+                "cmd.text",
+                {"command_id": "c2", "idempotency_key": "k2", "text": "shut down the computer"},
+                room,
+            )
+        )
+        result = await receive(phone, "cmd.result")
+        assert result["payload"]["detail"] == "needs_app"
+
+        # the QR page opens on the TV
+        await phone.send(
+            frame(
+                "cmd.button",
+                {"command_id": "c3", "idempotency_key": "k3", "action": "show_qr", "args": {}},
+                room,
+            )
+        )
+        result = await receive(phone, "cmd.result")
+        assert result["payload"]["ok"] is True
+        await phone.close()
+
+    run_async(phone_side())
+    for _ in range(50):
+        if any(p.url.endswith("/tv.html") for p in browser.pages):
+            break
+        browser.pages[0].wait_for_timeout(100)
+    tv = next(p for p in browser.pages if p.url.endswith("/tv.html"))
+    tv.get_by_role("img", name="Pairing QR code").wait_for(timeout=10_000)
+
+
+def test_the_setup_page_is_reachable_by_keyboard_and_names_every_control(
+    browser: BrowserContext,
+) -> None:
+    identity(browser)
+    ext_id = browser.service_workers[0].url.split("/")[2]
+    page = browser.new_page()
+    page.goto(f"chrome-extension://{ext_id}/setup.html")
+    page.get_by_role("heading", name="Armrest", exact=True).wait_for()
+    page.get_by_role("status").filter(has_text="Online").wait_for(timeout=15_000)
+    assert (
+        page.get_by_role("switch", name="Typing and clicks").get_attribute("aria-checked")
+        == "false"
+    )
+    assert (
+        page.get_by_role("switch", name="Send crash reports").get_attribute("aria-checked")
+        == "false"
+    )
+    page.get_by_role("img", name="Pairing QR code: scan it with your phone's camera").wait_for()
+    # Tab reaches the first action (Allow), with a visible focus ring
+    page.keyboard.press("Tab")
+    focused = page.evaluate("document.activeElement && document.activeElement.textContent")
+    assert focused and "Allow" in focused
+
+
+def test_the_phone_plays_and_pauses_a_video_in_the_tv_tab(
+    relay: LocalRelay, granted: Path, site: str, tmp_path: Path
+) -> None:
+    with sync_playwright() as p:
+        ctx = launch(p, granted, tmp_path / "profile")
+        try:
+            ident = identity(ctx)
+            room = ident["roomId"]
+            tv = ctx.pages[0] if ctx.pages else ctx.new_page()
+            tv.goto(site)
+            tv.wait_for_function("() => !document.getElementById('v').paused")
+            tv.bring_to_front()
+
+            async def phone_side() -> list[dict[str, Any]]:
+                phone = await pair_phone(relay, room, ident["roomSecret"])
+                results = []
+                for i, action in enumerate(["play_pause", "play_pause"]):
+                    cmd = {
+                        "command_id": f"p{i}",
+                        "idempotency_key": f"pk{i}",
+                        "action": action,
+                        "args": {},
+                    }
+                    await phone.send(frame("cmd.button", cmd, room))
+                    results.append((await receive(phone, "cmd.result"))["payload"])
+                    if i == 0:
+                        paused = results[-1]
+                # now playing reaches the phone (polled while a phone is online)
+                async with asyncio.timeout(10):
+                    while True:
+                        patch = await receive(phone, "state.patch")
+                        if (patch["payload"].get("now_playing") or {}).get("source") == "other":
+                            break
+                await phone.close()
+                assert paused["ok"], paused
+                return results
+
+            results: list[dict[str, Any]] = []
+
+            async def collect() -> None:
+                results.extend(await phone_side())
+
+            run_async(collect())
+            assert [r["message"] for r in results] == ["Paused", "Playing"], results
+            assert tv.evaluate("() => !document.getElementById('v').paused")
+        finally:
+            ctx.close()

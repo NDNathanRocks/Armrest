@@ -1,0 +1,176 @@
+/**
+ * The extension's connection to the relay: the same room protocol as the desktop app
+ * (pc-daemon/cloud_relay_client.py), with two browser-specific parts:
+ *
+ * - Login: a browser cannot set request headers on a WebSocket, so the pc_key and the secret's
+ *   hash travel as WebSocket subprotocols ("armrest.v1", "k.<key>", "h.<hash>"). The relay
+ *   answers with "armrest.v1" only, so the key is never echoed.
+ * - Keepalive: Chrome stops an idle extension service worker after 30 s, and its socket with
+ *   it. Something must cross the socket more often than that. A relay that lists "keepalive"
+ *   in relay.info swallows {"type":"keepalive"} in API Gateway (no Lambda, no reply); an older
+ *   relay gets a ping instead.
+ */
+import { type Envelope, envelope, parseEnvelope } from "../protocol";
+
+export type RelayStatus = "connecting" | "up" | "down";
+export const KEEPALIVE_MS = 25_000;
+export const STABLE_AFTER_MS = 30_000;
+
+/** Full-jitter exponential backoff, as the desktop app (at least 0.5 s, at most 60 s). */
+export function backoffDelay(attempt: number, rng: () => number = Math.random, base = 1, cap = 60, floor = 0.5): number {
+  const ceiling = Math.min(cap, base * 2 ** Math.min(attempt, 30));
+  return Math.max(floor, rng() * ceiling);
+}
+
+export interface Credentials {
+  roomId: string;
+  pcKey: string;
+  secretHash: string;
+}
+
+export interface RelayOptions {
+  url: string;
+  credentials: () => Promise<Credentials>;
+  onMessage: (msg: Envelope) => void;
+  onOpen: (send: (msg: Envelope) => boolean) => void;
+  onStatus?: (status: RelayStatus) => void;
+  socket?: (url: string, protocols: string[]) => WebSocket;
+  rng?: () => number;
+  now?: () => number;
+}
+
+export class RelayConnection {
+  private ws: WebSocket | null = null;
+  private attempt = 0;
+  private openedAt = 0;
+  private retry: ReturnType<typeof setTimeout> | null = null;
+  private keepalive: ReturnType<typeof setInterval> | null = null;
+  private stopped = true;
+  private roomId = "";
+  status: RelayStatus = "down";
+  /** relay.info features of the relay we are talking to (empty: an older relay). */
+  features = new Set<string>();
+
+  constructor(private readonly opts: RelayOptions) {}
+
+  get connected(): boolean {
+    return this.status === "up";
+  }
+
+  start(): void {
+    if (!this.stopped) return;
+    this.stopped = false;
+    void this.connect();
+  }
+
+  stop(): void {
+    this.stopped = true;
+    this.clearTimers();
+    this.ws?.close(1000, "stopped");
+    this.ws = null;
+    this.setStatus("down");
+  }
+
+  /** Reconnect now (network back, woke from sleep, the QR secret changed). */
+  restart(): void {
+    this.stop();
+    this.attempt = 0;
+    this.start();
+  }
+
+  /** Make sure a socket exists (the alarm that wakes a stopped service worker calls this). */
+  ensure(): void {
+    if (this.stopped) this.start();
+    else if (!this.ws && !this.retry) void this.connect();
+  }
+
+  send(msg: Envelope): boolean {
+    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return false;
+    const data = JSON.stringify(msg);
+    if (data.length > 30 * 1024) return false; // API Gateway's frame limit is 32 KB
+    this.ws.send(data);
+    return true;
+  }
+
+  private setStatus(status: RelayStatus): void {
+    if (this.status === status) return;
+    this.status = status;
+    this.opts.onStatus?.(status);
+  }
+
+  private clearTimers(): void {
+    if (this.retry) clearTimeout(this.retry);
+    if (this.keepalive) clearInterval(this.keepalive);
+    this.retry = null;
+    this.keepalive = null;
+  }
+
+  private async connect(): Promise<void> {
+    if (this.stopped || !this.opts.url) return;
+    this.setStatus("connecting");
+    let creds: Credentials;
+    try {
+      creds = await this.opts.credentials();
+    } catch {
+      this.scheduleRetry();
+      return;
+    }
+    this.roomId = creds.roomId;
+    const url = `${this.opts.url}?${new URLSearchParams({ room: creds.roomId, role: "pc" }).toString()}`;
+    const protocols = ["armrest.v1", `k.${creds.pcKey}`, `h.${creds.secretHash}`];
+    let ws: WebSocket;
+    try {
+      ws = this.opts.socket ? this.opts.socket(url, protocols) : new WebSocket(url, protocols);
+    } catch {
+      this.scheduleRetry();
+      return;
+    }
+    this.ws = ws;
+    ws.onopen = () => {
+      if (this.ws !== ws) return;
+      this.openedAt = (this.opts.now ?? Date.now)();
+      this.features = new Set();
+      this.setStatus("up");
+      // hello: the relay answers with room.key, presence and (0.8.0+) relay.info
+      this.send(envelope("state.sync", creds.roomId, { relay_info: true }));
+      this.keepalive = setInterval(() => this.beat(), KEEPALIVE_MS);
+      this.opts.onOpen((msg) => this.send(msg));
+    };
+    ws.onmessage = (event) => {
+      const msg = parseEnvelope(event.data);
+      if (!msg) return;
+      if (msg.type === "relay.info") {
+        const features = (msg.payload as { features?: unknown }).features;
+        this.features = new Set(Array.isArray(features) ? features.filter((f): f is string => typeof f === "string") : []);
+      }
+      this.opts.onMessage(msg);
+    };
+    ws.onclose = () => {
+      if (this.ws !== ws) return;
+      this.ws = null;
+      if (this.keepalive) clearInterval(this.keepalive);
+      this.keepalive = null;
+      // a connection that lasted a while was fine: start the backoff over
+      if ((this.opts.now ?? Date.now)() - this.openedAt >= STABLE_AFTER_MS) this.attempt = 0;
+      this.openedAt = 0;
+      this.setStatus("down");
+      this.scheduleRetry();
+    };
+    ws.onerror = () => undefined; // onclose follows
+  }
+
+  private beat(): void {
+    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
+    if (this.features.has("keepalive")) this.ws.send('{"type":"keepalive"}');
+    else this.send(envelope("ping", this.roomId, {}));
+  }
+
+  private scheduleRetry(): void {
+    if (this.stopped || this.retry) return;
+    const delay = backoffDelay(this.attempt++, this.opts.rng) * 1000;
+    this.retry = setTimeout(() => {
+      this.retry = null;
+      void this.connect();
+    }, delay);
+  }
+}

@@ -1,0 +1,305 @@
+, and
+05. The Hamburger
+1.5x speed
+30 minutes
+A new tab
+Ad blocking switch, and which tabs a page may open.
+BBC News
+Big Bang
+Big Bang Theory renamed
+Bruno Mars - 24K Magic
+Bruno Mars - Uptown Funk
+Continue S1 · E5
+E5 · The Hamburger Postulate
+Episode 4: x
+Episode 5: The Hamburger Postulate
+Episode 6: y
+Hand the remote to a friend (PC 0.8.0): an owner's phone shows the TV's pairing code.
+Hello there
+Hey Armrest, pause
+Hey Jarvis, open a new tab and play the weeknd on YT music please
+Hey Jarvis, please Pause!!
+I stayed on this page.
+I think you want music!
+I'm afraid that didn't work. No search bar found.
+Much later
+New QR code ready
+New tab
+New tab, then playing The Weeknd
+Next Episode
+No search bar
+No search bar found.
+No search bar.
+Now playing it.
+One more please
+Open a new tab and play The Weeknd on YouTube Music
+Opened your link on the TV
+Pause the video
+Playback speed, leaving fullscreen and duplicating a tab: by voice and by button.
+Playing lofi hip hop
+Pop-up protection off
+Requests made of several commands run as one ordered plan.
+Save this page, open a saved page in the current tab, remove it.
+Saved this page
+Set up AI brain
+Shutdown cancelled
+Skip Intro
+Sorry, I did not catch that.
+Sorry, that did not work. Try again.
+Spoken key presses ("press F11") and the function keys a phone may send.
+Spoken replies: phrasing, provider fallback, saved preferences and the agent hook.
+Subtitles (default English, any player) and "search" that uses the page's own search bar.
+TBBT S1
+That took too long.
+The Big Bang Theory - Heartive
+The Weeknd
+The phone's Apps row (web-remote/src/components/AppsRow.tsx) sends these exact phrases.
+Touchpad / keyboard / manual keys from a paired phone, and the browser quick actions.
+Voice replies off
+What's the capital of Greece?
+You got it
+YouTube Music
+```not json```
+add another phone
+add this page to my bookmarks
+allow popups
+be more friendly
+best pizza near me
+big bang
+big bang episode
+big bang theory
+big bran hypothesis
+block ads
+blorp the frobnicator
+bookmark this
+bookmark this page for later
+bruno mars
+cancel the shutdown
+captions in german please
+change the speed of the player to 1.25 times speed
+click episode 5
+click it
+click on "Watch now"
+click on Season 2
+click on season 1
+click on the first one
+click on the season 1 on the screen
+click the first result
+click_text:season 1
+clone the current tab
+close everything for me please
+close the new tab and play x
+close this tab
+command: "([^"]+)"
+did not catch
+didn't catch
+disable the popup blocker
+do not turn off the pc
+do the thing
+don't shut down
+duplicate tab
+duplicate this tab
+enable closed captions
+english subtitles
+episode 12
+episode 4
+exit fullscreen
+fullscreen
+generate a new qr code
+get rid of the qr code on the tv
+go back
+go back 30 seconds
+go back to the previous page
+go forward
+go to disney plus
+go to the saved page big bang
+google best pizza near me
+half speed
+hello world
+hey armrest, lock the screen
+hey armrest, pause please
+hey jarvis play ep 7 please
+hey jarvis search cats
+hey jarvis, please stop the music!
+hide the captions
+hide the qr code
+hit escape
+hit it
+how many people live in canada
+leave full screen mode
+lock my computer
+lock the pc
+lofi hip hop
+look up bruno mars on youtube
+look up cats on edge
+look up the office
+louder
+make it full screen
+mute
+mute, new tab and fullscreen
+mute, open a new tab and go fullscreen
+new tab
+new tab and then play the weeknd on you tube music
+next
+next episode
+next song
+next tab
+no result
+no shutdown
+normal speed
+not json
+nothing like it
+open a new tab
+open a new tab and do a barrel roll
+open a new tab and play the weeknd on youtube music
+open a new tab and play x
+open a new tab and play x on youtube music
+open a new tab, then play the weeknd on youtube music
+open bbc from my bookmarks
+open calculator
+open my bookmark bbc
+open my bookmark netflix
+open my bookmark tbbt
+open my bookmark zzz
+open netflix
+open netflix in a new tab
+open the 10th episode
+open the 4th video
+open youtube music in a new tab
+page_search:big bang theory
+pair a friend
+pair of shoes
+pause
+pause the world
+play
+play at 1.25x
+play at 2x
+play at 9x
+play bruno mars
+play episode 5
+play from the beginning
+play lofi hip hop on youtube
+play lofi on youtube
+play number 2
+play something chill
+play something nice
+play the second one
+play the third episode
+play the weeknd on youtube music
+play the weeknd on youtube music in a new tab
+play tom and jerry on youtube
+play x on youtube
+play x on youtube music
+power off my pc
+press F 11
+press F11
+press alt f4
+press alt left arrow
+press control L
+press control shift t
+press ctrl and shift tab
+press escape and play something
+press play
+press the enter key
+previous page
+previous tab
+previous track
+put my computer to sleep
+put the pc to sleep
+refresh the qr code
+reload
+reload the page
+remove the QR code
+remove the bookmark for bbc
+remove this page from my bookmarks
+reset the qr code
+reset the speed
+restart the video
+rewind 2 minutes
+rewind 30 seconds
+save this page
+scroll down
+scroll up a bit
+search bar
+search big bang theory
+search bruno mars on youtube
+search cats on bing
+search for big bang theory on youtube in a new tab
+search for bruno mars
+search for bruno mars on youtube
+search for cats
+search for cats on google
+search for uptown funk on youtube music
+search google for cats
+search tom and jerry
+search uptown funk on youtube music
+search x on youtube
+search youtube for bruno mars
+select the subscribe button
+set a sleep timer for 30 minutes
+set a timer for 2 hours
+set playback speed to 0.75
+set the style to brief
+set the volume to 45 percent
+show pairing QR code
+show subtitles
+show the qr code
+shut down the computer
+shut down the pc
+shutdown the computer
+skip ahead
+skip forward a minute
+skip intro
+skip the ad
+skip this song
+sleep the display
+sleep the laptop
+sleep timer 30 minutes
+slow down
+speed 1 point 5
+speed it up
+stop shutdown
+stop talking
+subtitles in spanish
+subtitles off
+subtitles on
+switch to friday
+talk to me
+tap space bar
+tap the button that says Next Episode
+tell me the latest news
+the latest news
+the third one
+timer 90 seconds
+toggle the qr code
+turn it down
+turn off ad blocking
+turn off pop-up protection
+turn off subtitles
+turn off the pc
+turn off the qr
+turn off the screen
+turn off the tv
+turn on ad blocking
+turn on french subtitles
+turn on spanish subtitles
+turn on subtitles
+turn on the captions
+turn on the popup protection
+turn the computer off
+turn voice replies off
+unmute
+unsave this page
+use the british female voice
+voice replies on
+volume 30
+volume 35
+volume at 250
+volume to 30
+volume up
+watch episode number 3
+what is the weather like today
+what's the capital of greece
+what's the weather in london tomorrow
+who won the football last night
+who won the world cup in 2022
