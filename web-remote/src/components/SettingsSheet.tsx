@@ -200,8 +200,11 @@ function Row({ title, detail, children }: { title: string; detail: string; child
 const THEMES: readonly (readonly [ThemeChoice, string])[] = [
   ["dark", "Dark"],
   ["light", "Light"],
+  ["pink", "Pink"],
   ["system", "Auto"],
 ];
+
+const THEME_ICON = { dark: "moon", light: "sun", pink: "heart", system: "phone" } as const satisfies Record<ThemeChoice, string>;
 
 type GroupId = "audio" | "tv" | "power" | "phone";
 
@@ -313,7 +316,7 @@ export function SettingsSheet({
             <h3 id="look-h" className="mb-2 px-1 text-xs font-semibold uppercase tracking-widest text-muted">
               Appearance
             </h3>
-            <div className="grid grid-cols-3 gap-1 rounded-xl bg-surface p-1 ring-1 ring-line" role="radiogroup" aria-labelledby="look-h">
+            <div className="grid grid-cols-4 gap-1 rounded-xl bg-surface p-1 ring-1 ring-line" role="radiogroup" aria-labelledby="look-h">
               {THEMES.map(([id, label]) => (
                 <button
                   key={id}
@@ -323,7 +326,7 @@ export function SettingsSheet({
                   onClick={() => theme.choose(id)}
                   className={`${segment} flex items-center justify-center gap-1.5 ${theme.choice === id ? segOn : "text-muted"}`}
                 >
-                  <Icon name={id === "dark" ? "moon" : id === "light" ? "sun" : "phone"} size={15} />
+                  <Icon name={THEME_ICON[id]} size={15} />
                   {label}
                 </button>
               ))}

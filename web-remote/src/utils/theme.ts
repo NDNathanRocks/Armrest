@@ -1,20 +1,21 @@
 /**
- * Light or dark. The choice is this phone's (not the TV's), kept in localStorage; "system" follows
- * the phone's own setting and changes with it. Dark is the default: the app was dark-only before
- * 0.8.0 and a phone in light mode should not change under its owner after an update.
+ * Dark, light or pink. The choice is this phone's (not the TV's), kept in localStorage; "system"
+ * follows the phone's own light/dark setting and changes with it. Dark is the default: the app was
+ * dark-only before 0.8.0 and a phone in light mode should not change under its owner after an update.
+ * Pink is a light theme in pink (index.css builds it on top of light).
  */
-export type ThemeChoice = "dark" | "light" | "system";
-export type Theme = "dark" | "light";
+export type ThemeChoice = "dark" | "light" | "pink" | "system";
+export type Theme = "dark" | "light" | "pink";
 
 const KEY = "cj.theme";
 const LIGHT_QUERY = "(prefers-color-scheme: light)";
 /** The browser bar's colour for each theme (index.html's meta theme-color starts dark). */
-export const THEME_COLOR: Record<Theme, string> = { dark: "#0e0f13", light: "#f3f4f8" };
+export const THEME_COLOR: Record<Theme, string> = { dark: "#0e0f13", light: "#f3f4f8", pink: "#fdeef4" };
 
 export function loadTheme(): ThemeChoice {
   try {
     const saved = localStorage.getItem(KEY);
-    if (saved === "light" || saved === "system" || saved === "dark") return saved;
+    if (saved === "light" || saved === "pink" || saved === "system" || saved === "dark") return saved;
   } catch {
     /* blocked storage */
   }
@@ -43,7 +44,7 @@ export function resolveTheme(choice: ThemeChoice, light = systemLight()): Theme 
 export function applyTheme(choice: ThemeChoice, doc: Document = document): Theme {
   const theme = resolveTheme(choice);
   doc.documentElement.dataset.theme = theme;
-  doc.documentElement.style.colorScheme = theme;
+  doc.documentElement.style.colorScheme = theme === "dark" ? "dark" : "light";
   doc.querySelector('meta[name="theme-color"]')?.setAttribute("content", THEME_COLOR[theme]);
   return theme;
 }

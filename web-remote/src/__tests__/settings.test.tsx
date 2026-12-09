@@ -172,13 +172,17 @@ describe("settings layout", () => {
     expect(JSON.parse(localStorage.getItem("cj.tvs") ?? "[]")[1].label).toBe("Kids' room");
   });
 
-  it("switches between dark, light and the phone's own setting", async () => {
+  it("switches between dark, light, pink and the phone's own setting", async () => {
     await openSettings();
     expect(document.documentElement.dataset.theme).toBe("dark");
     expect(screen.getByRole("radio", { name: "Dark" })).toHaveAttribute("aria-checked", "true");
     fireEvent.click(screen.getByRole("radio", { name: "Light" }));
     expect(document.documentElement.dataset.theme).toBe("light");
     expect(localStorage.getItem("cj.theme")).toBe("light");
+    fireEvent.click(screen.getByRole("radio", { name: "Pink" }));
+    expect(document.documentElement.dataset.theme).toBe("pink");
+    expect(screen.getByRole("radio", { name: "Pink" })).toHaveAttribute("aria-checked", "true");
+    expect(localStorage.getItem("cj.theme")).toBe("pink");
     fireEvent.click(screen.getByRole("radio", { name: "Auto" }));
     expect(localStorage.getItem("cj.theme")).toBe("system");
     expect(screen.getByText(/Follows this phone/)).toBeInTheDocument();

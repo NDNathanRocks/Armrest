@@ -38,7 +38,8 @@
  * "white" becomes ink, the zinc scale is flipped, and the pale status colours get their deeper
  * shades so they still read on a light page. Only true white (QR, switch knobs) is written as #fff.
  */
-:root[data-theme="light"] {
+:root[data-theme="light"],
+:root[data-theme="pink"] {
   color-scheme: light;
   --page-bg: #f3f4f8;
   --page-fg: #16171d;
@@ -82,6 +83,37 @@
   --color-muted: #5f6475;
   --color-accent: #5b68f0;
   --color-ink: #ffffff;
+}
+
+/* Pink: light mode (above) on a blush page with a rose accent and pink-tinted greys and glass. */
+:root[data-theme="pink"] {
+  --page-bg: #fdeef4;
+  --page-fg: #2a1520;
+  --glass-top: rgb(255 255 255 / 0.85);
+  --glass-bottom: rgb(255 240 246 / 0.7);
+  --glass-edge: rgb(120 30 70 / 0.1);
+  --glass-shadow: 0 8px 24px -14px rgb(150 40 90 / 0.3), 0 1px 2px rgb(150 40 90 / 0.06);
+  --btn-bottom: rgb(255 244 249 / 1);
+  --btn-fg: #2a1520;
+  --glow-a: rgb(244 114 182 / 0.26);
+  --glow-b: rgb(251 113 133 / 0.18);
+  --glow-c: rgb(232 121 249 / 0.14);
+  --pad-dot: rgb(120 30 70 / 0.08);
+  --pad-touch: rgb(219 39 119 / 0.18);
+
+  --color-white: #2a1520;
+  --color-zinc-600: #b39aa6;
+  --color-zinc-700: #e5cfd9;
+  --color-zinc-800: #f2e1e8;
+  --color-zinc-900: #f9ecf2;
+  --color-zinc-950: #fff7fa;
+
+  --color-canvas: #fdeef4;
+  --color-surface: rgb(120 30 70 / 0.05);
+  --color-surface-2: rgb(120 30 70 / 0.1);
+  --color-line: rgb(120 30 70 / 0.12);
+  --color-muted: #8a5a70;
+  --color-accent: #db2777;
 }
 
 /* min-height, not height: 100%. A fixed 100% height is what iOS Safari mis-measures after a
@@ -146,7 +178,8 @@ button {
   box-shadow: inset 0 1px 0 var(--glass-shine);
   border: 1px solid var(--glass-edge);
 }
-:root[data-theme="light"] .glass-btn {
+:root[data-theme="light"] .glass-btn,
+:root[data-theme="pink"] .glass-btn {
   box-shadow:
     inset 0 1px 0 var(--glass-shine),
     0 1px 2px rgb(30 36 70 / 0.08);
