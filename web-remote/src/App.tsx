@@ -577,18 +577,23 @@ export default function App() {
             {tab === "keys" && (
               <>
                 {inputAllowed ? typeEntry : inputOff}
-                {/* more buttons of your own: the same choices as the Remote tab's, kept separately */}
-                <Favorites
-                  title="My buttons"
-                  growable
-                  slots={keyFavorites}
-                  connected={connected}
-                  keysAllowed={inputAllowed}
-                  abilities={abilities}
-                  onSend={sendFavorite}
-                  onChange={changeGrid("keys")}
-                />
-                {inputAllowed && <KeyPad disabled={!connected} onKey={actions.sendKey} />}
+                {/* your own buttons: the same choices as the Remote tab's, kept separately */}
+                {(() => {
+                  const mine = (
+                    <Favorites
+                      title="My buttons"
+                      quietTitle={inputAllowed}
+                      growable
+                      slots={keyFavorites}
+                      connected={connected}
+                      keysAllowed={inputAllowed}
+                      abilities={abilities}
+                      onSend={sendFavorite}
+                      onChange={changeGrid("keys")}
+                    />
+                  );
+                  return inputAllowed ? <KeyPad disabled={!connected} onKey={actions.sendKey} mine={mine} /> : mine;
+                })()}
               </>
             )}
           </div>

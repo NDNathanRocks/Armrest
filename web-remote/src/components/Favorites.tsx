@@ -46,6 +46,8 @@ interface Props {
   growable?: boolean;
   /** The grid grows by whole rows: Edit offers "Add a row" and "Remove the last row". */
   rows?: boolean;
+  /** Something around the grid already names it (the Keys drawer): keep the heading for screen readers only. */
+  quietTitle?: boolean;
 }
 
 const LONG_PRESS_MS = 550;
@@ -58,7 +60,7 @@ export const GRID_COLS = "grid grid-cols-4 gap-2 min-[360px]:grid-cols-5";
  * tab's grid starts with two rows and grows by a row at a time; a growable grid (the Keys tab)
  * takes a button at a time.
  */
-export function Favorites({ slots, connected, keysAllowed, abilities, onSend, onChange, title = "Favourites", growable = false, rows = false }: Props) {
+export function Favorites({ slots, connected, keysAllowed, abilities, onSend, onChange, title = "Favourites", growable = false, rows = false, quietTitle = false }: Props) {
   const [editing, setEditing] = useState(false);
   // the slot being filled; `slots.length` on a growable grid means "a new slot at the end"
   const [picking, setPicking] = useState<number | null>(null);
@@ -89,8 +91,8 @@ export function Favorites({ slots, connected, keysAllowed, abilities, onSend, on
 
   return (
     <section aria-label={title} className="space-y-2.5">
-      <div className="flex items-center justify-between px-1">
-        <h2 className="text-xs font-semibold uppercase tracking-widest text-muted">{title}</h2>
+      <div className={`flex items-center px-1 ${quietTitle ? "-mt-1 justify-end" : "justify-between"}`}>
+        <h2 className={quietTitle ? "sr-only" : "text-xs font-semibold uppercase tracking-widest text-muted"}>{title}</h2>
         <button
           type="button"
           onClick={() => {

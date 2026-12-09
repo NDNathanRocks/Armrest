@@ -558,6 +558,9 @@ describe("the remote page", () => {
     expect(screen.getByRole("tab", { name: "Keys & shortcuts" })).toHaveTextContent("Keys");
     expect(screen.queryByTestId("touchpad")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Tap here to type on the TV/ })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "My buttons" })).toBeInTheDocument(); // the drawer opens on your own buttons
+    expect(screen.getByRole("group", { name: "Arrow keys" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "F-keys" }));
     expect(await screen.findByRole("group", { name: "Function keys" })).toBeInTheDocument();
   });
 

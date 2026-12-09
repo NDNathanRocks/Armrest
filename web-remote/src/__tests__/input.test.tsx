@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { KeyPad, SHORTCUTS } from "../components/KeyPad";
+import { KEY_HOLD_DELAY_MS, KEY_REPEAT_MS, KeyPad, SHORTCUTS } from "../components/KeyPad";
 import { TypeBox } from "../components/TypeBox";
 import { LogPanel, logToText } from "../components/LogPanel";
 import { SCROLL_HOLD_DELAY_MS, SCROLL_REPEAT_MS, TouchPad } from "../components/TouchPad";
@@ -114,10 +114,12 @@ describe("KeyPad", () => {
   it("has F1-F12 and a one-tap F11 full screen", () => {
     const onKey = vi.fn();
     render(<KeyPad onKey={onKey} disabled={false} />);
+    fireEvent.click(screen.getByRole("button", { name: "F-keys" }));
     for (let n = 1; n <= 12; n++) {
       expect(screen.getByRole("button", { name: `Key f${n}` })).toHaveTextContent(`F${n}`);
     }
     fireEvent.click(screen.getByRole("button", { name: "Key f11" }));
+    fireEvent.click(screen.getByRole("button", { name: "Browser" }));
     fireEvent.click(screen.getByRole("button", { name: "Full screen (F11)" }));
     expect(onKey.mock.calls).toEqual([
       ["f11", []],
@@ -151,6 +153,50 @@ describe("KeyPad", () => {
     expect(onKey).toHaveBeenCalledWith("backspace", []);
     await userEvent.keyboard("{Enter}");
     expect(onKey).toHaveBeenCalledWith("enter", []);
+  });
+
+  it("holding an arrow or Backspace repeats it; the click that ends the hold sends no extra", () => {
+    vi.useFakeTimers();
+    try {
+      const onKey = vi.fn();
+      render(<KeyPad onKey={onKey} disabled={false} />);
+      const up = screen.getByRole("button", { name: "Key up" });
+      fireEvent.pointerDown(up);
+      act(() => void vi.advanceTimersByTime(KEY_HOLD_DELAY_MS + KEY_REPEAT_MS * 2 + 10));
+      fireEvent.pointerUp(up);
+      fireEvent.click(up);
+      expect(onKey.mock.calls).toEqual([
+        ["up", []],
+        ["up", []],
+        ["up", []],
+      ]);
+      act(() => void vi.advanceTimersByTime(1000));
+      expect(onKey).toHaveBeenCalledTimes(3); // stopped on release
+      fireEvent.click(screen.getByRole("button", { name: "Key esc" })); // a plain tap still sends once
+      expect(onKey).toHaveBeenLastCalledWith("esc", []);
+      expect(onKey).toHaveBeenCalledTimes(4);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("the drawer shows one view at a time, starts on your buttons, and remembers the last view", () => {
+    const { unmount } = render(<KeyPad onKey={vi.fn()} disabled={false} mine={<p>my grid</p>} />);
+    expect(screen.getByText("my grid")).toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Function keys" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "F-keys" }));
+    expect(screen.queryByText("my grid")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "F-keys" })).toHaveAttribute("aria-pressed", "true");
+    unmount();
+    render(<KeyPad onKey={vi.fn()} disabled={false} mine={<p>my grid</p>} />);
+    expect(screen.getByRole("group", { name: "Function keys" })).toBeInTheDocument();
+  });
+
+  it("says what a latched modifier will do", () => {
+    render(<KeyPad onKey={vi.fn()} disabled={false} />);
+    fireEvent.click(screen.getByRole("button", { name: "Ctrl" }));
+    fireEvent.click(screen.getByRole("button", { name: "Shift" }));
+    expect(screen.getByText(/Ctrl \+ Shift \+ the next key/)).toBeInTheDocument();
   });
 
   it("is inert while disconnected", () => {

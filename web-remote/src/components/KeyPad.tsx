@@ -1,14 +1,13 @@
-import { useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Modifier } from "../protocol";
+import { tap } from "../utils/haptics";
+import { Icon, type IconName } from "./Icon";
 
 interface Props {
   onKey: (key: string, mods?: Modifier[]) => void;
   disabled: boolean;
-}
-
-interface Key {
-  key: string;
-  label: string;
+  /** The user's own buttons ("My buttons"): the drawer's first view when given. */
+  mine?: ReactNode;
 }
 
 const MODS: readonly { mod: Modifier; label: string }[] = [
@@ -17,123 +16,299 @@ const MODS: readonly { mod: Modifier; label: string }[] = [
   { mod: "shift", label: "Shift" },
 ];
 
-const KEYS: readonly Key[] = [
-  { key: "esc", label: "Esc" },
-  { key: "tab", label: "Tab" },
-  { key: "enter", label: "Enter" },
-  { key: "backspace", label: "⌫" },
-  { key: "delete", label: "Del" },
-  { key: "space", label: "Space" },
+/** The strip under the pad: the page-moving keys, small, in keyboard order. */
+const STRIP: readonly { key: string; label: string }[] = [
   { key: "home", label: "Home" },
-  { key: "end", label: "End" },
   { key: "pageup", label: "PgUp" },
   { key: "pagedown", label: "PgDn" },
+  { key: "end", label: "End" },
+  { key: "delete", label: "Del" },
 ];
 
 /** F1-F12. F11 is the browser's own full screen: it hides the tab strip that fullscreen can leave. */
-const FUNCTION_KEYS: readonly Key[] = Array.from({ length: 12 }, (_, i) => ({
-  key: `f${i + 1}`,
-  label: `F${i + 1}`,
-}));
-
-const ARROWS: readonly Key[] = [
-  { key: "left", label: "←" },
-  { key: "up", label: "↑" },
-  { key: "down", label: "↓" },
-  { key: "right", label: "→" },
-];
+const FUNCTION_KEYS = Array.from({ length: 12 }, (_, i) => ({ key: `f${i + 1}`, label: `F${i + 1}` }));
 
 interface Shortcut {
   label: string;
   key: string;
   mods: Modifier[];
+  icon: IconName;
+  group: "Page" | "Tabs" | "View";
 }
 
 /** One-tap chords for the browser on the TV. alt+left is "Back". */
 export const SHORTCUTS: readonly Shortcut[] = [
-  { label: "Back", key: "left", mods: ["alt"] },
-  { label: "Forward", key: "right", mods: ["alt"] },
-  { label: "Reload", key: "r", mods: ["ctrl"] },
-  { label: "New tab", key: "t", mods: ["ctrl"] },
-  { label: "Close tab", key: "w", mods: ["ctrl"] },
-  { label: "Next tab", key: "tab", mods: ["ctrl"] },
-  { label: "Prev tab", key: "tab", mods: ["ctrl", "shift"] },
-  { label: "Address bar", key: "l", mods: ["ctrl"] },
-  { label: "Zoom in", key: "=", mods: ["ctrl"] },
-  { label: "Zoom out", key: "-", mods: ["ctrl"] },
-  { label: "Reset zoom", key: "0", mods: ["ctrl"] },
-  { label: "Switch window", key: "tab", mods: ["alt"] },
-  { label: "Full screen (F11)", key: "f11", mods: [] },
+  { label: "Back", key: "left", mods: ["alt"], icon: "back", group: "Page" },
+  { label: "Forward", key: "right", mods: ["alt"], icon: "forward", group: "Page" },
+  { label: "Reload", key: "r", mods: ["ctrl"], icon: "reload", group: "Page" },
+  { label: "Address bar", key: "l", mods: ["ctrl"], icon: "search", group: "Page" },
+  { label: "New tab", key: "t", mods: ["ctrl"], icon: "plus", group: "Tabs" },
+  { label: "Close tab", key: "w", mods: ["ctrl"], icon: "close", group: "Tabs" },
+  { label: "Prev tab", key: "tab", mods: ["ctrl", "shift"], icon: "tabLeft", group: "Tabs" },
+  { label: "Next tab", key: "tab", mods: ["ctrl"], icon: "tabRight", group: "Tabs" },
+  { label: "Zoom in", key: "=", mods: ["ctrl"], icon: "zoomIn", group: "View" },
+  { label: "Zoom out", key: "-", mods: ["ctrl"], icon: "zoomOut", group: "View" },
+  { label: "Reset zoom", key: "0", mods: ["ctrl"], icon: "zoomReset", group: "View" },
+  { label: "Full screen (F11)", key: "f11", mods: [], icon: "fullscreen", group: "View" },
+  { label: "Switch window", key: "tab", mods: ["alt"], icon: "windows", group: "View" },
 ];
 
-/** The special keys, F-keys and browser shortcuts. Typing lives in TypeBox, on the Remote tab. */
-export function KeyPad({ onKey, disabled }: Props) {
+type Drawer = "mine" | "browser" | "fkeys";
+const DRAWER_KEY = "cj.keys.drawer";
+
+function loadDrawer(hasMine: boolean): Drawer {
+  try {
+    const saved = localStorage.getItem(DRAWER_KEY);
+    if (saved === "browser" || saved === "fkeys" || (saved === "mine" && hasMine)) return saved;
+  } catch {
+    /* blocked storage */
+  }
+  return hasMine ? "mine" : "browser";
+}
+
+/** Holding a key repeats it, like a real keyboard: after this pause, every REPEAT_MS. */
+export const KEY_HOLD_DELAY_MS = 420;
+export const KEY_REPEAT_MS = 90;
+
+/**
+ * A key that sends on click (so the keyboard and screen readers work as usual) and, when
+ * `repeat` is set, keeps sending while held. The click that ends a hold is swallowed, so a held
+ * key never sends one extra.
+ */
+function Key({
+  label,
+  onPress,
+  disabled,
+  repeat = false,
+  className,
+  children,
+}: {
+  label: string;
+  onPress: () => void;
+  disabled: boolean;
+  repeat?: boolean;
+  className: string;
+  children: ReactNode;
+}) {
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const repeated = useRef(false);
+  const latest = useRef(onPress);
+  useEffect(() => {
+    latest.current = onPress;
+  });
+  const stop = () => {
+    if (timer.current !== null) clearTimeout(timer.current);
+    timer.current = null;
+  };
+  useEffect(() => stop, []);
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      aria-label={label}
+      onPointerDown={
+        repeat
+          ? () => {
+              repeated.current = false;
+              stop();
+              const again = () => {
+                repeated.current = true;
+                latest.current();
+                timer.current = setTimeout(again, KEY_REPEAT_MS);
+              };
+              timer.current = setTimeout(again, KEY_HOLD_DELAY_MS);
+            }
+          : undefined
+      }
+      onPointerUp={repeat ? stop : undefined}
+      onPointerLeave={repeat ? stop : undefined}
+      onPointerCancel={repeat ? stop : undefined}
+      onContextMenu={(e) => e.preventDefault()}
+      onClick={() => {
+        if (repeated.current) {
+          repeated.current = false; // the hold already sent it
+          return;
+        }
+        tap(8);
+        onPress();
+      }}
+      className={className}
+    >
+      {children}
+    </button>
+  );
+}
+
+/**
+ * The Keys tab: a remote-style pad for moving around (arrows round Enter, the editing keys in its
+ * corners, the page keys beneath), sticky Ctrl/Alt/Shift, and a drawer with one view at a time:
+ * your own buttons, the browser's shortcuts, or the F-keys. Typing lives in Type mode.
+ */
+export function KeyPad({ onKey, disabled, mine }: Props) {
   const [mods, setMods] = useState<Modifier[]>([]);
+  const [drawer, setDrawer] = useState<Drawer>(() => loadDrawer(mine !== undefined));
+  const view: Drawer = drawer === "mine" && mine === undefined ? "browser" : drawer;
 
-  const toggle = (mod: Modifier) =>
-    setMods((m) => (m.includes(mod) ? m.filter((x) => x !== mod) : [...m, mod]));
-
+  const toggle = (mod: Modifier) => setMods((m) => (m.includes(mod) ? m.filter((x) => x !== mod) : [...m, mod]));
   /** Latched modifiers apply to the next key only, like a sticky key. */
   const press = (key: string, extra: Modifier[] = []) => {
     onKey(key, [...new Set([...mods, ...extra])]);
     setMods([]);
   };
+  const choose = (next: Drawer) => {
+    setDrawer(next);
+    try {
+      localStorage.setItem(DRAWER_KEY, next);
+    } catch {
+      /* private mode */
+    }
+  };
 
-  const keyButton =
-    "press glass-btn min-h-11 !rounded-xl px-1 text-sm";
+  const arrow = "press-soft absolute flex items-center justify-center text-zinc-200 disabled:opacity-40 active:text-accent";
+  const corner = "press glass-btn absolute flex h-12 w-12 flex-col !rounded-2xl text-[11px] font-semibold";
+  const cap = "press glass-btn min-h-11 !rounded-xl text-[13px] font-medium";
+  const tile = "glass-btn press flex aspect-square flex-col items-center justify-center gap-1 rounded-[18px] px-0.5 text-center text-[10.5px] font-medium leading-tight";
+  const latched = mods.length > 0;
+
+  const views: readonly (readonly [Drawer, string])[] = [
+    ...(mine !== undefined ? ([["mine", "My buttons"]] as const) : []),
+    ["browser", "Browser"],
+    ["fkeys", "F-keys"],
+  ];
 
   return (
-    <section aria-label="Keyboard" className="space-y-3">
-      <div role="group" aria-label="Modifiers" className="flex gap-2">
-        {MODS.map(({ mod, label }) => (
-          <button
-            key={mod}
-            type="button"
+    <section aria-label="Keyboard" className="space-y-4">
+      <div className="glass rise relative rounded-[32px] px-4 pb-4 pt-5">
+        <div className="relative mx-auto aspect-square w-[min(15.5rem,64vw)]">
+          {/* the ring: four arrow wedges round a big Enter */}
+          <div className="absolute inset-0 rounded-full bg-surface ring-1 ring-line" aria-hidden />
+          <div role="group" aria-label="Arrow keys" className="absolute inset-0 overflow-hidden rounded-full">
+            <Key label="Key up" repeat disabled={disabled} onPress={() => press("up")} className={`${arrow} inset-x-[30%] top-0 h-[30%] rounded-t-full`}>
+              <Icon name="up" size={26} />
+            </Key>
+            <Key label="Key down" repeat disabled={disabled} onPress={() => press("down")} className={`${arrow} inset-x-[30%] bottom-0 h-[30%] rounded-b-full`}>
+              <Icon name="down" size={26} />
+            </Key>
+            <Key label="Key left" repeat disabled={disabled} onPress={() => press("left")} className={`${arrow} inset-y-[30%] left-0 w-[30%] rounded-l-full`}>
+              <Icon name="back" size={26} />
+            </Key>
+            <Key label="Key right" repeat disabled={disabled} onPress={() => press("right")} className={`${arrow} inset-y-[30%] right-0 w-[30%] rounded-r-full`}>
+              <Icon name="forward" size={26} />
+            </Key>
+          </div>
+          <Key
+            label="Key enter"
             disabled={disabled}
-            aria-pressed={mods.includes(mod)}
-            onClick={() => toggle(mod)}
-            className={`press glass-btn min-h-11 flex-1 !rounded-xl text-sm ${
-              mods.includes(mod) ? "!bg-accent !text-ink font-semibold" : ""
-            }`}
+            onPress={() => press("enter")}
+            className="press play-glow absolute inset-[30%] flex flex-col items-center justify-center gap-0.5 rounded-full bg-accent text-ink disabled:opacity-40"
           >
-            {label}
-          </button>
-        ))}
+            <Icon name="enter" size={22} />
+            <span className="text-[11px] font-bold tracking-wide">Enter</span>
+          </Key>
+        </div>
+
+        {/* the editing keys in the card's corners, where thumbs land */}
+        <Key label="Key esc" disabled={disabled} onPress={() => press("esc")} className={`${corner} left-3 top-3`}>
+          Esc
+        </Key>
+        <Key label="Key backspace" repeat disabled={disabled} onPress={() => press("backspace")} className={`${corner} right-3 top-3`}>
+          <Icon name="backspace" size={20} />
+        </Key>
+        <Key label="Key tab" disabled={disabled} onPress={() => press("tab")} className={`${corner} bottom-[4.25rem] left-3`}>
+          <Icon name="tabKey" size={18} />
+          Tab
+        </Key>
+        <Key label="Key space" disabled={disabled} onPress={() => press("space")} className={`${corner} bottom-[4.25rem] right-3`}>
+          <span className="mt-1 block h-1 w-6 rounded-full border-x-2 border-b-2 border-current" aria-hidden />
+          Space
+        </Key>
+
+        <div role="group" aria-label="Page keys" className="mt-4 grid grid-cols-5 gap-1.5">
+          {STRIP.map((k) => (
+            <Key key={k.key} label={`Key ${k.key}`} disabled={disabled} onPress={() => press(k.key)} className={`${cap} !min-h-10 text-xs`}>
+              {k.label}
+            </Key>
+          ))}
+        </div>
       </div>
 
-      <div role="group" aria-label="Keys" className="grid grid-cols-4 gap-2">
-        {ARROWS.map((k) => (
-          <button key={k.key} type="button" disabled={disabled} aria-label={`Key ${k.key}`} onClick={() => press(k.key)} className={keyButton}>
-            {k.label}
-          </button>
-        ))}
-        {KEYS.map((k) => (
-          <button key={k.key} type="button" disabled={disabled} aria-label={`Key ${k.key}`} onClick={() => press(k.key)} className={keyButton}>
-            {k.label}
-          </button>
-        ))}
+      <div className="space-y-2">
+        <div role="group" aria-label="Modifiers" className="flex items-center gap-2">
+          {MODS.map(({ mod, label }) => (
+            <button
+              key={mod}
+              type="button"
+              disabled={disabled}
+              aria-pressed={mods.includes(mod)}
+              onClick={() => toggle(mod)}
+              className={`press min-h-11 flex-1 rounded-full text-sm font-semibold ring-1 transition-colors ${
+                mods.includes(mod) ? "bg-accent text-ink ring-accent" : "glass-btn ring-transparent"
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        <p className="min-h-4 px-1 text-center text-xs text-muted" aria-live="polite">
+          {latched ? (
+            <span className="text-accent">
+              {mods.map((m) => MODS.find((x) => x.mod === m)?.label).join(" + ")} + the next key you press
+            </span>
+          ) : (
+            "Tap Ctrl, Alt or Shift, then a key: they hold for one key."
+          )}
+        </p>
       </div>
 
-      <div role="group" aria-label="Function keys" className="grid grid-cols-6 gap-2">
-        {FUNCTION_KEYS.map((k) => (
-          <button key={k.key} type="button" disabled={disabled} aria-label={`Key ${k.key}`} onClick={() => press(k.key)} className={keyButton}>
-            {k.label}
-          </button>
-        ))}
-      </div>
+      <div className="space-y-3">
+        <div role="group" aria-label="Show" className={`glass grid rounded-full p-1 ${views.length === 3 ? "grid-cols-3" : "grid-cols-2"}`}>
+          {views.map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={view === id}
+              onClick={() => choose(id)}
+              className={`min-h-10 rounded-full text-[13px] font-semibold transition-colors ${view === id ? "bg-white/15 text-white" : "text-muted"}`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
 
-      <div role="group" aria-label="Browser shortcuts" className="grid grid-cols-3 gap-2">
-        {SHORTCUTS.map((s) => (
-          <button
-            key={s.label}
-            type="button"
-            disabled={disabled}
-            onClick={() => press(s.key, s.mods)}
-            className="press glass-btn min-h-11 !rounded-xl px-1 text-xs"
-          >
-            {s.label}
-          </button>
-        ))}
+        <div key={view} className="fade">
+          {view === "mine" && mine}
+
+          {view === "browser" && (
+            <div role="group" aria-label="Browser shortcuts" className="space-y-3">
+              {(["Page", "Tabs", "View"] as const).map((group) => (
+                <div key={group}>
+                  <h3 className="mb-1.5 px-1 text-[11px] font-semibold uppercase tracking-widest text-muted">{group}</h3>
+                  <div className="grid grid-cols-4 gap-2 min-[360px]:grid-cols-5">
+                    {SHORTCUTS.filter((s) => s.group === group).map((s) => (
+                      <Key key={s.label} label={s.label} disabled={disabled} onPress={() => press(s.key, s.mods)} className={tile}>
+                        <Icon name={s.icon} size={20} />
+                        <span className="line-clamp-2">{s.label.replace(" (F11)", "")}</span>
+                      </Key>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {view === "fkeys" && (
+            <div className="space-y-2">
+              <div role="group" aria-label="Function keys" className="grid grid-cols-6 gap-1.5">
+                {FUNCTION_KEYS.map((k) => (
+                  <Key key={k.key} label={`Key ${k.key}`} disabled={disabled} onPress={() => press(k.key)} className={`${cap} font-mono`}>
+                    {k.label}
+                  </Key>
+                ))}
+              </div>
+              <p className="px-1 text-center text-xs text-muted">F5 reloads the page · F11 is the browser&apos;s full screen</p>
+            </div>
+          )}
+        </div>
       </div>
     </section>
   );

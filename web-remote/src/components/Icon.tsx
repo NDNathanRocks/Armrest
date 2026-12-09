@@ -114,6 +114,40 @@ const PATHS: Record<string, ReactNode> = {
     </>
   ),
   chevronDown: <path d="M6 9l6 6 6-6" />,
+  search: (
+    <>
+      <circle cx="11" cy="11" r="6.5" />
+      <path d="M16 16l4.5 4.5" />
+    </>
+  ),
+  zoomIn: (
+    <>
+      <circle cx="11" cy="11" r="6.5" />
+      <path d="M16 16l4.5 4.5M8.5 11h5M11 8.5v5" />
+    </>
+  ),
+  zoomOut: (
+    <>
+      <circle cx="11" cy="11" r="6.5" />
+      <path d="M16 16l4.5 4.5M8.5 11h5" />
+    </>
+  ),
+  zoomReset: (
+    <>
+      <circle cx="11" cy="11" r="6.5" />
+      <path d="M16 16l4.5 4.5" />
+      <text x="11" y="13.6" textAnchor="middle" fontSize="7" fill="currentColor" stroke="none" fontWeight="700">1:1</text>
+    </>
+  ),
+  windows: (
+    <>
+      <rect x="3" y="7" width="13" height="11" rx="2" />
+      <path d="M8 7V5.5A1.5 1.5 0 0 1 9.5 4H19.5A1.5 1.5 0 0 1 21 5.5V13a1.5 1.5 0 0 1-1.5 1.5H16" />
+    </>
+  ),
+  backspace: <path d="M21 6H9l-6 6 6 6h12zM12.5 9.5l5 5M17.5 9.5l-5 5" />,
+  enter: <path d="M19 5v7a2 2 0 0 1-2 2H6M10 10l-4 4 4 4" />,
+  tabKey: <path d="M4 12h14M14 8l4 4-4 4M20 6v12" />,
   gear: (
     <>
       <circle cx="12" cy="12" r="3" />
