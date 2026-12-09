@@ -27,12 +27,17 @@ async function openSettings(voice?: Record<string, unknown>) {
   return FakeSocket.last;
 }
 
+/** Settings groups start closed: open one by its heading. */
+const openGroup = (name: RegExp) => fireEvent.click(screen.getByRole("button", { name }));
+
 const texts = (sock: FakeSocket) =>
   sock.sent.filter((m) => m["type"] === "cmd.text").map((m) => (m["payload"] as { text: string }).text);
 
 describe("voice reply settings", () => {
   it("shows the choices the TV reports and sends them as ordinary commands", async () => {
     const sock = await openSettings({ enabled: true, style: "friendly", voice: "us_female", buttons: false, engine: "edge" });
+    expect(screen.queryByRole("switch", { name: "Voice replies" })).not.toBeInTheDocument(); // closed at first
+    openGroup(/Voice & audio/);
     expect(screen.getByRole("switch", { name: "Voice replies" })).toBeChecked();
     expect(screen.getByRole("button", { name: "Friendly" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("button", { name: /Aria/ })).toHaveAttribute("aria-pressed", "true");
@@ -54,6 +59,7 @@ describe("voice reply settings", () => {
 
   it("is on by default before the TV has said anything, and hides the details when off", async () => {
     await openSettings();
+    openGroup(/Voice & audio/);
     expect(screen.getByRole("switch", { name: "Voice replies" })).toBeChecked();
     expect(screen.getByRole("button", { name: "Butler" })).toHaveAttribute("aria-pressed", "true");
     // the TV turns it off (e.g. someone said "stop talking"): every phone follows
@@ -66,6 +72,7 @@ describe("voice reply settings", () => {
 
   it("changes the mic mode and closes with Escape", async () => {
     await openSettings();
+    openGroup(/Voice & audio/);
     fireEvent.click(screen.getByRole("button", { name: "Hold to talk" }));
     expect(localStorage.getItem("cj.micMode")).toBe("hold");
     fireEvent.keyDown(window, { key: "Escape" });
@@ -104,6 +111,7 @@ describe("suggestions", () => {
 describe("ad blocking setting", () => {
   it("shows the PC's choice and flips it with an ordinary command", async () => {
     const sock = await openSettings();
+    openGroup(/TV screen/);
     const toggle = screen.getByRole("switch", { name: "Pop-up protection" });
     expect(toggle).toBeChecked(); // on until the PC says otherwise
     fireEvent.click(toggle);
@@ -118,6 +126,7 @@ describe("ad blocking setting", () => {
 describe("QR code settings", () => {
   it("shows, hides and (after confirming) resets the QR on the TV", async () => {
     const sock = await openSettings();
+    openGroup(/TV screen/);
     fireEvent.click(screen.getByRole("button", { name: "Show QR" }));
     fireEvent.click(screen.getByRole("button", { name: "Hide QR" }));
     const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
@@ -126,5 +135,55 @@ describe("QR code settings", () => {
     fireEvent.click(screen.getByRole("button", { name: "Reset QR code" }));
     expect(texts(sock).at(-1)).toBe("reset the qr code");
     confirm.mockRestore();
+  });
+});
+
+describe("settings layout", () => {
+  it("opens one group at a time, with the heading saying whether it is open", async () => {
+    await openSettings();
+    const audio = screen.getByRole("button", { name: /Voice & audio/ });
+    expect(audio).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(audio);
+    expect(audio).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("switch", { name: "Voice replies" })).toBeInTheDocument();
+    openGroup(/TV screen/);
+    expect(audio).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("switch", { name: "Voice replies" })).not.toBeInTheDocument();
+    expect(screen.getByRole("switch", { name: "Pop-up protection" })).toBeInTheDocument();
+  });
+
+  it("keeps the TV name field focused while the app re-renders (the keyboard opening)", async () => {
+    localStorage.setItem(
+      "cj.tvs",
+      JSON.stringify([
+        { label: "Living room", pairing: { roomId: "room-abcdef123", deviceId: "dev-1", deviceToken: "t", expiresAt: 2_000_000_000, deviceName: "Pixel" } },
+        { label: "Bedroom", pairing: { roomId: "room-other4567", deviceId: "dev-2", deviceToken: "u", expiresAt: 2_000_000_000, deviceName: "Pixel" } },
+      ]),
+    );
+    const sock = await openSettings();
+    const field = screen.getByRole("textbox", { name: "Name of Bedroom" });
+    field.focus();
+    // anything that re-renders the app: a state patch, or the keyboard changing the viewport
+    await act(async () => sock.receive(incoming("state.patch", { rev: 2, volume: 40 })));
+    await act(async () => window.dispatchEvent(new Event("resize")));
+    expect(document.activeElement).toBe(field);
+    fireEvent.change(field, { target: { value: "Kids' room" } });
+    fireEvent.blur(field);
+    expect(JSON.parse(localStorage.getItem("cj.tvs") ?? "[]")[1].label).toBe("Kids' room");
+  });
+
+  it("switches between dark, light and the phone's own setting", async () => {
+    await openSettings();
+    expect(document.documentElement.dataset.theme).toBe("dark");
+    expect(screen.getByRole("radio", { name: "Dark" })).toHaveAttribute("aria-checked", "true");
+    fireEvent.click(screen.getByRole("radio", { name: "Light" }));
+    expect(document.documentElement.dataset.theme).toBe("light");
+    expect(localStorage.getItem("cj.theme")).toBe("light");
+    fireEvent.click(screen.getByRole("radio", { name: "Auto" }));
+    expect(localStorage.getItem("cj.theme")).toBe("system");
+    expect(screen.getByText(/Follows this phone/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("radio", { name: "Dark" }));
+    expect(document.documentElement.dataset.theme).toBe("dark");
+    expect(localStorage.getItem("cj.theme")).toBeNull();
   });
 });

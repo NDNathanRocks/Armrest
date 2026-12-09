@@ -267,6 +267,26 @@ describe("CommandBar", () => {
     }
   });
 
+  it("armed, but typing letter by letter: that is typing, so a pause does not send half a command", async () => {
+    vi.useFakeTimers();
+    try {
+      const { CommandBar } = await import("../components/CommandBar");
+      const { AUTO_SEND_MS } = await import("../hooks/useSpeech");
+      const onSend = vi.fn(() => true);
+      const armed = voice({ engine: "keyboard", armed: true });
+      render(<CommandBar disabled={false} voice={armed} micMode="tap" onSend={onSend} />);
+      const input = screen.getByLabelText("Type a command");
+      fireEvent.change(input, { target: { value: "p" } });
+      expect(armed.disarm).toHaveBeenCalledTimes(1);
+      fireEvent.change(input, { target: { value: "play lofi" } }); // dictation: whole words at once
+      expect(armed.disarm).toHaveBeenCalledTimes(1); // not disarmed again
+      act(() => void vi.advanceTimersByTime(AUTO_SEND_MS + 100));
+      expect(onSend).toHaveBeenCalledWith("play lofi"); // still armed (the mock): the words go
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("typing without tapping the mic never sends by itself", async () => {
     vi.useFakeTimers();
     try {

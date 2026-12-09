@@ -6,12 +6,17 @@ import {
   LIBRARY,
   MAX_CUSTOM,
   MAX_SLOTS,
+  MAX_ROWS,
   MOD_LABEL,
   NAMED_KEYS,
+  ROW,
+  SLOTS,
+  addRow,
   append,
   assign,
   blockedReason,
   dropSlot,
+  removeRow,
   comboLabel,
   favSupported,
   findFav,
@@ -39,15 +44,21 @@ interface Props {
   title?: string;
   /** The grid grows: an add tile follows the last slot and removing a button takes its slot away. */
   growable?: boolean;
+  /** The grid grows by whole rows: Edit offers "Add a row" and "Remove the last row". */
+  rows?: boolean;
 }
 
 const LONG_PRESS_MS = 550;
 
+/** The grid's columns: five buttons a row, four on a very narrow phone. */
+export const GRID_COLS = "grid grid-cols-4 gap-2 min-[360px]:grid-cols-5";
+
 /**
- * Rows of four buttons the user fills from the library. Long-press or Edit rearranges them. The
- * Remote tab's grid has eight fixed slots; a growable grid (the Keys tab) takes as many as wanted.
+ * Rows of buttons the user fills from the library. Long-press or Edit rearranges them. The Remote
+ * tab's grid starts with two rows and grows by a row at a time; a growable grid (the Keys tab)
+ * takes a button at a time.
  */
-export function Favorites({ slots, connected, keysAllowed, abilities, onSend, onChange, title = "Favourites", growable = false }: Props) {
+export function Favorites({ slots, connected, keysAllowed, abilities, onSend, onChange, title = "Favourites", growable = false, rows = false }: Props) {
   const [editing, setEditing] = useState(false);
   // the slot being filled; `slots.length` on a growable grid means "a new slot at the end"
   const [picking, setPicking] = useState<number | null>(null);
@@ -94,10 +105,10 @@ export function Favorites({ slots, connected, keysAllowed, abilities, onSend, on
         </button>
       </div>
 
-      <div className="grid grid-cols-4 gap-2.5">
+      <div className={GRID_COLS}>
         {slots.map((_, i) => {
           const fav = findFav(slots[i] ?? null, custom);
-          const tile = "glass-btn press relative flex aspect-square flex-col items-center justify-center gap-1.5 rounded-[22px] px-1 text-center text-[11px] font-medium leading-tight";
+          const tile = "glass-btn press relative flex aspect-square flex-col items-center justify-center gap-1 rounded-[18px] px-0.5 text-center text-[10.5px] font-medium leading-tight";
           if (!fav) {
             return (
               <button
@@ -108,9 +119,9 @@ export function Favorites({ slots, connected, keysAllowed, abilities, onSend, on
                   setPicking(i);
                 }}
                 aria-label={`Add a favourite to slot ${i + 1}`}
-                className={`${tile} !bg-transparent text-zinc-500 ring-1 !ring-dashed ring-white/15 ${editing ? "" : "opacity-50"}`}
+                className={`${tile} !bg-transparent !shadow-none !text-zinc-500 !border-dashed !border-white/15 ${editing ? "" : "opacity-50"}`}
               >
-                <Icon name="plus" size={20} />
+                <Icon name="plus" size={18} />
               </button>
             );
           }
@@ -136,10 +147,10 @@ export function Favorites({ slots, connected, keysAllowed, abilities, onSend, on
                   onSend(fav);
                 }
               }}
-              style={{ animationDelay: `${(i % 4) * 40 + Math.floor(i / 4) * 80}ms` }}
+              style={{ animationDelay: `${(i % ROW) * 35 + Math.floor(i / ROW) * 70}ms` }}
               className={`${tile} rise ${editing ? "jiggle" : ""}`}
             >
-              {fav.icon ? <Icon name={fav.icon} size={22} /> : <span className="text-base font-bold">{fav.label}</span>}
+              {fav.icon ? <Icon name={fav.icon} size={20} /> : <span className="text-sm font-bold">{fav.label}</span>}
               {fav.icon && <span className="line-clamp-2 px-0.5">{fav.label}</span>}
             </button>
           );
@@ -153,13 +164,35 @@ export function Favorites({ slots, connected, keysAllowed, abilities, onSend, on
               setPicking(slots.length);
             }}
             aria-label="Add a button"
-            className="glass-btn press relative flex aspect-square flex-col items-center justify-center gap-1.5 rounded-[22px] !bg-transparent px-1 text-center text-[11px] font-medium leading-tight text-accent ring-1 !ring-dashed ring-accent/50"
+            className="glass-btn press relative flex aspect-square flex-col items-center justify-center gap-1 rounded-[18px] !border-dashed !border-accent/50 !bg-transparent !shadow-none px-0.5 text-center text-[10.5px] font-medium leading-tight !text-accent"
           >
-            <Icon name="plus" size={20} />
+            <Icon name="plus" size={18} />
             Add
           </button>
         )}
       </div>
+
+      {rows && editing && (
+        <div className="flex gap-2" role="group" aria-label="Rows">
+          <button
+            type="button"
+            disabled={slots.length >= ROW * MAX_ROWS}
+            onClick={() => onChange(addRow(slots))}
+            className="press glass-btn min-h-11 flex-1 gap-1.5 !rounded-2xl text-sm font-medium !text-accent"
+          >
+            <Icon name="plus" size={16} /> Add a row
+          </button>
+          {slots.length > SLOTS && (
+            <button
+              type="button"
+              onClick={() => onChange(removeRow(slots))}
+              className="press glass-btn min-h-11 flex-1 gap-1.5 !rounded-2xl text-sm font-medium !text-muted"
+            >
+              <Icon name="trash" size={16} /> Remove last row
+            </button>
+          )}
+        </div>
+      )}
 
       {picking !== null && (
         <Picker

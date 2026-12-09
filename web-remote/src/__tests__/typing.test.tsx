@@ -139,12 +139,14 @@ describe("Type mode state", () => {
 });
 
 describe("small helpers", () => {
-  it("remembers the last tab, and reads the old Keys tab as Touchpad", () => {
+  it("remembers the last tab, and opens the old Touchpad tab as Remote (where the pad is now)", () => {
     expect(loadTab()).toBe("remote");
     saveTab("saved");
     expect(loadTab()).toBe("saved");
-    localStorage.setItem("cj.tab", "keys");
-    expect(loadTab()).toBe("touchpad");
+    localStorage.setItem("cj.tab", "touchpad");
+    expect(loadTab()).toBe("remote");
+    saveTab("keys");
+    expect(loadTab()).toBe("keys");
     localStorage.setItem("cj.tab", "nonsense");
     expect(loadTab()).toBe("remote");
   });
@@ -230,11 +232,10 @@ describe("the app", () => {
     return { sock, ...view };
   }
 
-  it("Type mode: keyboard button, live echo, sticky Ctrl, pad keeps the keyboard, Done brings the dock back", async () => {
+  it("Type mode: keyboard button, live echo, sticky Ctrl, pad keeps the keyboard, Done brings the command bar back", async () => {
     localStorage.setItem("cj.pairing", JSON.stringify(pairing("living-room1")));
     const { sock } = await connected();
-    fireEvent.click(screen.getByRole("tab", { name: "Touchpad & keys" }));
-    fireEvent.click(screen.getByRole("button", { name: "Type with the keyboard" }));
+    fireEvent.click(screen.getByRole("button", { name: "Type with the keyboard" })); // on the Remote tab's pad
 
     const panel = screen.getByRole("dialog", { name: "Type mode" });
     const field = screen.getByRole("textbox", { name: "Type on the TV" });
@@ -261,12 +262,11 @@ describe("the app", () => {
     expect(document.activeElement).toBe(field);
     fireEvent.pointerUp(strip, { pointerId: 1 });
 
-    // while typing there is one text field: the command dock stays hidden even on the Remote tab
-    fireEvent.click(screen.getByRole("tab", { name: "Remote" }));
-    expect(screen.queryByTestId("dock")).not.toBeInTheDocument();
+    // while typing there is one text field: the command bar stays hidden
+    expect(screen.queryByTestId("command-pill")).not.toBeInTheDocument();
     fireEvent.pointerDown(within(panel).getByRole("button", { name: "Done" }));
     expect(screen.queryByRole("dialog", { name: "Type mode" })).not.toBeInTheDocument();
-    expect(screen.getByTestId("dock")).toBeInTheDocument();
+    expect(screen.getByTestId("command-pill")).toBeInTheDocument();
   });
 
   it("Type mode ends by itself when the keyboard closes", async () => {
@@ -278,7 +278,7 @@ describe("the app", () => {
     Object.defineProperty(window, "visualViewport", { configurable: true, value: vv });
     Object.defineProperty(window, "innerHeight", { configurable: true, value: 800 });
     localStorage.setItem("cj.pairing", JSON.stringify(pairing("living-room1")));
-    localStorage.setItem("cj.tab", "touchpad");
+    localStorage.setItem("cj.tab", "keys");
     await connected();
     fireEvent.click(screen.getByRole("button", { name: /Tap here to type on the TV/ }));
     expect(screen.getByRole("dialog", { name: "Type mode" })).toBeInTheDocument();
@@ -326,7 +326,8 @@ describe("the app", () => {
     localStorage.setItem("cj.pairing", JSON.stringify(pairing("living-room1")));
     const { sock } = await connected();
     await act(async () => sock.receive(incoming("state.patch", { rev: 2, remote_input: false })));
-    fireEvent.click(screen.getByRole("tab", { name: "Touchpad & keys" }));
+    expect(screen.queryByTestId("touchpad")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab", { name: "Keys & shortcuts" }));
     expect(screen.getByText("The TV owner turned off the touchpad and keyboard in Armrest on the PC.")).toBeInTheDocument();
     expect(screen.queryByText(/CJ_REMOTE_INPUT/)).not.toBeInTheDocument();
   });
@@ -356,22 +357,23 @@ describe("the app", () => {
     expect(window.location.search).toBe("");
   });
 
-  it("on its side the phone gets two columns: the pad on the left, the remote and a command pill on the right", async () => {
+  it("on its side the phone gets two columns: the pad on the left, the remote on the right", async () => {
     const mq = (matches: boolean) => ({ matches, addEventListener: vi.fn(), removeEventListener: vi.fn() });
     vi.stubGlobal("matchMedia", vi.fn(() => mq(true)));
     localStorage.setItem("cj.pairing", JSON.stringify(pairing("living-room1")));
     await connected();
     expect(screen.getByRole("main")).toHaveAttribute("data-layout", "landscape");
     expect(screen.getByTestId("pad-column")).toContainElement(screen.getByTestId("touchpad"));
+    expect(screen.getAllByTestId("touchpad")).toHaveLength(1); // not a second pad in the right column
     expect(screen.getByTestId("command-pill")).toBeInTheDocument();
-    expect(screen.queryByTestId("dock")).not.toBeInTheDocument();
 
     // "Lock to portrait" keeps the upright layout
     fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    fireEvent.click(screen.getByRole("button", { name: /This phone/ }));
     fireEvent.click(screen.getByRole("switch", { name: "Lock to portrait" }));
     fireEvent.click(screen.getByRole("button", { name: "Done" }));
     expect(screen.getByRole("main")).toHaveAttribute("data-layout", "portrait");
-    expect(screen.getByTestId("dock")).toBeInTheDocument();
+    expect(screen.getAllByTestId("touchpad")).toHaveLength(1); // back on the Remote tab, under the player
     expect(localStorage.getItem("cj.layout.portrait")).toBe("1");
   });
 });

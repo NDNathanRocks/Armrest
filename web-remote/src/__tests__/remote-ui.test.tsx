@@ -10,8 +10,12 @@ import {
   DEFAULT_FAVORITES,
   DEFAULT_KEY_FAVORITES,
   LIBRARY,
+  MAX_ROWS,
   MAX_SLOTS,
+  ROW,
   SLOTS,
+  addRow,
+  removeRow,
   append,
   dropSlot,
   assign,
@@ -163,6 +167,37 @@ describe("favourites", () => {
     for (const id of DEFAULT_FAVORITES) expect(ids).toContain(id);
   });
 
+  it("the Remote grid grows and shrinks by whole rows, and an old eight-slot grid gets the new defaults", () => {
+    expect(addRow(DEFAULT_FAVORITES)).toHaveLength(SLOTS + ROW);
+    expect(removeRow(addRow(DEFAULT_FAVORITES))).toEqual([...DEFAULT_FAVORITES]);
+    expect(removeRow(DEFAULT_FAVORITES)).toHaveLength(SLOTS); // never fewer than two rows
+    let full: (string | null)[] = [...DEFAULT_FAVORITES];
+    for (let i = 0; i < 20; i++) full = addRow(full);
+    expect(full).toHaveLength(ROW * MAX_ROWS);
+    saveFavorites(addRow(DEFAULT_FAVORITES));
+    expect(loadFavorites()).toHaveLength(SLOTS + ROW); // an added empty row is kept
+    // saved by 0.7.0 (eight fixed slots): topped up to two rows of five from the new defaults
+    localStorage.setItem("cj.favorites.v1", JSON.stringify(["mute", "fullscreen", null, null, null, null, null, "seek_fwd_10"]));
+    expect(loadFavorites()).toEqual(["mute", "fullscreen", null, null, null, null, null, "seek_fwd_10", "seek_back_10", null]);
+  });
+
+  it("Edit offers Add a row and Remove last row on the Remote grid", () => {
+    const onChange = vi.fn();
+    const { rerender } = render(
+      <Favorites rows abilities={legacyAbilities("0.4.0")} slots={[...DEFAULT_FAVORITES]} connected keysAllowed onSend={() => undefined} onChange={onChange} />,
+    );
+    expect(screen.queryByRole("button", { name: /Add a row/ })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    expect(screen.queryByRole("button", { name: /Remove last row/ })).not.toBeInTheDocument(); // two rows is the least
+    fireEvent.click(screen.getByRole("button", { name: /Add a row/ }));
+    const grown = onChange.mock.calls.at(-1)![0] as (string | null)[];
+    expect(grown).toHaveLength(SLOTS + ROW);
+    rerender(<Favorites rows abilities={legacyAbilities("0.4.0")} slots={grown} connected keysAllowed onSend={() => undefined} onChange={onChange} />);
+    expect(screen.getAllByRole("button", { name: /Add a favourite to slot/ })).toHaveLength(ROW);
+    fireEvent.click(screen.getByRole("button", { name: /Remove last row/ }));
+    expect(onChange.mock.calls.at(-1)![0]).toEqual([...DEFAULT_FAVORITES]);
+  });
+
   it("assign() never puts a button in two slots", () => {
     const next = assign(["a", "b", null], 2, "a");
     expect(next).toEqual([null, "b", "a"]);
@@ -178,7 +213,7 @@ describe("favourites", () => {
     expect(loadFavorites().slice(0, 2)).toEqual([null, "mute"]); // unknown ids are dropped
   });
 
-  it("shows 8 slots, sends the pressed one and edits through the picker", () => {
+  it("shows two rows of five, sends the pressed one and edits through the picker", () => {
     const onSend = vi.fn();
     const onChange = vi.fn();
     render(<Favorites abilities={legacyAbilities("0.4.0")} slots={[...DEFAULT_FAVORITES]} connected keysAllowed onSend={onSend} onChange={onChange} />);
@@ -189,7 +224,7 @@ describe("favourites", () => {
     fireEvent.click(screen.getByRole("button", { name: "Change Mute" }));
     expect(onSend).toHaveBeenCalledTimes(1); // editing does not press anything
     fireEvent.click(screen.getByRole("button", { name: "Reload" }));
-    expect(onChange).toHaveBeenCalledWith(["fullscreen", "subtitles", "reload", "skip_ad", "back", "new_tab", "panic", "sleep_display"]);
+    expect(onChange).toHaveBeenCalledWith(["fullscreen", "subtitles", "reload", "skip_ad", "back", "new_tab", "panic", "sleep_display", "seek_back_10", "seek_fwd_10"]);
   });
 
   it("an empty slot offers the picker, and Remove empties a slot", () => {
@@ -426,10 +461,9 @@ describe("the remote page", () => {
     return sock;
   }
 
-  it("lays out the page: seek, transport, volume, then favourites (the trackpad has its own tab)", async () => {
+  it("lays out the page: seek, transport, volume, the touchpad, then favourites and the command bar", async () => {
     await pairedRemote("0.3.0");
-    expect(screen.queryByTestId("touchpad")).not.toBeInTheDocument();
-    const order = ["Now playing", "Transport", "Volume", "Favourites"].map((name) => {
+    const order = ["Now playing", "Transport", "Volume", "Touchpad", "Favourites"].map((name) => {
       const el = screen.getAllByLabelText(name, { selector: "section, div" })[0]!;
       return el;
     });
@@ -439,13 +473,18 @@ describe("the remote page", () => {
     expect(screen.getByRole("slider", { name: "Seek" })).toBeInTheDocument();
     expect(screen.getByRole("slider", { name: "Volume" })).toHaveAttribute("aria-valuenow", "42");
     expect(screen.getAllByRole("button", { name: /Add a favourite|Mute|Fullscreen/ }).length).toBeGreaterThan(0);
+    // the command bar sits in the page after the buttons: no dock pinned over the bottom any more
+    const bar = screen.getByTestId("command-pill");
+    expect(order[4]!.compareDocumentPosition(bar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.queryByTestId("dock")).not.toBeInTheDocument();
   });
 
   it("PC power is for owners of a 0.6.0 PC; sleep and shut down ask first", async () => {
     const sock = await pairedRemote("0.6.0");
     fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    fireEvent.click(screen.getByRole("button", { name: /PC power/ }));
     const sent = () => sock.sent.filter((m) => m["type"] === "cmd.button").map((m) => (m["payload"] as { action: string }).action);
-    fireEvent.click(screen.getByRole("button", { name: /Lock/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Lock" }));
     expect(sent().at(-1)).toBe("pc_lock");
     fireEvent.click(screen.getByRole("button", { name: /Shut down/ }));
     expect(screen.getByRole("alertdialog", { name: "Confirm" })).toHaveTextContent(/1 minute/);
@@ -473,11 +512,11 @@ describe("the remote page", () => {
     expect(sock.sent.at(-1)).toMatchObject({ type: "cmd.button", payload: { action: "open_url", args: { url: "https://youtu.be/abc" } } });
   });
 
-  it("the Keys tab has 8 more buttons of your own above the keyboard", async () => {
+  it("the Keys tab has ten more buttons of your own above the keyboard", async () => {
     const sock = await pairedRemote("0.6.0");
-    fireEvent.click(screen.getByRole("tab", { name: "Touchpad & keys" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Keys & shortcuts" }));
     const grid = screen.getByRole("region", { name: "My buttons" });
-    expect(grid.querySelectorAll("button[aria-label]").length).toBeGreaterThanOrEqual(8);
+    expect(grid.querySelectorAll("button[aria-label]").length).toBeGreaterThanOrEqual(10);
     fireEvent.click(screen.getByRole("button", { name: "Escape" }));
     expect(sock.sent.at(-1)).toMatchObject({ type: "input.key", payload: { key: "esc" } });
   });
@@ -511,13 +550,13 @@ describe("the remote page", () => {
     expect(screen.getByRole("progressbar")).toBeInTheDocument();
   });
 
-  it("the Touchpad tab holds the trackpad, typing and the special keys; the Remote page does not scroll into a pad", async () => {
+  it("the touchpad is on the Remote tab; the Keys tab holds typing, your buttons and the special keys", async () => {
     await pairedRemote("0.3.0");
-    expect(screen.queryByTestId("touchpad")).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /type on the TV/i })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("tab", { name: "Touchpad & keys" }));
-    expect(screen.getByRole("tab", { name: "Touchpad & keys" })).toHaveTextContent("Touchpad");
     expect(screen.getByTestId("touchpad")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Type with the keyboard" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab", { name: "Keys & shortcuts" }));
+    expect(screen.getByRole("tab", { name: "Keys & shortcuts" })).toHaveTextContent("Keys");
+    expect(screen.queryByTestId("touchpad")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Tap here to type on the TV/ })).toBeInTheDocument();
     expect(await screen.findByRole("group", { name: "Function keys" })).toBeInTheDocument();
   });
@@ -525,6 +564,7 @@ describe("the remote page", () => {
   it("Reset app cache is in Settings and asks first", async () => {
     await pairedRemote("0.3.0");
     fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    fireEvent.click(screen.getByRole("button", { name: /This phone/ }));
     fireEvent.click(screen.getByRole("button", { name: "Reset app cache" }));
     expect(screen.getByRole("button", { name: /Yes, reset and reload/ })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
@@ -584,7 +624,7 @@ describe("the remote page", () => {
     await act(async () => {
       sock.receive(incoming("state.snapshot", { pc_online: true, rev: 1, daemon_version: "0.3.0" }));
     });
-    await screen.findByRole("tablist");
+    fireEvent.click(await screen.findByRole("tab", { name: "Saved" })); // the apps live with the saved pages
     expect(screen.queryByRole("button", { name: "Open Netflix" })).not.toBeInTheDocument();
     await act(async () => {
       sock.receive(incoming("state.patch", { rev: 2, daemon_version: "0.4.0" }));
@@ -605,12 +645,12 @@ describe("the remote page", () => {
     await act(async () => {
       sock.receive(incoming("state.snapshot", { pc_online: true, rev: 1, daemon_version: "1.0.0", devices: [me] }));
     });
-    fireEvent.click(await screen.findByRole("tab", { name: "Touchpad & keys" }));
-    expect(await screen.findByRole("region", { name: "Touchpad" })).toBeInTheDocument();
+    expect(await screen.findByRole("region", { name: "Touchpad" })).toBeInTheDocument(); // on the Remote tab
     await act(async () => {
       sock.receive(incoming("state.patch", { rev: 2, devices: [{ ...me, role: "guest" }] }));
     });
     expect(screen.queryByRole("region", { name: "Touchpad" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab", { name: "Keys & shortcuts" }));
     expect(screen.queryByRole("textbox", { name: "Type on the TV" })).not.toBeInTheDocument();
     expect(screen.getByText(/This phone is a guest/)).toBeInTheDocument();
   });

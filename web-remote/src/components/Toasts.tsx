@@ -3,9 +3,9 @@ import { APP_NAME, GET_URL } from "../brand";
 import type { Toast } from "../state/roomReducer";
 
 const KIND = {
-  ok: "bg-emerald-600/95 text-white",
-  error: "bg-rose-600/95 text-white",
-  info: "bg-zinc-700/95 text-white",
+  ok: "bg-emerald-600/95 text-[#fff]",
+  error: "bg-rose-600/95 text-[#fff]",
+  info: "bg-[#2b2d36]/95 text-[#fff]",
 } as const;
 
 export const TOAST_MS = 4000;

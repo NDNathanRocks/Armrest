@@ -111,7 +111,7 @@ export function InviteSheet({ invite, blocked = null, onRequest, deviceCount, on
         <p className="mb-4 text-sm text-zinc-400">
           Let them scan this with their phone camera, or send them the link. Nothing to install and no account.
         </p>
-        <div className="mx-auto flex aspect-square w-full max-w-72 items-center justify-center rounded-3xl bg-white p-3">
+        <div className="mx-auto flex aspect-square w-full max-w-72 items-center justify-center rounded-3xl bg-[#fff] p-3">
           {link ? (
             <QrCode text={link} />
           ) : blocked ? (

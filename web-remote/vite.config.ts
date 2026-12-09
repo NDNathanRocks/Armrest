@@ -13,11 +13,23 @@ export default defineConfig({
       manifest: false, // public/manifest.json is the single source of truth
       includeAssets: ["icons/*.png", "manifest.json"],
       workbox: {
-        globPatterns: ["**/*.{js,css,html,png,svg,json}"],
-        navigateFallback: "/index.html",
-        // never cache realtime traffic or the daemon API
-        // ...and the legal pages are real pages, never the app (the Store links to them)
-        navigateFallbackDenylist: [/^\/api\//, /^\/events/, /^\/ws/, /^\/(privacy|terms|licenses|get|support)\.html$/],
+        // The page itself is not precached: it is fetched fresh every time (cached copy only when
+        // offline), so a new release shows at once. A precached page first showed the previous
+        // release and only switched once the new service worker took over.
+        globPatterns: ["**/*.{js,css,png,svg,json}"],
+        navigateFallback: null,
+        cleanupOutdatedCaches: true,
+        clientsClaim: true,
+        skipWaiting: true,
+        runtimeCaching: [
+          {
+            // the app's own pages only: never realtime traffic, the daemon API or the legal pages
+            urlPattern: ({ request, url }) =>
+              request.mode === "navigate" && !/^\/(api|events|ws)\b/.test(url.pathname) && !/^\/(privacy|terms|licenses|get|support)\.html$/.test(url.pathname),
+            handler: "NetworkFirst",
+            options: { cacheName: "pages", networkTimeoutSeconds: 4, expiration: { maxEntries: 4 } },
+          },
+        ],
       },
     }),
   ],

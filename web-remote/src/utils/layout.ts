@@ -6,14 +6,17 @@ export const LANDSCAPE_QUERY = "(orientation: landscape) and (max-height: 500px)
 const PORTRAIT_KEY = "cj.layout.portrait";
 const TAB_KEY = "cj.tab";
 
-export type Tab = "remote" | "saved" | "touchpad";
-const TAB_IDS: readonly Tab[] = ["remote", "saved", "touchpad"];
+export type Tab = "remote" | "saved" | "keys";
+const TAB_IDS: readonly Tab[] = ["remote", "saved", "keys"];
 
-/** The tab the phone was last on; "keys" was the Touchpad tab's name before 0.8.0. */
+/**
+ * The tab the phone was last on. The touchpad moved onto the Remote tab in 0.8.0, so a phone that
+ * was last on the old Touchpad tab opens the Remote tab, where its touchpad now is.
+ */
 export function loadTab(): Tab {
   try {
     const saved = localStorage.getItem(TAB_KEY);
-    if (saved === "keys") return "touchpad";
+    if (saved === "touchpad") return "remote";
     if (saved && (TAB_IDS as readonly string[]).includes(saved)) return saved as Tab;
   } catch {
     /* blocked storage */

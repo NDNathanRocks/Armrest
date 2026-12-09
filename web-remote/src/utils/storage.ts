@@ -57,6 +57,11 @@ async function idbRun<T>(mode: IDBTransactionMode, fn: (store: IDBObjectStore) =
   }
 }
 
+/** The paired TV's room, read at once (no IndexedDB wait): only for drawing the first screen. */
+export function storedRoomId(): string | null {
+  return lsGet()?.roomId ?? null;
+}
+
 function lsGet(): Pairing | null {
   try {
     const raw = localStorage.getItem(LS_KEY);

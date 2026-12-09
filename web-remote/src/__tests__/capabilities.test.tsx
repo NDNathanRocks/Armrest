@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "../App";
 import type { AgentInfo } from "../contracts.gen";
@@ -23,7 +23,7 @@ describe("what the TV's agent can do", () => {
     expect(legacyCapabilities("0.6.0").has("power")).toBe(true);
     expect(legacyCapabilities("0.7.0").has("invite")).toBe(false);
     expect(legacyCapabilities("").has("media")).toBe(true); // before the PC answers
-    expect(legacyCapabilities("").has("sliders")).toBe(false);
+    expect(legacyCapabilities("").has("sliders")).toBe(false); // a PC from before versions were sent
   });
 
   it("a listed agent is taken at its word, and only the extension points to the app", () => {
@@ -63,28 +63,44 @@ describe("the phone with each kind of agent", () => {
 
   it("the extension: a pointer inside the tab, and power points to the app", async () => {
     await connected(EXTENSION);
-    fireEvent.click(screen.getByRole("tab", { name: /Touchpad/ }));
-    expect(screen.getByText(/inside the TV's browser tab/)).toBeInTheDocument();
+    expect(screen.getByText(/inside the TV's browser tab/)).toBeInTheDocument(); // the pad is on the Remote tab
     fireEvent.click(screen.getByRole("button", { name: "Settings" }));
     const settings = screen.getByRole("dialog", { name: "Settings" });
+    fireEvent.click(screen.getByRole("button", { name: /PC power/ }));
     expect(settings).toHaveTextContent("Get the Armrest app for full control");
     expect(settings).not.toHaveTextContent("Voice replies");
     expect(settings).not.toHaveTextContent("Pop-up protection");
+    fireEvent.click(screen.getByRole("button", { name: /This phone/ }));
     expect(settings).toHaveTextContent("Chrome extension 0.8.0");
   });
 
   it("the extension without page control: the touchpad tab says how to get it", async () => {
     await connected({ ...EXTENSION, capabilities: EXTENSION.capabilities!.filter((c) => !c.startsWith("page_")) });
-    fireEvent.click(screen.getByRole("tab", { name: /Touchpad/ }));
+    expect(screen.queryByTestId("touchpad")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab", { name: /Keys/ }));
     expect(screen.getByRole("complementary", { name: "Get the app for full control" })).toHaveTextContent(/Typing and clicks/);
     expect(screen.queryByRole("button", { name: /Type with the keyboard/ })).not.toBeInTheDocument();
   });
 
   it("the Mac app shows everything it lists, with no upsell", async () => {
     await connected({ kind: "mac", name: "Armrest for Mac", capabilities: ["media", "sliders", "power", "touchpad", "keyboard", "apps"] });
+    expect(screen.getByTestId("touchpad")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab", { name: "Saved" }));
     expect(screen.getByRole("region", { name: "Apps" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Settings" }));
     expect(screen.getByRole("dialog", { name: "Settings" })).toHaveTextContent("PC power");
     expect(screen.queryByText("Get the Armrest app for full control")).not.toBeInTheDocument();
+  });
+
+  it("before the TV answers, draws the controls it had last time instead of a guess", async () => {
+    await connected(EXTENSION);
+    cleanup();
+    FakeSocket.reset();
+    render(<App />);
+    await waitFor(() => expect(FakeSocket.instances.length).toBe(1));
+    await act(async () => FakeSocket.last.open()); // connected, but no snapshot yet
+    await screen.findByRole("tablist");
+    // the extension again: its tab pointer, never the Windows touchpad that would vanish
+    expect(screen.getByText(/inside the TV's browser tab/)).toBeInTheDocument();
   });
 });

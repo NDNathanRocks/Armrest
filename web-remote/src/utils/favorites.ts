@@ -98,7 +98,14 @@ export function favSupported(fav: Fav, abilities: Abilities): boolean {
   const needs = fav.needs ?? (fav.send.kind === "action" ? actionCapability(fav.send.action) : null);
   return needs === null || abilities.has(needs);
 }
-export const SLOTS = 8;
+/** Buttons in a row of the grid (narrow phones wrap them to four). */
+export const ROW = 5;
+/** Two rows: the Remote grid's size until you add more rows, and the smallest a grid gets. */
+export const SLOTS = ROW * 2;
+/** The Remote grid grows a row at a time, up to this many rows. */
+export const MAX_ROWS = 8;
+/** The size of the fixed grid before 0.8.0: such a saved grid is topped up from the defaults. */
+const OLD_SLOTS = 8;
 export const DEFAULT_FAVORITES: readonly (string | null)[] = [
   "fullscreen",
   "subtitles",
@@ -108,6 +115,8 @@ export const DEFAULT_FAVORITES: readonly (string | null)[] = [
   "new_tab",
   "panic",
   "sleep_display",
+  "seek_back_10",
+  "seek_fwd_10",
 ];
 
 const byId = new Map(LIBRARY.map((f) => [f.id, f]));
@@ -255,17 +264,23 @@ export const DEFAULT_KEY_FAVORITES: readonly (string | null)[] = [
   "forward",
   "reload",
   "close_tab",
+  "prev_tab",
+  "next_tab",
 ];
 const DEFAULTS: Record<Grid, readonly (string | null)[]> = { remote: DEFAULT_FAVORITES, keys: DEFAULT_KEY_FAVORITES };
 
-/** The Remote tab's grid is always SLOTS long; the Keys tab's "My buttons" grows as you add. */
+/**
+ * The Remote grid grows and shrinks by whole rows (two to start with); the Keys tab's "My buttons"
+ * grows a button at a time as you add.
+ */
 export const MAX_SLOTS = 64;
-export const gridCapacity = (grid: Grid): number => (grid === "keys" ? MAX_SLOTS : SLOTS);
+export const gridCapacity = (grid: Grid): number => (grid === "keys" ? MAX_SLOTS : ROW * MAX_ROWS);
 export const gridGrows = (grid: Grid): boolean => grid === "keys";
 
 /**
- * The saved slots: exactly SLOTS for the Remote grid; at least SLOTS and at most MAX_SLOTS for a
- * growing grid, with the trailing empties dropped. Anything unreadable falls back to the defaults.
+ * The saved slots. The Remote grid: whole rows, at least two (a grid saved before rows existed is
+ * topped up from the defaults it does not hold yet). A growing grid: at least SLOTS and at most
+ * MAX_SLOTS, with the trailing empties dropped. Anything unreadable falls back to the defaults.
  */
 export function loadFavorites(grid: Grid = "remote"): (string | null)[] {
   try {
@@ -274,13 +289,28 @@ export function loadFavorites(grid: Grid = "remote"): (string | null)[] {
       const mine = new Set(loadCustomKeys().map((c) => c.id));
       const slots = raw.slice(0, gridCapacity(grid)).map((v) => (typeof v === "string" && (byId.has(v) || mine.has(v)) ? v : null));
       if (gridGrows(grid)) while (slots.length > SLOTS && slots.at(-1) === null) slots.pop();
-      while (slots.length < SLOTS) slots.push(null);
+      else if (raw.length === OLD_SLOTS) {
+        for (const id of DEFAULTS[grid].slice(OLD_SLOTS)) slots.push(id !== null && slots.includes(id) ? null : id);
+      }
+      while (slots.length < SLOTS || (!gridGrows(grid) && slots.length % ROW !== 0)) slots.push(null);
       return slots;
     }
   } catch {
     /* blocked or corrupt storage: use the defaults */
   }
   return [...DEFAULTS[grid]];
+}
+
+/** The Remote grid with one more (empty) row at the bottom, up to MAX_ROWS. */
+export function addRow(slots: readonly (string | null)[]): (string | null)[] {
+  if (slots.length + ROW > ROW * MAX_ROWS) return [...slots];
+  return [...slots, ...Array.from({ length: ROW }, () => null)];
+}
+
+/** The Remote grid without its bottom row (and the buttons in it); never fewer than two rows. */
+export function removeRow(slots: readonly (string | null)[]): (string | null)[] {
+  if (slots.length <= SLOTS) return [...slots];
+  return slots.slice(0, slots.length - ROW);
 }
 
 export function saveFavorites(slots: readonly (string | null)[], grid: Grid = "remote"): void {

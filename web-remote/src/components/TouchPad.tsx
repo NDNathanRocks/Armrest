@@ -8,8 +8,8 @@ interface Props {
   onPointer: (e: PointerEmit) => void;
   disabled: boolean;
   /**
-   * full: the Touchpad tab. fill: as tall as its column (landscape). strip: the short pad above
-   * the keyboard in Type mode (no header or buttons: Type mode has its own toolbar).
+   * full: the home screen, under the player. fill: as tall as its column (landscape). strip: the
+   * short pad above the keyboard in Type mode (no header or buttons: Type mode has its own toolbar).
    */
   variant?: "full" | "fill" | "strip";
   /** Type mode: touching the pad must not take focus from this field, or the keyboard closes. */
@@ -108,10 +108,19 @@ export function TouchPad({ onPointer, disabled, variant = "full", keepFocus, onT
     tap(8);
     onPointer({ action });
   };
-  const button = "press glass-btn min-h-12 flex-1 !rounded-2xl text-sm font-medium";
+  const button = "press glass-btn min-h-11 flex-1 gap-1.5 !rounded-2xl text-[13px] font-medium";
   const strip = variant === "strip";
   const fill = variant === "fill";
-  const padSize = strip ? "" : fill ? "min-h-40 flex-1" : "h-[min(22rem,48vh)] min-h-56";
+  const padSize = strip ? "" : fill ? "min-h-40 flex-1" : "h-[min(16rem,36vh)] min-h-48";
+  // the soft glow under the finger: set on the element directly, so moving never re-renders
+  const glow = (e: { clientX: number; clientY: number }, on?: boolean) => {
+    const el = pad.current;
+    if (!el) return;
+    const box = el.getBoundingClientRect();
+    el.style.setProperty("--x", `${e.clientX - box.left}px`);
+    el.style.setProperty("--y", `${e.clientY - box.top}px`);
+    if (on !== undefined) el.dataset.touching = on ? "1" : "";
+  };
 
   return (
     <section aria-label="Touchpad" className={fill ? "flex h-full min-h-0 flex-col gap-2.5" : strip ? "" : "space-y-2.5"}>
@@ -129,7 +138,7 @@ export function TouchPad({ onPointer, disabled, variant = "full", keepFocus, onT
             <Icon name="keyboard" size={18} />
           </button>
         )}
-        <div role="radiogroup" aria-label="Cursor speed" className="glass flex rounded-full p-0.5 text-xs">
+        <div role="radiogroup" aria-label="Cursor speed" className="glass flex rounded-full p-0.5 text-[11px]">
           {(Object.keys(PAD_SPEEDS) as PadSpeed[]).map((s) => (
             <button
               key={s}
@@ -140,7 +149,7 @@ export function TouchPad({ onPointer, disabled, variant = "full", keepFocus, onT
                 setSpeed(s);
                 savePadSpeed(s);
               }}
-              className={`min-h-11 min-w-11 rounded-full px-3 font-semibold capitalize ${speed === s ? "bg-white/15 text-white" : "text-muted"}`}
+              className={`min-h-10 min-w-11 rounded-full px-2.5 font-semibold capitalize transition-colors ${speed === s ? "bg-white/15 text-white" : "text-muted"}`}
             >
               {s}
             </button>
@@ -153,7 +162,7 @@ export function TouchPad({ onPointer, disabled, variant = "full", keepFocus, onT
         role="application"
         aria-label="Touchpad area: drag to move the cursor, tap to click, two fingers to scroll"
         data-testid="touchpad"
-        className={`glass relative touch-none select-none rounded-[28px] ${padSize} ${disabled ? "opacity-40" : ""}`}
+        className={`glass pad-surface relative touch-none select-none overflow-hidden rounded-[28px] ${padSize} ${disabled ? "opacity-40" : ""}`}
         style={strip ? { height: "calc(var(--vvh, 100vh) * 0.35)" } : undefined}
         onPointerDown={(e) => {
           if (keepFocus) {
@@ -163,15 +172,25 @@ export function TouchPad({ onPointer, disabled, variant = "full", keepFocus, onT
           }
           if (disabled) return;
           e.currentTarget.setPointerCapture?.(e.pointerId);
+          glow(e, true);
           gesture.current?.down(e.pointerId, e.clientX, e.clientY);
         }}
-        onPointerMove={(e) => gesture.current?.move(e.pointerId, e.clientX, e.clientY)}
-        onPointerUp={(e) => gesture.current?.up(e.pointerId)}
-        onPointerCancel={() => gesture.current?.cancel()}
+        onPointerMove={(e) => {
+          if (e.isPrimary) glow(e);
+          gesture.current?.move(e.pointerId, e.clientX, e.clientY);
+        }}
+        onPointerUp={(e) => {
+          if (e.isPrimary) glow(e, false);
+          gesture.current?.up(e.pointerId);
+        }}
+        onPointerCancel={(e) => {
+          glow(e, false);
+          gesture.current?.cancel();
+        }}
         onContextMenu={(e) => e.preventDefault()}
       >
         {!hinted && (
-          <p className="pointer-events-none absolute inset-0 flex items-center justify-center px-6 text-center text-xs text-zinc-400">
+          <p className="pointer-events-none absolute inset-0 flex items-center justify-center px-6 text-center text-xs leading-relaxed text-zinc-400">
             Drag to move · tap to click · two fingers to scroll or right-click · hold then drag to select
           </p>
         )}
@@ -186,7 +205,7 @@ export function TouchPad({ onPointer, disabled, variant = "full", keepFocus, onT
         <ScrollButton direction={-1} disabled={disabled} onPointer={onPointer} className={button} />
         <ScrollButton direction={1} disabled={disabled} onPointer={onPointer} className={button} />
         <button type="button" disabled={disabled} onClick={click("right_click")} className={button}>
-          Right click
+          <Icon name="rightClick" size={16} /> Right click
         </button>
       </div>
       )}
@@ -248,7 +267,8 @@ function ScrollButton({
       style={{ touchAction: "none", WebkitUserSelect: "none", userSelect: "none" }}
       className={className}
     >
-      {direction < 0 ? "▲ Scroll up" : "▼ Scroll down"}
+      <Icon name={direction < 0 ? "up" : "down"} size={16} />
+      {direction < 0 ? "Scroll up" : "Scroll down"}
     </button>
   );
 }

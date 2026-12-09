@@ -64,9 +64,47 @@ const LEGACY: readonly (readonly [Capability, string])[] = [
 ];
 
 export function legacyCapabilities(version: string): Set<Capability> {
-  // Before the PC answers (no version yet) assume the basics, so the remote does not flash empty.
+  // No version: a PC from before versions were sent (the first releases) has only the basics.
   const known = /^\d/.test(version);
   return new Set(LEGACY.filter(([, since]) => since === "0" || (known && versionAtLeast(version, since))).map(([cap]) => cap));
+}
+
+/**
+ * What to draw before the TV has answered: what it could do last time (rememberAgent), else a
+ * current Windows PC. Guessing an old PC showed the old controls and then swapped in the new
+ * ones, which looked like an old version of the app loading first.
+ */
+export const CURRENT_PC: AgentRoom = { agent: null, daemon_version: "0.8.0" };
+
+type AgentRoom = { agent?: AgentInfo | null; daemon_version: string };
+const AGENT_KEY = "cj.agents.v1";
+
+function readAgents(): Record<string, AgentRoom> {
+  try {
+    const raw: unknown = JSON.parse(localStorage.getItem(AGENT_KEY) ?? "{}");
+    return raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, AgentRoom>) : {};
+  } catch {
+    return {};
+  }
+}
+
+/** Keep what a TV's agent can do, to draw the right controls before it answers next time. */
+export function rememberAgent(roomId: string, room: AgentRoom): void {
+  const known = readAgents();
+  const entry: AgentRoom = { agent: room.agent ?? null, daemon_version: room.daemon_version };
+  if (JSON.stringify(known[roomId]) === JSON.stringify(entry)) return;
+  try {
+    localStorage.setItem(AGENT_KEY, JSON.stringify({ ...known, [roomId]: entry }));
+  } catch {
+    /* private mode: the first paint just assumes a current PC */
+  }
+}
+
+/** What this TV's agent could do last time, if this phone has seen it. */
+export function recallAgent(roomId: string | null | undefined): AgentRoom | null {
+  if (!roomId) return null;
+  const entry = readAgents()[roomId];
+  return entry && typeof entry.daemon_version === "string" ? entry : null;
 }
 
 export function abilitiesOf(room: { agent?: AgentInfo | null; daemon_version: string }): Abilities {

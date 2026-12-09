@@ -1,7 +1,8 @@
 import { LICENCES_URL, PRIVACY_URL, SUPPORT_URL, TERMS_URL } from "../brand";
 import type { Abilities, Capability } from "../utils/capabilities";
 import { GetTheApp } from "./GetTheApp";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import type { ThemeChoice } from "../utils/theme";
 import type { Tv } from "../utils/tvs";
 import type { VoicePrefs } from "../protocol";
 import type { MicMode } from "../hooks/useVoice";
@@ -71,6 +72,8 @@ interface Props {
   onInvite?: () => void;
   /** What the TV's agent can do; absent: everything (an older PC, and tests). */
   abilities?: Abilities;
+  /** Light, dark or the phone's own setting. */
+  theme?: { choice: ThemeChoice; choose: (choice: ThemeChoice) => void };
 }
 
 export type PowerAction = "pc_lock" | "pc_sleep" | "pc_shutdown" | "pc_cancel_shutdown";
@@ -84,10 +87,7 @@ function PowerSection({ disabled, onPower }: { disabled: boolean; onPower: (acti
   };
   const button = "press flex min-h-12 flex-col items-center justify-center gap-0.5 rounded-xl bg-surface text-xs ring-1 ring-line disabled:opacity-40";
   return (
-    <section aria-labelledby="power-h" className="mt-6 space-y-2">
-      <h3 id="power-h" className="text-xs font-semibold uppercase tracking-wide text-zinc-500">
-        PC power
-      </h3>
+    <div className="space-y-2">
       {asking ? (
         <div className="space-y-2 rounded-2xl bg-surface p-4 ring-1 ring-line" role="alertdialog" aria-label="Confirm">
           <p className="text-sm">{question[asking]}</p>
@@ -102,7 +102,7 @@ function PowerSection({ disabled, onPower }: { disabled: boolean; onPower: (acti
                 onPower(asking);
                 setAsking(null);
               }}
-              className="press min-h-11 flex-1 rounded-xl bg-rose-500 font-semibold text-white disabled:opacity-40"
+              className="press min-h-11 flex-1 rounded-xl bg-rose-500 font-semibold text-[#fff] disabled:opacity-40"
             >
               {asking === "pc_sleep" ? "Sleep" : "Shut down"}
             </button>
@@ -129,9 +129,81 @@ function PowerSection({ disabled, onPower }: { disabled: boolean; onPower: (acti
       >
         Cancel a shutdown
       </button>
+    </div>
+  );
+}
+
+/**
+ * A settings group that opens and closes, so the sheet starts as a short list of headings. Closed
+ * groups are not rendered at all; what is open is remembered while the sheet is open.
+ */
+function Group({
+  title,
+  hint,
+  icon,
+  open,
+  onToggle,
+  children,
+}: {
+  title: string;
+  hint: string;
+  icon: "speaker" | "tv" | "power" | "phone";
+  open: boolean;
+  onToggle: () => void;
+  children: ReactNode;
+}) {
+  const id = useId();
+  return (
+    <section className="overflow-hidden rounded-2xl bg-surface ring-1 ring-line" aria-label={title}>
+      <h3>
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={id}
+          onClick={onToggle}
+          className="press-soft flex min-h-14 w-full items-center gap-3 px-4 py-3 text-left"
+        >
+          <span className="flex h-9 w-9 flex-none items-center justify-center rounded-xl bg-accent/15 text-accent" aria-hidden>
+            <Icon name={icon} size={18} />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-[15px] font-semibold">{title}</span>
+            <span className="block truncate text-xs text-muted">{hint}</span>
+          </span>
+          <span className={`text-muted transition-transform duration-200 ${open ? "rotate-180" : ""}`} aria-hidden>
+            <Icon name="chevronDown" size={18} />
+          </span>
+        </button>
+      </h3>
+      {open && (
+        <div id={id} className="fade space-y-3 border-t border-line px-4 pb-4 pt-3">
+          {children}
+        </div>
+      )}
     </section>
   );
 }
+
+/** One switch row inside a group. */
+function Row({ title, detail, children }: { title: string; detail: string; children: ReactNode }) {
+  return (
+    <div className="flex items-center gap-3">
+      <div className="min-w-0 flex-1">
+        <p className="text-[15px] font-medium">{title}</p>
+        <p className="mt-0.5 text-xs text-muted">{detail}</p>
+      </div>
+      {children}
+    </div>
+  );
+}
+
+const THEMES: readonly (readonly [ThemeChoice, string])[] = [
+  ["dark", "Dark"],
+  ["light", "Light"],
+  ["system", "Auto"],
+];
+
+type GroupId = "audio" | "tv" | "power" | "phone";
 
 export function SettingsSheet({
   voice,
@@ -155,308 +227,316 @@ export function SettingsSheet({
   portraitLock,
   onInvite,
   abilities,
+  theme,
 }: Props) {
   const has = (cap: Capability) => abilities?.has(cap) ?? true;
   const agentLabel = abilities?.name || "PC app";
   const closeRef = useRef<HTMLButtonElement>(null);
   const [addingTv, setAddingTv] = useState(false);
+  const [open, setOpen] = useState<GroupId | null>(null);
+  const toggle = (id: GroupId) => setOpen((now) => (now === id ? null : id));
+  // Focus Done once, when the sheet opens. This used to run again on every render of the app,
+  // which happens when the keyboard opens, so naming a TV lost the field as soon as it was tapped.
+  const latestClose = useRef(onClose);
+  useEffect(() => {
+    latestClose.current = onClose;
+  });
   useEffect(() => {
     closeRef.current?.focus();
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && latestClose.current();
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  }, []);
+
+  const showAudio = (!guest && has("voice_replies")) || micModeApplies;
+  const showTv = !guest && (has("adblock") || has("tv_qr"));
+  const showPower = !guest && (onPower !== undefined || abilities?.needsApp("power") === true);
+  const segment = "min-h-11 rounded-lg text-sm transition-colors";
+  const segOn = "bg-white/15 font-semibold text-white shadow-sm";
 
   return (
-    <div role="dialog" aria-modal="true" aria-label="Settings" className="fixed inset-0 z-50 flex flex-col justify-end bg-black/60">
+    <div role="dialog" aria-modal="true" aria-label="Settings" className="fade fixed inset-0 z-50 flex flex-col justify-end bg-black/60">
       <button type="button" aria-label="Close settings" tabIndex={-1} className="flex-1 cursor-default" onClick={onClose} />
-      <div className="mx-auto max-h-[88%] w-full max-w-md overflow-y-auto rounded-t-3xl bg-canvas px-4 pb-[calc(env(safe-area-inset-bottom)+1.25rem)] pt-3 ring-1 ring-line">
+      <div className="sheet mx-auto max-h-[88%] w-full max-w-md overflow-y-auto rounded-t-3xl bg-canvas px-4 pb-[calc(env(safe-area-inset-bottom)+1.25rem)] pt-3 ring-1 ring-line">
         <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-line" aria-hidden />
         <header className="mb-4 flex items-center gap-2">
           <h2 className="flex-1 text-lg font-semibold">Settings</h2>
-          <button ref={closeRef} type="button" onClick={onClose} className="min-h-11 rounded-full bg-line px-5 text-sm font-medium text-zinc-100">
+          <button ref={closeRef} type="button" onClick={onClose} className="press min-h-11 rounded-full bg-line px-5 text-sm font-medium text-zinc-100">
             Done
           </button>
         </header>
 
-        {guest ? (
-          <p className="rounded-2xl bg-surface p-4 text-sm text-zinc-400 ring-1 ring-line">
-            This phone is a guest: the TV&apos;s voice, browsing and QR settings are for the owner&apos;s phones.
-          </p>
-        ) : (
-          <>
-        {has("voice_replies") && (
-        <section aria-labelledby="voice-h" className="space-y-3">
-          <div className="flex items-center gap-3 rounded-2xl bg-surface p-4 ring-1 ring-line">
-            <div className="min-w-0 flex-1">
-              <h3 id="voice-h" className="text-[15px] font-semibold">
-                Voice replies
-              </h3>
-              <p className="mt-0.5 text-xs text-muted">The TV tells you what it just did. Saved on this TV for everyone.</p>
-            </div>
-            <Switch
-              label="Voice replies"
-              checked={voice.enabled}
-              disabled={disabled}
-              onChange={(on) => onCommand(on ? "turn voice replies on" : "turn voice replies off")}
-            />
-          </div>
-
-          {voice.enabled && (
-            <>
-              <fieldset className="space-y-2 rounded-2xl bg-surface p-4 ring-1 ring-line">
-                <legend className="sr-only">Reply style</legend>
-                <p className="text-xs font-semibold uppercase tracking-wide text-zinc-500">Style</p>
-                <div className="grid grid-cols-3 gap-1 rounded-xl bg-canvas p-1 ring-1 ring-line">
-                  {STYLES.map((s) => (
-                    <button
-                      key={s.id}
-                      type="button"
-                      aria-pressed={voice.style === s.id}
-                      disabled={disabled}
-                      onClick={() => onCommand(`set the style to ${s.id}`)}
-                      className={`min-h-11 rounded-lg text-sm ${voice.style === s.id ? "bg-line font-semibold text-white" : "text-muted"} disabled:opacity-40`}
-                    >
-                      {s.label}
-                    </button>
-                  ))}
-                </div>
-                <p className="text-xs text-muted">{STYLES.find((s) => s.id === voice.style)?.sample}</p>
-              </fieldset>
-
-              <fieldset className="space-y-2 rounded-2xl bg-surface p-4 ring-1 ring-line">
-                <legend className="sr-only">Voice</legend>
-                <p className="text-xs font-semibold uppercase tracking-wide text-zinc-500">Voice</p>
-                <div className="grid grid-cols-2 gap-2">
-                  {VOICES.map((v) => (
-                    <button
-                      key={v.id}
-                      type="button"
-                      aria-pressed={voice.voice === v.id}
-                      disabled={disabled}
-                      onClick={() => onCommand(v.say)}
-                      className={`min-h-14 rounded-xl px-3 text-left ring-1 disabled:opacity-40 ${
-                        voice.voice === v.id ? "bg-accent/15 ring-accent" : "bg-canvas ring-line"
-                      }`}
-                    >
-                      <span className="block text-sm font-semibold">{v.label}</span>
-                      <span className="block text-xs text-muted">{v.hint}</span>
-                    </button>
-                  ))}
-                </div>
-              </fieldset>
-
-              <div className="flex items-center gap-3 rounded-2xl bg-surface p-4 ring-1 ring-line">
-                <div className="min-w-0 flex-1">
-                  <p className="text-[15px] font-medium">Also after button taps</p>
-                  <p className="mt-0.5 text-xs text-muted">Off: it only speaks after commands you say out loud.</p>
-                </div>
-                <Switch
-                  label="Speak after button taps"
-                  checked={voice.buttons}
-                  disabled={disabled}
-                  onChange={(on) => onCommand(on ? "speak for button taps" : "don't speak for buttons")}
-                />
-              </div>
-
-              <div className="flex items-center gap-3">
-                <button
-                  type="button"
-                  disabled={disabled}
-                  onClick={() => onCommand("test the voice")}
-                  className="min-h-12 rounded-full bg-accent px-6 text-sm font-bold text-ink active:brightness-90 disabled:opacity-40"
-                >
-                  Hear it
-                </button>
-                {voice.engine !== "none" && <p className="text-xs text-muted">Speaking with {ENGINES[voice.engine]}</p>}
-              </div>
-            </>
-          )}
-        </section>
-        )}
-
-        {has("adblock") && (
-        <section aria-labelledby="web-h" className="mt-6 space-y-3">
-          <div className="flex items-center gap-3 rounded-2xl bg-surface p-4 ring-1 ring-line">
-            <div className="min-w-0 flex-1">
-              <h3 id="web-h" className="text-[15px] font-semibold">
-                Pop-up protection
-              </h3>
-              <p className="mt-0.5 text-xs text-muted">
-                Closes tabs that other websites open on their own. Links you pick from search results always open.
-              </p>
-            </div>
-            <Switch
-              label="Pop-up protection"
-              checked={adblock}
-              disabled={disabled}
-              // the older wording: every PC version understands it
-              onChange={(on) => onCommand(on ? "turn on ad blocking" : "turn off ad blocking")}
-            />
-          </div>
-        </section>
-        )}
-
-        {has("tv_qr") && (
-        <section aria-labelledby="qr-h" className="mt-6 space-y-2">
-          <h3 id="qr-h" className="text-xs font-semibold uppercase tracking-wide text-zinc-500">
-            QR code on the TV
-          </h3>
-          <p className="text-xs text-muted">
-            It hides itself once a phone is connected and stays hidden, even if your phone locks.
-          </p>
-          <div className="grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              disabled={disabled}
-              onClick={() => onCommand("show the qr code")}
-              className="min-h-11 rounded-xl bg-surface text-sm font-medium ring-1 ring-line active:bg-surface-2 disabled:opacity-40"
-            >
-              Show QR
-            </button>
-            <button
-              type="button"
-              disabled={disabled}
-              onClick={() => onCommand("hide the qr code")}
-              className="min-h-11 rounded-xl bg-surface text-sm font-medium ring-1 ring-line active:bg-surface-2 disabled:opacity-40"
-            >
-              Hide QR
-            </button>
-          </div>
-          <button
-            type="button"
-            disabled={disabled}
-            onClick={() => {
-              if (window.confirm("Reset the QR code? Old QR codes stop working. Phones already paired keep working.")) {
-                onCommand("reset the qr code");
-              }
-            }}
-            className="min-h-11 w-full rounded-xl text-sm text-muted ring-1 ring-line active:bg-surface disabled:opacity-40"
-          >
-            Reset QR code
-          </button>
-        </section>
-        )}
-
-        {onPower && <PowerSection disabled={disabled} onPower={onPower} />}
-        {!onPower && abilities?.needsApp("power") && (
-          <div className="mt-6">
-            <GetTheApp compact detail="Lock, sleep and shut down the computer from this phone." />
-          </div>
-        )}
-          </>
-        )}
-
-        {micModeApplies && (
-        <section aria-labelledby="mic-h" className="mt-6 space-y-2">
-          <h3 id="mic-h" className="text-xs font-semibold uppercase tracking-wide text-zinc-500">
-            Microphone
-          </h3>
-          <div className="grid grid-cols-2 gap-1 rounded-xl bg-surface p-1 ring-1 ring-line">
-            {(
-              [
-                ["tap", "Tap to talk"],
-                ["hold", "Hold to talk"],
-              ] as const
-            ).map(([id, label]) => (
-              <button
-                key={id}
-                type="button"
-                aria-pressed={micMode === id}
-                onClick={() => onMicMode(id)}
-                className={`min-h-11 rounded-lg text-sm ${micMode === id ? "bg-line font-semibold text-white" : "text-muted"}`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-        </section>
-        )}
-
-        {lockScreen && (
-          <section aria-labelledby="lock-h" className="mt-6">
-            <div className="flex items-center gap-3 rounded-2xl bg-surface p-4 ring-1 ring-line">
-              <div className="min-w-0 flex-1">
-                <h3 id="lock-h" className="text-[15px] font-semibold">
-                  Lock-screen controls
-                </h3>
-                <p className="mt-0.5 text-xs text-muted">
-                  Shows what the TV is playing on this phone&apos;s lock screen, with play, pause, next and previous. It plays
-                  silence to get there, which pauses music on this phone and uses more battery.
-                </p>
-              </div>
-              <Switch label="Lock-screen controls" checked={lockScreen.enabled} disabled={disabled} onChange={lockScreen.choose} />
-            </div>
-          </section>
-        )}
-
-        {portraitLock && (
-          <section aria-labelledby="portrait-h" className="mt-6">
-            <div className="flex items-center gap-3 rounded-2xl bg-surface p-4 ring-1 ring-line">
-              <div className="min-w-0 flex-1">
-                <h3 id="portrait-h" className="text-[15px] font-semibold">
-                  Lock to portrait
-                </h3>
-                <p className="mt-0.5 text-xs text-muted">
-                  Off: turn the phone on its side for a big touchpad next to the remote, like a laptop. On: the remote stays
-                  upright.
-                </p>
-              </div>
-              <Switch label="Lock to portrait" checked={portraitLock.enabled} disabled={false} onChange={portraitLock.choose} />
-            </div>
-          </section>
-        )}
-
-        <section className="mt-6" aria-label="App">
-          <h3 className="mb-2 text-sm font-medium text-zinc-300">App</h3>
-          <ResetCache />
-          <p className="mt-1.5 px-1 text-xs text-muted">
-            {version ? `${agentLabel} ${version}. ` : ""}Reloads the newest version of this page. You stay paired and keep your favourites.
-          </p>
-        </section>
-
-        <section aria-label="Your TVs" className="mt-6">
-          <h3 className="text-sm font-semibold text-zinc-300">Your TVs</h3>
-          {onInvite && (
-            <button
-              type="button"
-              onClick={onInvite}
-              className="press mt-2 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-accent font-semibold text-ink"
-            >
-              Hand the remote to a friend
-            </button>
-          )}
-          <ul className="mt-2 space-y-2">
+        <section aria-label="Your TVs">
+          <h3 className="mb-2 px-1 text-xs font-semibold uppercase tracking-widest text-muted">Your TVs</h3>
+          <ul className="space-y-2">
             {tvs.map((t) => (
               <li key={t.pairing.roomId} className="flex items-center gap-2">
                 <input
                   aria-label={`Name of ${t.label}`}
                   defaultValue={t.label}
                   maxLength={32}
-                  onBlur={(e) => onRenameTv?.(t.pairing.roomId, e.target.value)}
-                  className="glass min-h-11 flex-1 rounded-xl px-3 text-base"
+                  enterKeyHint="done"
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") e.currentTarget.blur();
+                  }}
+                  onBlur={(e) => {
+                    const name = e.target.value.trim();
+                    if (name && name !== t.label) onRenameTv?.(t.pairing.roomId, name);
+                  }}
+                  className="min-h-11 min-w-0 flex-1 rounded-xl bg-surface px-3 text-base ring-1 ring-line focus:outline-none focus:ring-2 focus:ring-accent"
                 />
-                {t.pairing.roomId === currentRoom && <span className="text-xs text-accent">This one</span>}
+                {t.pairing.roomId === currentRoom && <span className="flex-none text-xs font-medium text-accent">This one</span>}
               </li>
             ))}
           </ul>
-          {addingTv && onScan && onCode ? (
-            <PairPanel onScan={onScan} onCode={onCode} />
-          ) : (
-            <button
-              type="button"
-              onClick={() => setAddingTv(true)}
-              className="press mt-2 flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-surface text-sm ring-1 ring-line"
-            >
-              <Icon name="plus" size={16} /> Add another TV
-            </button>
-          )}
+          <div className="mt-2 grid grid-cols-2 gap-2">
+            {onInvite && (
+              <button type="button" onClick={onInvite} className="press col-span-2 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-accent font-semibold text-ink">
+                Hand the remote to a friend
+              </button>
+            )}
+            {!(addingTv && onScan && onCode) && (
+              <button
+                type="button"
+                onClick={() => setAddingTv(true)}
+                className="press col-span-2 flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-surface text-sm ring-1 ring-line"
+              >
+                <Icon name="plus" size={16} /> Add another TV
+              </button>
+            )}
+          </div>
+          {addingTv && onScan && onCode && <PairPanel onScan={onScan} onCode={onCode} />}
         </section>
-        <button
-          type="button"
-          onClick={onUnpair}
-          className="mt-6 min-h-11 w-full rounded-full text-sm text-zinc-500 underline underline-offset-2"
-        >
+
+        {theme && (
+          <section aria-labelledby="look-h" className="mt-6">
+            <h3 id="look-h" className="mb-2 px-1 text-xs font-semibold uppercase tracking-widest text-muted">
+              Appearance
+            </h3>
+            <div className="grid grid-cols-3 gap-1 rounded-xl bg-surface p-1 ring-1 ring-line" role="radiogroup" aria-labelledby="look-h">
+              {THEMES.map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  role="radio"
+                  aria-checked={theme.choice === id}
+                  onClick={() => theme.choose(id)}
+                  className={`${segment} flex items-center justify-center gap-1.5 ${theme.choice === id ? segOn : "text-muted"}`}
+                >
+                  <Icon name={id === "dark" ? "moon" : id === "light" ? "sun" : "phone"} size={15} />
+                  {label}
+                </button>
+              ))}
+            </div>
+            {theme.choice === "system" && <p className="mt-1.5 px-1 text-xs text-muted">Follows this phone&apos;s light or dark setting.</p>}
+          </section>
+        )}
+
+        {guest && (
+          <p className="mt-6 rounded-2xl bg-surface p-4 text-sm text-zinc-400 ring-1 ring-line">
+            This phone is a guest: the TV&apos;s voice, browsing and QR settings are for the owner&apos;s phones.
+          </p>
+        )}
+
+        <div className="mt-6 space-y-2.5">
+          {showAudio && (
+            <Group
+              title="Voice & audio"
+              hint={!guest && has("voice_replies") ? `Voice replies ${voice.enabled ? "on" : "off"}${micModeApplies ? " · microphone" : ""}` : "Microphone"}
+              icon="speaker"
+              open={open === "audio"}
+              onToggle={() => toggle("audio")}
+            >
+              {!guest && has("voice_replies") && (
+                <>
+                  <Row title="Voice replies" detail="The TV tells you what it just did. Saved on this TV for everyone.">
+                    <Switch
+                      label="Voice replies"
+                      checked={voice.enabled}
+                      disabled={disabled}
+                      onChange={(on) => onCommand(on ? "turn voice replies on" : "turn voice replies off")}
+                    />
+                  </Row>
+                  {voice.enabled && (
+                    <>
+                      <fieldset className="space-y-2">
+                        <legend className="text-xs font-semibold uppercase tracking-wide text-zinc-500">Style</legend>
+                        <div className="grid grid-cols-3 gap-1 rounded-xl bg-canvas p-1 ring-1 ring-line">
+                          {STYLES.map((st) => (
+                            <button
+                              key={st.id}
+                              type="button"
+                              aria-pressed={voice.style === st.id}
+                              disabled={disabled}
+                              onClick={() => onCommand(`set the style to ${st.id}`)}
+                              className={`${segment} ${voice.style === st.id ? segOn : "text-muted"} disabled:opacity-40`}
+                            >
+                              {st.label}
+                            </button>
+                          ))}
+                        </div>
+                        <p className="text-xs text-muted">{STYLES.find((st) => st.id === voice.style)?.sample}</p>
+                      </fieldset>
+
+                      <fieldset className="space-y-2">
+                        <legend className="text-xs font-semibold uppercase tracking-wide text-zinc-500">Voice</legend>
+                        <div className="grid grid-cols-2 gap-2">
+                          {VOICES.map((v) => (
+                            <button
+                              key={v.id}
+                              type="button"
+                              aria-pressed={voice.voice === v.id}
+                              disabled={disabled}
+                              onClick={() => onCommand(v.say)}
+                              className={`press min-h-14 rounded-xl px-3 text-left ring-1 disabled:opacity-40 ${
+                                voice.voice === v.id ? "bg-accent/15 ring-accent" : "bg-canvas ring-line"
+                              }`}
+                            >
+                              <span className="block text-sm font-semibold">{v.label}</span>
+                              <span className="block text-xs text-muted">{v.hint}</span>
+                            </button>
+                          ))}
+                        </div>
+                      </fieldset>
+
+                      <Row title="Also after button taps" detail="Off: it only speaks after commands you say out loud.">
+                        <Switch
+                          label="Speak after button taps"
+                          checked={voice.buttons}
+                          disabled={disabled}
+                          onChange={(on) => onCommand(on ? "speak for button taps" : "don't speak for buttons")}
+                        />
+                      </Row>
+
+                      <div className="flex items-center gap-3">
+                        <button
+                          type="button"
+                          disabled={disabled}
+                          onClick={() => onCommand("test the voice")}
+                          className="press min-h-11 rounded-full bg-accent px-6 text-sm font-bold text-ink disabled:opacity-40"
+                        >
+                          Hear it
+                        </button>
+                        {voice.engine !== "none" && <p className="text-xs text-muted">Speaking with {ENGINES[voice.engine]}</p>}
+                      </div>
+                    </>
+                  )}
+                </>
+              )}
+
+              {micModeApplies && (
+                <div className="space-y-2">
+                  <p id="mic-h" className="text-xs font-semibold uppercase tracking-wide text-zinc-500">
+                    Microphone
+                  </p>
+                  <div className="grid grid-cols-2 gap-1 rounded-xl bg-canvas p-1 ring-1 ring-line" role="group" aria-labelledby="mic-h">
+                    {(
+                      [
+                        ["tap", "Tap to talk"],
+                        ["hold", "Hold to talk"],
+                      ] as const
+                    ).map(([id, label]) => (
+                      <button
+                        key={id}
+                        type="button"
+                        aria-pressed={micMode === id}
+                        onClick={() => onMicMode(id)}
+                        className={`${segment} ${micMode === id ? segOn : "text-muted"}`}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </Group>
+          )}
+
+          {showTv && (
+            <Group
+              title="TV screen"
+              hint={[has("adblock") ? "Pop-up protection" : null, has("tv_qr") ? "QR code" : null].filter(Boolean).join(" · ")}
+              icon="tv" open={open === "tv"} onToggle={() => toggle("tv")}>
+              {has("adblock") && (
+                <Row title="Pop-up protection" detail="Closes tabs that other websites open on their own. Links you pick from search results always open.">
+                  <Switch
+                    label="Pop-up protection"
+                    checked={adblock}
+                    disabled={disabled}
+                    // the older wording: every PC version understands it
+                    onChange={(on) => onCommand(on ? "turn on ad blocking" : "turn off ad blocking")}
+                  />
+                </Row>
+              )}
+              {has("tv_qr") && (
+                <div className="space-y-2">
+                  <p className="text-[15px] font-medium">QR code on the TV</p>
+                  <p className="text-xs text-muted">It hides itself once a phone is connected and stays hidden, even if your phone locks.</p>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      disabled={disabled}
+                      onClick={() => onCommand("show the qr code")}
+                      className="press min-h-11 rounded-xl bg-canvas text-sm font-medium ring-1 ring-line disabled:opacity-40"
+                    >
+                      Show QR
+                    </button>
+                    <button
+                      type="button"
+                      disabled={disabled}
+                      onClick={() => onCommand("hide the qr code")}
+                      className="press min-h-11 rounded-xl bg-canvas text-sm font-medium ring-1 ring-line disabled:opacity-40"
+                    >
+                      Hide QR
+                    </button>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={disabled}
+                    onClick={() => {
+                      if (window.confirm("Reset the QR code? Old QR codes stop working. Phones already paired keep working.")) {
+                        onCommand("reset the qr code");
+                      }
+                    }}
+                    className="min-h-11 w-full rounded-xl text-sm text-muted ring-1 ring-line active:bg-surface disabled:opacity-40"
+                  >
+                    Reset QR code
+                  </button>
+                </div>
+              )}
+            </Group>
+          )}
+
+          {showPower && (
+            <Group title="PC power" hint="Lock · sleep · shut down" icon="power" open={open === "power"} onToggle={() => toggle("power")}>
+              {onPower ? <PowerSection disabled={disabled} onPower={onPower} /> : <GetTheApp compact detail="Lock, sleep and shut down the computer from this phone." />}
+            </Group>
+          )}
+
+          <Group title="This phone" hint="Lock screen · rotation · app cache" icon="phone" open={open === "phone"} onToggle={() => toggle("phone")}>
+            {lockScreen && (
+              <Row
+                title="Lock-screen controls"
+                detail="Shows what the TV is playing on this phone's lock screen, with play, pause, next and previous. It plays silence to get there, which pauses music on this phone and uses more battery."
+              >
+                <Switch label="Lock-screen controls" checked={lockScreen.enabled} disabled={disabled} onChange={lockScreen.choose} />
+              </Row>
+            )}
+            {portraitLock && (
+              <Row title="Lock to portrait" detail="Off: turn the phone on its side for a big touchpad next to the remote, like a laptop. On: the remote stays upright.">
+                <Switch label="Lock to portrait" checked={portraitLock.enabled} disabled={false} onChange={portraitLock.choose} />
+              </Row>
+            )}
+            <div>
+              <ResetCache />
+              <p className="mt-1.5 px-1 text-xs text-muted">
+                {version ? `${agentLabel} ${version}. ` : ""}Reloads the newest version of this page. You stay paired and keep your favourites.
+              </p>
+            </div>
+          </Group>
+        </div>
+
+        <button type="button" onClick={onUnpair} className="mt-6 min-h-11 w-full rounded-full text-sm text-zinc-500 underline underline-offset-2">
           {tvs.length > 1 ? "Forget this TV" : "Forget this phone"}
         </button>
         <nav aria-label="About" className="mt-4 flex flex-wrap justify-center gap-x-4 gap-y-2 text-xs text-zinc-500">
@@ -504,7 +584,7 @@ function ResetCache() {
       type="button"
       disabled={state === "working"}
       onClick={() => setState("confirm")}
-      className="press flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-surface text-sm text-zinc-100 ring-1 ring-line disabled:opacity-50"
+      className="press flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-canvas text-sm text-zinc-100 ring-1 ring-line disabled:opacity-50"
     >
       <Icon name="refresh" size={16} /> {state === "working" ? "Reloading…" : "Reset app cache"}
     </button>
@@ -532,7 +612,7 @@ function Switch({
       onClick={() => onChange(!checked)}
       className={`relative h-8 w-14 flex-none rounded-full transition-colors disabled:opacity-40 ${checked ? "bg-accent" : "bg-line"}`}
     >
-      <span className={`absolute top-1 h-6 w-6 rounded-full bg-white shadow transition-all ${checked ? "left-7" : "left-1"}`} />
+      <span className={`absolute top-1 h-6 w-6 rounded-full bg-[#fff] shadow transition-all ${checked ? "left-7" : "left-1"}`} />
     </button>
   );
 }

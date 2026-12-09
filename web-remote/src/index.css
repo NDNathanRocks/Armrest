@@ -14,6 +14,74 @@
 
 :root {
   color-scheme: dark;
+  --page-bg: #0b0c10;
+  --page-fg: #ecedf3;
+  /* the glass surfaces: a lit top edge over a faint fill */
+  --glass-top: rgb(255 255 255 / 0.09);
+  --glass-bottom: rgb(255 255 255 / 0.04);
+  --glass-edge: rgb(255 255 255 / 0.07);
+  --glass-shine: rgb(255 255 255 / 0.12);
+  --glass-shadow: 0 10px 30px -12px rgb(0 0 0 / 0.6);
+  --btn-top: rgb(255 255 255 / 0.11);
+  --btn-bottom: rgb(255 255 255 / 0.05);
+  --btn-fg: #f4f4f8;
+  --glow-a: rgb(139 155 255 / 0.22);
+  --glow-b: rgb(236 130 210 / 0.12);
+  --glow-c: rgb(80 200 255 / 0.1);
+  --pad-dot: rgb(255 255 255 / 0.05);
+  --pad-touch: rgb(139 155 255 / 0.28);
+}
+
+/*
+ * Light mode. The components are written with dark-mode colour names (white text, zinc greys,
+ * white/10 washes), so light mode turns those names around rather than restyling every component:
+ * "white" becomes ink, the zinc scale is flipped, and the pale status colours get their deeper
+ * shades so they still read on a light page. Only true white (QR, switch knobs) is written as #fff.
+ */
+:root[data-theme="light"] {
+  color-scheme: light;
+  --page-bg: #f3f4f8;
+  --page-fg: #16171d;
+  --glass-top: rgb(255 255 255 / 0.92);
+  --glass-bottom: rgb(255 255 255 / 0.72);
+  --glass-edge: rgb(20 24 40 / 0.08);
+  --glass-shine: rgb(255 255 255 / 1);
+  --glass-shadow: 0 8px 24px -14px rgb(30 36 70 / 0.28), 0 1px 2px rgb(30 36 70 / 0.06);
+  --btn-top: rgb(255 255 255 / 1);
+  --btn-bottom: rgb(246 247 251 / 1);
+  --btn-fg: #1b1c22;
+  --glow-a: rgb(120 135 255 / 0.2);
+  --glow-b: rgb(236 130 210 / 0.12);
+  --glow-c: rgb(80 200 255 / 0.12);
+  --pad-dot: rgb(20 24 40 / 0.07);
+  --pad-touch: rgb(91 104 240 / 0.18);
+
+  --color-white: #16171d;
+  --color-zinc-50: #09090b;
+  --color-zinc-100: #18181b;
+  --color-zinc-200: #27272a;
+  --color-zinc-300: #3f3f46;
+  --color-zinc-400: #52525b;
+  --color-zinc-500: #71717a;
+  --color-zinc-600: #a1a1aa;
+  --color-zinc-700: #d4d4d8;
+  --color-zinc-800: #e4e4e7;
+  --color-zinc-900: #f0f0f3;
+  --color-zinc-950: #fafafa;
+  --color-rose-300: #e11d48;
+  --color-rose-400: #f43f5e;
+  --color-amber-200: #b45309;
+  --color-amber-300: #b45309;
+  --color-emerald-300: #047857;
+  --color-sky-300: #0369a1;
+
+  --color-canvas: #f3f4f8;
+  --color-surface: rgb(20 24 40 / 0.045);
+  --color-surface-2: rgb(20 24 40 / 0.09);
+  --color-line: rgb(20 24 40 / 0.1);
+  --color-muted: #5f6475;
+  --color-accent: #5b68f0;
+  --color-ink: #ffffff;
 }
 
 /* min-height, not height: 100%. A fixed 100% height is what iOS Safari mis-measures after a
@@ -31,8 +99,8 @@ body,
 
 body {
   margin: 0;
-  background: #0b0c10;
-  color: #ecedf3;
+  background: var(--page-bg);
+  color: var(--page-fg);
   font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   -webkit-tap-highlight-color: transparent;
   overscroll-behavior: none;
@@ -45,9 +113,9 @@ body::before {
   inset: 0;
   z-index: -1;
   background:
-    radial-gradient(60% 40% at 15% -5%, rgb(139 155 255 / 0.22), transparent 70%),
-    radial-gradient(50% 35% at 100% 8%, rgb(236 130 210 / 0.12), transparent 70%),
-    radial-gradient(70% 40% at 50% 110%, rgb(80 200 255 / 0.1), transparent 70%);
+    radial-gradient(60% 40% at 15% -5%, var(--glow-a), transparent 70%),
+    radial-gradient(50% 35% at 100% 8%, var(--glow-b), transparent 70%),
+    radial-gradient(70% 40% at 50% 110%, var(--glow-c), transparent 70%);
   animation: drift 18s ease-in-out infinite alternate;
 }
 
@@ -59,13 +127,13 @@ button {
 /* ---- surfaces ---- */
 
 .glass {
-  background: linear-gradient(180deg, rgb(255 255 255 / 0.09), rgb(255 255 255 / 0.04));
+  background: linear-gradient(180deg, var(--glass-top), var(--glass-bottom));
   box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.12),
-    0 10px 30px -12px rgb(0 0 0 / 0.6);
+    inset 0 1px 0 var(--glass-shine),
+    var(--glass-shadow);
   -webkit-backdrop-filter: blur(18px);
   backdrop-filter: blur(18px);
-  border: 1px solid rgb(255 255 255 / 0.07);
+  border: 1px solid var(--glass-edge);
 }
 
 .glass-btn {
@@ -73,10 +141,38 @@ button {
   align-items: center;
   justify-content: center;
   border-radius: 9999px;
-  color: #f4f4f8;
-  background: linear-gradient(180deg, rgb(255 255 255 / 0.11), rgb(255 255 255 / 0.05));
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.12);
-  border: 1px solid rgb(255 255 255 / 0.07);
+  color: var(--btn-fg);
+  background: linear-gradient(180deg, var(--btn-top), var(--btn-bottom));
+  box-shadow: inset 0 1px 0 var(--glass-shine);
+  border: 1px solid var(--glass-edge);
+}
+:root[data-theme="light"] .glass-btn {
+  box-shadow:
+    inset 0 1px 0 var(--glass-shine),
+    0 1px 2px rgb(30 36 70 / 0.08);
+}
+
+/* The touchpad: a faint dot grid, and a soft light that follows the finger (TouchPad sets --x/--y). */
+.pad-surface {
+  background-image:
+    radial-gradient(circle at center, var(--pad-dot) 1px, transparent 1.5px),
+    linear-gradient(180deg, var(--glass-top), var(--glass-bottom));
+  background-size:
+    18px 18px,
+    auto;
+}
+.pad-surface::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(110px circle at var(--x, 50%) var(--y, 50%), var(--pad-touch), transparent 70%);
+  opacity: 0;
+  transition: opacity 220ms ease-out;
+}
+.pad-surface[data-touching="1"]::after {
+  opacity: 1;
+  transition-duration: 60ms;
 }
 .glass-btn:disabled {
   opacity: 0.4;
@@ -274,4 +370,12 @@ button {
 }
 .no-scrollbar::-webkit-scrollbar {
   display: none;
+}
+
+/* A full-width row button (settings groups): a soft wash while pressed instead of shrinking. */
+.press-soft {
+  transition: background-color 140ms;
+}
+.press-soft:active {
+  background-color: var(--color-surface-2);
 }

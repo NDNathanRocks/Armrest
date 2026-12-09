@@ -10,19 +10,17 @@ interface Props {
   voice: Speech;
   micMode: MicMode;
   onSend: (text: string) => boolean;
-  /** dock: fixed to the bottom of the screen. pill: in the page flow (landscape's right column). */
-  variant?: "dock" | "pill";
 }
 
 const BARS = [10, 22, 34, 18, 40, 26, 12, 30, 20, 36, 14, 24, 8];
 
 /**
- * The one place to give a command: type it or say it. It lives in a dock at the bottom so the
- * thumb reaches it, stays one row tall until you talk, and only then grows into a short
- * "listening" panel that shows the words as they are heard.
+ * The one place to give a command: type it or say it. It sits in the page like any other card
+ * (until 0.8.0 it was a dock pinned over the bottom of the screen, which got in the way), stays
+ * one row tall until you talk, and only then grows into a short "listening" panel.
  */
-export function CommandBar({ disabled, voice, micMode, onSend, variant = "dock" }: Props) {
-  const Dock = variant === "pill" ? Pill : FixedDock;
+export function CommandBar({ disabled, voice, micMode, onSend }: Props) {
+  const Dock = Pill;
   const [text, setText] = useState("");
   const input = useRef<HTMLInputElement | null>(null);
   const hold = micMode === "hold" && voice.engine !== "keyboard";
@@ -101,7 +99,7 @@ export function CommandBar({ disabled, voice, micMode, onSend, variant = "dock" 
       )}
       {!voice.supported && <p className="mb-2 px-2 text-center text-xs text-muted">Voice needs a secure (https) connection. Type instead.</p>}
       <form
-        className="flex items-center gap-2.5"
+        className="flex items-center gap-1.5 rounded-full"
         onSubmit={(e) => {
           e.preventDefault();
           if (onSend(text)) setText("");
@@ -111,7 +109,13 @@ export function CommandBar({ disabled, voice, micMode, onSend, variant = "dock" 
         <input
           ref={input}
           value={text}
-          onChange={(e) => setText(e.target.value)}
+          onChange={(e) => {
+            const next = e.target.value;
+            // Armed for dictation, but letters arrive one at a time: that is typing by hand, so a
+            // pause must not send half a command. Dictation inserts whole words at once.
+            if (voice.armed && next.length === text.length + 1) voice.disarm();
+            setText(next);
+          }}
           onBlur={() => {
             if (!text.trim()) voice.disarm(); // the keyboard closed without words: not waiting any more
           }}
@@ -120,18 +124,18 @@ export function CommandBar({ disabled, voice, micMode, onSend, variant = "dock" 
           aria-label="Type a command"
           enterKeyHint="send"
           autoCapitalize="none"
-          className="h-[52px] min-w-0 flex-1 rounded-full bg-surface px-5 text-base text-zinc-100 ring-1 ring-line placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-accent"
+          className="h-12 min-w-0 flex-1 rounded-full bg-transparent px-4 text-base text-zinc-100 placeholder:text-muted focus:outline-none"
         />
         {hasText ? (
           <button
             type="submit"
             disabled={disabled}
             aria-label="Send"
-            className={`relative flex h-14 w-14 flex-none items-center justify-center rounded-full bg-accent text-ink active:brightness-90 disabled:opacity-40 ${pending ? "countdown" : ""}`}
+            className={`relative flex h-12 w-12 flex-none items-center justify-center rounded-full bg-accent text-ink active:brightness-90 disabled:opacity-40 ${pending ? "countdown" : ""}`}
             style={pending ? ({ "--wait": `${AUTO_SEND_MS}ms` } as CSSProperties) : undefined}
             key={pending ? `wait-${text}` : "send"} // restart the ring when the words change
           >
-            <Icon name="send" size={24} />
+            <Icon name="send" size={20} />
           </button>
         ) : (
           <button
@@ -154,9 +158,9 @@ export function CommandBar({ disabled, voice, micMode, onSend, variant = "dock" 
             onPointerCancel={hold ? voice.holdEnd : undefined}
             onContextMenu={(e) => e.preventDefault()}
             style={{ touchAction: "none", WebkitUserSelect: "none", userSelect: "none" }}
-            className={`flex h-14 w-14 flex-none items-center justify-center rounded-full text-ink active:brightness-90 disabled:opacity-40 ${voice.armed ? "bg-rose-400" : "bg-accent"}`}
+            className={`flex h-12 w-12 flex-none items-center justify-center rounded-full text-ink active:brightness-90 disabled:opacity-40 ${voice.armed ? "bg-rose-400" : "bg-accent"}`}
           >
-            <Icon name="mic" size={24} />
+            <Icon name="mic" size={20} />
           </button>
         )}
       </form>
@@ -164,19 +168,9 @@ export function CommandBar({ disabled, voice, micMode, onSend, variant = "dock" 
   );
 }
 
-function FixedDock({ children }: { children: React.ReactNode }) {
-  return (
-    // bottom: --kb (useViewport) keeps the dock on top of the keyboard, and back at the very bottom
-    // after a rotation, instead of trusting iOS to re-anchor `bottom: 0` by itself
-    <div className="fixed inset-x-0 z-40 border-t border-line/60 bg-canvas/95 backdrop-blur" style={{ bottom: "var(--kb, 0px)" }} data-testid="dock">
-      <div className="mx-auto max-w-md px-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] pt-2.5">{children}</div>
-    </div>
-  );
-}
-
 function Pill({ children }: { children: React.ReactNode }) {
   return (
-    <div className="glass rounded-[28px] p-2" data-testid="command-pill">
+    <div className="glass rounded-[28px] p-1.5 focus-within:ring-2 focus-within:ring-accent/60" data-testid="command-pill">
       {children}
     </div>
   );

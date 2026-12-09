@@ -133,7 +133,7 @@ function PlayingBody({ playing, pending, onSeek }: { playing: NowPlaying; pendin
                   style={{ left: `${fraction * 100}%` }}
                 />
                 {dragging && (
-                  <div aria-hidden className="pop absolute -top-7 -translate-x-1/2 rounded-lg bg-black/80 px-2 py-0.5 text-xs font-semibold tabular-nums text-white" style={{ left: `${Math.max(8, Math.min(92, fraction * 100))}%` }}>
+                  <div aria-hidden className="pop absolute -top-7 -translate-x-1/2 rounded-lg bg-black/80 px-2 py-0.5 text-xs font-semibold tabular-nums text-[#fff]" style={{ left: `${Math.max(8, Math.min(92, fraction * 100))}%` }}>
                     {formatClock(now)}
                   </div>
                 )}

@@ -37,9 +37,10 @@ import { tap } from "./utils/haptics";
 import { dismissGuide, guideDismissed, wantsHomeScreenGuide } from "./utils/install";
 import { clearSharedLink, linkHost, readSharedLink } from "./utils/links";
 import { loadRecents, rememberCommand } from "./utils/recents";
-import { browserPairingStorage, type Pairing } from "./utils/storage";
+import { browserPairingStorage, storedRoomId, type Pairing } from "./utils/storage";
 import { forgetTv, loadTvs, rememberTv, renameTv, type Tv } from "./utils/tvs";
-import { abilitiesOf } from "./utils/capabilities";
+import { CURRENT_PC, abilitiesOf, recallAgent, rememberAgent } from "./utils/capabilities";
+import { applyTheme, followSystem, loadTheme, saveTheme, type ThemeChoice } from "./utils/theme";
 import { GetTheApp } from "./components/GetTheApp";
 import { applyPortraitLock, loadPortraitLock, loadTab, savePortraitLock, saveTab, useLandscape, type Tab } from "./utils/layout";
 import { clearLaunchAction, readLaunchAction } from "./utils/launch";
@@ -49,7 +50,7 @@ import { typeModeOff, typeModeReducer } from "./utils/typeMode";
 const TABS: readonly { id: Tab; label: string; aria?: string }[] = [
   { id: "remote", label: "Remote" },
   { id: "saved", label: "Saved" },
-  { id: "touchpad", label: "Touchpad", aria: "Touchpad & keys" },
+  { id: "keys", label: "Keys", aria: "Keys & shortcuts" },
 ];
 
 const RELEASES_URL = "https://github.com/NDNathanRocks/couch-jarvis/releases/latest";
@@ -89,6 +90,15 @@ export default function App() {
   const [typeMode, typeModeDispatch] = useReducer(typeModeReducer, typeModeOff);
   const typeInput = useRef<HTMLTextAreaElement | null>(null);
   const [inviteOpen, setInviteOpen] = useState(false);
+  const [theme, setTheme] = useState<ThemeChoice>(loadTheme);
+  useEffect(() => {
+    applyTheme(theme);
+    return followSystem(theme, () => applyTheme(theme));
+  }, [theme]);
+  const chooseTheme = (next: ThemeChoice) => {
+    setTheme(next);
+    saveTheme(next);
+  };
 
   const { view, actions } = useRoomSocket({
     endpoint,
@@ -120,7 +130,13 @@ export default function App() {
   const guest = view.room.devices.find((d) => d.device_id === self?.deviceId)?.role === "guest";
   // Windows app, Mac app or browser extension: show what this TV's agent can do (an older PC by
   // its version), and on the extension say where whole-computer features live.
-  const abilities = abilitiesOf(view.room);
+  // Until this TV answers, draw the controls it had last time (not a guess that swaps later).
+  const roomId = self?.roomId ?? storedRoomId();
+  const abilities = abilitiesOf(view.hasSnapshot ? view.room : (recallAgent(roomId) ?? CURRENT_PC));
+  const agentSeen = view.hasSnapshot ? view.room : null;
+  useEffect(() => {
+    if (agentSeen && roomId) rememberAgent(roomId, agentSeen);
+  }, [agentSeen, roomId]);
   const pageOnly = !abilities.has("touchpad") && abilities.has("page_pointer");
   const hasInput = abilities.has("touchpad") || abilities.has("keyboard") || abilities.has("page_pointer") || abilities.has("page_keyboard");
   const inputAllowed = view.room.remote_input && !guest && hasInput;
@@ -335,7 +351,7 @@ export default function App() {
       className={
         twoColumn
           ? "mx-auto grid w-full max-w-5xl flex-1 grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] gap-4 pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))]"
-          : "mx-auto flex w-full flex-1 max-w-md flex-col gap-4 px-4 pb-[calc(env(safe-area-inset-bottom)+6rem)] pt-[calc(env(safe-area-inset-top)+1rem)]"
+          : "mx-auto flex w-full flex-1 max-w-md flex-col gap-4 px-4 pb-[calc(env(safe-area-inset-bottom)+1.5rem)] pt-[calc(env(safe-area-inset-top)+1rem)]"
       }
       data-layout={twoColumn ? "landscape" : "portrait"}
     >
@@ -487,8 +503,6 @@ export default function App() {
           <div key={tab} className="view flex flex-col gap-4" style={{ "--from": from } as CSSProperties}>
             {tab === "remote" && (
               <>
-                {/* landscape: the command bar heads the right column, where the thumb already is */}
-                {twoColumn && <CommandBar variant="pill" disabled={!connected} voice={voice} micMode={micMode} onSend={sendTyped} />}
                 {view.ask && (
                   <QuestionCard
                     ask={view.ask}
@@ -506,7 +520,6 @@ export default function App() {
                   pending={progress}
                   onSeek={canSlide && connected ? (s) => actions.sendSlider("seek_to", s) : undefined}
                 />
-                {!view.room.now_playing && <Suggestions disabled={!connected} recents={recents} onSend={sendCommand} />}
                 <Transport
                   playing={view.room.now_playing?.is_playing === true}
                   disabled={!connected}
@@ -538,8 +551,12 @@ export default function App() {
                     ))}
                   </div>
                 )}
-                {hasApps && <AppsRow disabled={!connected} onOpen={sendCommand} />}
-                <Favorites slots={favorites} connected={connected} keysAllowed={inputAllowed} abilities={abilities} onSend={sendFavorite} onChange={changeGrid("remote")} />
+                {/* the touchpad sits with the player (landscape: it is already the left column) */}
+                {inputAllowed && !twoColumn && pad("full")}
+                <Favorites rows slots={favorites} connected={connected} keysAllowed={inputAllowed} abilities={abilities} onSend={sendFavorite} onChange={changeGrid("remote")} />
+                {/* while typing, the Type mode field is the only text field (one keyboard target) */}
+                {!typing && <CommandBar disabled={!connected} voice={voice} micMode={micMode} onSend={sendTyped} />}
+                {!view.room.now_playing && <Suggestions disabled={!connected} recents={recents} onSend={sendCommand} />}
                 <TimerList timers={view.room.timers} />
                 <FriendsBar
                   devices={selectDevices(view)}
@@ -551,23 +568,16 @@ export default function App() {
 
             {tab === "saved" && (
               <>
+                {hasApps && <AppsRow disabled={!connected} onOpen={sendCommand} />}
                 {canShare && <OpenLink disabled={!connected} onOpen={openLink} />}
                 <BookmarkList items={view.room.bookmarks} disabled={!connected} onCommand={sendCommand} />
               </>
             )}
 
-            {tab === "touchpad" && (
+            {tab === "keys" && (
               <>
-                {inputAllowed ? (
-                  <>
-                    {/* landscape: the pad is already the whole left column */}
-                    {!twoColumn && pad("full")}
-                    {typeEntry}
-                  </>
-                ) : (
-                  inputOff
-                )}
-                {/* more buttons of your own: the same choices as Favourites, kept separately */}
+                {inputAllowed ? typeEntry : inputOff}
+                {/* more buttons of your own: the same choices as the Remote tab's, kept separately */}
                 <Favorites
                   title="My buttons"
                   growable
@@ -586,9 +596,6 @@ export default function App() {
       )}
       </div>
       <Toasts toasts={view.toasts} onDismiss={actions.dismiss} onSuggest={sendCommand} />
-      {live && tab === "remote" && !twoColumn && !typing && (
-        <CommandBar disabled={!connected} voice={voice} micMode={micMode} onSend={sendTyped} />
-      )}
       {typing && (
         <TypeMode
           disabled={!connected}
@@ -629,6 +636,7 @@ export default function App() {
           }}
           lockScreen={lockScreen.supported ? { enabled: lockScreen.enabled, choose: lockScreen.choose } : undefined}
           portraitLock={{ enabled: portraitLocked, choose: choosePortrait }}
+          theme={{ choice: theme, choose: chooseTheme }}
           abilities={abilities}
           onInvite={
             canInvite
