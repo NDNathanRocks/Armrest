@@ -426,6 +426,14 @@ async def _safe_count(locator: Any, *, timeout_s: float = 2.0) -> int:
 
 SNAPSHOT_TIMEOUT_S = 3.0
 FRAME_PROBE_TIMEOUT_S = 1.5
+# Learning a tab's CDP target id attaches a session, which waits for the tab's renderer: a busy
+# page ("page unresponsive", a runaway ad script) made it wait forever, and since every tab is
+# looked up to find the one on screen, one stuck tab froze state sync and every command.
+TARGET_ID_TIMEOUT_S = 2.0
+# Playwright attaches to every tab on connect and waited 180 s per try for a busy one.
+CONNECT_TIMEOUT_MS = 10_000
+# Switching the window back from fullscreen goes through the TV tab's own session.
+WINDOW_RESTORE_TIMEOUT_S = 3.0
 # Frames that never hold the player: ad and sign-in frames, which often have no script context
 # yet and would make every probe wait out its deadline.
 _SKIP_FRAME_HOSTS = (
@@ -580,6 +588,9 @@ class EdgeCDP:
         self._hooked: set[int] = set()  # tabs that already report their popups to us
         self._judging: set[int] = set()  # popups not yet allowed or closed
         self._target_ids: dict[int, str] = {}  # id(page) -> CDP target id
+        # id(page) -> its target-id lookup while the tab has not answered yet (one per tab)
+        self._lookups: dict[int, asyncio.Task[str | None]] = {}
+        self._listed_urls: dict[str, str] = {}  # target id -> address, from the last /json/list
         self._cdp_url = cdp_url
         self._ensure_edge = ensure_edge
         self._attempts = connect_attempts
@@ -602,7 +613,9 @@ class EdgeCDP:
             last: BaseException | None = None
             for attempt in range(self._attempts):
                 try:
-                    self._browser = await self._pw.chromium.connect_over_cdp(self._cdp_url)
+                    self._browser = await self._pw.chromium.connect_over_cdp(
+                        self._cdp_url, timeout=CONNECT_TIMEOUT_MS
+                    )
                     return
                 except Exception as exc:
                     last = exc
@@ -657,23 +670,45 @@ class EdgeCDP:
         try:
             async with httpx.AsyncClient(timeout=1.5) as client:
                 listed = (await client.get(f"{self._cdp_url}/json/list")).json()
-            return [str(t["id"]) for t in listed if t.get("type") == "page"]
+            pages = [t for t in listed if t.get("type") == "page"]
+            self._listed_urls = {str(t["id"]): str(t.get("url", "")) for t in pages}
+            return [str(t["id"]) for t in pages]
         except Exception:
             return []
 
-    async def _target_id(self, page: Any) -> str | None:
-        key = id(page)
-        if key not in self._target_ids:
+    async def _lookup_target_id(self, page: Any) -> str | None:
+        try:
+            session = await page.context.new_cdp_session(page)
             try:
-                session = await page.context.new_cdp_session(page)
-                try:
-                    info = await session.send("Target.getTargetInfo")
-                finally:
-                    await session.detach()
-                self._target_ids[key] = str(info["targetInfo"]["targetId"])
-            except Exception:
-                return None
-        return self._target_ids[key]
+                info = await session.send("Target.getTargetInfo")
+            finally:
+                await session.detach()
+            return str(info["targetInfo"]["targetId"])
+        except Exception:
+            return None
+
+    async def _target_id(self, page: Any) -> str | None:
+        """The tab's CDP target id, or None while the tab does not answer.
+
+        A busy tab's lookup is left running in the background (never started twice) and only
+        waited for briefly the first time, so it costs one short wait, not one per poll."""
+        key = id(page)
+        if key in self._target_ids:
+            return self._target_ids[key]
+        task = self._lookups.get(key)
+        fresh = task is None
+        if task is None:
+            task = asyncio.ensure_future(self._lookup_target_id(page))
+            self._lookups[key] = task
+        if fresh:
+            await asyncio.wait({task}, timeout=TARGET_ID_TIMEOUT_S)
+        if not task.done():
+            return None
+        del self._lookups[key]
+        found = task.result()
+        if found is not None:
+            self._target_ids[key] = found
+        return found
 
     async def _most_recent(self, pages: list[Any], order: list[str]) -> Any:
         """The page among `pages` that Edge showed last, or None if none of them is listed."""
@@ -682,8 +717,22 @@ class EdgeCDP:
         live = {id(p) for p in pages}
         for key in [k for k in self._target_ids if k not in live]:
             del self._target_ids[key]  # closed tabs
-        by_id = {await self._target_id(p): p for p in pages}
-        return next((by_id[t] for t in order if t in by_id), None)
+        for key in [k for k in self._lookups if k not in live]:
+            self._lookups.pop(key).cancel()
+        ids = await asyncio.gather(*(self._target_id(p) for p in pages))  # one wait, not one each
+        by_id = {t: p for t, p in zip(ids, pages, strict=True) if t is not None}
+        unknown = [p for t, p in zip(ids, pages, strict=True) if t is None]
+        for target in order:
+            if target in by_id:
+                return by_id[target]
+            # a tab that has not answered yet: recognise it by its address when that is unique
+            url = self._listed_urls.get(target)
+            same = [p for p in unknown if url and p.url == url]
+            if len(same) == 1:
+                return same[0]
+            if same:
+                return None  # cannot tell which one is shown: the caller keeps the tab it had
+        return None
 
     @contextlib.asynccontextmanager
     async def _hold_origin(self, page: Any) -> AsyncIterator[list[str]]:
@@ -1096,14 +1145,15 @@ class EdgeCDP:
         window we fullscreened ourselves; one the user put in F11 mode stays as it is."""
         window_id, self._window_fs = self._window_fs, None
         try:
-            session = await page.context.new_cdp_session(page)
-            try:
-                await session.send(
-                    "Browser.setWindowBounds",
-                    {"windowId": window_id, "bounds": {"windowState": "normal"}},
-                )
-            finally:
-                await session.detach()
+            async with asyncio.timeout(WINDOW_RESTORE_TIMEOUT_S):  # a busy tab: give up, not hang
+                session = await page.context.new_cdp_session(page)
+                try:
+                    await session.send(
+                        "Browser.setWindowBounds",
+                        {"windowId": window_id, "bounds": {"windowState": "normal"}},
+                    )
+                finally:
+                    await session.detach()
         except Exception:
             log.warning("could not restore the Edge window", exc_info=True)
 

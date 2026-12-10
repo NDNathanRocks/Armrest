@@ -1011,8 +1011,8 @@ class AgentRunner:
         if memory is None or _FORGET.match(final.utterance.strip().strip(" .!?")):
             return
         title = ""
-        with contextlib.suppress(Exception):
-            title = (await self._deps.browser.snapshot()).title
+        with contextlib.suppress(Exception):  # runs after the time ceiling: bound it too
+            title = (await asyncio.wait_for(self._deps.browser.snapshot(), 5.0)).title
         memory.record(
             req.device_id,
             final.utterance,

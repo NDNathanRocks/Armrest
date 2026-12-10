@@ -300,3 +300,97 @@ async def test_without_a_player_frame_the_snapshot_keeps_the_main_frame_data() -
         frames = [Frame("https://site.example/"), Frame("https://other.example/widget")]
 
     assert await _frame_video_state(Page()) is None
+
+
+# ---- a tab whose page is busy (heavy script, "page unresponsive") must not stall everything
+
+
+class StuckContext:
+    """new_cdp_session for a busy tab never returns: Playwright waits for its renderer."""
+
+    def __init__(self, stuck: set[int]) -> None:
+        self.stuck = stuck
+        self.sessions = 0
+
+    async def new_cdp_session(self, page: Any) -> Any:
+        self.sessions += 1
+        if id(page) in self.stuck:
+            await asyncio.sleep(3600)
+        target = f"t{id(page)}"
+
+        class Session:
+            async def send(self, method: str) -> Any:
+                return {"targetInfo": {"targetId": target}}
+
+            async def detach(self) -> None:
+                return None
+
+        return Session()
+
+
+def cdp_over_real_lookup(
+    pages: list[ShownPage], shown: list[ShownPage], stuck: list[ShownPage]
+) -> tuple[EdgeCDP, StuckContext]:
+    """Like cdp_with, but tab ids come from the real _target_id over a context that hangs."""
+    ctx = StuckContext({id(p) for p in stuck})
+    for p in pages:
+        p.context = ctx
+    cdp = cdp_with(pages, shown)
+    del cdp._target_id  # back to the real lookup
+
+    async def recent() -> list[str]:
+        cdp._listed_urls = {f"t{id(p)}": p.url for p in shown}
+        return [f"t{id(p)}" for p in shown]
+
+    cdp._recent_tabs = recent  # type: ignore[method-assign]
+    return cdp, ctx
+
+
+@pytest.fixture
+def quick_lookups(monkeypatch: pytest.MonkeyPatch) -> None:
+    from executors import edge_cdp
+
+    monkeypatch.setattr(edge_cdp, "TARGET_ID_TIMEOUT_S", 0.05)
+
+
+@pytest.mark.usefixtures("quick_lookups")
+async def test_a_busy_background_tab_cannot_stall_finding_the_tv_tab() -> None:
+    tv, busy = ShownPage("https://www.youtube.com/watch?v=1"), ShownPage("https://ads.example/")
+    cdp, _ = cdp_over_real_lookup([tv, busy], [tv, busy], stuck=[busy])
+    started = asyncio.get_running_loop().time()
+    assert await asyncio.wait_for(cdp._page(), 2) is tv
+    assert asyncio.get_running_loop().time() - started < 1
+
+
+@pytest.mark.usefixtures("quick_lookups")
+async def test_a_busy_tab_on_screen_is_still_the_tv_tab() -> None:
+    """Edge shows the busy tab: it is found by its address, not swapped for another tab."""
+    busy, other = ShownPage("https://shows.example/watch/1"), ShownPage("https://b.example/")
+    cdp, _ = cdp_over_real_lookup([other, busy], [busy, other], stuck=[busy])
+    assert await asyncio.wait_for(cdp._page(), 2) is busy
+
+
+@pytest.mark.usefixtures("quick_lookups")
+async def test_a_busy_tab_is_asked_once_not_on_every_poll() -> None:
+    tv, busy = ShownPage("https://a.example/"), ShownPage("https://ads.example/")
+    cdp, ctx = cdp_over_real_lookup([tv, busy], [tv, busy], stuck=[busy])
+    for _ in range(5):
+        assert await asyncio.wait_for(cdp._page(), 2) is tv
+    assert ctx.sessions == 2  # one lookup per tab; the busy one is still in flight, not repeated
+
+
+async def test_connecting_to_edge_has_a_deadline() -> None:
+    """Playwright attaches to every tab on connect; a busy tab made that wait 180 s per try."""
+    from executors import edge_cdp
+
+    seen: dict[str, Any] = {}
+
+    class Chromium:
+        async def connect_over_cdp(self, url: str, **kw: Any) -> Any:
+            seen.update(kw)
+            return FakeBrowser([])
+
+    cdp = EdgeCDP("http://127.0.0.1:9222")
+    cdp._pw = type("PW", (), {"chromium": Chromium()})()
+    await cdp._connect()
+    assert seen.get("timeout") == edge_cdp.CONNECT_TIMEOUT_MS

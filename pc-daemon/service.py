@@ -70,6 +70,9 @@ MAX_AUDIO_TOTAL = 8
 MAX_CONCURRENT_STT = 2
 AUDIO_TTL_S = 30.0
 AUDIO_GRACE_S = 4.0  # how long a recording may still be missing parts after audio.end arrived
+# The refresh after each command runs on the command worker: a browser that stops answering must
+# cost the next command a few seconds, never stop it (phones would say "No answer from the PC").
+STATE_REFRESH_TIMEOUT_S = 8.0
 
 
 class RoomStateStore:
@@ -660,8 +663,12 @@ class CommandService:
 
     async def refresh_state(self) -> None:
         try:
-            snap = await self._browser.snapshot()
-            level, muted = await self._os.get_volume()
+            async with asyncio.timeout(STATE_REFRESH_TIMEOUT_S):
+                snap = await self._browser.snapshot()
+                level, muted = await self._os.get_volume()
+        except TimeoutError:
+            log.warning("state refresh gave up: the browser did not answer; keeping the last state")
+            return
         except Exception:
             log.warning("state refresh failed", exc_info=True)
             return
