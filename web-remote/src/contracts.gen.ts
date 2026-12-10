@@ -277,6 +277,7 @@ export type Capabilities = (
   | "display_sleep"
   | "tv_qr"
   | "invite"
+  | "remove_guests"
   | "bookmarks"
   | "timers"
   | "adblock"

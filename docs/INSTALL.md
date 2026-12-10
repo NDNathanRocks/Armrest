@@ -115,8 +115,14 @@ else the app needs an AI model ("the brain"). Without one you will hear *"My bra
 - **Hand the remote to a friend** (PC app 0.8.0 or later, owner phones). Tap **Invite a friend** at the bottom of
   the Remote tab, or in Settings. Your phone shows a QR code and a short code: a friend scans it with their phone
   camera, types the code into Armrest, or you send them the link with **Share link**. A code works once and for about
-  ten minutes. When a friend joins, the next code appears on its own. Friends join as full owners; to limit one to
-  playback, volume and voice, make them a guest in the Armrest window on the PC.
+  ten minutes. When a friend joins, the next code appears on its own.
+- **Owners and guests.** The first phone you pair is the owner. Every phone paired after it (a friend who scanned the
+  TV's QR, or used your invite) joins as a **guest**: playback, volume, saved pages and voice, but no touchpad,
+  keyboard, PC settings or invites. To make a phone an owner (your own second phone, say), untick **Guest** next to
+  it in the Armrest window on the PC (Phones). When friends leave, open **Settings > TV screen** on your phone and tap
+  **New QR code · remove guests**: the old QR and codes stop working and every guest phone is cut off; your phones
+  keep working. **Remove every other phone** cuts off every phone but the one you are holding. A guest phone that
+  has been away for a day is removed on its own.
 - **Android home-screen shortcuts.** With Armrest added to the home screen, long-press its icon for *Play / Pause*,
   *Mute* and *Voice*.
 - **Volume buttons.** A web page cannot read the phone's own volume buttons: they change the phone's volume, not

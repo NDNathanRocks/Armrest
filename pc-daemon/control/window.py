@@ -191,8 +191,9 @@ class ControlWindow(QWidget):
     def _phones_page(self) -> QWidget:
         page, layout = _page(
             "Phones",
-            "Every phone that scanned this TV's QR code. A guest gets media, volume and voice; "
-            "Remove cuts a phone off.",
+            "Every phone that scanned this TV's QR code. The first is yours; later ones join as "
+            "guests (media, volume and voice, no touchpad or keyboard) until you untick Guest. "
+            "Remove cuts a phone off; a new QR code removes every guest.",
         )
         self._phones_box = QVBoxLayout()
         layout.addLayout(self._phones_box)

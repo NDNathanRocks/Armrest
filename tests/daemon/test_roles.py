@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import asyncio
+import time
 from pathlib import Path
+
+import pytest
 
 from agent.policy import GUEST_REFUSAL, guest_refusal
 from contracts import (
@@ -106,3 +109,92 @@ async def test_the_agent_refuses_a_guests_settings_change(env: AgentEnv, tmp_pat
         )
     )
     assert allowed.ok
+
+
+def phone(device_id: str, *, online: bool = True, last_seen: float = 1.0) -> DevicePresence:
+    return DevicePresence(device_id=device_id, name=device_id, online=online, last_seen=last_seen)
+
+
+def test_the_first_phone_is_the_owner_and_later_ones_are_guests(tmp_path: Path) -> None:
+    store = RoleStore(tmp_path / "roles.json")
+    store.meet([])  # a new PC: the relay lists no phones yet
+    store.meet(["mine"])
+    store.meet(["mine", "friend"])  # a friend scans the QR on the TV
+    assert (store.role("mine"), store.role("friend")) == ("owner", "guest")
+    assert store.role("stranger") == "guest"  # one the PC has not met yet is no owner either
+    again = RoleStore(tmp_path / "roles.json")
+    assert (again.role("mine"), again.role("friend")) == ("owner", "guest")
+
+
+def test_phones_paired_before_an_update_stay_owners(tmp_path: Path) -> None:
+    # roles.json as 0.8.0 and older wrote it: only guests were recorded, everyone else was an owner
+    (tmp_path / "roles.json").write_text('{"guests": ["g"]}', encoding="utf-8")
+    store = RoleStore(tmp_path / "roles.json")
+    store.meet(["a"], every_phone=False)  # a phone on the LAN first: the others are still owners
+    assert store.role("b") == "owner"
+    store.meet(["a", "b", "g"])  # the relay's list of every paired phone
+    assert [store.role(d) for d in ("a", "b", "g")] == ["owner", "owner", "guest"]
+    store.meet(["a", "b", "g", "new"])
+    assert RoleStore(tmp_path / "roles.json").role("new") == "guest"
+
+
+def test_an_owner_can_promote_a_guest_and_a_removed_phone_comes_back_new(tmp_path: Path) -> None:
+    store = RoleStore(tmp_path / "roles.json")
+    store.meet(["mine"])
+    store.meet(["mine", "partner"])
+    assert store.set_role("partner", "owner")
+    assert RoleStore(tmp_path / "roles.json").role("partner") == "owner"
+    store.forget("partner")
+    store.meet(["mine", "partner"])
+    assert store.role("partner") == "guest"
+
+
+async def test_a_new_qr_cuts_off_guests_and_keeps_owners(env: AgentEnv, tmp_path: Path) -> None:
+    service = service_for(env, tmp_path)
+    revoked: list[str] = []
+    service.on_revoke = revoked.append
+    service.set_cloud_devices([phone("mine")])
+    service.set_cloud_devices(
+        [phone("mine"), phone("friend"), phone("friend2", online=False, last_seen=time.time())]
+    )
+    assert service.remove_guests() == 2
+    assert sorted(revoked) == ["friend", "friend2"]
+    assert {d.device_id for d in service.state.state.devices} == {"mine"}
+    move = envelope(InputPointer, "r1", InputPointerPayload(dx=5, dy=0))
+    replies = await service.handle_envelope(move, "friend")
+    assert replies and isinstance(replies[0], ErrorMsg)  # a removed phone is refused
+
+
+def test_remove_every_other_phone_keeps_only_the_asker(env: AgentEnv, tmp_path: Path) -> None:
+    service = service_for(env, tmp_path)
+    revoked: list[str] = []
+    service.on_revoke = revoked.append
+    service.set_cloud_devices([phone("a"), phone("b")])  # both owners (adopted)
+    service.set_cloud_devices([phone("a"), phone("b"), phone("c")])
+    assert service.remove_other_phones("a") == 2
+    assert sorted(revoked) == ["b", "c"] and service.roles.role("a") == "owner"
+
+
+def test_a_guest_away_for_a_day_is_removed(
+    env: AgentEnv, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import service as service_module
+
+    now = 1_000_000.0
+    monkeypatch.setattr(service_module.time, "time", lambda: now)
+    day = service_module.GUEST_EXPIRE_S
+    service = service_for(env, tmp_path)
+    revoked: list[str] = []
+    service.on_revoke = revoked.append
+    service.set_cloud_devices([phone("mine")])
+    service.set_cloud_devices(
+        [
+            phone("mine", online=False, last_seen=1.0),  # an owner is never expired
+            phone("here", online=True, last_seen=1.0),  # a guest still connected stays
+            phone("recent", online=False, last_seen=now - 60),
+            phone("gone", online=False, last_seen=now - day - 1),
+        ]
+    )
+    assert revoked == ["gone"]
+    now += day  # later, with no new presence: the poller's check
+    assert service.expire_guests() == 1 and revoked == ["gone", "recent"]

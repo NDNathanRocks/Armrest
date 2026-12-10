@@ -174,6 +174,7 @@ Capability = Literal[
     "display_sleep",
     "tv_qr",  # show/hide the QR code on the TV
     "invite",  # hand the remote to a friend
+    "remove_guests",  # a new QR code also cuts off guest phones; "remove every other phone"
     "bookmarks",
     "timers",
     "adblock",

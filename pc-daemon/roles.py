@@ -1,4 +1,9 @@
-"""Owner and guest phones (plan 5H). Every phone is an owner unless the PC's user makes it a guest.
+"""Owner and guest phones (plan 5H).
+
+The first phone paired to a PC is its owner. Every phone paired after that is a guest until the
+PC's user (or an owner, on the Control Center) makes it an owner: a QR code seen on the TV, or a
+code a friend was shown, must not hand out the touchpad and keyboard, which reach the whole
+desktop. Phones paired before this rule existed stay owners (they all were).
 
 Guests get media, volume, favourites and voice commands; not the touchpad or keyboard, the QR
 reset, the PC's voice and browser settings, or deleting saved pages. The PC enforces this (the
@@ -8,6 +13,7 @@ relay never needs to know). Stored in %APPDATA%\\Armrest\\roles.json.
 from __future__ import annotations
 
 import json
+from collections.abc import Iterable
 from pathlib import Path
 from typing import Literal
 
@@ -20,30 +26,76 @@ class RoleStore:
     def __init__(self, path: Path | None) -> None:
         self._path = path
         self._guests: set[str] = set()
+        self._owners: set[str] = set()
+        # True until the PC first hears which phones are paired. A roles.json from before owners
+        # were recorded (or none at all) means every phone paired so far was an owner.
+        self._adopting = True
         if path is not None:
             try:
                 data = json.loads(path.read_text(encoding="utf-8"))
                 self._guests = {d for d in data.get("guests", []) if isinstance(d, str)}
+                if isinstance(data.get("owners"), list):
+                    self._owners = {d for d in data["owners"] if isinstance(d, str)}
+                    self._adopting = False
             except (OSError, ValueError, AttributeError):
-                self._guests = set()
+                self._guests, self._owners, self._adopting = set(), set(), True
 
     def role(self, device_id: str) -> Role:
-        return "guest" if device_id in self._guests else "owner"
+        if device_id in self._guests:
+            return "guest"
+        if device_id in self._owners or self._adopting or not self._owners:
+            return "owner"  # a phone the PC has not met yet, while it has no owner: the first one
+        return "guest"
+
+    @property
+    def guests(self) -> frozenset[str]:
+        return frozenset(self._guests)
+
+    def meet(self, device_ids: Iterable[str], *, every_phone: bool = True) -> bool:
+        """Phones the PC has heard of. A new phone is a guest once the PC has an owner.
+
+        ``every_phone``: the list is every paired phone (relay presence), not one LAN phone
+        arriving; only such a list ends the adoption of the phones paired before roles were
+        recorded. Returns True when a role was recorded.
+        """
+        known = self._guests | self._owners
+        new = [d for d in dict.fromkeys(device_ids) if d not in known]
+        if not new and not (self._adopting and every_phone):
+            return False
+        if self._adopting:
+            self._owners.update(new)  # paired before roles were recorded: they were all owners
+            self._adopting = not every_phone
+        else:
+            for device_id in new:
+                (self._guests if self._owners else self._owners).add(device_id)
+        self._save()
+        return True
 
     def set_role(self, device_id: str, role: Role) -> bool:
         """Returns True when it changed."""
-        before = set(self._guests)
+        before = (set(self._guests), set(self._owners))
         if role == "guest":
             self._guests.add(device_id)
+            self._owners.discard(device_id)
         else:
             self._guests.discard(device_id)
-        if self._guests == before:
+            self._owners.add(device_id)
+        if (self._guests, self._owners) == before:
             return False
-        if self._path is not None:
-            atomic_write_text(self._path, json.dumps({"guests": sorted(self._guests)}))
+        self._save()
         return True
 
     def forget(self, device_id: str) -> None:
-        """A removed phone keeps no role behind."""
-        if device_id in self._guests:
-            self.set_role(device_id, "owner")
+        """A removed phone keeps no role behind (if it ever pairs again, it is new)."""
+        if device_id in self._guests or device_id in self._owners:
+            self._guests.discard(device_id)
+            self._owners.discard(device_id)
+            self._save()
+
+    def _save(self) -> None:
+        if self._path is None:
+            return
+        data: dict[str, list[str]] = {"guests": sorted(self._guests)}
+        if not self._adopting:  # until then the phones paired so far are owners, unrecorded
+            data["owners"] = sorted(self._owners)
+        atomic_write_text(self._path, json.dumps(data))

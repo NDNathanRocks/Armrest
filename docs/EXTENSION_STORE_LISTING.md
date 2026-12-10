@@ -28,7 +28,7 @@ Turn your phone into a remote for the browser on your TV: play, pause, volume, s
 > - Type or say simple commands: "play lofi on YouTube", "open Netflix", "Spanish subtitles", "back 30 seconds"
 > - Saved pages, a sleep timer, tabs, back and forward
 > - A touchpad and keyboard inside the TV's tab (optional), to sign in or type a search
-> - Friends scan the same code; make them guests so they get the media buttons but not the keyboard
+> - Friends scan the same code and join as guests: the media buttons, not the keyboard. A new QR code removes them
 >
 > **Private by design:** Armrest acts only when one of your paired phones asks. It doesn't read or collect the pages
 > you visit, has no ads or analytics, and keeps your pairing on this computer.

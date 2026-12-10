@@ -176,7 +176,7 @@ export class AgentService {
     this.queue = this.queue.then(async () => {
       let outcome: Outcome;
       try {
-        outcome = await this.deps.executor.run(plan);
+        outcome = await this.deps.executor.run(plan, from);
       } catch (err) {
         outcome = describeFailure(err);
       }

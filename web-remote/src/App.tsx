@@ -145,7 +145,7 @@ export default function App() {
   const hasApps = abilities.has("apps");
   const canShare = abilities.has("share");
   const canPower = abilities.has("power") && !guest;
-  // a code pairs an owner, so only owners hand one out (the PC refuses guests too)
+  // only owners let more people in (the PC refuses guests too)
   const canInvite = abilities.has("invite") && !guest;
   const voice = useSpeech({
     mode: micMode,
@@ -674,6 +674,7 @@ export default function App() {
           invite={view.invite}
           blocked={view.inviteBlocked}
           deviceCount={selectDevices(view).length}
+          guestsByDefault={abilities.has("remove_guests")}
           onRequest={actions.requestInvite}
           onClose={closeInvite}
         />

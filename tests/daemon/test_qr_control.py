@@ -49,8 +49,9 @@ async def test_the_agent_passes_the_action_to_the_tv() -> None:
     env = make_env()
     seen: list[str] = []
 
-    async def qr_action(action: str) -> ActionResult:
+    async def qr_action(action: str, device_id: str) -> ActionResult:
         seen.append(action)
+        assert device_id == "d"  # the asking phone, for "remove every other phone"
         return ActionResult(True, "os")
 
     env.deps.qr_action = qr_action
@@ -58,7 +59,11 @@ async def test_the_agent_passes_the_action_to_the_tv() -> None:
         command_id="c", idempotency_key="k", device_id="d", kind="text", text="reset the qr code"
     )
     result = await env.runner().run(req)
-    assert result.ok and result.message == "New QR code ready" and seen == ["reset"]
+    assert (
+        result.ok
+        and result.message == "New QR code ready. Guest phones removed"
+        and seen == ["reset"]
+    )
 
 
 async def test_without_a_tv_overlay_it_says_so() -> None:
@@ -119,3 +124,13 @@ def test_nothing_listening_is_not_an_error() -> None:
         s.bind(("127.0.0.1", 0))
         free = s.getsockname()[1]
     assert toggle_running_qr(free) is None
+
+
+@pytest.mark.parametrize(
+    "said", ["remove every other phone", "remove all other phones", "kick out the other devices"]
+)
+def test_remove_every_other_phone_is_a_fixed_phrase(said: str) -> None:
+    plan = plan_text(said)
+    assert plan is not None and [(s.op, s.args) for s in plan.steps] == [
+        ("qr_control", {"action": "clear"})
+    ]

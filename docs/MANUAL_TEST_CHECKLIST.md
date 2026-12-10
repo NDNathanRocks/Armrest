@@ -16,6 +16,7 @@ devices can do. Tick each on the release candidate; note the phone/OS versions u
 | Turn on airplane mode for 30 s, then off: "Reconnecting" then back, no stuck buttons | ☐ | ☐ |
 | VoiceOver / TalkBack: every button on the Remote tab is announced with a useful name | ☐ | ☐ |
 | A friend's phone as a guest: media works; touchpad, keys, invite and "show QR" are refused with a message | ☐ | ☐ |
+| A second phone pairs as a guest by itself; Settings > TV screen > New QR code · remove guests cuts it off, yours keeps working | ☐ | ☐ |
 
 ## Windows app
 

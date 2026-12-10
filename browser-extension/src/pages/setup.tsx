@@ -222,7 +222,7 @@ function Setup() {
         <h2 id="phones-h" className="text-lg font-semibold">
           Phones
         </h2>
-        <p className="mt-1 text-sm text-muted">Guests get play, pause, volume and search, not the keyboard or settings.</p>
+        <p className="mt-1 text-sm text-muted">The first phone is the owner; phones paired after it join as guests: play, pause, volume and search, not the keyboard or settings. A new QR code removes every guest.</p>
         <div className="mt-3">
           <Phones status={status} send={send} />
         </div>
@@ -275,10 +275,10 @@ function Setup() {
         <div className="mt-3 flex flex-wrap gap-3">
           <button
             type="button"
-            onClick={() => window.confirm("Make a new QR code? Old QR codes stop working. Paired phones keep working.") && send({ do: "reset-qr" })}
+            onClick={() => window.confirm("Make a new QR code? Old QR codes stop working and guest phones are removed. Owners' phones keep working.") && send({ do: "reset-qr" })}
             className="min-h-11 rounded-xl px-4 text-sm ring-1 ring-line"
           >
-            Reset the QR code
+            New QR code · remove guests
           </button>
           <button
             type="button"

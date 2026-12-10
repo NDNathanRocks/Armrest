@@ -36,7 +36,8 @@ export interface Env {
     remove(id: string): Promise<void>;
   };
   timer(minutes: number, label: string, action: "pause" | "notify"): Promise<void>;
-  qr(action: "show" | "hide" | "toggle" | "reset"): Promise<void>;
+  /** "reset" also cuts off guest phones; "clear" every phone but ``asker``. */
+  qr(action: QrAction, asker?: string): Promise<void>;
   /** Re-read the page soon (now playing, volume) after a command. */
   refresh(): void;
 }
@@ -91,20 +92,22 @@ export function pickItem(items: Item[], args: Record<string, ArgValue>): Item | 
   return (results.length ? results : items.filter((i) => i.onscreen))[n - 1] ?? null;
 }
 
+export type QrAction = "show" | "hide" | "toggle" | "reset" | "clear";
+
 export class Executor {
   constructor(private readonly env: Env) {}
 
-  async run(plan: Plan): Promise<Outcome> {
+  async run(plan: Plan, from = ""): Promise<Outcome> {
     let last: Outcome = done("Done");
     for (const step of plan.steps) {
-      last = await this.step(step);
+      last = await this.step(step, from);
       if (!last.ok) return last;
     }
     this.env.refresh();
     return last;
   }
 
-  async step(step: Step): Promise<Outcome> {
+  async step(step: Step, from = ""): Promise<Outcome> {
     const a = step.args;
     switch (step.op) {
       case "media_key":
@@ -162,8 +165,16 @@ export class Executor {
         return done(a["action"] === "pause" ? `Sleep timer: pausing in ${a["label"]}` : `Timer set for ${a["label"]}`);
       }
       case "qr_control":
-        await this.env.qr(String(a["action"]) as "hide" | "toggle" | "reset");
-        return done(a["action"] === "reset" ? "New QR code: old ones no longer pair" : a["action"] === "hide" ? "QR code hidden" : "QR code shown");
+      {
+        const action = String(a["action"]) as QrAction;
+        await this.env.qr(action, from);
+        const said: Partial<Record<QrAction, string>> = {
+          reset: "New QR code ready. Guest phones removed",
+          clear: "New QR code ready. Every other phone removed",
+          hide: "QR code hidden",
+        };
+        return done(said[action] ?? "QR code shown");
+      }
       case "show_qr":
         await this.env.qr("show");
         return done("Showing the QR code on the TV");

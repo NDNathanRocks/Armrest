@@ -532,18 +532,51 @@ export function SettingsSheet({
                       Hide QR
                     </button>
                   </div>
-                  <button
-                    type="button"
-                    disabled={disabled}
-                    onClick={() => {
-                      if (window.confirm("Reset the QR code? Old QR codes stop working. Phones already paired keep working.")) {
-                        onCommand("reset the qr code");
-                      }
-                    }}
-                    className="min-h-11 w-full rounded-xl text-sm text-muted ring-1 ring-line active:bg-surface disabled:opacity-40"
-                  >
-                    Reset QR code
-                  </button>
+                  {has("remove_guests") ? (
+                    <>
+                      <p className="pt-1 text-xs text-muted">
+                        Friends who scan the QR join as guests: media and volume, no touchpad or keyboard. When they leave, make a
+                        new code and their phones stop working.
+                      </p>
+                      <button
+                        type="button"
+                        disabled={disabled}
+                        onClick={() => {
+                          if (window.confirm("Make a new QR code? Old codes stop working and every guest phone is removed. Your phones keep working.")) {
+                            onCommand("reset the qr code");
+                          }
+                        }}
+                        className="press min-h-11 w-full rounded-xl bg-canvas text-sm font-medium ring-1 ring-line disabled:opacity-40"
+                      >
+                        New QR code · remove guests
+                      </button>
+                      <button
+                        type="button"
+                        disabled={disabled}
+                        onClick={() => {
+                          if (window.confirm("Remove every other phone? Only this phone keeps working, and the QR code changes. Others must scan again.")) {
+                            onCommand("remove every other phone");
+                          }
+                        }}
+                        className="min-h-11 w-full rounded-xl text-sm text-rose-300 ring-1 ring-line active:bg-surface disabled:opacity-40"
+                      >
+                        Remove every other phone
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={disabled}
+                      onClick={() => {
+                        if (window.confirm("Reset the QR code? Old QR codes stop working. Phones already paired keep working.")) {
+                          onCommand("reset the qr code");
+                        }
+                      }}
+                      className="min-h-11 w-full rounded-xl text-sm text-muted ring-1 ring-line active:bg-surface disabled:opacity-40"
+                    >
+                      Reset QR code
+                    </button>
+                  )}
                 </div>
               )}
             </Group>

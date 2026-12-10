@@ -48,6 +48,19 @@ export function urlAllowed(url: string): boolean {
   return !!u && u.protocol === "https:" && !u.username && MEDIA_HOSTS.has(u.hostname.toLowerCase());
 }
 
+/**
+ * The TV page's address as every phone of the room may see it, for "Watch on this phone" (as
+ * pc-daemon/service.py shareable_url). A login or reset link can carry secrets, so: no
+ * user:password@, no #fragment, and the ?query only on the media sites (YouTube needs ?v=).
+ */
+export function shareableUrl(url: string): string | null {
+  const u = parse(url);
+  if (!u || (u.protocol !== "http:" && u.protocol !== "https:") || !u.hostname) return null;
+  const bare = `${u.protocol}//${u.host}${u.pathname}`;
+  const shared = u.search && urlAllowed(bare) ? bare + u.search : bare;
+  return shared.length <= 2048 ? shared : null;
+}
+
 /** A link a phone's owner shared: any http(s) page, no logins in it, nothing the browser runs. */
 export function sharedUrlAllowed(url: string): boolean {
   const u = parse(url);

@@ -27,6 +27,17 @@ Armrest now runs in three places, all paired the same way and controlled from th
 - Guests can no longer show the pairing QR (scanning it with another phone would have made them an owner).
 - An invite code reaches only the owner's phone that asked, never a guest, through a relay that can address one phone.
 - One licence key works with the Windows app, the Mac app and the extension.
+- **Guests by default.** The first phone paired is the owner; phones paired after it join as guests (no touchpad,
+  keyboard or settings) until you make them owners on the PC. Phones paired before this update stay owners.
+- **New QR code · remove guests** (Settings > TV screen): after friends leave, their phones stop working and the old
+  QR stops pairing. **Remove every other phone** keeps only yours. A guest away for a day is removed on its own.
+- Colour themes (pink, purple, blue, teal, green, orange) beside Dark, Light and Auto.
+- **Watch on this phone** (Saved tab): opens the TV's page on your phone, at the same point in a YouTube video,
+  without touching the TV. Its address is trimmed first so no sign-in tokens are shared.
+- Drag to rearrange your buttons (or Move earlier / later), and the activity log moved to Settings.
+- The remote follows the tab on screen, including one you open by hand, and hears tab and song changes within
+  about two seconds; Edge's own media info fills in when a page can't say what's playing.
+- A busy browser tab can no longer freeze commands or make the PC look offline.
 
 ## Upgrading
 

@@ -728,6 +728,12 @@ def _plan_single(utterance: str) -> IntentPlan | None:
     ):
         return _plan(Intent.SYSTEM, [ActionStep(op="qr_control", args={"action": "reset"})])
     if re.fullmatch(
+        r"(?:remove|disconnect|kick(?: out)?|unpair|forget)(?: all| every)?(?: the)? other "
+        r"(?:phones?|devices?)",
+        t,
+    ):
+        return _plan(Intent.SYSTEM, [ActionStep(op="qr_control", args={"action": "clear"})])
+    if re.fullmatch(
         r"(?:show|display|bring up|pull up)(?: me)?(?: the| a)?(?: pairing)? ?qr(?: code)?", t
     ) or re.fullmatch(r"(?:pair|add|connect)(?: a| another)? (?:friend|phone|device)s?", t):
         return _plan(Intent.SYSTEM, [ActionStep(op="show_qr")])

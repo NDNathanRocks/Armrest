@@ -73,7 +73,8 @@ settings, the IndexedDB name `couch-jarvis`, or the voice-style id `jarvis`. The
      picker, and a test that both dictionaries have the same keys.
   2. **Accessibility pass**: labels, focus order, AA contrast, 200% text. Add axe (e.g. `vitest-axe` on the rendered
      App, or axe-core in the e2e tests).
-  3. **Guest passes that expire after 24 h**: optional, from the plan.
+  3. ~~Guest passes that expire after 24 h~~: done (new phones are guests; a guest away 24 h is removed; a new
+     QR removes every guest).
   4. **"Try the remote on this PC"**: loopback pairing for Store reviewers (listed in 5G).
 
 ### 5K: done and left

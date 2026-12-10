@@ -1,0 +1,39 @@
+/**
+ * Owner and guest phones, as on the desktop app (pc-daemon/roles.py). The first phone paired to
+ * this browser is its owner; every phone paired after it is a guest until the owner says
+ * otherwise in Armrest's setup page. A QR code seen on the TV must not hand out what only the
+ * owner should have. Phones paired before this rule existed stay owners (they all were).
+ */
+import type { Role } from "./service";
+
+export interface Roles {
+  /** Every phone this browser has met, with its role. */
+  of: Record<string, Role>;
+  /** False until the phones paired before roles were recorded have been adopted as owners. */
+  adopted: boolean;
+}
+
+export function roleOf(roles: Roles, id: string): Role {
+  const known = roles.of[id];
+  if (known) return known;
+  // not met yet: an owner only while there is none (the very first phone, or an old install)
+  return !roles.adopted || !Object.values(roles.of).includes("owner") ? "owner" : "guest";
+}
+
+/** The relay's list of every paired phone: new ones get a role. Null when nothing changed. */
+export function meet(roles: Roles, ids: Iterable<string>): Roles | null {
+  const of = { ...roles.of };
+  let changed = !roles.adopted;
+  for (const id of ids) {
+    if (of[id]) continue;
+    of[id] = !roles.adopted || !Object.values(of).includes("owner") ? "owner" : "guest";
+    changed = true;
+  }
+  return changed ? { of, adopted: true } : null;
+}
+
+/** Which phones a new QR code cuts off: the guests, or (``keep``) everyone but the asker. */
+export function toRemove(roles: Roles, listed: Iterable<string>, keep?: string): string[] {
+  const ids = new Set([...listed, ...Object.keys(roles.of)]);
+  return [...ids].filter((id) => (keep ? id !== keep : roleOf(roles, id) === "guest")).sort();
+}

@@ -78,6 +78,8 @@ AUDIO_GRACE_S = 4.0  # how long a recording may still be missing parts after aud
 STATE_REFRESH_TIMEOUT_S = 8.0
 # While a phone watches: how often to glance at Edge's tab list for a change worth a refresh
 TAB_WATCH_S = 1.5
+# A guest phone away this long is removed (it can pair again from the TV's QR if it is back).
+GUEST_EXPIRE_S = 24 * 3600
 
 
 def shareable_url(url: str) -> str | None:
@@ -314,15 +316,57 @@ class CommandService:
         self.bus.publish(envelope(DeviceRevoke, self.room_id, {"device_id": device_id}))
 
     def set_cloud_devices(self, devices: list[DevicePresence]) -> None:
-        """Relay presence is authoritative for cloud-paired phones."""
+        """Relay presence is authoritative for cloud-paired phones (it lists every one)."""
         self._cloud_devices = devices
-        self._push_devices()
+        self.roles.meet(d.device_id for d in devices)
+        if not self.expire_guests():
+            self._push_devices()
 
     def device_connected(self, device_id: str, name: str) -> None:
+        self.roles.meet([device_id], every_phone=False)
         self._devices[device_id] = DevicePresence(
             device_id=device_id, name=name, online=True, last_seen=time.time()
         )
         self._push_devices()
+
+    def _known_devices(self) -> list[DevicePresence]:
+        cloud = {d.device_id for d in self._cloud_devices}
+        lan = (d for d in self._devices.values() if d.device_id not in cloud)
+        return [*self._cloud_devices, *lan]
+
+    def remove_guests(self) -> int:
+        """Cut off every guest phone (after friends leave). Owners' phones keep working."""
+        ids = {
+            d.device_id for d in self._known_devices() if self.roles.role(d.device_id) == "guest"
+        }
+        ids |= self.roles.guests  # a guest the relay has not listed this session
+        for device_id in sorted(ids):
+            self.revoke_device(device_id)
+        return len(ids)
+
+    def remove_other_phones(self, keep: str) -> int:
+        """Cut off every phone but ``keep`` (the owner's phone asking): a clean slate."""
+        ids = {d.device_id for d in self._known_devices()} | self.roles.guests
+        ids.discard(keep)
+        for device_id in sorted(ids):
+            self.revoke_device(device_id)
+        if keep:
+            self.roles.set_role(keep, "owner")
+        return len(ids)
+
+    def expire_guests(self, now: float | None = None) -> int:
+        """A guest phone that has been away for GUEST_EXPIRE_S is removed: a friend who visited
+        once does not keep the remote for ever."""
+        cutoff = (time.time() if now is None else now) - GUEST_EXPIRE_S
+        stale = [
+            d.device_id
+            for d in self._known_devices()
+            if not d.online and 0 < d.last_seen < cutoff and self.roles.role(d.device_id) == "guest"
+        ]
+        for device_id in stale:
+            log.info("guest phone %s away for a day: removed", device_id[:8])
+            self.revoke_device(device_id)
+        return len(stale)
 
     def device_disconnected(self, device_id: str) -> None:
         if device_id in self._devices:
@@ -619,7 +663,7 @@ class CommandService:
         )
 
     def _invite(self, command_id: str, device_id: str) -> list[Message]:
-        """A pairing code for this phone to show a friend. Owners only: a code pairs an owner.
+        """A pairing code for this phone to show a friend. Owners only: guests let no one in.
 
         Through the relay every reply reaches all of this TV's phones, which already could read
         the same code off the TV; only the phone that asked shows it.
@@ -779,6 +823,7 @@ class CommandService:
         loop = asyncio.get_running_loop()
         while True:
             await self.refresh_state()
+            self.expire_guests()  # presence alone may not arrive again for a day
             self._poll_wake.clear()
             seen = await self._signature() if self.phones_online else None
             due = loop.time() + (self._poll_s if self.phones_online else self._idle_poll_s)

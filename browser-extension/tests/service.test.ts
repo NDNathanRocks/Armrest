@@ -131,7 +131,7 @@ describe("answering phones", () => {
     const replies = await s.handle(button("play_pause"), "dev-1");
     expect(replies.map((r) => [r.type, r.payload])).toEqual([["cmd.ack", { command_id: "c1", status: "accepted" }]]);
     await vi.waitFor(() => expect(published).toHaveLength(1));
-    expect(run).toHaveBeenCalledWith(expect.objectContaining({ steps: [expect.objectContaining({ op: "media_key" })] }));
+    expect(run).toHaveBeenCalledWith(expect.objectContaining({ steps: [expect.objectContaining({ op: "media_key" })] }), "dev-1");
     expect(published[0]!.payload).toMatchObject({ command_id: "c1", ok: true, message: "Paused" });
     expect(published[0]!.to).toBeUndefined();
   });

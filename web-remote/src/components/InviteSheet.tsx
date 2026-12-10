@@ -12,6 +12,8 @@ interface Props {
   onRequest: () => void;
   /** Phones in the room now: one more means the code was just used, so a fresh one is needed. */
   deviceCount: number;
+  /** The PC makes newly paired phones guests (it lists "remove_guests"). */
+  guestsByDefault?: boolean;
   onClose: () => void;
 }
 
@@ -33,7 +35,7 @@ export function inviteLink(code: string, origin: string = window.location.origin
  * it from across the sofa, or send it as a link. The code works once and for a few minutes; when
  * a friend pairs, or it runs out, a fresh one is fetched and shown.
  */
-export function InviteSheet({ invite, blocked = null, onRequest, deviceCount, onClose }: Props) {
+export function InviteSheet({ invite, blocked = null, onRequest, deviceCount, guestsByDefault = false, onClose }: Props) {
   // refs: App passes new functions on every render, and asking must happen once per reason
   const ask = useRef(onRequest);
   const close = useRef(onClose);
@@ -145,9 +147,10 @@ export function InviteSheet({ invite, blocked = null, onRequest, deviceCount, on
           {copied ? "Link copied" : "Share link"}
         </button>
         <p className="mt-3 px-1 text-xs text-muted">
-          A friend who joins gets the full remote, touchpad included. To limit them to playback, volume and voice, make
-          them a guest in {APP_NAME} on the PC. Anyone who sees this code in time can join, so only show it to people
-          you trust.
+          {guestsByDefault
+            ? `A friend who joins is a guest: playback, volume and voice, no touchpad or keyboard. To give them the full remote, untick Guest in ${APP_NAME} on the PC. A new QR code in Settings removes every guest.`
+            : `A friend who joins gets the full remote, touchpad included. To limit them to playback, volume and voice, make them a guest in ${APP_NAME} on the PC.`}{" "}
+          Anyone who sees this code in time can join, so only show it to people you trust.
         </p>
       </div>
     </div>

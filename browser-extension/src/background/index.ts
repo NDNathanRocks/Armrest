@@ -5,15 +5,17 @@
  * wakes it every minute to make sure the connection is up.
  */
 import { capabilities } from "../agent/capabilities";
+import { shareableUrl } from "../agent/policy";
 import type { Bookmark, DevicePresence, Envelope, TimerInfo } from "../protocol";
 import { FROM_PHONES, envelope } from "../protocol";
 import { CrashReporter } from "./crash";
-import { type Env, Executor, type NavAction, type TabInfo } from "./executor";
+import { type Env, Executor, type NavAction, type QrAction, type TabInfo } from "./executor";
 import { IdentityStore, pairingUrl, sha256Hex } from "./identity";
 import { PageInput, inputAllowed } from "./input";
 import { LicenceManager } from "./licence";
 import { PairCodes } from "./pairCodes";
 import { RelayConnection } from "./relay";
+import { type Roles, meet, roleOf, toRemove } from "./roles";
 import { AgentService, type Role, describeFailure } from "./service";
 import { StateStore } from "./state";
 import { chromeLocal } from "./store";
@@ -33,7 +35,7 @@ const input = new PageInput();
 let roomId = "";
 let devices: DevicePresence[] = [];
 let knownDevices: Set<string> | null = null;
-let roles: Record<string, Role> = {};
+let roles: Roles = { of: {}, adopted: false };
 let bookmarks: Bookmark[] = [];
 let timers: TimerInfo[] = [];
 let lastTvTab: number | null = null;
@@ -99,6 +101,8 @@ function onPresence(list: DevicePresence[], revoked: string[]): void {
   if (knownDevices && [...ids].some((i) => !knownDevices!.has(i))) void codes.rotate(); // a phone just paired: that code is used up
   knownDevices = ids;
   devices = list;
+  const met = meet(roles, ids);
+  if (met) void saveRoles(met);
   if (revoked.length) void identity.addRevoked(revoked);
   publishDevices();
   if (list.some((d) => d.online)) startPolling();
@@ -106,7 +110,22 @@ function onPresence(list: DevicePresence[], revoked: string[]): void {
 }
 
 function publishDevices(): void {
-  state.update({ devices: devices.map((d) => ({ ...d, role: roles[d.device_id] ?? "owner" })) });
+  state.update({ devices: devices.map((d) => ({ ...d, role: roleOf(roles, d.device_id) })) });
+}
+
+async function saveRoles(next: Roles): Promise<void> {
+  roles = next;
+  await chrome.storage.local.set({ "roles.v1": next.of, "roles.adopted.v1": next.adopted });
+}
+
+/** Cut a phone off: the relay refuses it from now on, and it must scan a new QR to come back. */
+async function revokeDevice(id: string): Promise<void> {
+  relay.send(envelope("device.revoke", roomId, { device_id: id }));
+  await identity.addRevoked([id]);
+  const of = { ...roles.of };
+  delete of[id];
+  await saveRoles({ ...roles, of });
+  devices = devices.filter((d) => d.device_id !== id);
 }
 
 // --------------------------------------------------------------------------- the TV page
@@ -191,10 +210,10 @@ async function open(url: string, opts: { newTab?: boolean } = {}): Promise<void>
 
 // --------------------------------------------------------------------------- saved pages, timers
 async function loadSaved(): Promise<void> {
-  const got = await chrome.storage.local.get(["bookmarks.v1", "timers.v1", "roles.v1", "crash.v1"]);
+  const got = await chrome.storage.local.get(["bookmarks.v1", "timers.v1", "roles.v1", "roles.adopted.v1", "crash.v1"]);
   bookmarks = Array.isArray(got["bookmarks.v1"]) ? got["bookmarks.v1"] : [];
   timers = (Array.isArray(got["timers.v1"]) ? (got["timers.v1"] as TimerInfo[]) : []).filter((t) => t.ends_at > Date.now() / 1000);
-  roles = (got["roles.v1"] as Record<string, Role> | undefined) ?? {};
+  roles = { of: (got["roles.v1"] as Record<string, Role> | undefined) ?? {}, adopted: got["roles.adopted.v1"] === true };
   crash.enabled = got["crash.v1"] === true;
   state.update({ bookmarks, timers });
 }
@@ -236,8 +255,15 @@ async function timerDone(id: string): Promise<void> {
 // --------------------------------------------------------------------------- the QR page
 const TV_PAGE = () => chrome.runtime.getURL("tv.html");
 
-async function qr(action: "show" | "hide" | "toggle" | "reset"): Promise<void> {
-  if (action === "reset") {
+async function qr(action: QrAction, asker?: string): Promise<void> {
+  if (action === "reset" || action === "clear") {
+    // after friends leave: their phones stop working, and the QR they saw no longer pairs
+    const keep = action === "clear" ? asker : undefined;
+    if (action === "clear" && !keep) return;
+    for (const id of toRemove(roles, devices.map((d) => d.device_id), keep)) await revokeDevice(id);
+    if (keep) await saveRoles({ ...roles, of: { ...roles.of, [keep]: "owner" } });
+    await codes.rotate();
+    publishDevices();
     await identity.rotateSecret();
     relay.restart(); // the relay learns the new secret's hash on the next login
     pushStatus();
@@ -277,7 +303,7 @@ const executor = new Executor(env);
 const service = new AgentService({
   roomId: () => roomId,
   executor,
-  role: (id) => roles[id] ?? "owner",
+  role: (id) => roleOf(roles, id),
   licence,
   buy: async () => {
     await open(BUY_URL, { newTab: true });
@@ -327,6 +353,8 @@ function stopPolling(): void {
 async function poll(): Promise<void> {
   try {
     const tab = await tvTab();
+    const shared = tab?.url && !restricted(tab.url) ? shareableUrl(tab.url) : null;
+    state.update({ tab: shared ? { url: shared, title: (tab?.title ?? "").slice(0, 300) } : null });
     if (!tab?.id || restricted(tab.url) || !(await hasPageAccess())) {
       state.update({ now_playing: null });
       return;
@@ -380,17 +408,12 @@ function pushStatus(): void {
 async function onUi(req: UiRequest): Promise<void> {
   switch (req.do) {
     case "role":
-      roles = { ...roles, [req.id]: req.role };
-      await chrome.storage.local.set({ "roles.v1": roles });
+      await saveRoles({ ...roles, of: { ...roles.of, [req.id]: req.role } });
       if (req.role === "guest") await codes.rotate(); // a code it may have seen stops working
       publishDevices();
       break;
     case "revoke":
-      relay.send(envelope("device.revoke", roomId, { device_id: req.id }));
-      await identity.addRevoked([req.id]);
-      delete roles[req.id];
-      await chrome.storage.local.set({ "roles.v1": roles });
-      devices = devices.filter((d) => d.device_id !== req.id);
+      await revokeDevice(req.id);
       await codes.rotate();
       publishDevices();
       break;
@@ -400,10 +423,9 @@ async function onUi(req: UiRequest): Promise<void> {
     case "forget":
       relay.send(envelope("room.delete", roomId, {})); // the relay forgets the room and its phones
       await identity.reset();
-      roles = {};
+      await saveRoles({ of: {}, adopted: true }); // a new room: the next phone to pair is the owner
       devices = [];
       knownDevices = null;
-      await chrome.storage.local.set({ "roles.v1": {} });
       relay.restart();
       break;
     case "crash":

@@ -103,7 +103,8 @@ Ctrl+Shift+Delete. There is no Windows key. Key presses need the touchpad and ke
 | "set a timer for 10 minutes" | A countdown on the TV |
 | "sleep timer 30 minutes" | Pauses the video when the time is up |
 | "pair a friend" · "show the QR code" | Shows the pairing code on the TV |
-| "hide the QR code" · "reset the QR code" | Hides it, or makes a new one so old codes stop working |
+| "hide the QR code" · "reset the QR code" | Hides it, or makes a new one: old codes stop working and guest phones are removed |
+| "remove every other phone" | A new QR code, and every phone but yours is removed (owners only) |
 | "stop talking" · "voice replies on" · "use the Aurora voice" · "be brief" | Spoken replies from the TV (also in the phone's Settings) |
 
 ## The AI helper

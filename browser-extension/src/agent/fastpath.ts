@@ -606,6 +606,8 @@ function planSingle(utterance: string): Plan | null {
   if (full(String.raw`(?:toggle|flip) ${qr}`, t)) return plan("system", [step("qr_control", { action: "toggle" })]);
   if (full(String.raw`(?:reset|refresh|regenerate|renew|rotate|change|new|make a new|generate a new) ${qr}`, t))
     return plan("system", [step("qr_control", { action: "reset" })]);
+  if (full(String.raw`(?:remove|disconnect|kick(?: out)?|unpair|forget)(?: all| every)?(?: the)? other (?:phones?|devices?)`, t))
+    return plan("system", [step("qr_control", { action: "clear" })]);
   if (
     full(String.raw`(?:show|display|bring up|pull up)(?: me)?(?: the| a)?(?: pairing)? ?qr(?: code)?`, t) ||
     full(String.raw`(?:pair|add|connect)(?: a| another)? (?:friend|phone|device)s?`, t)

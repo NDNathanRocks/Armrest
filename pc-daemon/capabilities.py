@@ -27,6 +27,6 @@ def agent_name(kind: AgentKind) -> str:
 
 def desktop_agent(*, tv_overlay: bool = True, platform: str = sys.platform) -> AgentInfo:
     """The desktop app's capabilities; without a TV overlay there is no QR to show or hide."""
-    caps = [c for c in DESKTOP if tv_overlay or c != "tv_qr"]
+    caps = [c for c in DESKTOP if tv_overlay or c not in ("tv_qr", "remove_guests")]
     kind = agent_kind(platform)
     return AgentInfo(kind=kind, name=agent_name(kind), capabilities=caps)

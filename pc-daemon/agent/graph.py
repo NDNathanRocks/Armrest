@@ -215,8 +215,9 @@ class AgentDeps:
     prefs: BrowserPrefs | None = None  # ad blocking etc.
     memory: ConversationMemory | None = None  # last few turns + a question awaiting an answer
     show_qr: Callable[[], None] = lambda: None  # set by main when a HUD exists
-    # "hide" | "toggle" | "reset" -> what happened; set by main (None = no TV overlay here)
-    qr_action: Callable[[str], Awaitable[ActionResult]] | None = None
+    # ("hide" | "toggle" | "reset" | "clear", asking phone) -> what happened; set by main (None =
+    # no TV overlay here). "reset" also cuts off guest phones, "clear" every phone but the asker.
+    qr_action: Callable[[str, str], Awaitable[ActionResult]] | None = None
     progress: ProgressFn = lambda *_: None
     verify_delays_s: tuple[float, ...] = (0.0, 0.4, 0.8)
     is_guest: Callable[[str], bool] = lambda _device_id: False  # set by main (roles.py)
@@ -253,7 +254,8 @@ def success_message(plan: IntentPlan) -> str:
         if step.op == "qr_control":
             return {
                 "hide": "QR code hidden",
-                "reset": "New QR code ready",
+                "reset": "New QR code ready. Guest phones removed",
+                "clear": "New QR code ready. Every other phone removed",
                 "toggle": "QR code toggled",
             }.get(str(step.args.get("action")), "Done")
         if step.op == "browser_pref":
@@ -521,7 +523,7 @@ def build_graph(deps: AgentDeps) -> Any:
             return ActionResult(True, "os")
         return await deps.browser.open_saved(found.url)
 
-    async def run_step(step: ActionStep, utterance: str = "") -> ActionResult:
+    async def run_step(step: ActionStep, utterance: str = "", issued_by: str = "") -> ActionResult:
         a = step.args
         op = step.op
         if op == "navigate":
@@ -623,7 +625,7 @@ def build_graph(deps: AgentDeps) -> Any:
         if op == "qr_control":
             if deps.qr_action is None:
                 return ActionResult(False, "os", "There is no QR code on this TV", "unsupported")
-            return await deps.qr_action(str(a.get("action", "toggle")))
+            return await deps.qr_action(str(a.get("action", "toggle")), issued_by)
         if op == "show_qr":
             deps.show_qr()
             return ActionResult(True, "os")
@@ -737,7 +739,7 @@ def build_graph(deps: AgentDeps) -> Any:
             step = steps[cursor]
             started = time.perf_counter()
             with tele.span("executor.step", attributes={"cj.op": step.op}) as step_span:
-                res = await run_step(step, state.utterance)
+                res = await run_step(step, state.utterance, state.issued_by)
                 step_span.set_attribute("cj.tier", res.tier)
                 if not res.ok:
                     step_span.set_attribute("cj.fallback_reason", res.fallback_reason)

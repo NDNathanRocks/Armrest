@@ -68,7 +68,7 @@ class QrTray:
         self._open_action.setVisible(open_app is not None)
         self._toggle_action = QAction("Show / hide QR code")
         self._toggle_action.triggered.connect(lambda: toggle())
-        self._reset_action = QAction("Reset QR code (old ones stop working)")
+        self._reset_action = QAction("New QR code (removes guest phones)")
         self._reset_action.triggered.connect(lambda: _spawn(reset()))
         self._update_action = QAction("Check for Updates...")
         self._update_action.triggered.connect(lambda: check_updates() if check_updates else None)
