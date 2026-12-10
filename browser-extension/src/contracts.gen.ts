@@ -315,6 +315,8 @@ export type PcOnline = boolean;
 export type QueueDepth = number;
 export type RemoteInput = boolean;
 export type Rev = number;
+export type Title2 = string;
+export type Url1 = string;
 export type Action2 = string;
 export type EndsAt = number;
 export type Label1 = string;
@@ -745,6 +747,7 @@ export interface RoomState {
   queue_depth?: QueueDepth;
   remote_input?: RemoteInput;
   rev?: Rev;
+  tab?: TabInfo | null;
   timers?: Timers;
   update_available?: UpdateAvailable;
   voice?: VoiceState;
@@ -794,6 +797,13 @@ export interface NowPlaying {
   source?: Source;
   thumbnail_url?: ThumbnailUrl;
   title: Title1;
+}
+/**
+ * The web page the TV shows, so a phone can open it too ("Watch on this phone").
+ */
+export interface TabInfo {
+  title?: Title2;
+  url: Url1;
 }
 export interface TimerInfo {
   action?: Action2;

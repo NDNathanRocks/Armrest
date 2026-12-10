@@ -49,6 +49,7 @@ from contracts import (
     RoomState,
     StatePatch,
     StateSnapshot,
+    TabInfo,
     TimerInfo,
     envelope,
 )
@@ -73,6 +74,8 @@ AUDIO_GRACE_S = 4.0  # how long a recording may still be missing parts after aud
 # The refresh after each command runs on the command worker: a browser that stops answering must
 # cost the next command a few seconds, never stop it (phones would say "No answer from the PC").
 STATE_REFRESH_TIMEOUT_S = 8.0
+# While a phone watches: how often to glance at Edge's tab list for a change worth a refresh
+TAB_WATCH_S = 1.5
 
 
 class RoomStateStore:
@@ -684,6 +687,8 @@ class CommandService:
             if snap.is_playing is not None
             else None
         )
+        if playing is None or not playing.is_playing:
+            playing = await self._edge_media() or playing
         app = await self._apps.current() if self._apps is not None else None
         if app is not None and (playing is None or (app.is_playing and not playing.is_playing)):
             # the TV tab has nothing (or is paused) while Spotify & co play: show the app
@@ -696,18 +701,75 @@ class CommandService:
             )
         self._os.keep_awake(bool(playing and playing.is_playing))  # no sleep mid-video
         timers: list[TimerInfo] = self._timers.list()
-        self.state.update(now_playing=playing, volume=level, muted=muted, timers=timers)
+        url = snap.url or ""
+        tab = (
+            TabInfo(url=url, title=(snap.title or "")[:300])
+            if url.startswith(("http://", "https://")) and len(url) <= 2048
+            else None
+        )
+        self.state.update(now_playing=playing, tab=tab, volume=level, muted=muted, timers=timers)
+
+    async def _edge_media(self) -> NowPlaying | None:
+        """Edge tells Windows what it plays, whichever tab that is in. When the TV tab shows
+        nothing playing (it is busy and cannot answer, or the user moved to a tab we have not
+        caught up with) but Edge plays something, show that rather than "nothing playing"."""
+        read = getattr(self._apps, "tv_browser", None)
+        if read is None:
+            return None
+        try:
+            media = await asyncio.wait_for(read(), 2.0)
+        except Exception:
+            return None
+        if media is None or not media.is_playing:
+            return None
+        return NowPlaying(
+            title=media.display_title[:300],
+            is_playing=True,
+            position_s=round(media.position_s),
+            duration_s=round(media.duration_s),
+        )
 
     @property
     def phones_online(self) -> bool:
         return any(d.online for d in self.state.state.devices)
 
+    async def _signature(self) -> str | None:
+        """What is on screen, cheaply: Edge's shown tab (address, title) and whether Edge plays.
+        None when it cannot be read (then nothing is assumed to have changed)."""
+        read = getattr(self._browser, "tab_signature", None)
+        if read is None:
+            return None
+        try:
+            tab = await asyncio.wait_for(read(), 2.0)
+            edge = getattr(self._apps, "tv_browser", None)
+            media = await asyncio.wait_for(edge(), 2.0) if edge is not None else None
+        except Exception:
+            return None
+        if tab is None:
+            return None
+        playing = f"{media.title}|{media.is_playing}" if media is not None else ""
+        return f"{tab}|{playing}"
+
     async def _poll_state(self) -> None:
-        """Every few seconds while someone watches the phone; rarely when nobody does (the
-        relay is paid per message). A phone coming online wakes the poller at once."""
+        """A full refresh every few seconds while someone watches the phone, rarely when nobody
+        does (the relay is paid per message). In between, while a phone watches, a cheap look at
+        what Edge shows (TAB_WATCH_S) refreshes at once when the user switches or opens a tab, a
+        new song starts or playback stops, so the phone is not up to 10 s behind. A phone
+        coming online wakes the poller at once."""
+        loop = asyncio.get_running_loop()
         while True:
             await self.refresh_state()
             self._poll_wake.clear()
-            interval = self._poll_s if self.phones_online else self._idle_poll_s
-            with contextlib.suppress(TimeoutError):
-                await asyncio.wait_for(self._poll_wake.wait(), interval)
+            seen = await self._signature() if self.phones_online else None
+            due = loop.time() + (self._poll_s if self.phones_online else self._idle_poll_s)
+            while (left := due - loop.time()) > 0:
+                watching = self.phones_online and seen is not None
+                with contextlib.suppress(TimeoutError):
+                    await asyncio.wait_for(
+                        self._poll_wake.wait(), min(left, TAB_WATCH_S) if watching else left
+                    )
+                    break  # woken: a phone arrived or a command asked for fresh state
+                if watching:
+                    now = await self._signature()
+                    if now is not None and now != seen:
+                        break

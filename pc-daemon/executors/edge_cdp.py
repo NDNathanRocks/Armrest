@@ -11,6 +11,7 @@ import contextlib
 import logging
 import re
 from collections.abc import AsyncIterator, Awaitable, Callable
+from dataclasses import dataclass
 from typing import Any
 from urllib.parse import quote_plus, urlparse
 
@@ -394,6 +395,13 @@ def classify_error(exc: BaseException) -> str:
     return "dom_error"
 
 
+async def _show(page: Any) -> None:
+    """Put the tab we just loaded a page into on screen. It already is, unless the user moved to
+    another tab in a way we have not seen yet: then the page must not load out of sight."""
+    with contextlib.suppress(Exception):
+        await asyncio.wait_for(page.bring_to_front(), 3.0)
+
+
 async def _close_quietly(page: Any) -> None:
     with contextlib.suppress(Exception):  # already gone
         await page.close()
@@ -575,6 +583,15 @@ SEARCH_ENGINES = {
 }
 
 
+@dataclass
+class _Lookup:
+    """A tab's target-id lookup in flight. `waited`: someone already gave it its one short wait."""
+
+    page: Any
+    task: asyncio.Task[str | None]
+    waited: bool = False
+
+
 class EdgeCDP:
     def __init__(
         self,
@@ -585,12 +602,15 @@ class EdgeCDP:
         prefs: BrowserPrefs | None = None,
     ) -> None:
         self._prefs = prefs
-        self._hooked: set[int] = set()  # tabs that already report their popups to us
+        # Keyed by id(page), and each entry keeps the page itself: Python reuses the id of a closed
+        # tab's object for a new one, and a stale entry must never be read as the new tab's.
+        self._hooked: dict[int, Any] = {}  # tabs that already report their popups to us
         self._judging: set[int] = set()  # popups not yet allowed or closed
-        self._target_ids: dict[int, str] = {}  # id(page) -> CDP target id
-        # id(page) -> its target-id lookup while the tab has not answered yet (one per tab)
-        self._lookups: dict[int, asyncio.Task[str | None]] = {}
+        self._target_ids: dict[int, tuple[Any, str]] = {}  # id(page) -> (page, CDP target id)
+        self._lookups: dict[int, _Lookup] = {}  # id(page) -> its lookup while it has not answered
         self._listed_urls: dict[str, str] = {}  # target id -> address, from the last /json/list
+        self._watched: Any = None  # the context whose new tabs we look up as they open
+        self._http: httpx.AsyncClient | None = None  # kept open for the frequent tab_signature
         self._cdp_url = cdp_url
         self._ensure_edge = ensure_edge
         self._attempts = connect_attempts
@@ -625,6 +645,9 @@ class EdgeCDP:
             raise ConnectionError(f"cannot reach Edge CDP at {self._cdp_url}") from last
 
     async def close(self) -> None:
+        if self._http is not None:
+            await self._http.aclose()
+            self._http = None
         if self._pw is not None:
             await self._pw.stop()
             self._pw = self._browser = self._page_ref = None
@@ -644,6 +667,7 @@ class EdgeCDP:
             if self._browser.contexts
             else await self._browser.new_context()
         )
+        self._watch(context)
         # A tab a site just opened is not ours until _on_popup has judged it (ads get closed).
         pages = [p for p in context.pages if not p.is_closed() and id(p) not in self._judging]
         page = await self._most_recent(pages, order)
@@ -676,6 +700,22 @@ class EdgeCDP:
         except Exception:
             return []
 
+    async def tab_signature(self) -> str | None:
+        """The tab Edge shows, with its address and title, from Edge's tab list: no page is
+        touched, so this is cheap enough to check every second or two. It changes when the
+        user switches or opens a tab, a page navigates, or the song or video changes (sites put
+        that in the title). None when Edge does not answer."""
+        try:
+            if self._http is None:
+                self._http = httpx.AsyncClient(timeout=1.0)
+            listed = (await self._http.get(f"{self._cdp_url}/json/list")).json()
+        except Exception:
+            return None
+        for t in listed:
+            if t.get("type") == "page":
+                return f"{t.get('id')}|{t.get('url', '')}|{t.get('title', '')}"
+        return ""
+
     async def _lookup_target_id(self, page: Any) -> str | None:
         try:
             session = await page.context.new_cdp_session(page)
@@ -687,51 +727,82 @@ class EdgeCDP:
         except Exception:
             return None
 
+    def _watch(self, context: Any) -> None:
+        """Look each new tab up as it opens (a blank tab answers at once), not later, when the
+        site loading in it (YouTube Music, say) may keep it too busy to answer for a while."""
+        if context is self._watched:
+            return
+        self._watched = context
+        on = getattr(context, "on", None)
+        if on is not None:
+            on("page", self._start_lookup)
+        for page in list(getattr(context, "pages", [])):
+            self._start_lookup(page)
+
+    def _start_lookup(self, page: Any) -> _Lookup | None:
+        key = id(page)
+        known = self._target_ids.get(key)
+        if known is not None and known[0] is page:
+            return None
+        running = self._lookups.get(key)
+        if running is not None and running.page is page:
+            return running
+        lookup = _Lookup(page, asyncio.ensure_future(self._lookup_target_id(page)))
+        self._lookups[key] = lookup
+        return lookup
+
     async def _target_id(self, page: Any) -> str | None:
         """The tab's CDP target id, or None while the tab does not answer.
 
         A busy tab's lookup is left running in the background (never started twice) and only
-        waited for briefly the first time, so it costs one short wait, not one per poll."""
+        waited for briefly once, so it costs one short wait, not one per poll."""
         key = id(page)
-        if key in self._target_ids:
-            return self._target_ids[key]
-        task = self._lookups.get(key)
-        fresh = task is None
-        if task is None:
-            task = asyncio.ensure_future(self._lookup_target_id(page))
-            self._lookups[key] = task
-        if fresh:
-            await asyncio.wait({task}, timeout=TARGET_ID_TIMEOUT_S)
-        if not task.done():
+        known = self._target_ids.get(key)
+        if known is not None and known[0] is page:
+            return known[1]
+        lookup = self._start_lookup(page)
+        if lookup is None:
             return None
-        del self._lookups[key]
-        found = task.result()
+        if not lookup.waited:
+            lookup.waited = True
+            await asyncio.wait({lookup.task}, timeout=TARGET_ID_TIMEOUT_S)
+        if not lookup.task.done():
+            return None
+        if self._lookups.get(key) is lookup:
+            del self._lookups[key]
+        found = lookup.task.result()
         if found is not None:
-            self._target_ids[key] = found
+            self._target_ids[key] = (page, found)
         return found
 
     async def _most_recent(self, pages: list[Any], order: list[str]) -> Any:
-        """The page among `pages` that Edge showed last, or None if none of them is listed."""
+        """The page among `pages` that Edge showed last, or None if that cannot be told."""
         if not order or not pages:
             return None
-        live = {id(p) for p in pages}
-        for key in [k for k in self._target_ids if k not in live]:
+        live = {id(p): p for p in pages}
+        for key in [k for k, (p, _) in self._target_ids.items() if live.get(k) is not p]:
             del self._target_ids[key]  # closed tabs
-        for key in [k for k in self._lookups if k not in live]:
-            self._lookups.pop(key).cancel()
+        for key in [k for k, look in self._lookups.items() if live.get(k) is not look.page]:
+            self._lookups.pop(key).task.cancel()
         ids = await asyncio.gather(*(self._target_id(p) for p in pages))  # one wait, not one each
         by_id = {t: p for t, p in zip(ids, pages, strict=True) if t is not None}
         unknown = [p for t, p in zip(ids, pages, strict=True) if t is None]
         for target in order:
             if target in by_id:
                 return by_id[target]
-            # a tab that has not answered yet: recognise it by its address when that is unique
+            if not unknown:
+                continue  # every tab answered, so this one is not a tab we drive (Edge's own UI)
+            # The tab Edge shows has not answered yet (a site still loading keeps it busy). Never
+            # fall back to an older tab here: that is how fullscreen went to the previous tab.
             url = self._listed_urls.get(target)
             same = [p for p in unknown if url and p.url == url]
             if len(same) == 1:
                 return same[0]
-            if same:
-                return None  # cannot tell which one is shown: the caller keeps the tab it had
+            if not same and len(unknown) == 1:
+                # its address here can lag behind Edge's while it is busy, but it is the only
+                # tab that has not answered, so it is the one shown
+                return unknown[0]
+            return None  # several busy tabs: cannot tell which; the caller keeps the tab it had
         return None
 
     @contextlib.asynccontextmanager
@@ -781,6 +852,7 @@ class EdgeCDP:
 
         async def go(page: Any) -> ActionResult:
             await page.goto(url, wait_until="domcontentloaded", timeout=15000)
+            await _show(page)
             return ActionResult(True, "dom")
 
         return await self._guard(go)
@@ -876,6 +948,7 @@ class EdgeCDP:
 
         async def go(page: Any) -> ActionResult:
             await page.goto(url, wait_until="domcontentloaded", timeout=20000)
+            await _show(page)
             return ActionResult(True, "dom")
 
         return await self._guard(go)
@@ -1297,10 +1370,14 @@ class EdgeCDP:
     def _adopt(self, page: Any) -> None:
         """Make this the tab we control from now on (and keep closing its ad popups)."""
         self._page_ref = page
-        if id(page) not in self._hooked:
-            self._hooked.add(id(page))
+        if self._hooked.get(id(page)) is not page:
+            self._hooked[id(page)] = page
             page.on("popup", lambda popup: self._judge(page, popup))
-            page.on("close", lambda _: self._hooked.discard(id(page)))
+            page.on("close", lambda _: self._unhook(page))
+
+    def _unhook(self, page: Any) -> None:
+        if self._hooked.get(id(page)) is page:
+            del self._hooked[id(page)]
 
     def _judge(self, opener: Any, popup: Any) -> None:
         self._judging.add(id(popup))  # at once, so _page never picks it up in the meantime

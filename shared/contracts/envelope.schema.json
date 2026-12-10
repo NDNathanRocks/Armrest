@@ -2844,6 +2844,17 @@
           "title": "Rev",
           "type": "integer"
         },
+        "tab": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TabInfo"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "timers": {
           "items": {
             "$ref": "#/$defs/TimerInfo"
@@ -3122,6 +3133,28 @@
         "text"
       ],
       "title": "Suggestion",
+      "type": "object"
+    },
+    "TabInfo": {
+      "additionalProperties": false,
+      "description": "The web page the TV shows, so a phone can open it too (\"Watch on this phone\").",
+      "properties": {
+        "title": {
+          "default": "",
+          "maxLength": 300,
+          "title": "Title",
+          "type": "string"
+        },
+        "url": {
+          "maxLength": 2048,
+          "title": "Url",
+          "type": "string"
+        }
+      },
+      "required": [
+        "url"
+      ],
+      "title": "TabInfo",
       "type": "object"
     },
     "TimerInfo": {

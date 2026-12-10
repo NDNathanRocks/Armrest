@@ -394,3 +394,79 @@ async def test_connecting_to_edge_has_a_deadline() -> None:
     cdp._pw = type("PW", (), {"chromium": Chromium()})()
     await cdp._connect()
     assert seen.get("timeout") == edge_cdp.CONNECT_TIMEOUT_MS
+
+
+# ---- a tab the user opened by hand (touchpad, a bookmark) must become the TV tab
+
+
+@pytest.mark.usefixtures("quick_lookups")
+async def test_a_busy_new_tab_whose_address_lags_is_still_the_tv_tab() -> None:
+    """The user opened a tab and a bookmark in it (YouTube Music). Edge lists it first, at its
+    new address; the page is too busy loading to answer and its address here still says the
+    new-tab page. It used to fall through to the previous tab, so fullscreen went there."""
+    old, new = ShownPage("https://www.youtube.com/watch?v=1"), ShownPage("edge://newtab/")
+    cdp, _ = cdp_over_real_lookup([old, new], [new, old], stuck=[new])
+
+    async def recent() -> list[str]:
+        cdp._listed_urls = {f"t{id(new)}": "https://music.youtube.com/", f"t{id(old)}": old.url}
+        return [f"t{id(new)}", f"t{id(old)}"]
+
+    cdp._recent_tabs = recent  # type: ignore[method-assign]
+    cdp._adopt(old)  # we were controlling the old tab
+    assert await asyncio.wait_for(cdp._page(), 2) is new
+
+
+@pytest.mark.usefixtures("quick_lookups")
+async def test_a_tab_edge_shows_but_we_do_not_drive_is_skipped() -> None:
+    """Every tab answered and the first listed one is none of them (Edge's own UI)."""
+    tv, other = ShownPage("https://www.youtube.com/watch?v=1"), ShownPage("https://b.example/")
+    cdp, _ = cdp_over_real_lookup([tv, other], [tv, other], stuck=[])
+
+    async def recent() -> list[str]:
+        cdp._listed_urls = {"edge-ui": "edge://settings/", f"t{id(tv)}": tv.url}
+        return ["edge-ui", f"t{id(tv)}", f"t{id(other)}"]
+
+    cdp._recent_tabs = recent  # type: ignore[method-assign]
+    assert await asyncio.wait_for(cdp._page(), 2) is tv
+
+
+async def test_a_new_tab_is_looked_up_as_it_opens() -> None:
+    """Looked up while it is still blank and answers at once, not later mid-load."""
+    tv = ShownPage("https://www.youtube.com/watch?v=1")
+    ctx = StuckContext(set())
+    handlers: dict[str, Any] = {}
+    ctx.on = lambda event, fn: handlers.__setitem__(event, fn)  # type: ignore[attr-defined]
+    ctx.pages = [tv]  # type: ignore[attr-defined]
+    tv.context = ctx
+    cdp = EdgeCDP("http://127.0.0.1:9222")
+    cdp._watch(ctx)
+    fresh = ShownPage("about:blank")
+    fresh.context = ctx
+    handlers["page"](fresh)
+    await asyncio.sleep(0.01)
+    assert ctx.sessions == 2  # the open tab and the new one, before anyone asked
+    assert await cdp._target_id(fresh) == f"t{id(fresh)}"
+
+
+async def test_a_reused_object_id_never_reads_a_closed_tabs_target() -> None:
+    """Python may give a new tab's object the id of a closed one; its cached id must not stick."""
+    closed, fresh = ShownPage("https://a.example/"), ShownPage("https://b.example/")
+    ctx = StuckContext(set())
+    fresh.context = ctx
+    cdp = EdgeCDP("http://127.0.0.1:9222")
+    cdp._target_ids[id(fresh)] = (closed, "the-closed-tab")  # as if fresh reused closed's id
+    assert await cdp._target_id(fresh) == f"t{id(fresh)}"
+
+
+async def test_a_page_loaded_into_the_tv_tab_is_put_on_screen() -> None:
+    """The Saved page's apps and saved pages load into the TV tab: it must be the one shown."""
+    tv = ShownPage("https://www.youtube.com/watch?v=1")
+
+    async def goto(url: str, **_: Any) -> None:
+        tv.url = url
+
+    tv.goto = goto  # type: ignore[attr-defined]
+    cdp = cdp_with([tv], [tv])
+    assert (await cdp.open_saved("https://www.bbc.co.uk/iplayer")).ok
+    assert (await cdp.navigate("https://www.netflix.com/")).ok
+    assert tv.fronted == 2

@@ -89,6 +89,13 @@ class NowPlaying(_Model):
     app: str | None = Field(default=None, max_length=40)  # PC 0.6.0+: "Spotify" (not the TV tab)
 
 
+class TabInfo(_Model):
+    """The web page the TV shows, so a phone can open it too ("Watch on this phone")."""
+
+    url: str = Field(max_length=2048)
+    title: str = Field(default="", max_length=300)
+
+
 class TimerInfo(_Model):
     timer_id: str
     label: str
@@ -186,6 +193,7 @@ class RoomState(_Model):
     pc_online: bool = False
     mode: Literal["cloud", "lan"] = "cloud"
     now_playing: NowPlaying | None = None
+    tab: TabInfo | None = None  # the web page on the TV (None: none, or a PC without it)
     volume: int = Field(default=50, ge=0, le=100)
     muted: bool = False
     timers: list[TimerInfo] = Field(default_factory=list)

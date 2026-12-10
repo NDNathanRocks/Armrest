@@ -81,3 +81,78 @@ async def test_a_hung_browser_cannot_stall_the_state_poll_or_the_next_command(
     started = asyncio.get_running_loop().time()
     await asyncio.wait_for(svc.refresh_state(), 2)
     assert asyncio.get_running_loop().time() - started < 1
+
+
+def _watched_service(env: AgentEnv, **kw: object) -> CommandService:
+    svc = CommandService(
+        room_id="r1",
+        bus=EventBus(),
+        runner=env.runner(),
+        browser=env.browser,
+        os_ctl=env.os,
+        telemetry=env.telemetry,
+        timers=TimerService(lambda info: asyncio.sleep(0)),
+        mode="lan",
+        state_poll_s=3600,
+        idle_poll_s=3600,
+        **kw,  # type: ignore[arg-type]
+    )
+    svc.set_cloud_devices(
+        [DevicePresence(device_id="dev-1", name="Ann", online=True, last_seen=1.0)]
+    )
+    return svc
+
+
+async def test_a_tab_switch_reaches_the_phone_without_waiting_for_the_next_poll(
+    env: AgentEnv, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The user opened a tab by hand or a new song started: the phone hears within a moment,
+    not at the next full refresh (10 s); while nothing changes, no extra refresh happens."""
+    import service as service_mod
+
+    monkeypatch.setattr(service_mod, "TAB_WATCH_S", 0.02)
+    shown = ["tab1|https://www.youtube.com/watch?v=1|Video"]
+
+    async def signature() -> str:
+        return shown[0]
+
+    env.browser.tab_signature = signature  # type: ignore[attr-defined]
+    svc = _watched_service(env)
+    polls: list[int] = []
+    real = svc.refresh_state
+
+    async def counting() -> None:
+        polls.append(1)
+        await real()
+
+    svc.refresh_state = counting  # type: ignore[method-assign]
+    await svc.start()
+    try:
+        await asyncio.sleep(0.2)
+        assert len(polls) == 1  # nothing changed: only the start-up refresh
+        shown[0] = "tab2|https://music.youtube.com/|Song - YouTube Music"
+        await asyncio.sleep(0.2)
+        assert len(polls) == 2
+    finally:
+        await svc.stop()
+
+
+async def test_edge_playing_shows_even_when_the_tv_tab_cannot_say(env: AgentEnv) -> None:
+    """The tab we read has nothing playing, but Edge tells Windows it plays a song."""
+    from media_sessions import AppMedia
+
+    class Apps:
+        async def current(self) -> None:
+            return None
+
+        async def tv_browser(self) -> AppMedia:
+            return AppMedia(
+                app_id="MSEdge", app="Msedge", title="Blinding Lights", artist="The Weeknd",
+                is_playing=True, position_s=12.0, duration_s=200.0, can_seek=True,
+            )  # fmt: skip
+
+    svc = _watched_service(env, media_apps=Apps())
+    await svc.refresh_state()
+    shown = svc.state.state.now_playing
+    assert shown is not None and shown.is_playing
+    assert shown.title == "Blinding Lights · The Weeknd" and shown.app is None

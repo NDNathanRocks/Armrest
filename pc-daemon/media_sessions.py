@@ -167,12 +167,35 @@ class WindowsMediaSessions:
             session = await self._session()
             if session is None:
                 return None
-            props = await session.try_get_media_properties_async()
-            info = session.get_playback_info()
-            timeline = session.get_timeline_properties()
+            return await self._read(session)
         except Exception:  # an app closing mid-read, or the service restarting
             log.debug("media session read failed", exc_info=True)
             return None
+
+    async def tv_browser(self) -> AppMedia | None:
+        """What Edge itself tells Windows it plays (YouTube Music, a video...), whichever tab it
+        is in. A safety net for the phone's Now Playing when the TV tab does not answer."""
+        try:
+            if self._manager is None:
+                self._manager = await self._manager_type.request_async()
+            edge = [
+                s
+                for s in self._manager.get_sessions()
+                if is_tv_browser(str(s.source_app_user_model_id))
+            ]
+            playing = [s for s in edge if int(s.get_playback_info().playback_status) == PLAYING]
+            for session in playing or edge:
+                found = await self._read(session)
+                if found is not None:
+                    return found
+        except Exception:
+            log.debug("Edge media session read failed", exc_info=True)
+        return None
+
+    async def _read(self, session: Any) -> AppMedia | None:
+        props = await session.try_get_media_properties_async()
+        info = session.get_playback_info()
+        timeline = session.get_timeline_properties()
         playing = int(info.playback_status) == PLAYING
         start = _seconds(timeline.start_time)
         duration = max(0.0, _seconds(timeline.end_time) - start)
