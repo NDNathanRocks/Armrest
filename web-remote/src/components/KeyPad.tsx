@@ -268,7 +268,7 @@ export function KeyPad({ onKey, disabled, mine }: Props) {
               type="button"
               aria-pressed={view === id}
               onClick={() => choose(id)}
-              className={`min-h-10 rounded-full text-[13px] font-semibold transition-colors ${view === id ? "bg-white/15 text-white" : "text-muted"}`}
+              className={`min-h-11 rounded-full text-[13px] font-semibold transition-colors ${view === id ? "bg-white/15 text-white" : "text-muted"}`}
             >
               {label}
             </button>

@@ -125,8 +125,8 @@ export function TouchPad({ onPointer, disabled, variant = "full", keepFocus, onT
   return (
     <section aria-label="Touchpad" className={fill ? "flex h-full min-h-0 flex-col gap-2.5" : strip ? "" : "space-y-2.5"}>
       {!strip && (
-      <div className="flex items-center justify-between gap-2 px-1">
-        <h2 className="text-xs font-semibold uppercase tracking-widest text-muted">Touchpad</h2>
+      <div className="flex flex-wrap items-center justify-end gap-2 px-1">
+        <h2 className="mr-auto text-xs font-semibold uppercase tracking-widest text-muted">Touchpad</h2>
         {onType && (
           <button
             type="button"
@@ -149,7 +149,7 @@ export function TouchPad({ onPointer, disabled, variant = "full", keepFocus, onT
                 setSpeed(s);
                 savePadSpeed(s);
               }}
-              className={`min-h-10 min-w-11 rounded-full px-2.5 font-semibold capitalize transition-colors ${speed === s ? "bg-white/15 text-white" : "text-muted"}`}
+              className={`min-h-11 min-w-11 rounded-full px-2.5 font-semibold capitalize transition-colors ${speed === s ? "bg-white/15 text-white" : "text-muted"}`}
             >
               {s}
             </button>
