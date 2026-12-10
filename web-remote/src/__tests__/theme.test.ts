@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { applyTheme, loadTheme, resolveTheme, saveTheme, THEME_COLOR } from "../utils/theme";
+import { applyTheme, lastTint, loadTheme, resolveTheme, saveTheme, THEME_COLOR, TINTS } from "../utils/theme";
 
 afterEach(() => {
   localStorage.clear();
   delete document.documentElement.dataset.theme;
+  delete document.documentElement.dataset.tinted;
 });
 
 describe("theme", () => {
@@ -17,7 +18,7 @@ describe("theme", () => {
     expect(loadTheme()).toBe("system");
     saveTheme("dark");
     expect(localStorage.getItem("cj.theme")).toBeNull();
-    localStorage.setItem("cj.theme", "purple");
+    localStorage.setItem("cj.theme", "plaid");
     expect(loadTheme()).toBe("dark");
   });
 
@@ -45,5 +46,21 @@ describe("theme", () => {
     expect(document.documentElement.style.colorScheme).toBe("dark");
     expect(meta.content).toBe(THEME_COLOR.dark);
     meta.remove();
+  });
+
+  it("every colour is a light theme with its own browser-bar colour, and the last one is remembered", () => {
+    expect(lastTint()).toBe("pink");
+    for (const tint of TINTS) {
+      expect(applyTheme(tint)).toBe(tint);
+      expect(document.documentElement.dataset.tinted).toBe("");
+      expect(document.documentElement.style.colorScheme).toBe("light");
+      expect(THEME_COLOR[tint]).toMatch(/^#[0-9a-f]{6}$/);
+    }
+    applyTheme("light");
+    expect(document.documentElement.dataset.tinted).toBeUndefined();
+    saveTheme("teal");
+    saveTheme("dark");
+    expect(lastTint()).toBe("teal");
+    expect(loadTheme()).toBe("dark");
   });
 });

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { pairParamsFromScan } from "../components/PairPanel";
 import { formatCodeInput } from "../components/PairPanel";
 import { isIos, isStandalone, wantsHomeScreenGuide } from "../utils/install";
-import { findLink, linkHost, readSharedLink } from "../utils/links";
+import { continueUrl, findLink, linkHost, readSharedLink } from "../utils/links";
 
 describe("shared links", () => {
   it("finds the address wherever the app put it", () => {
@@ -51,5 +51,22 @@ describe("home screen guide", () => {
     expect(isStandalone({ userAgent: iphone, standalone: true }, noMedia)).toBe(true);
     expect(isStandalone({ userAgent: iphone }, noMedia)).toBe(false);
     expect(wantsHomeScreenGuide({ userAgent: iphone, standalone: true })).toBe(false);
+  });
+});
+
+describe("continueUrl", () => {
+  it("carries a YouTube video on from the TV's position, and leaves other pages as they are", () => {
+    expect(continueUrl("https://www.youtube.com/watch?v=abc", 61.7)).toBe("https://www.youtube.com/watch?v=abc&t=61s");
+    expect(continueUrl("https://youtu.be/abc", 30)).toBe("https://youtu.be/abc?t=30s");
+    expect(continueUrl("https://www.youtube.com/watch?v=abc&t=10s", 90)).toBe("https://www.youtube.com/watch?v=abc&t=90s");
+    expect(continueUrl("https://www.youtube.com/watch?v=abc", 2)).toBe("https://www.youtube.com/watch?v=abc"); // the very start
+    expect(continueUrl("https://www.netflix.com/watch/1", 600)).toBe("https://www.netflix.com/watch/1");
+  });
+
+  it("refuses anything that is not a plain web address", () => {
+    expect(continueUrl("javascript:alert(1)")).toBeNull();
+    expect(continueUrl("edge://settings")).toBeNull();
+    expect(continueUrl("https://user:pw@example.com/")).toBeNull();
+    expect(continueUrl("not a url")).toBeNull();
   });
 });

@@ -1,4 +1,4 @@
-import type { AgentInfo, Bookmark, LicenseState } from "../contracts.gen";
+import type { AgentInfo, Bookmark, LicenseState, TabInfo } from "../contracts.gen";
 import type { DevicePresence, Incoming, NowPlaying, TimerInfo, VoicePrefs } from "../protocol";
 
 /**
@@ -12,6 +12,8 @@ export interface RoomSnapshot {
   pc_online: boolean;
   mode: "cloud" | "lan";
   now_playing: NowPlaying | null;
+  /** The web page on the TV, for "Watch on this phone" (null: none, or a PC that does not say). */
+  tab: TabInfo | null;
   volume: number;
   muted: boolean;
   timers: TimerInfo[];
@@ -131,6 +133,7 @@ export const emptyRoom: RoomSnapshot = {
   pc_online: false,
   mode: "cloud",
   now_playing: null,
+  tab: null,
   volume: 50,
   muted: false,
   timers: [],

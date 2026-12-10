@@ -6,6 +6,7 @@ import { Favorites } from "../components/Favorites";
 import { NowPlayingCard } from "../components/NowPlayingCard";
 import { Slider } from "../components/Slider";
 import { VolumeSlider } from "../components/VolumeSlider";
+import { WatchOnPhone } from "../components/WatchOnPhone";
 import {
   DEFAULT_FAVORITES,
   DEFAULT_KEY_FAVORITES,
@@ -24,6 +25,7 @@ import {
   loadCustomKeys,
   loadFavorites,
   saveFavorites,
+  swap,
 } from "../utils/favorites";
 import { resetAppCache } from "../utils/resetCache";
 import { createThrottle } from "../utils/throttle";
@@ -196,6 +198,48 @@ describe("favourites", () => {
     expect(screen.getAllByRole("button", { name: /Add a favourite to slot/ })).toHaveLength(ROW);
     fireEvent.click(screen.getByRole("button", { name: /Remove last row/ }));
     expect(onChange.mock.calls.at(-1)![0]).toEqual([...DEFAULT_FAVORITES]);
+  });
+
+  it("swap() moves a button to another slot, a gap included, and ignores slots that do not exist", () => {
+    expect(swap(["a", "b", null], 0, 1)).toEqual(["b", "a", null]);
+    expect(swap(["a", "b", null], 0, 2)).toEqual([null, "b", "a"]);
+    expect(swap(["a", "b"], 0, 5)).toEqual(["a", "b"]);
+  });
+
+  it("in Edit, dragging a button onto another swaps them (and is not taken for a tap)", () => {
+    const onChange = vi.fn();
+    const slots = ["mute", "fullscreen", "play_pause", null, null, null, null, null, null, null];
+    render(<Favorites abilities={legacyAbilities("0.4.0")} slots={slots} connected keysAllowed onSend={() => undefined} onChange={onChange} />);
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    expect(screen.getByText(/Drag a button onto another/)).toBeInTheDocument();
+    const tiles = screen.getAllByRole("button", { name: /^(Change|Add a favourite)/ });
+    tiles.forEach((el, i) => {
+      // a row of 60 px tiles
+      el.getBoundingClientRect = () => ({ left: i * 60, right: i * 60 + 56, top: 0, bottom: 56, width: 56, height: 56, x: i * 60, y: 0, toJSON: () => ({}) });
+    });
+    const first = screen.getByRole("button", { name: "Change Mute" });
+    fireEvent.pointerDown(first, { pointerId: 1, isPrimary: true, clientX: 20, clientY: 20 });
+    fireEvent.pointerMove(first, { pointerId: 1, isPrimary: true, clientX: 80, clientY: 22 });
+    fireEvent.pointerMove(first, { pointerId: 1, isPrimary: true, clientX: 140, clientY: 22 });
+    fireEvent.pointerUp(first, { pointerId: 1, isPrimary: true, clientX: 140, clientY: 22 });
+    fireEvent.click(first);
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange.mock.calls[0]![0].slice(0, 3)).toEqual(["play_pause", "fullscreen", "mute"]);
+    expect(screen.queryByRole("dialog", { name: "Choose a favourite" })).toBeNull(); // the drop is not a tap
+  });
+
+  it("a button can also be moved from its sheet: Move earlier / Move later", () => {
+    const onChange = vi.fn();
+    const slots = ["mute", "fullscreen", null, null, null, null, null, null, null, null];
+    const { rerender } = render(<Favorites abilities={legacyAbilities("0.4.0")} slots={slots} connected keysAllowed onSend={() => undefined} onChange={onChange} />);
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    fireEvent.click(screen.getByRole("button", { name: "Change Mute" }));
+    expect(screen.getByRole("button", { name: /Move earlier/ })).toBeDisabled(); // already first
+    fireEvent.click(screen.getByRole("button", { name: /Move later/ }));
+    const moved = onChange.mock.calls.at(-1)![0] as (string | null)[];
+    expect(moved.slice(0, 2)).toEqual(["fullscreen", "mute"]);
+    rerender(<Favorites abilities={legacyAbilities("0.4.0")} slots={moved} connected keysAllowed onSend={() => undefined} onChange={onChange} />);
+    expect(screen.getByRole("button", { name: /Move earlier/ })).toBeEnabled(); // the sheet followed it
   });
 
   it("assign() never puts a button in two slots", () => {
@@ -711,5 +755,25 @@ describe("Share to TV (Android share menu)", () => {
     const sock = await shareTo("0.5.0");
     expect(await screen.findByText(/to 0.6.0 or later to open shared links/)).toBeInTheDocument();
     expect(sock.sent.filter((m) => m["type"] === "cmd.button")).toHaveLength(0);
+  });
+});
+
+describe("Watch on this phone", () => {
+  it("opens the TV's page on this phone, a YouTube video from where the TV is, without telling the PC", () => {
+    render(
+      <WatchOnPhone
+        tab={{ url: "https://www.youtube.com/watch?v=abc", title: "A video" }}
+        playing={{ title: "A video", source: "youtube", is_playing: false, position_s: 75, duration_s: 300 }}
+      />,
+    );
+    const link = screen.getByRole("link", { name: "Open" });
+    expect(link).toHaveAttribute("href", "https://www.youtube.com/watch?v=abc&t=75s");
+    expect(link).toHaveAttribute("target", "_blank");
+    expect(screen.getByText("A video")).toBeInTheDocument();
+  });
+
+  it("shows nothing for a page that is not a web address", () => {
+    const { container } = render(<WatchOnPhone tab={{ url: "javascript:alert(1)", title: "x" }} playing={null} />);
+    expect(container).toBeEmptyDOMElement();
   });
 });

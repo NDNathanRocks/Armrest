@@ -24,6 +24,7 @@ import {
   makeCustomKey,
   makeCustomSay,
   saveCustomKeys,
+  swap,
   type CustomButton,
   type Fav,
 } from "../utils/favorites";
@@ -51,12 +52,26 @@ interface Props {
 }
 
 const LONG_PRESS_MS = 550;
+/** How far a finger moves before a press in Edit becomes a drag (a smaller move is still a tap). */
+const DRAG_PX = 8;
+
+interface Drag {
+  from: number;
+  pointer: number;
+  x: number;
+  y: number;
+  dx: number;
+  dy: number;
+  moving: boolean;
+  over: number | null;
+}
 
 /** The grid's columns: five buttons a row, four on a very narrow phone. */
 export const GRID_COLS = "grid grid-cols-4 gap-2 min-[360px]:grid-cols-5";
 
 /**
- * Rows of buttons the user fills from the library. Long-press or Edit rearranges them. The Remote
+ * Rows of buttons the user fills from the library. Long-press or Edit to change them; in Edit, drag
+ * a button onto another (or onto a gap) to swap them, or tap it for Move earlier / later. The Remote
  * tab's grid starts with two rows and grows by a row at a time; a growable grid (the Keys tab)
  * takes a button at a time.
  */
@@ -68,6 +83,46 @@ export function Favorites({ slots, connected, keysAllowed, abilities, onSend, on
   const [custom, setCustom] = useState<CustomButton[]>(loadCustomKeys);
   const hold = useRef<ReturnType<typeof setTimeout> | null>(null);
   const held = useRef(false);
+  const tiles = useRef<(HTMLButtonElement | null)[]>([]);
+  const [drag, setDrag] = useState<Drag | null>(null);
+  const dropped = useRef(false); // the click that ends a drag must not open the picker
+
+  /** The slot under the finger, by the tiles' places on screen (the dragged one excluded). */
+  const slotAt = (x: number, y: number, from: number): number | null => {
+    for (let i = 0; i < slots.length; i++) {
+      const el = tiles.current[i];
+      if (i === from || !el) continue;
+      const r = el.getBoundingClientRect();
+      if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return i;
+    }
+    return null;
+  };
+  const dragStart = (i: number) => (e: React.PointerEvent<HTMLButtonElement>) => {
+    if (!e.isPrimary) return;
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+    setDrag({ from: i, pointer: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, dy: 0, moving: false, over: null });
+  };
+  const dragMove = (e: React.PointerEvent<HTMLButtonElement>) => {
+    if (!drag || e.pointerId !== drag.pointer) return;
+    const dx = e.clientX - drag.x;
+    const dy = e.clientY - drag.y;
+    const moving = drag.moving || Math.hypot(dx, dy) > DRAG_PX;
+    if (!moving) return;
+    const over = slotAt(e.clientX, e.clientY, drag.from);
+    if (over !== drag.over) tap(8);
+    setDrag({ ...drag, dx, dy, moving, over });
+  };
+  const dragEnd = (e: React.PointerEvent<HTMLButtonElement>) => {
+    if (!drag || e.pointerId !== drag.pointer) return;
+    if (drag.moving) {
+      dropped.current = true;
+      if (drag.over !== null) {
+        onChange(swap(slots, drag.from, drag.over));
+        tap(15);
+      }
+    }
+    setDrag(null);
+  };
 
   const startHold = () => {
     held.current = false;
@@ -98,6 +153,7 @@ export function Favorites({ slots, connected, keysAllowed, abilities, onSend, on
           onClick={() => {
             setEditing((e) => !e);
             setPicking(null);
+            setDrag(null);
           }}
           aria-pressed={editing}
           className="press flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-full px-3 text-xs font-semibold text-accent"
@@ -107,6 +163,8 @@ export function Favorites({ slots, connected, keysAllowed, abilities, onSend, on
         </button>
       </div>
 
+      {editing && <p className="-mt-1 px-1 text-xs text-muted">Drag a button onto another to swap them. Tap one to change or move it.</p>}
+
       <div className={GRID_COLS}>
         {slots.map((_, i) => {
           const fav = findFav(slots[i] ?? null, custom);
@@ -115,32 +173,44 @@ export function Favorites({ slots, connected, keysAllowed, abilities, onSend, on
             return (
               <button
                 key={i}
+                ref={(el) => {
+                  tiles.current[i] = el;
+                }}
                 type="button"
                 onClick={() => {
                   setEditing(true);
                   setPicking(i);
                 }}
                 aria-label={`Add a favourite to slot ${i + 1}`}
-                className={`${tile} !bg-transparent !shadow-none !text-zinc-500 !border-dashed !border-white/15 ${editing ? "" : "opacity-50"}`}
+                className={`${tile} !bg-transparent !shadow-none !text-zinc-500 !border-dashed !border-white/15 ${editing ? "" : "opacity-50"} ${drag?.over === i ? "scale-90 !border-accent !text-accent !opacity-100 transition-[scale]" : ""}`}
               >
                 <Icon name="plus" size={18} />
               </button>
             );
           }
+          const lifted = drag?.from === i && drag.moving;
           return (
             <button
               key={i}
+              ref={(el) => {
+                tiles.current[i] = el;
+              }}
               type="button"
               disabled={!editing && !usable(fav)}
               aria-label={editing ? `Change ${fav.label}` : fav.label}
-              onPointerDown={editing ? undefined : startHold}
-              onPointerUp={stopHold}
-              onPointerLeave={stopHold}
-              onPointerCancel={stopHold}
+              onPointerDown={editing ? dragStart(i) : startHold}
+              onPointerMove={editing ? dragMove : undefined}
+              onPointerUp={editing ? dragEnd : stopHold}
+              onPointerLeave={editing ? undefined : stopHold}
+              onPointerCancel={editing ? () => setDrag(null) : stopHold}
               onContextMenu={(e) => e.preventDefault()}
               onClick={() => {
                 if (held.current) {
                   held.current = false;
+                  return;
+                }
+                if (dropped.current) {
+                  dropped.current = false;
                   return;
                 }
                 if (editing) setPicking(i);
@@ -149,8 +219,14 @@ export function Favorites({ slots, connected, keysAllowed, abilities, onSend, on
                   onSend(fav);
                 }
               }}
-              style={{ animationDelay: `${(i % ROW) * 35 + Math.floor(i / ROW) * 70}ms` }}
-              className={`${tile} rise ${editing ? "jiggle" : ""}`}
+              style={{
+                animationDelay: `${(i % ROW) * 35 + Math.floor(i / ROW) * 70}ms`,
+                // in Edit a finger drags the button instead of scrolling the page
+                touchAction: editing ? "none" : undefined,
+                // animations hold `transform`, so they stop while the button follows the finger
+                ...(lifted ? { animation: "none", transform: `translate(${drag.dx}px, ${drag.dy}px) scale(1.08)`, zIndex: 20 } : {}),
+              }}
+              className={`${tile} rise ${editing ? "jiggle" : ""} ${lifted ? "!shadow-xl" : ""} ${drag?.over === i ? "scale-90 !ring-2 !ring-accent transition-[scale]" : ""}`}
             >
               {fav.icon ? <Icon name={fav.icon} size={20} /> : <span className="text-sm font-bold">{fav.label}</span>}
               {fav.icon && <span className="line-clamp-2 px-0.5">{fav.label}</span>}
@@ -218,6 +294,17 @@ export function Favorites({ slots, connected, keysAllowed, abilities, onSend, on
             if (slots.includes(id)) onChange(slots.map((s) => (s === id ? null : s)));
           }}
           onClose={() => setPicking(null)}
+          onMove={
+            slots[picking] && picking < slots.length
+              ? (step) => {
+                  const to = picking + step;
+                  if (to < 0 || to >= slots.length) return;
+                  onChange(swap(slots, picking, to));
+                  setPicking(to);
+                }
+              : undefined
+          }
+          canMove={{ earlier: picking > 0, later: picking < slots.length - 1 }}
         />
       )}
     </section>
@@ -234,6 +321,8 @@ function Picker({
   onCreate,
   onDelete,
   onClose,
+  onMove,
+  canMove,
 }: {
   current: string | null;
   used: readonly (string | null)[];
@@ -244,6 +333,9 @@ function Picker({
   onCreate: (made: CustomButton) => void;
   onDelete: (id: string) => void;
   onClose: () => void;
+  /** Swap this button with its neighbour (-1 earlier, +1 later); absent for an empty slot. */
+  onMove?: (step: -1 | 1) => void;
+  canMove?: { earlier: boolean; later: boolean };
 }) {
   const [creating, setCreating] = useState(false);
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -289,6 +381,26 @@ function Picker({
             {creating ? "Back" : "Close"}
           </button>
         </header>
+        {onMove && !creating && (
+          <div className="mb-4 grid grid-cols-2 gap-2" role="group" aria-label="Move this button">
+            <button
+              type="button"
+              disabled={!canMove?.earlier}
+              onClick={() => onMove(-1)}
+              className="press glass-btn min-h-11 gap-1.5 !rounded-2xl text-sm font-medium disabled:opacity-40"
+            >
+              <Icon name="back" size={16} /> Move earlier
+            </button>
+            <button
+              type="button"
+              disabled={!canMove?.later}
+              onClick={() => onMove(1)}
+              className="press glass-btn min-h-11 gap-1.5 !rounded-2xl text-sm font-medium disabled:opacity-40"
+            >
+              Move later <Icon name="forward" size={16} />
+            </button>
+          </div>
+        )}
         {creating ? (
           <ShortcutEditor onSave={onCreate} />
         ) : (

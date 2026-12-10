@@ -2,7 +2,7 @@ import { LICENCES_URL, PRIVACY_URL, SUPPORT_URL, TERMS_URL } from "../brand";
 import type { Abilities, Capability } from "../utils/capabilities";
 import { GetTheApp } from "./GetTheApp";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
-import type { ThemeChoice } from "../utils/theme";
+import { THEME_COLOR, TINTS, TINT_LABEL, TINT_SWATCH, isTint, lastTint, type ThemeChoice } from "../utils/theme";
 import type { Tv } from "../utils/tvs";
 import type { VoicePrefs } from "../protocol";
 import type { MicMode } from "../hooks/useVoice";
@@ -72,8 +72,12 @@ interface Props {
   onInvite?: () => void;
   /** What the TV's agent can do; absent: everything (an older PC, and tests). */
   abilities?: Abilities;
-  /** Light, dark or the phone's own setting. */
+  /** Dark, light, a colour or the phone's own setting. */
   theme?: { choice: ThemeChoice; choose: (choice: ThemeChoice) => void };
+  /** Opens the activity log (what was sent, what the TV did, any problem). */
+  onLog?: () => void;
+  /** The last log entry is a problem: mark the log row. */
+  logProblem?: boolean;
 }
 
 export type PowerAction = "pc_lock" | "pc_sleep" | "pc_shutdown" | "pc_cancel_shutdown";
@@ -197,14 +201,18 @@ function Row({ title, detail, children }: { title: string; detail: string; child
   );
 }
 
-const THEMES: readonly (readonly [ThemeChoice, string])[] = [
+type Mode = "dark" | "light" | "colour" | "system";
+
+const MODES: readonly (readonly [Mode, string])[] = [
   ["dark", "Dark"],
   ["light", "Light"],
-  ["pink", "Pink"],
+  ["colour", "Colour"],
   ["system", "Auto"],
 ];
 
-const THEME_ICON = { dark: "moon", light: "sun", pink: "heart", system: "phone" } as const satisfies Record<ThemeChoice, string>;
+const MODE_ICON = { dark: "moon", light: "sun", colour: "heart", system: "phone" } as const satisfies Record<Mode, string>;
+
+const modeOf = (choice: ThemeChoice): Mode => (isTint(choice) ? "colour" : choice);
 
 type GroupId = "audio" | "tv" | "power" | "phone";
 
@@ -231,6 +239,8 @@ export function SettingsSheet({
   onInvite,
   abilities,
   theme,
+  onLog,
+  logProblem = false,
 }: Props) {
   const has = (cap: Capability) => abilities?.has(cap) ?? true;
   const agentLabel = abilities?.name || "PC app";
@@ -317,20 +327,49 @@ export function SettingsSheet({
               Appearance
             </h3>
             <div className="grid grid-cols-4 gap-1 rounded-xl bg-surface p-1 ring-1 ring-line" role="radiogroup" aria-labelledby="look-h">
-              {THEMES.map(([id, label]) => (
-                <button
-                  key={id}
-                  type="button"
-                  role="radio"
-                  aria-checked={theme.choice === id}
-                  onClick={() => theme.choose(id)}
-                  className={`${segment} flex items-center justify-center gap-1.5 ${theme.choice === id ? segOn : "text-muted"}`}
-                >
-                  <Icon name={THEME_ICON[id]} size={15} />
-                  {label}
-                </button>
-              ))}
+              {MODES.map(([id, label]) => {
+                const on = modeOf(theme.choice) === id;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    role="radio"
+                    aria-checked={on}
+                    // Colour asks which one: the row of colours below opens, on the one used last
+                    onClick={() => theme.choose(id === "colour" ? (isTint(theme.choice) ? theme.choice : lastTint()) : id)}
+                    className={`${segment} flex items-center justify-center gap-1.5 ${on ? segOn : "text-muted"}`}
+                  >
+                    <Icon name={MODE_ICON[id]} size={15} />
+                    {label}
+                  </button>
+                );
+              })}
             </div>
+            {isTint(theme.choice) && (
+              <div className="fade mt-2 flex flex-wrap justify-between gap-2 px-1" role="radiogroup" aria-label="Colour">
+                {TINTS.map((tint) => {
+                  const on = theme.choice === tint;
+                  return (
+                    <button
+                      key={tint}
+                      type="button"
+                      role="radio"
+                      aria-checked={on}
+                      aria-label={TINT_LABEL[tint]}
+                      title={TINT_LABEL[tint]}
+                      onClick={() => theme.choose(tint)}
+                      className="press flex min-h-11 min-w-11 items-center justify-center rounded-full"
+                    >
+                      <span
+                        aria-hidden
+                        className={`block h-9 w-9 rounded-full transition-transform ${on ? "scale-110 ring-2 ring-offset-2 ring-offset-canvas" : "ring-1 ring-black/10"}`}
+                        style={{ background: `linear-gradient(135deg, ${THEME_COLOR[tint]} 0 34%, ${TINT_SWATCH[tint]} 34%)`, ["--tw-ring-color" as string]: on ? TINT_SWATCH[tint] : undefined }}
+                      />
+                    </button>
+                  );
+                })}
+              </div>
+            )}
             {theme.choice === "system" && <p className="mt-1.5 px-1 text-xs text-muted">Follows this phone&apos;s light or dark setting.</p>}
           </section>
         )}
@@ -537,6 +576,27 @@ export function SettingsSheet({
               </p>
             </div>
           </Group>
+
+          {onLog && (
+            <button
+              type="button"
+              onClick={onLog}
+              aria-label={logProblem ? "Activity log (there was a problem)" : "Activity log"}
+              className="press-soft flex min-h-14 w-full items-center gap-3 rounded-2xl bg-surface px-4 py-3 text-left ring-1 ring-line"
+            >
+              <span className="relative flex h-9 w-9 flex-none items-center justify-center rounded-xl bg-accent/15 text-accent" aria-hidden>
+                <Icon name="list" size={18} />
+                {logProblem && <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-rose-500 ring-2 ring-canvas" />}
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-[15px] font-semibold">Activity log</span>
+                <span className="block truncate text-xs text-muted">{logProblem ? "The last thing didn't work: see why" : "What this phone sent and what the TV did"}</span>
+              </span>
+              <span className="-rotate-90 text-muted" aria-hidden>
+                <Icon name="chevronDown" size={18} />
+              </span>
+            </button>
+          )}
         </div>
 
         <button type="button" onClick={onUnpair} className="mt-6 min-h-11 w-full rounded-full text-sm text-zinc-500 underline underline-offset-2">

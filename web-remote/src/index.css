@@ -39,7 +39,7 @@
  * shades so they still read on a light page. Only true white (QR, switch knobs) is written as #fff.
  */
 :root[data-theme="light"],
-:root[data-theme="pink"] {
+:root[data-tinted] {
   color-scheme: light;
   --page-bg: #f3f4f8;
   --page-fg: #16171d;
@@ -85,7 +85,9 @@
   --color-ink: #ffffff;
 }
 
-/* Pink: light mode (above) on a blush page with a rose accent and pink-tinted greys and glass. */
+/* The colour themes: light mode (above) on a tinted page with a matching accent, greys and glass.
+   Pink is drawn by hand; the others are generated from it (same lightness and saturation, hue turned)
+   so each looks like Pink in its own colour. Keep THEME_COLOR and TINTS in utils/theme.ts in step. */
 :root[data-theme="pink"] {
   --page-bg: #fdeef4;
   --page-fg: #2a1520;
@@ -114,6 +116,156 @@
   --color-line: rgb(120 30 70 / 0.12);
   --color-muted: #8a5a70;
   --color-accent: #db2777;
+}
+
+:root[data-theme="purple"] {
+  --page-bg: #f2f1fe;
+  --page-fg: #1c1a2e;
+  --glass-top: rgb(255 255 255 / 0.85);
+  --glass-bottom: rgb(244 243 255 / 0.7);
+  --glass-edge: rgb(79 50 129 / 0.1);
+  --glass-shadow: 0 8px 24px -14px rgb(99 64 162 / 0.3), 0 1px 2px rgb(99 64 162 / 0.06);
+  --btn-bottom: rgb(247 246 255 / 1);
+  --btn-fg: #1c1a2e;
+  --glow-a: rgb(165 148 254 / 0.26);
+  --glow-b: rgb(201 129 239 / 0.18);
+  --glow-c: rgb(128 173 254 / 0.14);
+  --pad-dot: rgb(79 50 129 / 0.08);
+  --pad-touch: rgb(148 82 233 / 0.18);
+
+  --color-white: #1c1a2e;
+  --color-zinc-600: #a09fb7;
+  --color-zinc-700: #d4d4e8;
+  --color-zinc-800: #e6e4f4;
+  --color-zinc-900: #efeffb;
+  --color-zinc-950: #f9f8ff;
+
+  --color-canvas: #f2f1fe;
+  --color-surface: rgb(79 50 129 / 0.05);
+  --color-surface-2: rgb(79 50 129 / 0.1);
+  --color-line: rgb(79 50 129 / 0.12);
+  --color-muted: #6a6491;
+  --color-accent: #9452e9;
+}
+
+:root[data-theme="blue"] {
+  --page-bg: #eaf4ff;
+  --page-fg: #0c1e2e;
+  --glass-top: rgb(255 255 255 / 0.85);
+  --glass-bottom: rgb(237 246 255 / 0.7);
+  --glass-edge: rgb(2 68 137 / 0.1);
+  --glass-shadow: 0 8px 24px -14px rgb(5 88 168 / 0.3), 0 1px 2px rgb(5 88 168 / 0.06);
+  --btn-bottom: rgb(241 249 255 / 1);
+  --btn-fg: #0c1e2e;
+  --glow-a: rgb(75 173 255 / 0.26);
+  --glow-b: rgb(131 157 255 / 0.18);
+  --glow-c: rgb(6 192 231 / 0.14);
+  --pad-dot: rgb(2 68 137 / 0.08);
+  --pad-touch: rgb(2 118 251 / 0.18);
+
+  --color-white: #0c1e2e;
+  --color-zinc-600: #91a5b6;
+  --color-zinc-700: #c8d8e8;
+  --color-zinc-800: #dce8f4;
+  --color-zinc-900: #e8f2fb;
+  --color-zinc-950: #f5faff;
+
+  --color-canvas: #eaf4ff;
+  --color-surface: rgb(2 68 137 / 0.05);
+  --color-surface-2: rgb(2 68 137 / 0.1);
+  --color-line: rgb(2 68 137 / 0.12);
+  --color-muted: #4a6e92;
+  --color-accent: #0276fb;
+}
+
+:root[data-theme="teal"] {
+  --page-bg: #e6f7f4;
+  --page-fg: #02231e;
+  --glass-top: rgb(255 255 255 / 0.85);
+  --glass-bottom: rgb(232 249 246 / 0.7);
+  --glass-edge: rgb(5 81 79 / 0.1);
+  --glass-shadow: 0 8px 24px -14px rgb(8 103 100 / 0.3), 0 1px 2px rgb(8 103 100 / 0.06);
+  --btn-bottom: rgb(238 251 248 / 1);
+  --btn-fg: #02231e;
+  --glow-a: rgb(23 191 175 / 0.26);
+  --glow-b: rgb(21 185 203 / 0.18);
+  --glow-c: rgb(12 205 125 / 0.14);
+  --pad-dot: rgb(5 81 79 / 0.08);
+  --pad-touch: rgb(14 144 144 / 0.18);
+
+  --color-white: #02231e;
+  --color-zinc-600: #8ca9a3;
+  --color-zinc-700: #c3dcd7;
+  --color-zinc-800: #d8ebe8;
+  --color-zinc-900: #e5f4f1;
+  --color-zinc-950: #f3fcfa;
+
+  --color-canvas: #e6f7f4;
+  --color-surface: rgb(5 81 79 / 0.05);
+  --color-surface-2: rgb(5 81 79 / 0.1);
+  --color-line: rgb(5 81 79 / 0.12);
+  --color-muted: #347870;
+  --color-accent: #0e9090;
+}
+
+:root[data-theme="green"] {
+  --page-bg: #ecf6eb;
+  --page-fg: #14210f;
+  --glass-top: rgb(255 255 255 / 0.85);
+  --glass-bottom: rgb(238 248 237 / 0.7);
+  --glass-edge: rgb(4 85 29 / 0.1);
+  --glass-shadow: 0 8px 24px -14px rgb(2 108 35 / 0.3), 0 1px 2px rgb(2 108 35 / 0.06);
+  --btn-bottom: rgb(243 250 241 / 1);
+  --btn-fg: #14210f;
+  --glow-a: rgb(102 191 76 / 0.26);
+  --glow-b: rgb(12 193 136 / 0.18);
+  --glow-c: rgb(177 182 16 / 0.14);
+  --pad-dot: rgb(4 85 29 / 0.08);
+  --pad-touch: rgb(9 151 69 / 0.18);
+
+  --color-white: #14210f;
+  --color-zinc-600: #99a793;
+  --color-zinc-700: #cddbc9;
+  --color-zinc-800: #dfeadd;
+  --color-zinc-900: #ebf3e8;
+  --color-zinc-950: #f6fbf5;
+
+  --color-canvas: #ecf6eb;
+  --color-surface: rgb(4 85 29 / 0.05);
+  --color-surface-2: rgb(4 85 29 / 0.1);
+  --color-line: rgb(4 85 29 / 0.12);
+  --color-muted: #55754e;
+  --color-accent: #099745;
+}
+
+:root[data-theme="orange"] {
+  --page-bg: #feefea;
+  --page-fg: #2c1610;
+  --glass-top: rgb(255 255 255 / 0.85);
+  --glass-bottom: rgb(255 241 237 / 0.7);
+  --glass-edge: rgb(116 45 2 / 0.1);
+  --glass-shadow: 0 8px 24px -14px rgb(146 59 6 / 0.3), 0 1px 2px rgb(146 59 6 / 0.06);
+  --btn-bottom: rgb(255 245 242 / 1);
+  --btn-fg: #2c1610;
+  --glow-a: rgb(253 122 83 / 0.26);
+  --glow-b: rgb(236 136 16 / 0.18);
+  --glow-c: rgb(255 127 151 / 0.14);
+  --pad-dot: rgb(116 45 2 / 0.08);
+  --pad-touch: rgb(199 88 1 / 0.18);
+
+  --color-white: #2c1610;
+  --color-zinc-600: #b69b94;
+  --color-zinc-700: #e8d0ca;
+  --color-zinc-800: #f4e2dd;
+  --color-zinc-900: #fbede9;
+  --color-zinc-950: #fff8f5;
+
+  --color-canvas: #feefea;
+  --color-surface: rgb(116 45 2 / 0.05);
+  --color-surface-2: rgb(116 45 2 / 0.1);
+  --color-line: rgb(116 45 2 / 0.12);
+  --color-muted: #8e5d4d;
+  --color-accent: #c75801;
 }
 
 /* min-height, not height: 100%. A fixed 100% height is what iOS Safari mis-measures after a
@@ -179,7 +331,7 @@ button {
   border: 1px solid var(--glass-edge);
 }
 :root[data-theme="light"] .glass-btn,
-:root[data-theme="pink"] .glass-btn {
+:root[data-tinted] .glass-btn {
   box-shadow:
     inset 0 1px 0 var(--glass-shine),
     0 1px 2px rgb(30 36 70 / 0.08);

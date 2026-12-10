@@ -42,3 +42,22 @@ export function linkHost(url: string): string {
     return url;
   }
 }
+
+/**
+ * The TV's page as a link this phone can open ("Watch on this phone"). A YouTube video carries on
+ * from where the TV is (t=), so it picks up rather than starting over. Null for anything that is
+ * not a plain web address, so a page can never hand the phone a javascript: or app link.
+ */
+export function continueUrl(url: string, positionS = 0): string | null {
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return null;
+  }
+  if ((parsed.protocol !== "https:" && parsed.protocol !== "http:") || parsed.username || url.length > MAX_URL) return null;
+  const host = parsed.hostname.replace(/^(www|m)\./, "");
+  const video = (host === "youtube.com" && parsed.pathname === "/watch" && parsed.searchParams.has("v")) || host === "youtu.be";
+  if (video && positionS >= 5) parsed.searchParams.set("t", `${Math.floor(positionS)}s`);
+  return parsed.href;
+}

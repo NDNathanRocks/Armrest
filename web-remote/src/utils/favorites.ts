@@ -328,6 +328,14 @@ export function assign(slots: readonly (string | null)[], index: number, id: str
   return next;
 }
 
+/** Move the button in slot `from` to slot `to`; whatever was there (a button or a gap) takes its place. */
+export function swap(slots: readonly (string | null)[], from: number, to: number): (string | null)[] {
+  const next = [...slots];
+  if (from === to || from < 0 || to < 0 || from >= next.length || to >= next.length) return next;
+  [next[from], next[to]] = [next[to] ?? null, next[from] ?? null];
+  return next;
+}
+
 /** A growing grid: a new slot at the end (up to MAX_SLOTS), holding `id`. */
 export function append(slots: readonly (string | null)[], id: string): (string | null)[] {
   const next = slots.map((s) => (s === id ? null : s));

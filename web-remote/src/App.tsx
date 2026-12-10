@@ -11,6 +11,7 @@ import { NowPlayingCard } from "./components/NowPlayingCard";
 import { QRScanner, readPairCode, readPairParams, stripPairParams } from "./components/QRScanner";
 import type { PairParams } from "./connection/roomConnection";
 import { SettingsSheet } from "./components/SettingsSheet";
+import { WatchOnPhone } from "./components/WatchOnPhone";
 import { APP_NAME } from "./brand";
 import { AppsRow } from "./components/AppsRow";
 import { BookmarkList } from "./components/BookmarkList";
@@ -381,20 +382,28 @@ export default function App() {
               </select>
             </label>
           )}
-          {paired && (
-            <button type="button" onClick={() => setSettingsOpen(true)} aria-label="Settings" className="press glass-btn min-h-11 min-w-11">
+          {paired ? (
+            <button
+              type="button"
+              onClick={() => setSettingsOpen(true)}
+              aria-label={lastIsError ? "Settings (the log has a problem)" : "Settings"}
+              className="press glass-btn relative min-h-11 min-w-11"
+            >
               <Icon name="gear" size={18} />
+              {lastIsError && <span aria-hidden className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-rose-500" />}
+            </button>
+          ) : (
+            // no Settings before pairing: the log stays reachable for a pairing that fails
+            <button
+              type="button"
+              onClick={() => setLogOpen(true)}
+              aria-label={lastIsError ? "Log (there was a problem)" : "Log"}
+              className="press glass-btn relative min-h-11 min-w-11 px-3 text-xs"
+            >
+              Log
+              {lastIsError && <span aria-hidden className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-rose-500" />}
             </button>
           )}
-          <button
-            type="button"
-            onClick={() => setLogOpen(true)}
-            aria-label={lastIsError ? "Log (there was a problem)" : "Log"}
-            className="press glass-btn relative min-h-11 min-w-11 px-3 text-xs"
-          >
-            Log
-            {lastIsError && <span aria-hidden className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-rose-500" />}
-          </button>
           <ConnectionBadge view={view} transport={endpoint.transport} />
         </div>
       </header>
@@ -568,6 +577,7 @@ export default function App() {
 
             {tab === "saved" && (
               <>
+                {view.room.tab && <WatchOnPhone tab={view.room.tab} playing={view.room.now_playing} />}
                 {hasApps && <AppsRow disabled={!connected} onOpen={sendCommand} />}
                 {canShare && <OpenLink disabled={!connected} onOpen={openLink} />}
                 <BookmarkList items={view.room.bookmarks} disabled={!connected} onCommand={sendCommand} />
@@ -614,6 +624,11 @@ export default function App() {
       )}
       {settingsOpen && (
         <SettingsSheet
+          onLog={() => {
+            setSettingsOpen(false);
+            setLogOpen(true);
+          }}
+          logProblem={lastIsError}
           voice={view.room.voice}
           adblock={view.room.browser.adblock}
           micMode={micMode}

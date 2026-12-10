@@ -209,6 +209,14 @@ const PATHS: Record<string, ReactNode> = {
   link: <path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" />,
   share: <path d="M12 4v11M8 8l4-4 4 4M5 13v6h14v-6" />,
   chat: <path d="M5 5h14v10H10l-4 4v-4H5z" />,
+  list: <path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01" />,
+  /** a phone with an arrow coming in: "watch on this phone" */
+  phoneIn: (
+    <>
+      <rect x="7" y="3" width="10" height="18" rx="2.5" />
+      <path d="M12 7.5v6M9.5 11l2.5 2.5 2.5-2.5M11 17.5h2" />
+    </>
+  ),
 };
 
 export type IconName = keyof typeof PATHS;

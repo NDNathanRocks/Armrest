@@ -172,22 +172,38 @@ describe("settings layout", () => {
     expect(JSON.parse(localStorage.getItem("cj.tvs") ?? "[]")[1].label).toBe("Kids' room");
   });
 
-  it("switches between dark, light, pink and the phone's own setting", async () => {
+  it("switches between dark, light, a colour and the phone's own setting", async () => {
     await openSettings();
     expect(document.documentElement.dataset.theme).toBe("dark");
     expect(screen.getByRole("radio", { name: "Dark" })).toHaveAttribute("aria-checked", "true");
+    expect(screen.queryByRole("radiogroup", { name: "Colour" })).toBeNull();
     fireEvent.click(screen.getByRole("radio", { name: "Light" }));
     expect(document.documentElement.dataset.theme).toBe("light");
     expect(localStorage.getItem("cj.theme")).toBe("light");
-    fireEvent.click(screen.getByRole("radio", { name: "Pink" }));
+    // Colour asks which one: it starts on pink and offers the others
+    fireEvent.click(screen.getByRole("radio", { name: "Colour" }));
     expect(document.documentElement.dataset.theme).toBe("pink");
+    expect(screen.getByRole("radio", { name: "Colour" })).toHaveAttribute("aria-checked", "true");
     expect(screen.getByRole("radio", { name: "Pink" })).toHaveAttribute("aria-checked", "true");
-    expect(localStorage.getItem("cj.theme")).toBe("pink");
+    fireEvent.click(screen.getByRole("radio", { name: "Purple" }));
+    expect(document.documentElement.dataset.theme).toBe("purple");
+    expect(localStorage.getItem("cj.theme")).toBe("purple");
     fireEvent.click(screen.getByRole("radio", { name: "Auto" }));
     expect(localStorage.getItem("cj.theme")).toBe("system");
     expect(screen.getByText(/Follows this phone/)).toBeInTheDocument();
+    // back to Colour: the colour picked last, not pink again
+    fireEvent.click(screen.getByRole("radio", { name: "Colour" }));
+    expect(document.documentElement.dataset.theme).toBe("purple");
     fireEvent.click(screen.getByRole("radio", { name: "Dark" }));
     expect(document.documentElement.dataset.theme).toBe("dark");
     expect(localStorage.getItem("cj.theme")).toBeNull();
+  });
+
+  it("opens the activity log from Settings (it is no longer in the header)", async () => {
+    await openSettings();
+    expect(screen.queryByRole("button", { name: /^Log/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Activity log/ }));
+    expect(screen.queryByRole("dialog", { name: "Settings" })).toBeNull();
+    expect(screen.getByRole("dialog", { name: /log/i })).toBeInTheDocument();
   });
 });
