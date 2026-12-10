@@ -17,7 +17,8 @@ import * as esbuild from "esbuild";
 import { zipSync } from "fflate";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const dist = join(here, "dist");
+// ARMREST_EXT_OUT: tests build elsewhere, so they never replace the dist/ someone has loaded unpacked
+const dist = process.env.ARMREST_EXT_OUT ? resolve(process.env.ARMREST_EXT_OUT) : join(here, "dist");
 const pkg = JSON.parse(readFileSync(join(here, "package.json"), "utf8"));
 const args = new Set(process.argv.slice(2));
 

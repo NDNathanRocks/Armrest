@@ -69,9 +69,14 @@ def relay() -> Iterator[LocalRelay]:
 def build(relay: LocalRelay, out: Path, *flags: str) -> Path:
     if not shutil.which("node"):
         pytest.skip("Node is needed to build the extension")
-    env = {**os.environ, "ARMREST_RELAY_WS_URL": relay.url, "ARMREST_CRASH_DSN": ""}
+    # built straight into the test's folder: the repo's dist/ may be loaded unpacked in someone's browser
+    env = {
+        **os.environ,
+        "ARMREST_RELAY_WS_URL": relay.url,
+        "ARMREST_CRASH_DSN": "",
+        "ARMREST_EXT_OUT": str(out / "dist"),
+    }
     subprocess.run(["node", "build.mjs", *flags], cwd=EXT, env=env, check=True, capture_output=True)  # noqa: S607
-    shutil.copytree(EXT / "dist", out / "dist")
     return out / "dist"
 
 
