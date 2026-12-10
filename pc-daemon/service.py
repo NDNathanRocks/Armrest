@@ -16,10 +16,12 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any, Literal, Protocol
+from urllib.parse import urlsplit, urlunsplit
 
 from pydantic import BaseModel
 
 from agent.graph import AgentRunner
+from agent.policy import url_allowed
 from capabilities import desktop_agent
 from command_queue import CommandQueue, CommandRequest, Priority, SubmitAck
 from contracts import (
@@ -76,6 +78,28 @@ AUDIO_GRACE_S = 4.0  # how long a recording may still be missing parts after aud
 STATE_REFRESH_TIMEOUT_S = 8.0
 # While a phone watches: how often to glance at Edge's tab list for a change worth a refresh
 TAB_WATCH_S = 1.5
+
+
+def shareable_url(url: str) -> str | None:
+    """The TV page's address as every phone of the room (guests too, via the relay) may see it,
+    for "Watch on this phone". A login or reset link can carry secrets, so this keeps scheme, host
+    and path only: no user:password@, no #fragment (where sign-in tokens go), and the ?query only
+    on the media sites (YouTube needs ?v=), never on other sites (?code=, ?token=...)."""
+    try:
+        parts = urlsplit(url)
+        host = parts.hostname
+        port = parts.port
+    except ValueError:
+        return None
+    if parts.scheme not in ("http", "https") or not host:
+        return None
+    netloc = f"{host}:{port}" if port else host
+    bare = urlunsplit((parts.scheme, netloc, parts.path, "", ""))
+    query = (
+        parts.query if url_allowed(urlunsplit((parts.scheme, netloc, parts.path, "", ""))) else ""
+    )
+    shared = urlunsplit((parts.scheme, netloc, parts.path, query, "")) if query else bare
+    return shared if len(shared) <= 2048 else None
 
 
 class RoomStateStore:
@@ -701,12 +725,8 @@ class CommandService:
             )
         self._os.keep_awake(bool(playing and playing.is_playing))  # no sleep mid-video
         timers: list[TimerInfo] = self._timers.list()
-        url = snap.url or ""
-        tab = (
-            TabInfo(url=url, title=(snap.title or "")[:300])
-            if url.startswith(("http://", "https://")) and len(url) <= 2048
-            else None
-        )
+        url = shareable_url(snap.url or "")
+        tab = TabInfo(url=url, title=(snap.title or "")[:300]) if url else None
         self.state.update(now_playing=playing, tab=tab, volume=level, muted=muted, timers=timers)
 
     async def _edge_media(self) -> NowPlaying | None:

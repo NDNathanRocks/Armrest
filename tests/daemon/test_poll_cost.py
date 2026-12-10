@@ -156,3 +156,19 @@ async def test_edge_playing_shows_even_when_the_tv_tab_cannot_say(env: AgentEnv)
     shown = svc.state.state.now_playing
     assert shown is not None and shown.is_playing
     assert shown.title == "Blinding Lights · The Weeknd" and shown.app is None
+
+
+def test_the_shared_tab_address_never_carries_secrets() -> None:
+    """Every phone of the room (guests too) sees it: no login tokens, passwords or fragments."""
+    from service import shareable_url
+
+    assert shareable_url("https://www.youtube.com/watch?v=abc&list=x#t=3") == (
+        "https://www.youtube.com/watch?v=abc&list=x"
+    )  # a media site keeps what picks the video
+    assert (
+        shareable_url("https://bank.example/reset?token=SECRET#x") == "https://bank.example/reset"
+    )
+    assert shareable_url("https://u:p@site.example/a?code=1") == "https://site.example/a"
+    assert shareable_url("https://app.example/#access_token=abc") == "https://app.example/"
+    assert shareable_url("edge://settings") is None
+    assert shareable_url("javascript:alert(1)") is None
