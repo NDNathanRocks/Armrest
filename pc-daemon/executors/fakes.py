@@ -46,9 +46,33 @@ class FakeBrowser:
         self.park_spot: tuple[int, int] | None = (960, 800)
         self.can_seek = True  # a media element exists on the page
         self.fail_verify_times = 0  # number of play commands that do not take effect
+        # the tab list (the phone's Browse tab), the one on screen first; [0] follows the snapshot
+        self.other_tabs: list[dict[str, str]] = [
+            {"id": "T2", "url": "https://music.youtube.com/", "title": "YouTube Music"},
+            {"id": "T3", "url": "https://www.netflix.com/browse", "title": "Netflix"},
+        ]
 
     def _log(self, name: str) -> None:
         self.calls.append(name)
+
+    async def tab_list(self) -> list[dict[str, str]]:
+        return [{"id": "T1", "url": self.snap.url, "title": self.snap.title}, *self.other_tabs]
+
+    async def activate_tab(self, tab_id: str) -> ActionResult:
+        self._log(f"activate_tab:{tab_id}")
+        tabs = await self.tab_list()
+        found = next((t for t in tabs if t["id"] == tab_id), None)
+        if found is None:
+            return ActionResult(False, "dom", "That tab is no longer open.", "no_tab")
+        self.other_tabs = [t for t in tabs if t["id"] != tab_id]
+        self.other_tabs = [{**t, "id": f"T{i + 2}"} for i, t in enumerate(self.other_tabs)]
+        self.snap = self.snap.model_copy(update={"url": found["url"], "title": found["title"]})
+        return ActionResult(True, "dom")
+
+    async def close_tab_by_id(self, tab_id: str) -> ActionResult:
+        self._log(f"close_tab:{tab_id}")
+        self.other_tabs = [t for t in self.other_tabs if t["id"] != tab_id]
+        return ActionResult(True, "dom")
 
     async def navigate(self, url: str) -> ActionResult:
         self._log(f"navigate:{url}")

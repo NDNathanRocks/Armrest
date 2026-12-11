@@ -5,6 +5,7 @@ pytest -m e2e tests/e2e/test_extension_screenshots.py  ->  docs/store/extension/
 
 from __future__ import annotations
 
+import base64
 from pathlib import Path
 
 import pytest
@@ -33,6 +34,23 @@ def frame_popup(page: Page, popup_url: str) -> None:
     )
 
 
+def frame_phone(page: Page, shot: Path) -> None:
+    """The phone's Browse tab (docs/store/phone-browse-medium.png, from test_store_screenshots)
+    beside what it does: the browser's tabs, from the sofa."""
+    data = base64.b64encode(shot.read_bytes()).decode()
+    page.set_content(
+        f"""<html><body style="margin:0;background:#0b0c10;height:800px;overflow:hidden;
+        background-image:radial-gradient(60% 40% at 15% -5%,rgba(139,155,255,.25),transparent 70%),
+        radial-gradient(50% 35% at 100% 8%,rgba(236,130,210,.14),transparent 70%)">
+        <div style="position:absolute;left:80px;top:250px;color:#ecedf3;font:600 54px Inter,system-ui">
+        Every tab,<br>in your hand.</div>
+        <div style="position:absolute;left:82px;top:420px;color:#9aa0ae;font:24px Inter,system-ui">
+        See what's open on the TV. Tap to switch,<br>close one, or start a new tab.</div>
+        <img src="data:image/png;base64,{data}" style="position:absolute;right:120px;top:40px;width:330px;
+        border-radius:40px;border:10px solid #1c1d24;box-shadow:0 30px 80px rgba(0,0,0,.6)"></body></html>"""
+    )
+
+
 def test_store_screenshots(tmp_path: Path) -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     with LocalRelay() as relay:
@@ -57,6 +75,12 @@ def test_store_screenshots(tmp_path: Path) -> None:
                 frame_popup(page, f"chrome-extension://{ext}/popup.html")
                 page.wait_for_timeout(1500)
                 page.screenshot(path=str(OUT / "3-popup.png"))
+
+                phone_shot = OUT.parent / "phone-browse-medium.png"
+                if phone_shot.exists():  # made by STORE_SHOTS=1 test_store_screenshots.py
+                    frame_phone(page, phone_shot)
+                    page.wait_for_timeout(500)
+                    page.screenshot(path=str(OUT / "4-tabs-on-your-phone.png"))
             finally:
                 ctx.close()
     for name in ("1-setup.png", "2-pair-on-the-tv.png", "3-popup.png"):

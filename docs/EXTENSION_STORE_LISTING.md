@@ -26,7 +26,8 @@ Turn your phone into a remote for the browser on your TV: play, pause, volume, s
 > - Play, pause, skip, seek with a slider, and change the volume of what's playing
 > - Fullscreen, subtitles in your language, playback speed, skip ads
 > - Type or say simple commands: "play lofi on YouTube", "open Netflix", "Spanish subtitles", "back 30 seconds"
-> - Saved pages, a sleep timer, tabs, back and forward
+> - Every open tab on your phone: tap one to show it on the TV, close it, or open a new one
+> - Open a link from your phone, watch the TV's video on your phone, saved pages, a sleep timer, back and forward
 > - A touchpad and keyboard inside the TV's tab (optional), to sign in or type a search
 > - Friends scan the same code and join as guests: the media buttons, not the keyboard. A new QR code removes them
 >
@@ -45,7 +46,7 @@ Turn your phone into a remote for the browser on your TV: play, pause, volume, s
 | Asset | Size | File |
 |---|---|---|
 | Store icon | 128x128 | `browser-extension/public/icons/icon-128.png` |
-| Screenshots (1 to 5) | 1280x800 | `docs/store/extension/*.png` (made by `pytest -m e2e tests/e2e/test_extension_screenshots.py`) |
+| Screenshots (1 to 5) | 1280x800 | `docs/store/extension/*.png` (made by `pytest -m e2e tests/e2e/test_extension_screenshots.py`; run `STORE_SHOTS=1 pytest -m e2e tests/e2e/test_store_screenshots.py` first for the fourth, the phone's tab list) |
 | Small promo tile (Chrome) | 440x280 | `docs/store/extension/promo-440x280.png` |
 
 ## Single purpose (Chrome)
