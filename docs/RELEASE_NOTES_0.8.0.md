@@ -17,7 +17,8 @@ Armrest now runs in three places, all paired the same way and controlled from th
 - For Chrome, Edge, Brave and Arc on Windows, Mac, Linux and ChromeOS.
 - Play, pause, seek, volume, fullscreen, subtitles, speed, skip ads, tabs, search, saved pages and sleep timers.
 - Common phrases like "play lofi on YouTube", "open Netflix" and "Spanish subtitles".
-- Optional "Typing and clicks" for the phone's touchpad and keyboard inside the TV's tab.
+- Optional "Typing and clicks" for the phone's touchpad and keyboard inside the TV's tab: one switch in setup, off by
+  default. (Chrome only lets an extension hold the permission it needs from install, so the browser mentions it then.)
 - Whole-computer requests offer the Armrest app instead of failing.
 
 ## Everywhere

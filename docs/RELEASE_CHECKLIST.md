@@ -44,7 +44,8 @@ a store submission, or an outward-facing deploy.
       relay and is not for upload).
 - [ ] Submit `armrest-extension-0.8.0.zip` to both stores with the text, screenshots (`docs/store/extension/`),
       permission justifications and privacy answers in `docs/EXTENSION_STORE_LISTING.md`. Expect extra review time for
-      the optional `debugger` permission.
+      the `debugger` permission (required at install: Chrome refuses it as optional; the feature itself is off by
+      default). An update that adds it disables the extension until the user accepts, so ship it in the first release.
 - [ ] After approval: put the store links in `docs/GET.md`, the README and the extension listing doc.
 - [ ] Note: the Chrome Web Store gives the extension a fixed ID; nothing in the code depends on it.
 

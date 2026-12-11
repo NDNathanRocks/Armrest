@@ -26,5 +26,6 @@ export type UiRequest =
   | { do: "reset-qr" }
   | { do: "forget" }
   | { do: "crash"; on: boolean }
+  | { do: "input"; on: boolean }
   | { do: "key"; key: string }
   | { do: "show-qr" };

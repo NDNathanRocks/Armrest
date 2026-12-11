@@ -229,7 +229,7 @@ Manifest V3, TypeScript, React pages, built with esbuild (`node build.mjs`; `--z
 | `src/background/relay.ts` | logs in with WebSocket subprotocols (`armrest.v1`, `k.<pc key>`, `h.<secret hash>`), keepalive every 25 s |
 | `src/background/service.ts` | the phone messages: ack/result, queue, rate limits, guests, licence, invites |
 | `src/background/executor.ts` | runs fast-path plans in the browser; whole-computer steps answer `needs_app` |
-| `src/background/input.ts` | "Typing and clicks": trusted input through the optional `debugger` permission |
+| `src/background/input.ts` | "Typing and clicks": trusted input through `debugger` (required: Chrome refuses it as optional), used only while the setup switch is on |
 | `src/agent/fastpath.ts` | the phrase parser, ported from Python and held to it by `shared/fixtures/fastpath_cases.json` |
 | `src/site/` | the page library injected into the TV's tab; its player snippets are generated from `executors/edge_cdp.py` |
 

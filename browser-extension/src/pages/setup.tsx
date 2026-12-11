@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import { browserLabel } from "../agent/capabilities";
 import type { UiStatus } from "../background/ui";
 import { Qr } from "./Qr";
-import { removePermission, requestPermission, useStatus } from "./useStatus";
+import { requestPageAccess, useStatus } from "./useStatus";
 
 function Switch({ label, checked, onChange, describedBy }: { label: string; checked: boolean; onChange: (on: boolean) => void; describedBy?: string }) {
   return (
@@ -192,7 +192,7 @@ function Setup() {
         {status.pageAccess ? (
           <p className="text-emerald-300">Allowed.</p>
         ) : (
-          <button type="button" onClick={() => void requestPermission("pages")} className="min-h-12 rounded-full bg-accent px-6 font-bold text-ink">
+          <button type="button" onClick={() => void requestPageAccess()} className="min-h-12 rounded-full bg-accent px-6 font-bold text-ink">
             Allow
           </button>
         )}
@@ -213,7 +213,7 @@ function Setup() {
             label="Typing and clicks"
             describedBy={inputNote}
             checked={status.pageInput}
-            onChange={(on) => void (on ? requestPermission("input") : removePermission("input"))}
+            onChange={(on) => send({ do: "input", on })}
           />
         </div>
       </Step>

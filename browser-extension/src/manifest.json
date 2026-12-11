@@ -27,7 +27,6 @@
     "page": "setup.html",
     "open_in_tab": true
   },
-  "permissions": ["storage", "scripting", "alarms"],
-  "optional_permissions": ["debugger"],
+  "permissions": ["storage", "scripting", "alarms", "debugger"],
   "optional_host_permissions": ["<all_urls>"]
 }

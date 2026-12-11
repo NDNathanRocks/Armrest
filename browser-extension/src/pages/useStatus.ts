@@ -31,11 +31,7 @@ export function useStatus(): { status: UiStatus | null; send: (req: UiRequest) =
   return { status, send: (req) => port.current?.postMessage(req), keyResult };
 }
 
-/** Ask for an optional permission (needs the click that called it). */
-export async function requestPermission(kind: "pages" | "input"): Promise<boolean> {
-  return chrome.permissions.request(kind === "pages" ? { origins: ["<all_urls>"] } : { permissions: ["debugger"] });
-}
-
-export async function removePermission(kind: "pages" | "input"): Promise<boolean> {
-  return chrome.permissions.remove(kind === "pages" ? { origins: ["<all_urls>"] } : { permissions: ["debugger"] });
+/** Ask for access to pages (an optional permission; needs the click that called it). */
+export async function requestPageAccess(): Promise<boolean> {
+  return chrome.permissions.request({ origins: ["<all_urls>"] });
 }

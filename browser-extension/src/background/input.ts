@@ -3,10 +3,12 @@
  * the browser's own input pipeline (chrome.debugger, Input.* commands). Pages see real,
  * trusted input, so it works where synthetic events do not (players, sign-in boxes, games).
  *
- * Optional and off until the person turns it on in setup (the "debugger" permission). The
- * browser shows a "started debugging this browser" bar while it is attached, so it attaches
- * only while the touchpad or keyboard is in use and lets go after a minute without input. It
- * only ever sends input events; it never reads the page.
+ * Off until the person turns it on in setup. Chrome does not let "debugger" be an optional
+ * permission (permissions.request refuses it), so the extension holds it from install and this
+ * switch, kept in storage, decides whether it is ever used. The browser shows a "started
+ * debugging this browser" bar while it is attached, so it attaches only while the touchpad or
+ * keyboard is in use and lets go after a minute without input. It only ever sends input events;
+ * it never reads the page.
  */
 import { keyComboAllowed, sanitizeTypedText } from "../agent/policy";
 import { call, tvTab } from "./tv";
@@ -14,8 +16,15 @@ import { call, tvTab } from "./tv";
 export const IDLE_DETACH_MS = 60_000;
 const PROTOCOL = "1.3";
 
+export const INPUT_KEY = "input.v1";
+
 export async function inputAllowed(): Promise<boolean> {
-  return chrome.permissions.contains({ permissions: ["debugger"] });
+  if (!chrome.debugger) return false; // an install from before the permission was required
+  return (await chrome.storage.local.get(INPUT_KEY))[INPUT_KEY] === true;
+}
+
+export async function setInputAllowed(on: boolean): Promise<void> {
+  await chrome.storage.local.set({ [INPUT_KEY]: on });
 }
 
 interface NamedKey {

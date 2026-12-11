@@ -41,7 +41,8 @@ the extension deletes it all.
 - **Page access** (asked for in setup, optional): lets Armrest play, pause, seek, change the volume and find buttons on
   the page in the TV's tab, only when a paired phone asks. It never reads, stores or sends what is on the page, apart
   from what the phones show: the title playing, its length and position, and its thumbnail address.
-- **Typing and clicks** (optional, the browser's "debugger" permission): passes taps and keys from a phone to the TV's
+- **Typing and clicks** (off until you turn it on; it uses the browser's "debugger" permission, which browsers only let
+  an extension declare at install): passes taps and keys from a phone to the TV's
   tab. Armrest sends input only; it does not read the page through it. The browser shows a bar while it is in use.
 - It never runs in other tabs on its own, has no analytics, and contacts only the relay below (and Sentry, if you turn
   on crash reports).

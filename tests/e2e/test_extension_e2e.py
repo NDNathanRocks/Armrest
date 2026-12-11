@@ -300,3 +300,50 @@ def test_the_phone_plays_and_pauses_a_video_in_the_tv_tab(
             assert tv.evaluate("() => !document.getElementById('v').paused")
         finally:
             ctx.close()
+
+
+def test_typing_and_clicks_turns_on_in_setup_and_types_into_the_tv_tab(
+    relay: LocalRelay, granted: Path, site: str, tmp_path: Path
+) -> None:
+    """Chrome refuses "debugger" as an optional permission, so the switch is a setting: turning
+    it on must work with one click, and the phone's keyboard then types into the TV's page."""
+    with sync_playwright() as p:
+        ctx = launch(p, granted, tmp_path / "profile")
+        try:
+            ident = identity(ctx)
+            room = ident["roomId"]
+            ext_id = ctx.service_workers[0].url.split("/")[2]
+            setup = ctx.new_page()
+            setup.goto(f"chrome-extension://{ext_id}/setup.html")
+            switch = setup.get_by_role("switch", name="Typing and clicks")
+            assert switch.get_attribute("aria-checked") == "false"  # off until the person says so
+            switch.click()
+            setup.wait_for_function(
+                "() => document.querySelector('[role=switch][aria-checked=true]') !== null"
+            )
+            setup.close()
+
+            tv = ctx.pages[0] if ctx.pages else ctx.new_page()
+            tv.goto(site)
+            tv.evaluate(
+                "() => { const i = document.createElement('input'); i.id = 'box';"
+                " document.body.prepend(i); i.focus(); }"
+            )
+            tv.bring_to_front()
+
+            async def phone_side() -> None:
+                phone = await pair_phone(relay, room, ident["roomSecret"])
+                async with asyncio.timeout(10):  # the agent says it can type in the page
+                    while True:
+                        msg = json.loads(await phone.recv())
+                        agent = msg["payload"].get("agent") or {}
+                        if "page_keyboard" in agent.get("capabilities", []):
+                            break
+                await phone.send(frame("input.text", {"text": "hello"}, room))
+                await asyncio.sleep(1.5)
+                await phone.close()
+
+            run_async(phone_side())
+            tv.wait_for_function("() => document.getElementById('box').value === 'hello'")
+        finally:
+            ctx.close()

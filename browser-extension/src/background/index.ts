@@ -11,7 +11,7 @@ import { FROM_PHONES, envelope } from "../protocol";
 import { CrashReporter } from "./crash";
 import { type Env, Executor, type NavAction, type QrAction, type TabInfo } from "./executor";
 import { IdentityStore, pairingUrl, sha256Hex } from "./identity";
-import { PageInput, inputAllowed } from "./input";
+import { PageInput, inputAllowed, setInputAllowed } from "./input";
 import { LicenceManager } from "./licence";
 import { PairCodes } from "./pairCodes";
 import { RelayConnection } from "./relay";
@@ -427,6 +427,11 @@ async function onUi(req: UiRequest): Promise<void> {
       devices = [];
       knownDevices = null;
       relay.restart();
+      break;
+    case "input":
+      await setInputAllowed(req.on);
+      if (!req.on) await input.detach();
+      await refreshAgent(); // the phone shows or hides the touchpad at once
       break;
     case "crash":
       crash.enabled = req.on;
