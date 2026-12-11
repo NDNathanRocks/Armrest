@@ -55,6 +55,10 @@ QuickAction = Literal[
     # PC 0.8.0+, owners only: "Hand the remote to a friend". Answered at once with a pairing code
     # (CmdResultPayload.invite) for the phone to show as a QR or send as a link; never queued.
     "invite",
+    # PC 0.9.0+ (capability "tab_list"): show or close one of the browser's tabs; args: tab_id
+    # (RoomState.tabs). Applied at once, never queued.
+    "tab_activate",
+    "tab_close",
 ]
 
 PointerAction = Literal[
@@ -87,6 +91,19 @@ class NowPlaying(_Model):
     duration_s: float = 0.0
     thumbnail_url: str | None = None
     app: str | None = Field(default=None, max_length=40)  # PC 0.6.0+: "Spotify" (not the TV tab)
+
+
+TAB_ID_PATTERN = r"^[A-Za-z0-9_-]{1,64}$"
+MAX_TABS = 25  # the whole room state must fit one 30 KB relay frame
+
+
+class TabEntry(_Model):
+    """One of the browser's open tabs, for the phone's tab list (PC 0.9.0+, "tab_list")."""
+
+    id: str = Field(pattern=TAB_ID_PATTERN)
+    title: str = Field(default="", max_length=120)
+    url: str = Field(default="", max_length=300)  # trimmed: no query outside media sites
+    active: bool = False  # the tab on screen
 
 
 class TabInfo(_Model):
@@ -175,6 +192,7 @@ Capability = Literal[
     "tv_qr",  # show/hide the QR code on the TV
     "invite",  # hand the remote to a friend
     "remove_guests",  # a new QR code also cuts off guest phones; "remove every other phone"
+    "tab_list",  # RoomState.tabs and the tab_activate / tab_close buttons
     "bookmarks",
     "timers",
     "adblock",
@@ -195,6 +213,7 @@ class RoomState(_Model):
     mode: Literal["cloud", "lan"] = "cloud"
     now_playing: NowPlaying | None = None
     tab: TabInfo | None = None  # the web page on the TV (None: none, or a PC without it)
+    tabs: list[TabEntry] = Field(default_factory=list, max_length=MAX_TABS)  # the shown one first
     volume: int = Field(default=50, ge=0, le=100)
     muted: bool = False
     timers: list[TimerInfo] = Field(default_factory=list)
@@ -254,6 +273,15 @@ class CmdButtonPayload(_Model):
     def _slider_args(self) -> CmdButtonPayload:
         """The two slider actions carry one number each, open_url one web address; nothing else
         rides along."""
+        if self.action in ("tab_activate", "tab_close"):
+            tab_id = self.args.get("tab_id")
+            if (
+                set(self.args) != {"tab_id"}
+                or not isinstance(tab_id, str)
+                or not re.match(TAB_ID_PATTERN, tab_id)
+            ):
+                raise ValueError(f"{self.action} needs only tab_id")
+            return self
         if self.action == "open_url":
             url = self.args.get("url")
             if (

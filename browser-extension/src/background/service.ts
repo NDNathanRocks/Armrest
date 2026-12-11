@@ -54,6 +54,8 @@ export interface ServiceDeps {
     text(text: string): Promise<void>;
   };
   slider: (action: "volume_set" | "seek_to", value: number) => Promise<Outcome>;
+  /** The phone's tab list: show or close one of the TV window's tabs. */
+  tab: (action: "tab_activate" | "tab_close", id: number) => Promise<Outcome>;
   snapshot: () => Record<string, unknown>;
   /** Send to every phone (results the whole room sees, like the desktop app). */
   publish: (msg: Envelope) => void;
@@ -139,6 +141,15 @@ export class AgentService {
       if (!Number.isFinite(value)) return [this.error("bad_message", "A number is needed", msg.id)];
       const out = await this.deps.slider(action as "volume_set" | "seek_to", value);
       return out.ok ? [] : [this.error(action === "seek_to" ? "seek_failed" : "volume_failed", out.message, msg.id)];
+    }
+    if (action === "tab_activate" || action === "tab_close") {
+      if (!this.sliders.allow(from)) return [this.error("rate_limited", "Slow down", msg.id, true)];
+      const id = String(args["tab_id"] ?? "");
+      if (!/^\d{1,12}$/.test(id)) return [this.error("bad_message", "A tab id is needed", msg.id)];
+      const started = performance.now();
+      const out = await this.deps.tab(action, Number(id));
+      this.deps.publish(this.result(commandId, out, started));
+      return [];
     }
     if (!this.buttons.allow(from)) return [this.error("rate_limited", "Slow down", msg.id, true)];
     let plan: Plan;

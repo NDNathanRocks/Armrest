@@ -404,3 +404,53 @@ def test_typing_and_clicks_turns_on_in_setup_and_drives_the_tv_tab(
             tv.wait_for_function("() => document.getElementById('b').dataset.tapped === '1'")
         finally:
             ctx.close()
+
+
+def test_the_phone_lists_the_tv_tabs_and_switches_and_closes_them(
+    relay: LocalRelay, granted: Path, site: str, tmp_path: Path
+) -> None:
+    """Browsers keep their tab strip out of an extension's reach, so the phone gets the TV
+    window's tabs (the shown one first) and picks or closes one by id."""
+    with sync_playwright() as p:
+        ctx = launch(p, granted, tmp_path / "profile")
+        try:
+            ident = identity(ctx)
+            room = ident["roomId"]
+            first = ctx.pages[0] if ctx.pages else ctx.new_page()
+            first.goto(site)
+            second = ctx.new_page()
+            second.goto(site + "?second")
+            second.bring_to_front()
+
+            async def phone_side() -> None:
+                phone = await pair_phone(relay, room, ident["roomSecret"])
+
+                async def tabs_until(check: Any) -> list[dict[str, Any]]:
+                    async with asyncio.timeout(10):
+                        while True:
+                            msg = json.loads(await phone.recv())
+                            tabs = msg["payload"].get("tabs")
+                            if tabs is not None and check(tabs):
+                                return list(tabs)
+
+                tabs = await tabs_until(lambda t: len(t) >= 2)
+                assert tabs[0]["active"] and tabs[0]["url"].endswith("/watch")  # no ?query kept
+                other = tabs[1]["id"]
+                cmd = {"command_id": "t1", "idempotency_key": "tk1", "action": "tab_activate"}
+                await phone.send(frame("cmd.button", {**cmd, "args": {"tab_id": other}}, room))
+                await tabs_until(lambda t: t[0]["id"] == other and t[0]["active"])
+                cmd = {"command_id": "t2", "idempotency_key": "tk2", "action": "tab_close"}
+                await phone.send(frame("cmd.button", {**cmd, "args": {"tab_id": other}}, room))
+                await tabs_until(lambda t: all(x["id"] != other for x in t))
+                await phone.close()
+
+            run_async(phone_side())
+            for _ in range(50):  # the browser closed it; Playwright hears of it a moment later
+                if len([pg for pg in ctx.pages if pg.url.startswith(site)]) == 1:
+                    break
+                second.wait_for_timeout(100) if not second.is_closed() else first.wait_for_timeout(
+                    100
+                )
+            assert len([pg for pg in ctx.pages if pg.url.startswith(site)]) == 1
+        finally:
+            ctx.close()

@@ -298,11 +298,11 @@ describe("the app", () => {
   it("opens on the tab it was left on", async () => {
     localStorage.setItem("cj.pairing", JSON.stringify(pairing("living-room1")));
     const first = await connected();
-    fireEvent.click(screen.getByRole("tab", { name: "Saved" }));
+    fireEvent.click(screen.getByRole("tab", { name: /^Browse/ }));
     first.unmount();
     FakeSocket.reset();
     await connected();
-    expect(screen.getByRole("tab", { name: "Saved" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tab", { name: /^Browse/ })).toHaveAttribute("aria-selected", "true");
   });
 
   it("switches TV in place, with a short 'Switching to' note, instead of reloading the page", async () => {

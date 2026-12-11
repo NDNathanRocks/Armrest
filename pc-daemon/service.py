@@ -25,7 +25,9 @@ from agent.policy import url_allowed
 from capabilities import desktop_agent
 from command_queue import CommandQueue, CommandRequest, Priority, SubmitAck
 from contracts import (
+    MAX_TABS,
     PHONE_TO_SERVER_TYPES,
+    TAB_ID_PATTERN,
     AgentProgress,
     AgentProgressPayload,
     AudioBegin,
@@ -51,12 +53,13 @@ from contracts import (
     RoomState,
     StatePatch,
     StateSnapshot,
+    TabEntry,
     TabInfo,
     TimerInfo,
     envelope,
 )
 from event_bus import EventBus
-from executors.base import Browser, OSController
+from executors.base import ActionResult, Browser, OSController
 from media_sessions import MediaApps
 from remote_input import key_combo_allowed, sanitize_typed_text
 from roles import Role, RoleStore
@@ -424,6 +427,10 @@ class CommandService:
             button = msg.payload
             if button.action in ("volume_set", "seek_to"):
                 return await self._handle_slider(button.action, button.args, device_id)
+            if button.action in ("tab_activate", "tab_close"):
+                return await self._handle_tab(
+                    button.command_id, button.action, str(button.args["tab_id"]), device_id
+                )
             self.submit(
                 CommandRequest(
                     command_id=button.command_id,
@@ -453,6 +460,29 @@ class CommandService:
             return self._audio_chunk(msg, device_id)
         elif isinstance(msg, AudioEnd):
             return self._audio_end(msg, device_id)
+        return []
+
+    async def _handle_tab(
+        self, command_id: str, action: str, tab_id: str, device_id: str
+    ) -> list[Message]:
+        """The phone's tab list: show or close a tab at once (Edge's own endpoints answer even
+        while a page is busy), then send the new list straight away."""
+        if not self._slider_limiter.allow(device_id):
+            return [self._error("rate_limited", "Slow down", retryable=True)]
+        name = "activate_tab" if action == "tab_activate" else "close_tab_by_id"
+        run = getattr(self._browser, name, None)
+        if run is None:
+            return [self._error("unsupported", "This TV can't list its tabs.")]
+        try:
+            result = await asyncio.wait_for(run(tab_id), 5.0)
+        except Exception:
+            log.warning("%s failed", name, exc_info=True)
+            result = ActionResult(False, "dom", "The browser isn't answering.", "no_browser")
+        self._publish_result(command_id, result.ok, "" if result.ok else (result.error or ""))
+        tabs = await self._open_tabs()
+        if tabs is not None:
+            self.state.update(tabs=tabs)
+        self._poll_wake.set()  # the new page's title, playing state and address
         return []
 
     async def _handle_slider(
@@ -771,7 +801,37 @@ class CommandService:
         timers: list[TimerInfo] = self._timers.list()
         url = shareable_url(snap.url or "")
         tab = TabInfo(url=url, title=(snap.title or "")[:300]) if url else None
-        self.state.update(now_playing=playing, tab=tab, volume=level, muted=muted, timers=timers)
+        tabs = await self._open_tabs()
+        self.state.update(
+            now_playing=playing,
+            tab=tab,
+            volume=level,
+            muted=muted,
+            timers=timers,
+            **({"tabs": tabs} if tabs is not None else {}),
+        )
+
+    async def _open_tabs(self) -> list[TabEntry] | None:
+        """The browser's tabs for the phone's tab list, the one on screen first; None when they
+        cannot be read (then the phone keeps the list it has)."""
+        read = getattr(self._browser, "tab_list", None)
+        if read is None:
+            return None
+        try:
+            listed = await asyncio.wait_for(read(), 2.0)
+        except Exception:
+            return None
+        if listed is None:
+            return None
+        tabs = []
+        for i, t in enumerate(listed[:MAX_TABS]):
+            if not re.match(TAB_ID_PATTERN, t["id"]):
+                continue
+            url = shareable_url(t["url"]) or ""
+            if len(url) > 300:
+                url = shareable_url(urlunsplit((*urlsplit(url)[:2], "", "", ""))) or ""
+            tabs.append(TabEntry(id=t["id"], title=t["title"][:120], url=url, active=i == 0))
+        return tabs
 
     async def _edge_media(self) -> NowPlaying | None:
         """Edge tells Windows what it plays, whichever tab that is in. When the TV tab shows

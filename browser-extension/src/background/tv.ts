@@ -27,6 +27,23 @@ export async function tvTab(): Promise<chrome.tabs.Tab | null> {
   return tab ?? null;
 }
 
+/** The TV window's tabs for the phone's tab list, the one on screen first, then the most
+ * recently used (as the desktop app lists them). The browser's own pages are left out, a new
+ * tab page is kept. */
+export async function windowTabs(): Promise<chrome.tabs.Tab[]> {
+  const shown = await tvTab();
+  if (!shown) return [];
+  const all = await chrome.tabs.query({ windowId: shown.windowId });
+  const ours = chrome.runtime.getURL("");
+  return all
+    .filter((t) => t.id !== undefined && !t.url?.startsWith(ours) && (/^https?:/i.test(t.url ?? "") || isNewTab(t.url)))
+    .sort((a, b) => Number(b.active) - Number(a.active) || (b.lastAccessed ?? 0) - (a.lastAccessed ?? 0));
+}
+
+export function isNewTab(url: string | undefined): boolean {
+  return !url || /^(chrome|edge|brave):\/\/(newtab|new-tab-page)/i.test(url) || url === "about:blank";
+}
+
 /** Pages no extension may script (the browser's own, the stores). */
 export function restricted(url: string | undefined): boolean {
   if (!url) return false;

@@ -85,7 +85,7 @@ describe("the phone with each kind of agent", () => {
   it("the Mac app shows everything it lists, with no upsell", async () => {
     await connected({ kind: "mac", name: "Armrest for Mac", capabilities: ["media", "sliders", "power", "touchpad", "keyboard", "apps"] });
     expect(screen.getByTestId("touchpad")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("tab", { name: "Saved" }));
+    fireEvent.click(screen.getByRole("tab", { name: /^Browse/ }));
     expect(screen.getByRole("region", { name: "Apps" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Settings" }));
     expect(screen.getByRole("dialog", { name: "Settings" })).toHaveTextContent("PC power");

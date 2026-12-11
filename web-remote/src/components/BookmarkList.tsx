@@ -1,4 +1,5 @@
 import type { Bookmark } from "../contracts.gen";
+import { Icon } from "./Icon";
 
 interface Props {
   items: Bookmark[];
@@ -18,18 +19,24 @@ function host(url: string): string {
 /** Pages saved with "Save this page": tap one and the TV opens it in the tab it is showing. */
 export function BookmarkList({ items, disabled, onCommand }: Props) {
   return (
-    <section aria-label="Saved pages" className="space-y-3">
-      <button
-        type="button"
-        disabled={disabled}
-        onClick={() => onCommand("save this page")}
-        className="press play-glow flex min-h-12 w-full items-center justify-center rounded-2xl bg-accent text-[15px] font-bold text-ink disabled:opacity-40"
-      >
-        Save the page on the TV
-      </button>
+    <section aria-labelledby="saved-h" className="space-y-2">
+      <div className="flex items-center justify-between px-1">
+        <h2 id="saved-h" className="text-xs font-semibold uppercase tracking-widest text-muted">
+          Saved pages
+        </h2>
+        <button
+          type="button"
+          disabled={disabled}
+          onClick={() => onCommand("save this page")}
+          className="press flex min-h-11 items-center gap-1.5 rounded-full px-3 text-sm font-semibold text-accent disabled:opacity-40"
+        >
+          <Icon name="heart" size={16} />
+          Save the TV&apos;s page
+        </button>
+      </div>
       {items.length === 0 ? (
         <p className="glass rounded-2xl p-4 text-sm text-muted">
-          Nothing saved yet. Open a page you like, then tap the button above (or say &ldquo;save this page&rdquo;).
+          Pages you come back to, one tap away. Save the page on the TV (or say &ldquo;save this page&rdquo;).
         </p>
       ) : (
         <ul className="space-y-2">

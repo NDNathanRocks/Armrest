@@ -31,6 +31,7 @@
               "tv_qr",
               "invite",
               "remove_guests",
+              "tab_list",
               "bookmarks",
               "timers",
               "adblock",
@@ -772,7 +773,9 @@
             "pc_shutdown",
             "pc_cancel_shutdown",
             "open_url",
-            "invite"
+            "invite",
+            "tab_activate",
+            "tab_close"
           ],
           "title": "Action",
           "type": "string"
@@ -2856,6 +2859,14 @@
           ],
           "default": null
         },
+        "tabs": {
+          "items": {
+            "$ref": "#/$defs/TabEntry"
+          },
+          "maxItems": 25,
+          "title": "Tabs",
+          "type": "array"
+        },
         "timers": {
           "items": {
             "$ref": "#/$defs/TimerInfo"
@@ -3134,6 +3145,39 @@
         "text"
       ],
       "title": "Suggestion",
+      "type": "object"
+    },
+    "TabEntry": {
+      "additionalProperties": false,
+      "description": "One of the browser's open tabs, for the phone's tab list (PC 0.9.0+, \"tab_list\").",
+      "properties": {
+        "active": {
+          "default": false,
+          "title": "Active",
+          "type": "boolean"
+        },
+        "id": {
+          "pattern": "^[A-Za-z0-9_-]{1,64}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "title": {
+          "default": "",
+          "maxLength": 120,
+          "title": "Title",
+          "type": "string"
+        },
+        "url": {
+          "default": "",
+          "maxLength": 300,
+          "title": "Url",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "title": "TabEntry",
       "type": "object"
     },
     "TabInfo": {

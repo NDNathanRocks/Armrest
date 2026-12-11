@@ -544,13 +544,13 @@ describe("the remote page", () => {
     fireEvent.click(screen.getByRole("button", { name: "Settings" }));
     expect(screen.queryByText("PC power")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Done" }));
-    fireEvent.click(screen.getByRole("tab", { name: "Saved" }));
+    fireEvent.click(screen.getByRole("tab", { name: /^Browse/ }));
     expect(screen.queryByLabelText("Link to open on the TV")).toBeNull();
   });
 
   it("opens a pasted link on the TV from the Saved tab", async () => {
     const sock = await pairedRemote("0.6.0");
-    fireEvent.click(screen.getByRole("tab", { name: "Saved" }));
+    fireEvent.click(screen.getByRole("tab", { name: /^Browse/ }));
     fireEvent.change(screen.getByLabelText("Link to open on the TV"), { target: { value: "look https://youtu.be/abc ok" } });
     fireEvent.click(screen.getByRole("button", { name: "Open" }));
     expect(sock.sent.at(-1)).toMatchObject({ type: "cmd.button", payload: { action: "open_url", args: { url: "https://youtu.be/abc" } } });
@@ -671,7 +671,7 @@ describe("the remote page", () => {
     await act(async () => {
       sock.receive(incoming("state.snapshot", { pc_online: true, rev: 1, daemon_version: "0.3.0" }));
     });
-    fireEvent.click(await screen.findByRole("tab", { name: "Saved" })); // the apps live with the saved pages
+    fireEvent.click(await screen.findByRole("tab", { name: /^Browse/ })); // the apps live on the Browse tab
     expect(screen.queryByRole("button", { name: "Open Netflix" })).not.toBeInTheDocument();
     await act(async () => {
       sock.receive(incoming("state.patch", { rev: 2, daemon_version: "0.4.0" }));

@@ -402,6 +402,10 @@ async def _show(page: Any) -> None:
         await asyncio.wait_for(page.bring_to_front(), 3.0)
 
 
+def _is_new_tab(url: str) -> bool:
+    return url.startswith(("edge://newtab", "chrome://newtab", "about:blank")) or url == ""
+
+
 async def _close_quietly(page: Any) -> None:
     with contextlib.suppress(Exception):  # already gone
         await page.close()
@@ -700,21 +704,72 @@ class EdgeCDP:
         except Exception:
             return []
 
-    async def tab_signature(self) -> str | None:
-        """The tab Edge shows, with its address and title, from Edge's tab list: no page is
-        touched, so this is cheap enough to check every second or two. It changes when the
-        user switches or opens a tab, a page navigates, or the song or video changes (sites put
-        that in the title). None when Edge does not answer."""
+    async def _listed_tabs(self) -> list[dict[str, str]] | None:
+        """Edge's tabs from /json/list, the one shown last first, without touching any page.
+        Edge's own pages (settings, devtools, other extensions) are left out, a new tab page
+        is kept. None when Edge does not answer."""
         try:
             if self._http is None:
                 self._http = httpx.AsyncClient(timeout=1.0)
             listed = (await self._http.get(f"{self._cdp_url}/json/list")).json()
         except Exception:
             return None
+        tabs = []
         for t in listed:
-            if t.get("type") == "page":
-                return f"{t.get('id')}|{t.get('url', '')}|{t.get('title', '')}"
-        return ""
+            url = str(t.get("url", ""))
+            if t.get("type") != "page" or not (
+                url.startswith(("http://", "https://")) or _is_new_tab(url)
+            ):
+                continue
+            tabs.append({"id": str(t.get("id", "")), "url": url, "title": str(t.get("title", ""))})
+        return tabs
+
+    async def tab_signature(self) -> str | None:
+        """Edge's tabs (the one shown first) with their addresses and titles: no page is
+        touched, so this is cheap enough to check every second or two. It changes when the
+        user switches, opens or closes a tab, a page navigates, or the song or video changes
+        (sites put that in the title). None when Edge does not answer."""
+        tabs = await self._listed_tabs()
+        if tabs is None:
+            return None
+        return "\n".join(f"{t['id']}|{t['url']}|{t['title']}" for t in tabs)
+
+    async def tab_list(self) -> list[dict[str, str]] | None:
+        """For the phone's tab list: id, url, title of each tab, the one on screen first."""
+        return await self._listed_tabs()
+
+    async def activate_tab(self, tab_id: str) -> ActionResult:
+        """Put one of Edge's tabs on screen (the phone's tab list) and drive it from now on."""
+        return await self._tab_endpoint("activate", tab_id)
+
+    async def close_tab_by_id(self, tab_id: str) -> ActionResult:
+        return await self._tab_endpoint("close", tab_id)
+
+    async def _tab_endpoint(self, what: str, tab_id: str) -> ActionResult:
+        tabs = await self._listed_tabs()
+        if tabs is None:
+            return ActionResult(False, "dom", "The browser isn't answering.", "no_browser")
+        if not any(t["id"] == tab_id for t in tabs):
+            return ActionResult(False, "dom", "That tab is no longer open.", "no_tab")
+        assert self._http is not None
+        try:
+            # Edge's own tab endpoints: they work even while the page in that tab is busy
+            resp = await self._http.get(f"{self._cdp_url}/json/{what}/{tab_id}")
+        except Exception:
+            return ActionResult(False, "dom", "The browser isn't answering.", "no_browser")
+        if resp.status_code != 200:
+            return ActionResult(False, "dom", "That tab is no longer open.", "no_tab")
+        driven = self._page_ref
+        known = self._target_ids.get(id(driven)) if driven is not None else None
+        if what == "close":
+            if known is not None and known[0] is driven and known[1] == tab_id:
+                self._page_ref = None  # the next command follows the tab Edge shows now
+            return ActionResult(True, "dom")
+        page = next((p for p, t in self._target_ids.values() if t == tab_id), None)
+        self._page_ref = page  # None: the next command finds it as the tab Edge shows
+        if page is not None:
+            self._adopt(page)
+        return ActionResult(True, "dom")
 
     async def _lookup_target_id(self, page: Any) -> str | None:
         try:

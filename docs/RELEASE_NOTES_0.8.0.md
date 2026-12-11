@@ -33,7 +33,10 @@ Armrest now runs in three places, all paired the same way and controlled from th
 - **New QR code · remove guests** (Settings > TV screen): after friends leave, their phones stop working and the old
   QR stops pairing. **Remove every other phone** keeps only yours. A guest away for a day is removed on its own.
 - Colour themes (pink, purple, blue, teal, green, orange) beside Dark, Light and Auto.
-- **Watch on this phone** (Saved tab): opens the TV's page on your phone, at the same point in a YouTube video,
+- **Browse tab** (was Saved): every tab open on the TV, the one on screen first. Tap one to put it on the TV, ✕ to
+  close it, or open a new one: the browser's tab strip is out of the touchpad's reach, so this is how tabs are switched.
+  Works with the Windows and Mac apps and the extension. Links, Watch on this phone, apps and saved pages live here too.
+- **Watch on this phone** (Browse tab): opens the TV's page on your phone, at the same point in a YouTube video,
   without touching the TV. Its address is trimmed first so no sign-in tokens are shared.
 - Drag to rearrange your buttons (or Move earlier / later), and the activity log moved to Settings.
 - The remote follows the tab on screen, including one you open by hand, and hears tab and song changes within

@@ -11,6 +11,7 @@ import { NowPlayingCard } from "./components/NowPlayingCard";
 import { QRScanner, readPairCode, readPairParams, stripPairParams } from "./components/QRScanner";
 import type { PairParams } from "./connection/roomConnection";
 import { SettingsSheet } from "./components/SettingsSheet";
+import { TabList } from "./components/TabList";
 import { WatchOnPhone } from "./components/WatchOnPhone";
 import { APP_NAME } from "./brand";
 import { AppsRow } from "./components/AppsRow";
@@ -50,7 +51,7 @@ import { typeModeOff, typeModeReducer } from "./utils/typeMode";
 
 const TABS: readonly { id: Tab; label: string; aria?: string }[] = [
   { id: "remote", label: "Remote" },
-  { id: "saved", label: "Saved" },
+  { id: "saved", label: "Browse", aria: "Browse: tabs, links and saved pages" },
   { id: "keys", label: "Keys", aria: "Keys & shortcuts" },
 ];
 
@@ -577,9 +578,30 @@ export default function App() {
 
             {tab === "saved" && (
               <>
+                {abilities.has("tab_list") ? (
+                  <TabList
+                    tabs={view.room.tabs}
+                    disabled={!connected}
+                    onShow={(id) => actions.sendButton("tab_activate", { tab_id: id })}
+                    onClose={(id) => actions.sendButton("tab_close", { tab_id: id })}
+                    onNewTab={() => actions.sendButton("new_tab")}
+                  />
+                ) : (
+                  abilities.has("tabs") && (
+                    // an older PC can't list its tabs: step through them instead
+                    <div className="grid grid-cols-3 gap-2" role="group" aria-label="Tabs on the TV">
+                      {([["prev_tab", "Tab left", "tabLeft"], ["new_tab", "New tab", "plus"], ["next_tab", "Tab right", "tabRight"]] as const).map(([action, label, icon]) => (
+                        <button key={action} type="button" disabled={!connected} onClick={() => actions.sendButton(action)} className="press glass-btn min-h-12 gap-2 text-sm font-medium">
+                          <Icon name={icon} size={18} />
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                  )
+                )}
                 {view.room.tab && <WatchOnPhone tab={view.room.tab} playing={view.room.now_playing} />}
-                {hasApps && <AppsRow disabled={!connected} onOpen={sendCommand} />}
                 {canShare && <OpenLink disabled={!connected} onOpen={openLink} />}
+                {hasApps && <AppsRow disabled={!connected} onOpen={sendCommand} />}
                 <BookmarkList items={view.room.bookmarks} disabled={!connected} onCommand={sendCommand} />
               </>
             )}

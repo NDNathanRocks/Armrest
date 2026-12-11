@@ -248,3 +248,30 @@ async def test_youtube_music_state_comes_from_the_player_bar(cdp: EdgeCDP, site:
     assert (await cdp.snapshot()).is_playing is True
     await page.goto(site)
     await page.wait_for_selector("video")
+
+
+async def test_the_phones_tab_list_shows_and_closes_real_tabs(cdp: EdgeCDP, site: str) -> None:
+    """The tab list comes from Edge's own list (the tab on screen first); picking a tab puts it
+    on screen and later commands drive it; closing one removes it."""
+    first = await cdp._page()  # noqa: SLF001
+    assert (await cdp.browser_action("new_tab")).ok
+    second = await cdp._page()  # noqa: SLF001
+    await second.goto(site + "music")
+    await asyncio_sleep(0.3)
+    tabs = await cdp.tab_list()
+    assert tabs is not None and len(tabs) >= 2
+    assert tabs[0]["url"].endswith("/music")  # the tab on screen comes first
+    first_id = next(t["id"] for t in tabs if not t["url"].endswith("/music"))
+    assert (await cdp.activate_tab(first_id)).ok
+    await asyncio_sleep(0.3)
+    assert await cdp._page() is first  # noqa: SLF001
+    listed = await cdp.tab_list()
+    assert listed is not None and listed[0]["id"] == first_id
+    music_id = next(t["id"] for t in listed if t["url"].endswith("/music"))
+    assert (await cdp.close_tab_by_id(music_id)).ok
+    await asyncio_sleep(0.3)
+    after = await cdp.tab_list()
+    assert after is not None and all(t["id"] != music_id for t in after)
+    assert second.is_closed() and await cdp._page() is first  # noqa: SLF001
+    gone = await cdp.activate_tab(music_id)
+    assert not gone.ok and gone.fallback_reason == "no_tab"

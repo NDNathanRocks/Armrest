@@ -115,6 +115,7 @@ function deps(over: Partial<ServiceDeps> = {}) {
     onlineDevices: () => [],
     input: { enabled: async () => true, pointer: vi.fn(async () => undefined), key: vi.fn(async () => true), text: vi.fn(async () => undefined) },
     slider: vi.fn(async () => ({ ok: true, message: "" })),
+    tab: vi.fn(async () => ({ ok: true, message: "" })),
     snapshot: () => ({ rev: 3 }),
     publish: (m) => published.push(m),
     ...over,
@@ -134,6 +135,18 @@ describe("answering phones", () => {
     expect(run).toHaveBeenCalledWith(expect.objectContaining({ steps: [expect.objectContaining({ op: "media_key" })] }), "dev-1");
     expect(published[0]!.payload).toMatchObject({ command_id: "c1", ok: true, message: "Paused" });
     expect(published[0]!.to).toBeUndefined();
+  });
+
+  it("shows or closes a tab from the phone's tab list at once, and refuses a made-up id", async () => {
+    const { d, published } = deps();
+    const s = new AgentService(d);
+    expect(await s.handle(button("tab_activate", { tab_id: "42" }), "dev-1")).toEqual([]);
+    expect(d.tab).toHaveBeenCalledWith("tab_activate", 42);
+    expect(published.at(-1)!.payload).toMatchObject({ command_id: "c1", ok: true });
+    await s.handle(button("tab_close", { tab_id: "7" }), "dev-1");
+    expect(d.tab).toHaveBeenLastCalledWith("tab_close", 7);
+    const bad = await s.handle(button("tab_activate", { tab_id: "javascript:x" }), "dev-1");
+    expect(bad[0]!.payload).toMatchObject({ code: "bad_message" });
   });
 
   it("says plainly when a phrase needs the desktop app", async () => {

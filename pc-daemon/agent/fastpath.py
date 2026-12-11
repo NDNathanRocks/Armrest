@@ -777,6 +777,8 @@ def plan_button(
         raise ValueError("buy is handled by the service (licensing), never by the agent")
     if action == "invite":
         raise ValueError("invite is handled by the service (pairing codes), never by the agent")
+    if action in ("tab_activate", "tab_close"):
+        raise ValueError(f"{action} is handled by the service (the tab list), never by the agent")
     if action == "open_url":
         url = str((args or {}).get("url", ""))
         return _plan(Intent.NAVIGATE, [ActionStep(op="open_url", args={"url": url})])

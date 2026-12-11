@@ -9,7 +9,7 @@ import { shareableUrl } from "../agent/policy";
 import type { Bookmark, DevicePresence, Envelope, TimerInfo } from "../protocol";
 import { FROM_PHONES, envelope } from "../protocol";
 import { CrashReporter } from "./crash";
-import { type Env, Executor, type NavAction, type QrAction, type TabInfo } from "./executor";
+import { type Env, Executor, type NavAction, type Outcome, type QrAction, type TabInfo } from "./executor";
 import { IdentityStore, pairingUrl, sha256Hex } from "./identity";
 import { PageInput, inputAllowed, setInputAllowed } from "./input";
 import { LicenceManager } from "./licence";
@@ -19,7 +19,7 @@ import { type Roles, meet, roleOf, toRemove } from "./roles";
 import { AgentService, type Role, describeFailure } from "./service";
 import { StateStore } from "./state";
 import { chromeLocal } from "./store";
-import { NoPageError, call, callAnyFrame, hasPageAccess, netflixSeek, restricted, tvTab, watchWindows } from "./tv";
+import { NoPageError, call, callAnyFrame, hasPageAccess, isNewTab, netflixSeek, restricted, tvTab, watchWindows, windowTabs } from "./tv";
 import type { UiRequest, UiStatus } from "./ui";
 
 const RELAY_URL = __RELAY_URL__;
@@ -318,6 +318,7 @@ const service = new AgentService({
     key: (name, mods) => input.key(name, mods),
     text: (text) => input.text(text),
   },
+  tab: tabAction,
   slider: async (action, value) => {
     try {
       if (action === "volume_set") {
@@ -350,7 +351,36 @@ function stopPolling(): void {
   polling = null;
 }
 
+const MAX_TABS = 25; // contracts.py: the whole room state fits one relay frame
+
+/** The TV window's tabs for the phone (trimmed addresses: no sign-in tokens). */
+async function publishTabs(): Promise<void> {
+  const tabs = await windowTabs().catch(() => []);
+  state.update({
+    tabs: tabs.slice(0, MAX_TABS).map((t, i) => {
+      let url = isNewTab(t.url) ? "" : (shareableUrl(t.url ?? "") ?? "");
+      if (url.length > 300) url = shareableUrl(new URL(url).origin) ?? "";
+      return { id: String(t.id), title: (t.title ?? "").slice(0, 120), url, active: i === 0 && !!t.active };
+    }),
+  });
+}
+
+async function tabAction(action: "tab_activate" | "tab_close", id: number): Promise<Outcome> {
+  const tab = await chrome.tabs.get(id).catch(() => null);
+  const shown = await tvTab();
+  if (!tab || (shown && tab.windowId !== shown.windowId)) return { ok: false, message: "That tab is no longer open.", detail: "no_tab" };
+  if (action === "tab_close") await chrome.tabs.remove(id);
+  else {
+    await chrome.tabs.update(id, { active: true });
+    await chrome.windows.update(tab.windowId, { focused: true }).catch(() => undefined);
+  }
+  await publishTabs();
+  if (polling) void poll();
+  return { ok: true, message: "" };
+}
+
 async function poll(): Promise<void> {
+  void publishTabs();
   try {
     const tab = await tvTab();
     const shared = tab?.url && !restricted(tab.url) ? shareableUrl(tab.url) : null;
@@ -489,7 +519,14 @@ chrome.permissions.onRemoved.addListener(() => {
   void refreshAgent().then(pushStatus);
 });
 chrome.tabs.onActivated.addListener(() => polling && void poll());
-chrome.tabs.onUpdated.addListener((_id, info) => polling && info.status === "complete" && void poll());
+chrome.tabs.onUpdated.addListener((_id, info) => {
+  if (!polling) return;
+  if (info.status === "complete") void poll();
+  else if (info.title !== undefined || info.url !== undefined) void publishTabs(); // the tab list
+});
+chrome.tabs.onCreated.addListener(() => polling && void publishTabs());
+chrome.tabs.onRemoved.addListener(() => polling && void publishTabs());
+chrome.tabs.onMoved.addListener(() => polling && void publishTabs());
 chrome.runtime.onInstalled.addListener((details) => {
   if (details.reason === "install") void chrome.tabs.create({ url: chrome.runtime.getURL("setup.html") });
 });

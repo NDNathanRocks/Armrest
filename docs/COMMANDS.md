@@ -58,7 +58,7 @@ Settings → PC power on the phone. "Turn off the TV" only blanks the screen.
 ## Links from your phone
 
 On Android, use **Share → Armrest** in YouTube, Netflix, a browser or any app, and the link opens on the TV. On any
-phone you can paste a link into the box at the top of the **Saved** tab.
+phone you can paste a link into the box on the **Browse** tab.
 
 ## Finding things to watch
 
@@ -81,7 +81,7 @@ phone you can paste a link into the box at the top of the **Saved** tab.
 | "next tab" · "previous tab" | Switch tabs |
 | "go back" · "go forward" · "reload" | Page history |
 | "scroll down" · "scroll up" | Scrolls the page |
-| "save this page" · "open my bookmark netflix" · "remove the bookmark for bbc" | Saved pages (also in the phone's **Saved** tab) |
+| "save this page" · "open my bookmark netflix" · "remove the bookmark for bbc" | Saved pages (also on the phone's **Browse** tab) |
 | "turn off pop-up protection" · "block pop-ups" | Lets sites open new tabs, or stops them |
 
 Commands always act on the tab that is showing on the TV, even if you switched tabs with the touchpad or a keyboard.

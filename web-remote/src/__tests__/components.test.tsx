@@ -399,7 +399,7 @@ describe("BookmarkList", () => {
     expect(screen.getByText("heartive.example")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /^BBC News/ }));
     fireEvent.click(screen.getByRole("button", { name: "Remove BBC News" }));
-    fireEvent.click(screen.getByRole("button", { name: "Save the page on the TV" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save the TV's page" }));
     expect(onCommand.mock.calls.map((c) => c[0])).toEqual([
       "open my bookmark ef34ab",
       "remove the bookmark ef34ab",
@@ -411,8 +411,8 @@ describe("BookmarkList", () => {
     const { BookmarkList } = await import("../components/BookmarkList");
     const onCommand = vi.fn();
     render(<BookmarkList items={[]} disabled onCommand={onCommand} />);
-    expect(screen.getByText(/Nothing saved yet/)).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Save the page on the TV" }));
+    expect(screen.getByText(/Pages you come back to/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Save the TV's page" }));
     expect(onCommand).not.toHaveBeenCalled();
   });
 });

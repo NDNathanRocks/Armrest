@@ -20,6 +20,7 @@ export const EXTENSION_CAPABILITIES: Capability[] = [
   "tv_qr",
   "invite",
   "remove_guests",
+  "tab_list",
   "bookmarks",
   "timers",
   "panic",
