@@ -6,6 +6,7 @@ Schema to shared/contracts/envelope.schema.json for the PWA TypeScript codegen.
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import time
@@ -59,6 +60,11 @@ QuickAction = Literal[
     # (RoomState.tabs). Applied at once, never queued.
     "tab_activate",
     "tab_close",
+    # PC 0.9.0+ (capability "shared_buttons"), owners only: the TV's button gallery
+    # (RoomState.shared_buttons). buttons_share args: buttons = a JSON array of SharedButtonDraft;
+    # button_unshare args: button_id. Applied at once, never queued.
+    "buttons_share",
+    "button_unshare",
 ]
 
 PointerAction = Literal[
@@ -148,6 +154,53 @@ class BrowserState(_Model):
     adblock: bool = True  # close ad popups / block redirects from third-party sites
 
 
+SHARED_BUTTON_ID_PATTERN = r"^sb_[A-Za-z0-9]{4,24}$"
+MAX_SHARED_BUTTONS = 24  # with the tabs and saved pages, the room state still fits one frame
+MAX_SHARE_ARG = 12_000  # the buttons_share JSON: 24 buttons of a 200-character command fit
+
+
+class SharedButtonDraft(_Model):
+    """One of a phone's own buttons, as it shares it: a keyboard shortcut or a command."""
+
+    label: str = Field(default="", max_length=40)
+    kind: Literal["key", "say"]
+    key: str | None = Field(default=None, pattern=REMOTE_KEY_PATTERN)
+    mods: list[Modifier] = Field(default_factory=list, max_length=3)
+    text: str | None = Field(default=None, min_length=1, max_length=200)
+
+    @model_validator(mode="after")
+    def _one_kind(self) -> SharedButtonDraft:
+        if self.kind == "key" and (self.key is None or self.text is not None):
+            raise ValueError("a shortcut has a key and no text")
+        if self.kind == "say" and (
+            self.text is None or not self.text.strip() or self.key or self.mods
+        ):
+            raise ValueError("a command has text and no keys")
+        return self
+
+
+class SharedButton(SharedButtonDraft):
+    """A button in this TV's gallery (PC 0.9.0+, "shared_buttons"): every phone of the TV sees
+    it and can copy it into its own buttons. Tapping it runs as the tapping phone, with that
+    phone's rights."""
+
+    id: str = Field(pattern=SHARED_BUTTON_ID_PATTERN)
+    by: str = Field(default="", max_length=64)  # the name of the phone that shared it
+
+
+def parse_shared_drafts(raw: str) -> list[SharedButtonDraft]:
+    """The buttons_share argument: 1 to MAX_SHARED_BUTTONS drafts, or ValueError."""
+    if len(raw) > MAX_SHARE_ARG:
+        raise ValueError("too many buttons at once")
+    try:
+        items = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        raise ValueError("buttons must be a JSON array") from exc
+    if not isinstance(items, list) or not 1 <= len(items) <= MAX_SHARED_BUTTONS:
+        raise ValueError(f"share 1 to {MAX_SHARED_BUTTONS} buttons")
+    return [SharedButtonDraft.model_validate(item) for item in items]
+
+
 class Bookmark(_Model):
     """A page saved with "Save this page"; tapping it opens it in the current tab."""
 
@@ -193,6 +246,7 @@ Capability = Literal[
     "invite",  # hand the remote to a friend
     "remove_guests",  # a new QR code also cuts off guest phones; "remove every other phone"
     "tab_list",  # RoomState.tabs and the tab_activate / tab_close buttons
+    "shared_buttons",  # RoomState.shared_buttons and the buttons_share / button_unshare buttons
     "bookmarks",
     "timers",
     "adblock",
@@ -226,6 +280,7 @@ class RoomState(_Model):
     voice: VoiceState = Field(default_factory=VoiceState)
     browser: BrowserState = Field(default_factory=BrowserState)
     bookmarks: list[Bookmark] = Field(default_factory=list, max_length=100)
+    shared_buttons: list[SharedButton] = Field(default_factory=list, max_length=MAX_SHARED_BUTTONS)
     license: LicenseState | None = None
     agent: AgentInfo | None = None  # absent: a Windows PC older than 0.8.0 (phone uses the version)
     rev: int = 0
@@ -273,6 +328,21 @@ class CmdButtonPayload(_Model):
     def _slider_args(self) -> CmdButtonPayload:
         """The two slider actions carry one number each, open_url one web address; nothing else
         rides along."""
+        if self.action == "buttons_share":
+            raw = self.args.get("buttons")
+            if set(self.args) != {"buttons"} or not isinstance(raw, str):
+                raise ValueError("buttons_share needs only buttons")
+            parse_shared_drafts(raw)
+            return self
+        if self.action == "button_unshare":
+            button_id = self.args.get("button_id")
+            if (
+                set(self.args) != {"button_id"}
+                or not isinstance(button_id, str)
+                or not re.match(SHARED_BUTTON_ID_PATTERN, button_id)
+            ):
+                raise ValueError("button_unshare needs only button_id")
+            return self
         if self.action in ("tab_activate", "tab_close"):
             tab_id = self.args.get("tab_id")
             if (

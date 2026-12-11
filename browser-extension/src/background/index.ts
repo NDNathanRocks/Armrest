@@ -6,7 +6,7 @@
  */
 import { capabilities } from "../agent/capabilities";
 import { shareableUrl } from "../agent/policy";
-import type { Bookmark, DevicePresence, Envelope, TimerInfo } from "../protocol";
+import type { Bookmark, DevicePresence, Envelope, RoomState, TimerInfo } from "../protocol";
 import { FROM_PHONES, envelope } from "../protocol";
 import { CrashReporter } from "./crash";
 import { type Env, Executor, type NavAction, type Outcome, type QrAction, type TabInfo } from "./executor";
@@ -17,9 +17,10 @@ import { PairCodes } from "./pairCodes";
 import { RelayConnection } from "./relay";
 import { type Roles, meet, roleOf, toRemove } from "./roles";
 import { AgentService, type Role, describeFailure } from "./service";
+import { type Draft, type SharedButton, loadShared, share as shareButtons, shareMessage } from "./sharedButtons";
 import { StateStore } from "./state";
 import { chromeLocal } from "./store";
-import { NoPageError, call, callAnyFrame, hasPageAccess, isNewTab, netflixSeek, restricted, tvTab, watchWindows, windowTabs } from "./tv";
+import { NoPageError, call, callAnyFrame, hasPageAccess, isNewTab, netflixSeek, registerMediaHook, restricted, track, tvTab, watchWindows, windowTabs } from "./tv";
 import type { UiRequest, UiStatus } from "./ui";
 
 const RELAY_URL = __RELAY_URL__;
@@ -210,13 +211,39 @@ async function open(url: string, opts: { newTab?: boolean } = {}): Promise<void>
 
 // --------------------------------------------------------------------------- saved pages, timers
 async function loadSaved(): Promise<void> {
-  const got = await chrome.storage.local.get(["bookmarks.v1", "timers.v1", "roles.v1", "roles.adopted.v1", "crash.v1"]);
+  const got = await chrome.storage.local.get(["bookmarks.v1", "timers.v1", "roles.v1", "roles.adopted.v1", "crash.v1", "sharedButtons.v1"]);
   bookmarks = Array.isArray(got["bookmarks.v1"]) ? got["bookmarks.v1"] : [];
+  sharedButtons = loadShared(got["sharedButtons.v1"]);
   timers = (Array.isArray(got["timers.v1"]) ? (got["timers.v1"] as TimerInfo[]) : []).filter((t) => t.ends_at > Date.now() / 1000);
   roles = { of: (got["roles.v1"] as Record<string, Role> | undefined) ?? {}, adopted: got["roles.adopted.v1"] === true };
   crash.enabled = got["crash.v1"] === true;
-  state.update({ bookmarks, timers });
+  state.update({ bookmarks, timers, shared_buttons: asState(sharedButtons) });
 }
+
+// --------------------------------------------------------------------------- the button gallery
+let sharedButtons: SharedButton[] = [];
+/** The gallery as the room state types it (mods there are a tuple of at most three). */
+const asState = (items: SharedButton[]) => items as unknown as NonNullable<RoomState["shared_buttons"]>;
+
+async function saveShared(next: SharedButton[]): Promise<void> {
+  sharedButtons = next;
+  await chrome.storage.local.set({ "sharedButtons.v1": sharedButtons });
+  state.update({ shared_buttons: asState(sharedButtons) });
+}
+
+const sharedStore = {
+  async share(drafts: Draft[], from: string): Promise<Outcome> {
+    const by = devices.find((d) => d.device_id === from)?.name ?? "";
+    const got = shareButtons(sharedButtons, drafts, by, () => `sb_${crypto.randomUUID().replaceAll("-", "").slice(0, 10)}`);
+    if (got.added || got.known) await saveShared(got.items);
+    return shareMessage(got);
+  },
+  async remove(id: string): Promise<Outcome> {
+    const had = sharedButtons.some((b) => b.id === id);
+    if (had) await saveShared(sharedButtons.filter((b) => b.id !== id));
+    return { ok: true, message: had ? "Removed from this TV" : "Already removed" };
+  },
+};
 
 const bookmarkStore: Env["bookmarks"] = {
   list: () => bookmarks,
@@ -286,6 +313,7 @@ const env: Env = {
   page: (...args) => call(...args),
   pageAny: (useful, ...args) => callAnyFrame(useful, ...args),
   netflixSeek,
+  track,
   tab: tabInfo,
   open,
   nav,
@@ -319,6 +347,7 @@ const service = new AgentService({
     text: (text) => input.text(text),
   },
   tab: tabAction,
+  shared: sharedStore,
   slider: async (action, value) => {
     try {
       if (action === "volume_set") {
@@ -505,6 +534,7 @@ async function start(): Promise<void> {
   codes.onNew = (hash, ttl) => relay.send(envelope("pair.code", roomId, { code_hash: hash, expires_s: ttl }));
   codes.onChange = pushStatus;
   watchWindows();
+  void registerMediaHook().catch(() => undefined);
   relay.start();
   await chrome.alarms.create("keepalive", { periodInMinutes: 1 });
 }
@@ -513,7 +543,10 @@ chrome.alarms.onAlarm.addListener((alarm) => {
   if (alarm.name === "keepalive") relay.ensure();
   else if (alarm.name.startsWith("timer:")) void timerDone(alarm.name.slice(6));
 });
-chrome.permissions.onAdded.addListener(() => void refreshAgent().then(pushStatus));
+chrome.permissions.onAdded.addListener(() => {
+  void registerMediaHook().catch(() => undefined);
+  void refreshAgent().then(pushStatus);
+});
 chrome.permissions.onRemoved.addListener(() => {
   void input.detach();
   void refreshAgent().then(pushStatus);

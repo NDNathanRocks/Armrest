@@ -234,6 +234,19 @@ export const exitFullscreen = () => {
   return true;
 };
 
+export const mediaSessionHook = () => {
+  const ms = navigator.mediaSession;
+  const key = Symbol.for('armrest.mediaActions');
+  if (!ms || window[key]) return;
+  const acts = {};
+  Object.defineProperty(window, key, { value: acts });
+  const set = ms.setActionHandler;
+  ms.setActionHandler = function (action, handler) {
+    acts[action] = typeof handler === 'function' ? handler : undefined;
+    return set.call(this, action, handler);
+  };
+};
+
 export const allow_play = () => {const pickMedia = () => {
   const all = [...document.querySelectorAll('video, audio')];
   const score = (m) => {
@@ -286,12 +299,76 @@ export const allow_request_fullscreen = () => {
       return true;
     };
 
-export const allow_next = () => {
-      const b = document.querySelector('.ytp-next-button, ytmusic-player-bar .next-button');
-      if (!b) return false; b.click(); return true;
-    };
+export const allow_next = () => ((dir) => {const pickMedia = () => {
+  const all = [...document.querySelectorAll('video, audio')];
+  const score = (m) => {
+    const r = m.getBoundingClientRect();
+    return (!m.paused && !m.ended ? 4 : 0) + (isFinite(m.duration) && m.duration > 0 ? 2 : 0)
+      + (r.width * r.height > 0 || m.tagName === 'AUDIO' ? 1 : 0) + Math.min(0.9, (r.width * r.height) / 4e6);
+  };
+  return all.sort((a, b) => score(b) - score(a))[0] || null;
+};
+  const next = dir === 'next';
+  const usable = (e) => {
+    if (!e || e.disabled || e.hasAttribute('disabled') || e.getAttribute('aria-disabled') === 'true') return false;
+    const r = e.getBoundingClientRect();
+    if (r.width < 4 || r.height < 4) return false;
+    const s = getComputedStyle(e);
+    return s.visibility !== 'hidden' && s.display !== 'none' && Number(s.opacity) > 0.05;
+  };
+  if (!next) {
+    const m = pickMedia();
+    if (m && isFinite(m.duration) && m.currentTime > 3) { try { m.currentTime = 0; } catch (e) {} }
+  }
+  const acts = window[Symbol.for('armrest.mediaActions')];
+  const handler = acts && acts[next ? 'nexttrack' : 'previoustrack'];
+  if (typeof handler === 'function') {
+    try { handler({ action: next ? 'nexttrack' : 'previoustrack' }); return true; } catch (e) {}
+  }
+  let b = [...document.querySelectorAll(next ? "ytmusic-player-bar .next-button, .ytp-next-button, [data-testid='control-button-skip-forward'], .skipControl__next, button[data-uia='control-next']" : "ytmusic-player-bar .previous-button, .ytp-prev-button, [data-testid='control-button-skip-back'], .skipControl__previous")].find(usable);
+  if (!b) {
+    const name = next ? /^next( (track|song|episode|video))?( *\(.*\))?$/i : /^prev(ious)?( (track|song|episode|video))?( *\(.*\))?$/i;
+    b = [...document.querySelectorAll('button, [role="button"]')].find((e) =>
+      usable(e) && name.test((e.getAttribute('aria-label') || e.getAttribute('title') || '').trim()));
+  }
+  if (!b) return false;
+  (b.querySelector('button') || b).click();
+  return true;
+})('next');
 
-export const allow_prev = () => {
-      const b = document.querySelector('.ytp-prev-button, ytmusic-player-bar .previous-button');
-      if (!b) return false; b.click(); return true;
-    };
+export const allow_prev = () => ((dir) => {const pickMedia = () => {
+  const all = [...document.querySelectorAll('video, audio')];
+  const score = (m) => {
+    const r = m.getBoundingClientRect();
+    return (!m.paused && !m.ended ? 4 : 0) + (isFinite(m.duration) && m.duration > 0 ? 2 : 0)
+      + (r.width * r.height > 0 || m.tagName === 'AUDIO' ? 1 : 0) + Math.min(0.9, (r.width * r.height) / 4e6);
+  };
+  return all.sort((a, b) => score(b) - score(a))[0] || null;
+};
+  const next = dir === 'next';
+  const usable = (e) => {
+    if (!e || e.disabled || e.hasAttribute('disabled') || e.getAttribute('aria-disabled') === 'true') return false;
+    const r = e.getBoundingClientRect();
+    if (r.width < 4 || r.height < 4) return false;
+    const s = getComputedStyle(e);
+    return s.visibility !== 'hidden' && s.display !== 'none' && Number(s.opacity) > 0.05;
+  };
+  if (!next) {
+    const m = pickMedia();
+    if (m && isFinite(m.duration) && m.currentTime > 3) { try { m.currentTime = 0; } catch (e) {} }
+  }
+  const acts = window[Symbol.for('armrest.mediaActions')];
+  const handler = acts && acts[next ? 'nexttrack' : 'previoustrack'];
+  if (typeof handler === 'function') {
+    try { handler({ action: next ? 'nexttrack' : 'previoustrack' }); return true; } catch (e) {}
+  }
+  let b = [...document.querySelectorAll(next ? "ytmusic-player-bar .next-button, .ytp-next-button, [data-testid='control-button-skip-forward'], .skipControl__next, button[data-uia='control-next']" : "ytmusic-player-bar .previous-button, .ytp-prev-button, [data-testid='control-button-skip-back'], .skipControl__previous")].find(usable);
+  if (!b) {
+    const name = next ? /^next( (track|song|episode|video))?( *\(.*\))?$/i : /^prev(ious)?( (track|song|episode|video))?( *\(.*\))?$/i;
+    b = [...document.querySelectorAll('button, [role="button"]')].find((e) =>
+      usable(e) && name.test((e.getAttribute('aria-label') || e.getAttribute('title') || '').trim()));
+  }
+  if (!b) return false;
+  (b.querySelector('button') || b).click();
+  return true;
+})('prev');

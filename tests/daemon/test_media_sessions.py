@@ -176,3 +176,20 @@ async def test_the_real_session_manager_answers_on_this_pc() -> None:
     assert apps is not None
     media = await apps.current()  # whatever is (or is not) playing right now
     assert media is None or (media.app and not media.app_id.lower().startswith("msedge"))
+
+
+async def test_a_tab_without_a_usable_skip_button_skips_through_edges_media_session(
+    env: AgentEnv,
+) -> None:
+    """YouTube Music's Next is disabled during an ad, and some players only answer the media
+    keys: the phone's Next then goes through Edge's own media session, like the keyboard."""
+    apps = FakeMediaApps(None)
+    apps.edge_plays = True
+    env.deps.media_apps = apps
+    env.browser.no_media = True
+    result = await env.runner().run(
+        CommandRequest(
+            command_id="c1", idempotency_key="k1", device_id="d1", kind="button", action="prev"
+        )
+    )
+    assert result.ok and apps.edge_commands == ["prev"] and env.os.keys == []

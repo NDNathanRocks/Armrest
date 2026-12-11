@@ -32,6 +32,7 @@
               "invite",
               "remove_guests",
               "tab_list",
+              "shared_buttons",
               "bookmarks",
               "timers",
               "adblock",
@@ -775,7 +776,9 @@
             "open_url",
             "invite",
             "tab_activate",
-            "tab_close"
+            "tab_close",
+            "buttons_share",
+            "button_unshare"
           ],
           "title": "Action",
           "type": "string"
@@ -2848,6 +2851,14 @@
           "title": "Rev",
           "type": "integer"
         },
+        "shared_buttons": {
+          "items": {
+            "$ref": "#/$defs/SharedButton"
+          },
+          "maxItems": 24,
+          "title": "Shared Buttons",
+          "type": "array"
+        },
         "tab": {
           "anyOf": [
             {
@@ -2898,6 +2909,83 @@
         }
       },
       "title": "RoomState",
+      "type": "object"
+    },
+    "SharedButton": {
+      "additionalProperties": false,
+      "description": "A button in this TV's gallery (PC 0.9.0+, \"shared_buttons\"): every phone of the TV sees\nit and can copy it into its own buttons. Tapping it runs as the tapping phone, with that\nphone's rights.",
+      "properties": {
+        "by": {
+          "default": "",
+          "maxLength": 64,
+          "title": "By",
+          "type": "string"
+        },
+        "id": {
+          "pattern": "^sb_[A-Za-z0-9]{4,24}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "key": {
+          "anyOf": [
+            {
+              "pattern": "^(?:[a-z0-9=\\-]|enter|backspace|delete|tab|esc|space|left|right|up|down|home|end|pageup|pagedown|f[1-9]|f1[0-2])$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Key"
+        },
+        "kind": {
+          "enum": [
+            "key",
+            "say"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "label": {
+          "default": "",
+          "maxLength": 40,
+          "title": "Label",
+          "type": "string"
+        },
+        "mods": {
+          "items": {
+            "enum": [
+              "ctrl",
+              "alt",
+              "shift"
+            ],
+            "type": "string"
+          },
+          "maxItems": 3,
+          "title": "Mods",
+          "type": "array"
+        },
+        "text": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Text"
+        }
+      },
+      "required": [
+        "kind",
+        "id"
+      ],
+      "title": "SharedButton",
       "type": "object"
     },
     "StatePatch": {

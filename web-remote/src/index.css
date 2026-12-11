@@ -288,6 +288,19 @@ body {
   font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   -webkit-tap-highlight-color: transparent;
   overscroll-behavior: none;
+  /* A remote, not a document: holding or dragging a button never selects its label or opens
+     the copy / look-up callout. Text fields, and text marked .select-text, stay selectable. */
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+input,
+textarea,
+[contenteditable="true"] {
+  -webkit-user-select: text;
+  user-select: text;
+  -webkit-touch-callout: default;
 }
 
 /* A slow, soft glow behind everything: depth without costing any scrolling performance. */

@@ -1,4 +1,5 @@
 import type { Modifier, QuickAction } from "../protocol";
+import type { SharedButton } from "../contracts.gen";
 import type { IconName } from "../components/Icon";
 import { type Abilities, type Capability, actionCapability } from "./capabilities";
 import { EXTRAS_SINCE } from "./version";
@@ -250,6 +251,44 @@ export function makeCustomKey(label: string, key: string, mods: readonly Modifie
 /** A new saved-command button: tapping it sends ``text`` like the command bar. */
 export function makeCustomSay(label: string, text: string): CustomSay {
   return { id: newId(), label: label.trim().slice(0, 40), kind: "say", text: text.trim().slice(0, MAX_SAY) };
+}
+
+// ---- this TV's button gallery (PC 0.9.0+, "shared_buttons"): an owner's phone shares its own
+// buttons, every phone of the TV can copy them into its own list
+
+/** What a button does: a shared one and a phone's own that do the same are the same button. */
+export function buttonSignature(b: CustomButton | SharedButton): string {
+  if (b.kind === "say") return `say:${(b.text ?? "").toLowerCase().split(/\s+/).filter(Boolean).join(" ")}`;
+  const mods = (b.mods ?? []) as readonly Modifier[];
+  return `key:${b.key ?? ""}:${MODS.filter((m) => mods.includes(m)).join("+")}`;
+}
+
+/** "Ctrl+Shift+T" or the command in quotes: what a shared button does, shown before it is added. */
+export function describeButton(b: CustomButton | SharedButton): string {
+  if (b.kind === "say") return `“${b.text ?? ""}”`;
+  return comboLabel(b.key ?? "", (b.mods ?? []) as Modifier[]);
+}
+
+/** This phone's buttons not yet in the TV's gallery, as the buttons_share action carries them
+ * (shortcuts the PC refuses are left out). */
+export function unshared(custom: readonly CustomButton[], shared: readonly SharedButton[]): CustomButton[] {
+  const there = new Set(shared.map(buttonSignature));
+  return custom.filter((c) => !there.has(buttonSignature(c)) && (c.kind === "say" || !blockedReason(c.key, c.mods)));
+}
+
+export function shareArgs(list: readonly CustomButton[]): { buttons: string } {
+  const drafts = list.slice(0, MAX_SHARED).map((c) =>
+    c.kind === "say" ? { label: c.label, kind: "say", text: c.text } : { label: c.label, kind: "key", key: c.key, mods: [...c.mods] },
+  );
+  return { buttons: JSON.stringify(drafts) };
+}
+/** The most one TV keeps (contracts MAX_SHARED_BUTTONS). */
+export const MAX_SHARED = 24;
+
+/** A shared button copied into this phone's own buttons: from now on it is this phone's. */
+export function fromShared(b: SharedButton): CustomButton | null {
+  const made = b.kind === "say" ? makeCustomSay(b.label ?? "", b.text ?? "") : makeCustomKey(b.label ?? "", b.key ?? "", (b.mods ?? []) as Modifier[]);
+  return isCustom(made) ? made : null;
 }
 
 /** Where each grid keeps its slots on the phone: Favourites (Remote tab) and the Keys tab. */

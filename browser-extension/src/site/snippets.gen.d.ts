@@ -35,6 +35,7 @@ export declare const seek: (a: { to?: number; by?: number }) => boolean;
 export declare const netflixSeek: (a: { to?: number; by?: number }) => boolean;
 export declare const speed: (a: { rate?: number; by?: number }) => number | false;
 export declare const exitFullscreen: () => boolean;
+export declare const mediaSessionHook: () => void;
 export declare const allow_play: () => boolean;
 export declare const allow_pause: () => boolean;
 export declare const allow_skip_ad: () => boolean;

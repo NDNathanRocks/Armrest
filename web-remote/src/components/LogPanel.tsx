@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useScrollLock } from "../hooks/useScrollLock";
 import type { LogEntry } from "../state/roomReducer";
 
 interface Props {
@@ -26,6 +27,7 @@ export function logToText(entries: LogEntry[]): string {
 }
 
 export function LogPanel({ entries, onClear, onClose }: Props) {
+  useScrollLock();
   const [copied, setCopied] = useState(false);
   const newestFirst = [...entries].reverse();
 
@@ -61,12 +63,12 @@ export function LogPanel({ entries, onClear, onClose }: Props) {
       {newestFirst.length === 0 ? (
         <p className="mt-10 text-center text-sm text-zinc-500">Nothing yet. Commands and problems will show up here.</p>
       ) : (
-        <ul className="flex-1 space-y-2 overflow-y-auto pb-6">
+        <ul className="flex-1 space-y-2 overflow-y-auto overscroll-contain pb-6">
           {newestFirst.map((e) => (
             <li key={e.id} className="rounded-xl bg-zinc-900 px-3 py-2 ring-1 ring-zinc-800">
               <div className="flex items-start gap-2">
                 <span aria-hidden className={`mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full ${DOT[e.level]}`} />
-                <div className="min-w-0 flex-1">
+                <div className="min-w-0 flex-1 select-text">
                   <p className="break-words text-sm text-zinc-100">{e.text}</p>
                   {e.detail && <p className="mt-1 whitespace-pre-wrap break-words font-mono text-xs text-zinc-400">{e.detail}</p>}
                 </div>

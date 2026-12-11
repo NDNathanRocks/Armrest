@@ -1,4 +1,4 @@
-import type { AgentInfo, Bookmark, LicenseState, TabEntry, TabInfo } from "../contracts.gen";
+import type { AgentInfo, Bookmark, LicenseState, SharedButton, TabEntry, TabInfo } from "../contracts.gen";
 import type { DevicePresence, Incoming, NowPlaying, TimerInfo, VoicePrefs } from "../protocol";
 
 /**
@@ -30,6 +30,8 @@ export interface RoomSnapshot {
   browser: { adblock: boolean };
   /** Pages saved on the PC with "Save this page". */
   bookmarks: Bookmark[];
+  /** This TV's button gallery: buttons an owner's phone shared (PC 0.9.0+, "shared_buttons"). */
+  shared_buttons: SharedButton[];
   /** The PC app version (empty for a PC older than 0.3.0, which does not report it). */
   daemon_version: string;
   /** A newer released version, when the PC's daily check found one. */
@@ -147,6 +149,7 @@ export const emptyRoom: RoomSnapshot = {
   voice: { enabled: true, style: "jarvis", voice: "british_male", buttons: false, engine: "none" },
   browser: { adblock: true },
   bookmarks: [],
+  shared_buttons: [],
   daemon_version: "",
   update_available: null,
   license: null,

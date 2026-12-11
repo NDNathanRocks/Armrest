@@ -362,9 +362,17 @@ class FakeMediaApps:
         self.media = media
         self.commands: list[str] = []
         self.seeks: list[float] = []
+        self.edge_plays = False  # Edge has a media session (a site handling the media keys)
+        self.edge_commands: list[str] = []
 
     async def current(self) -> AppMedia | None:
         return self.media
+
+    async def browser_command(self, cmd: AppCommand) -> ActionResult:
+        if not self.edge_plays:
+            return ActionResult(False, "os", "No media app is open", "no_media_app")
+        self.edge_commands.append(cmd)
+        return ActionResult(True, "os", observed={"app": "Edge"})
 
     async def command(self, cmd: AppCommand) -> ActionResult:
         if self.media is None:

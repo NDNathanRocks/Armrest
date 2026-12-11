@@ -34,7 +34,7 @@ import { useViewport } from "./hooks/useViewport";
 import { loadMicMode, saveMicMode, type MicMode } from "./hooks/useVoice";
 import { selectDevices } from "./state/roomReducer";
 import { resolveEndpoint } from "./utils/config";
-import { loadFavorites, saveFavorites, type Fav, type Grid } from "./utils/favorites";
+import { loadFavorites, saveFavorites, shareArgs, type CustomButton, type Fav, type Grid } from "./utils/favorites";
 import { tap } from "./utils/haptics";
 import { dismissGuide, guideDismissed, wantsHomeScreenGuide } from "./utils/install";
 import { clearSharedLink, linkHost, readSharedLink } from "./utils/links";
@@ -148,6 +148,14 @@ export default function App() {
   const canPower = abilities.has("power") && !guest;
   // only owners let more people in (the PC refuses guests too)
   const canInvite = abilities.has("invite") && !guest;
+  // This TV's button gallery: every phone copies from it, owners' phones add and remove
+  const gallery = abilities.has("shared_buttons")
+    ? {
+        shared: view.room.shared_buttons,
+        onShare: guest ? undefined : (list: CustomButton[]) => void actions.sendButton("buttons_share", shareArgs(list)),
+        onUnshare: guest ? undefined : (id: string) => void actions.sendButton("button_unshare", { button_id: id }),
+      }
+    : {};
   const voice = useSpeech({
     mode: micMode,
     disabled: !connected,
@@ -563,7 +571,7 @@ export default function App() {
                 )}
                 {/* the touchpad sits with the player (landscape: it is already the left column) */}
                 {inputAllowed && !twoColumn && pad("full")}
-                <Favorites rows slots={favorites} connected={connected} keysAllowed={inputAllowed} abilities={abilities} onSend={sendFavorite} onChange={changeGrid("remote")} />
+                <Favorites rows slots={favorites} connected={connected} keysAllowed={inputAllowed} abilities={abilities} onSend={sendFavorite} onChange={changeGrid("remote")} {...gallery} />
                 {/* while typing, the Type mode field is the only text field (one keyboard target) */}
                 {!typing && <CommandBar disabled={!connected} voice={voice} micMode={micMode} onSend={sendTyped} />}
                 {!view.room.now_playing && <Suggestions disabled={!connected} recents={recents} onSend={sendCommand} />}
@@ -622,6 +630,7 @@ export default function App() {
                       abilities={abilities}
                       onSend={sendFavorite}
                       onChange={changeGrid("keys")}
+                      {...gallery}
                     />
                   );
                   return inputAllowed ? <KeyPad disabled={!connected} onKey={actions.sendKey} mine={mine} /> : mine;

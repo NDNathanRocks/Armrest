@@ -51,18 +51,21 @@ from contracts import (
     NowPlaying,
     Pong,
     RoomState,
+    SharedButton,
     StatePatch,
     StateSnapshot,
     TabEntry,
     TabInfo,
     TimerInfo,
     envelope,
+    parse_shared_drafts,
 )
 from event_bus import EventBus
 from executors.base import ActionResult, Browser, OSController
 from media_sessions import MediaApps
 from remote_input import key_combo_allowed, sanitize_typed_text
 from roles import Role, RoleStore
+from shared_buttons import GalleryFull, SharedButtonStore
 from stt_engine import STTEngine, STTError
 from telemetry import Telemetry
 from timers import TimerService
@@ -240,6 +243,8 @@ class CommandService:
         self.remote_input_enabled = remote_input
         self.licence: LicenceGate | None = None  # set by main; None = always licensed (tests)
         self.roles = RoleStore(None)  # owner/guest phones; main gives it a file
+        self.shared_buttons = SharedButtonStore(None)  # the TV's gallery; main gives it a file
+        self.use_shared_buttons(self.shared_buttons)
         self.state.update(
             remote_input=remote_input,
             daemon_version=__version__,
@@ -427,6 +432,8 @@ class CommandService:
             button = msg.payload
             if button.action in ("volume_set", "seek_to"):
                 return await self._handle_slider(button.action, button.args, device_id)
+            if button.action in ("buttons_share", "button_unshare"):
+                return self._handle_shared(button.command_id, button.action, button.args, device_id)
             if button.action in ("tab_activate", "tab_close"):
                 return await self._handle_tab(
                     button.command_id, button.action, str(button.args["tab_id"]), device_id
@@ -460,6 +467,49 @@ class CommandService:
             return self._audio_chunk(msg, device_id)
         elif isinstance(msg, AudioEnd):
             return self._audio_end(msg, device_id)
+        return []
+
+    def use_shared_buttons(self, store: SharedButtonStore) -> None:
+        """The TV's button gallery (main gives one kept in a file); every phone sees it."""
+        self.shared_buttons = store
+
+        def changed(items: list[SharedButton]) -> None:
+            self.state.update(shared_buttons=items)
+
+        store.on_change = changed
+        changed(store.items())
+
+    def _handle_shared(
+        self,
+        command_id: str,
+        action: str,
+        args: dict[str, str | int | float | bool],
+        device_id: str,
+    ) -> list[Message]:
+        """Share buttons with every phone of this TV, or take one back. Owners only: a guest must
+        not be able to slip a button named "Pause" that does something else onto the others'
+        phones. Every phone sees the new gallery through the room state."""
+        if self.roles.role(device_id) == "guest":
+            return [self._error("guest", "Only the TV owner's phones can share buttons.")]
+        if not self._limiter.allow(device_id):
+            return [self._error("rate_limited", "Slow down", retryable=True)]
+        if action == "button_unshare":
+            gone = self.shared_buttons.remove(str(args["button_id"]))
+            self._publish_result(
+                command_id, True, "Removed from this TV" if gone else "Already removed"
+            )
+            return []
+        by = next((d.name for d in self._known_devices() if d.device_id == device_id), "")
+        try:
+            added, known = self.shared_buttons.share(parse_shared_drafts(str(args["buttons"])), by)
+        except GalleryFull as full:
+            self._publish_result(command_id, False, str(full))
+            return []
+        if added == 0:
+            message = "Already on this TV" if known else "Those shortcuts can't be shared"
+        else:
+            message = f"Shared {added} button{'s' if added != 1 else ''} with every phone here"
+        self._publish_result(command_id, added > 0 or known > 0, message)
         return []
 
     async def _handle_tab(

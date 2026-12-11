@@ -14,8 +14,6 @@ export interface Lib {
   version: number;
   snapshot(): PageSnapshot;
   media(action: "play" | "pause" | "toggle"): Promise<{ ok: boolean; playing?: boolean; reason?: string }>;
-  next(): boolean;
-  prev(): boolean;
   skipAd(): boolean;
   seek(a: { to?: number; by?: number }): boolean;
   speed(a: { rate?: number; by?: number }): number | false;

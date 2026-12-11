@@ -704,6 +704,13 @@ def build_graph(deps: AgentDeps) -> Any:
             res = await deps.browser.media_command(cmd)
             if res.ok:
                 return res
+            via_edge = getattr(apps, "browser_command", None)
+            if via_edge is not None and cmd in ("next", "prev"):
+                # no skip button in the TV tab: Edge's own media session, as the keyboard's keys
+                # would (YouTube Music in another tab, a player that only handles media keys)
+                skipped: ActionResult = await via_edge(cmd)
+                if skipped.ok:
+                    return skipped
             if apps is not None and app is not None:  # nothing in the tab: the open app
                 via_app = await apps.command(cmd)
                 if via_app.ok:

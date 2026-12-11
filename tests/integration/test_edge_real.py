@@ -64,6 +64,29 @@ b.onclick = () => { b.title = b.title === 'Play' ? 'Pause' : 'Play'; };
 </script>"""
 
 
+# A player that answers the keyboard's media keys (navigator.mediaSession), as YouTube Music,
+# Spotify and SoundCloud do; its own "next" button is disabled, as YouTube Music's is during an ad.
+SESSION_PAGE = b"""<!doctype html><title>Queue - YouTube Music</title>
+<video id="v" src="/silence.wav" loop muted></video>
+<ytmusic-player-bar><button class="next-button" disabled>next</button></ytmusic-player-bar>
+<script>
+window.calls = [];
+navigator.mediaSession.setActionHandler('nexttrack', () => calls.push('next'));
+navigator.mediaSession.setActionHandler('previoustrack', () => calls.push('prev'));
+</script>"""
+
+# No media-key handlers: a hidden button that must not be pressed, and YouTube Music's skip
+# buttons, whose real <button> sits inside a wrapper element.
+BUTTONS_PAGE = b"""<!doctype html><title>Buttons</title>
+<video id="v" src="/silence.wav" loop muted></video>
+<button class="ytp-next-button" style="display:none" onclick="clicks.push('hidden')">n</button>
+<ytmusic-player-bar>
+  <yt-icon-button class="previous-button" style="display:inline-block"><button onclick="clicks.push('prev')">p</button></yt-icon-button>
+  <yt-icon-button class="next-button" style="display:inline-block"><button onclick="clicks.push('next')">n</button></yt-icon-button>
+</ytmusic-player-bar>
+<script>window.clicks = [];</script>"""
+
+
 def silence() -> bytes:
     buf = io.BytesIO()
     with wave.open(buf, "wb") as w:
@@ -84,6 +107,10 @@ def site() -> Iterator[str]:
                 body, ctype = wav, "audio/wav"
             elif self.path == "/music":
                 body, ctype = MUSIC_PAGE, "text/html"
+            elif self.path == "/session":
+                body, ctype = SESSION_PAGE, "text/html"
+            elif self.path == "/buttons":
+                body, ctype = BUTTONS_PAGE, "text/html"
             else:
                 body, ctype = PAGE, "text/html"
             rng = self.headers.get("Range")
@@ -150,6 +177,24 @@ async def test_next_button_uses_the_allowlisted_js_and_real_selectors(cdp: EdgeC
     assert (await cdp.media_command("next")).ok
     page = await cdp._page()  # noqa: SLF001
     assert await page.evaluate("window.nextClicks") == 1
+
+
+async def test_a_disabled_skip_button_is_not_reported_as_pressed(cdp: EdgeCDP, site: str) -> None:
+    """YouTube Music disables "next" during an ad, and some players have no button at all: the
+    tab must say so, so the agent asks Edge's own media session (the media keys) instead of
+    telling the phone "Next" while nothing changed."""
+    page = await cdp._page()  # noqa: SLF001
+    await page.goto(site + "session")
+    assert not (await cdp.media_command("next")).ok
+    assert await page.evaluate("calls") == []
+
+
+async def test_next_and_previous_press_only_visible_buttons(cdp: EdgeCDP, site: str) -> None:
+    page = await cdp._page()  # noqa: SLF001
+    await page.goto(site + "buttons")
+    assert (await cdp.media_command("next")).ok
+    assert (await cdp.media_command("prev")).ok
+    assert await page.evaluate("clicks") == ["next", "prev"]
 
 
 async def test_ad_skipping_dom_and_js_tiers_against_a_real_dom(cdp: EdgeCDP) -> None:

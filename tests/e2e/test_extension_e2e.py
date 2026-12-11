@@ -100,6 +100,17 @@ const v = document.getElementById('v'); v.srcObject = c.captureStream(25); v.pla
 </script>"""
 
 
+# A music player that answers the keyboard's media keys, its own "next" button disabled (as
+# YouTube Music's is during an ad): the phone's Next / Previous must still change the song.
+QUEUE_PAGE = b"""<!doctype html><title>Queue</title>
+<ytmusic-player-bar><button class="next-button" disabled>next</button></ytmusic-player-bar>
+<script>
+window.calls = [];
+navigator.mediaSession.setActionHandler('nexttrack', () => calls.push('next'));
+navigator.mediaSession.setActionHandler('previoustrack', () => calls.push('prev'));
+</script>"""
+
+
 @pytest.fixture(scope="module")
 def site() -> Iterator[str]:
     class Page(BaseHTTPRequestHandler):
@@ -107,7 +118,7 @@ def site() -> Iterator[str]:
             self.send_response(200)
             self.send_header("Content-Type", "text/html")
             self.end_headers()
-            self.wfile.write(VIDEO_PAGE)
+            self.wfile.write(QUEUE_PAGE if self.path == "/queue" else VIDEO_PAGE)
 
         def log_message(self, *args: Any) -> None:
             pass
@@ -452,5 +463,45 @@ def test_the_phone_lists_the_tv_tabs_and_switches_and_closes_them(
                     100
                 )
             assert len([pg for pg in ctx.pages if pg.url.startswith(site)]) == 1
+        finally:
+            ctx.close()
+
+
+def test_next_and_previous_use_the_sites_media_key_handlers(
+    relay: LocalRelay, granted: Path, site: str, tmp_path: Path
+) -> None:
+    with sync_playwright() as p:
+        ctx = launch(p, granted, tmp_path / "profile")
+        try:
+            ident = identity(ctx)
+            room = ident["roomId"]
+            worker = ctx.service_workers[0]
+            for _ in range(50):  # the page hook is registered as the extension starts
+                if worker.evaluate(
+                    "chrome.scripting.getRegisteredContentScripts().then(s => s.length)"
+                ):
+                    break
+                ctx.pages[0].wait_for_timeout(100)
+            tv = ctx.pages[0] if ctx.pages else ctx.new_page()
+            tv.goto(site.replace("/watch", "/queue"))
+            tv.bring_to_front()
+            results: list[dict[str, Any]] = []
+
+            async def phone_side() -> None:
+                phone = await pair_phone(relay, room, ident["roomSecret"])
+                for i, action in enumerate(["next", "prev"]):
+                    cmd = {
+                        "command_id": f"t{i}",
+                        "idempotency_key": f"tk{i}",
+                        "action": action,
+                        "args": {},
+                    }
+                    await phone.send(frame("cmd.button", cmd, room))
+                    results.append((await receive(phone, "cmd.result"))["payload"])
+                await phone.close()
+
+            run_async(phone_side())
+            assert [r["message"] for r in results] == ["Next", "Previous"], results
+            assert tv.evaluate("calls") == ["next", "prev"]
         finally:
             ctx.close()

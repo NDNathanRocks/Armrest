@@ -96,6 +96,14 @@ Commands always act on the tab that is showing on the TV, even if you switched t
 A few shortcuts are blocked for safety: Ctrl+Alt combinations, Alt+F4, Ctrl+Esc, Ctrl+Shift+Esc and
 Ctrl+Shift+Delete. There is no Windows key. Key presses need the touchpad and keys turned on for your phone.
 
+### Your own buttons, shared with the TV
+
+Any favourite slot can hold a button of your own: a keyboard shortcut, or a command you would otherwise type or say.
+Tap **Edit**, tap a slot, then **New button**. In the same list, **Share with this TV** puts your buttons in this
+TV's gallery: every phone paired with the TV sees them under **From this TV** and copies one with a tap. Only the TV
+owner's phones can share or remove buttons; each shows what it does before anyone adds it, and it runs with the rights
+of the phone that taps it.
+
 ## Timers, pairing and replies
 
 | Say | What happens |

@@ -206,12 +206,45 @@ describe("favourites", () => {
     expect(swap(["a", "b"], 0, 5)).toEqual(["a", "b"]);
   });
 
+  it("in Edit, a swipe up or down scrolls the page; holding a button first picks it up", () => {
+    vi.useFakeTimers();
+    try {
+      const onChange = vi.fn();
+      const slots = ["mute", "fullscreen", "play_pause", null, null, null, null, null, null, null];
+      render(<Favorites abilities={legacyAbilities("0.4.0")} slots={slots} connected keysAllowed onSend={() => undefined} onChange={onChange} />);
+      fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+      const tiles = screen.getAllByRole("button", { name: /^(Change|Add a favourite)/ });
+      tiles.forEach((el, i) => {
+        // two rows of five 60 px tiles
+        const left = (i % 5) * 60;
+        const top = Math.floor(i / 5) * 60;
+        el.getBoundingClientRect = () => ({ left, right: left + 56, top, bottom: top + 56, width: 56, height: 56, x: left, y: top, toJSON: () => ({}) });
+      });
+      const mute = screen.getByRole("button", { name: "Change Mute" });
+      const touch = { pointerId: 1, isPrimary: true, pointerType: "touch" };
+      // straight down at once: a scroll, the button stays put
+      fireEvent.pointerDown(mute, { ...touch, clientX: 20, clientY: 20 });
+      fireEvent.pointerMove(mute, { ...touch, clientX: 21, clientY: 80 });
+      fireEvent.pointerUp(mute, { ...touch, clientX: 21, clientY: 80 });
+      expect(onChange).not.toHaveBeenCalled();
+      // held first: the same move drags it onto the slot below
+      fireEvent.pointerDown(mute, { ...touch, clientX: 20, clientY: 20 });
+      act(() => vi.advanceTimersByTime(250));
+      fireEvent.pointerMove(mute, { ...touch, clientX: 21, clientY: 80 });
+      fireEvent.pointerUp(mute, { ...touch, clientX: 21, clientY: 80 });
+      expect(onChange).toHaveBeenCalledTimes(1);
+      expect(onChange.mock.calls[0]![0][5]).toBe("mute");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("in Edit, dragging a button onto another swaps them (and is not taken for a tap)", () => {
     const onChange = vi.fn();
     const slots = ["mute", "fullscreen", "play_pause", null, null, null, null, null, null, null];
     render(<Favorites abilities={legacyAbilities("0.4.0")} slots={slots} connected keysAllowed onSend={() => undefined} onChange={onChange} />);
     fireEvent.click(screen.getByRole("button", { name: "Edit" }));
-    expect(screen.getByText(/Drag a button onto another/)).toBeInTheDocument();
+    expect(screen.getByText(/drag it onto another/)).toBeInTheDocument();
     const tiles = screen.getAllByRole("button", { name: /^(Change|Add a favourite)/ });
     tiles.forEach((el, i) => {
       // a row of 60 px tiles

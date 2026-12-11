@@ -18,6 +18,8 @@ Armrest is published by [PUBLISHER NAME], [CITY, COUNTRY]. Contact: [SUPPORT EMA
 - Your settings (`config.env`), including any API keys you add yourself.
 - This TV's pairing identity, the list of paired phones and their roles (owner or guest).
 - Saved pages, spoken-reply preferences and the last few commands (so "do that again" works).
+- Buttons an owner's phone shared with this TV (what each button does, its name and the name of the phone that
+  shared it), so every phone of this TV can copy them.
 - Logs (a few megabytes; the oldest lines are overwritten) and performance records (kept for 14 days).
 - Your sign-ins to streaming sites, inside the app's own browser profile (Microsoft Edge on Windows; Chrome, Edge or
   Brave on a Mac).
@@ -35,7 +37,8 @@ screen) are processed on your PC. Nothing in this list leaves your PC unless a s
 ## The browser extension
 
 The extension keeps everything it needs in the browser's own extension storage on that computer: this TV's pairing
-identity, paired phones and their roles, saved pages, timers, your crash-report choice and any licence key. Removing
+identity, paired phones and their roles, saved pages, shared buttons, timers, your crash-report choice and any
+licence key. Removing
 the extension deletes it all.
 
 - **Page access** (asked for in setup, optional): lets Armrest play, pause, seek, change the volume and find buttons on

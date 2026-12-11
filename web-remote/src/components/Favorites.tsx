@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import type { Abilities } from "../utils/capabilities";
 import type { Modifier } from "../protocol";
+import type { SharedButton } from "../contracts.gen";
 import {
   FAV_GROUPS,
   LIBRARY,
@@ -15,7 +17,11 @@ import {
   append,
   assign,
   blockedReason,
+  buttonSignature,
+  describeButton,
   dropSlot,
+  fromShared,
+  unshared,
   removeRow,
   comboLabel,
   favSupported,
@@ -29,6 +35,7 @@ import {
   type Fav,
 } from "../utils/favorites";
 import { tap } from "../utils/haptics";
+import { useScrollLock } from "../hooks/useScrollLock";
 import { Icon } from "./Icon";
 
 interface Props {
@@ -49,11 +56,20 @@ interface Props {
   rows?: boolean;
   /** Something around the grid already names it (the Keys drawer): keep the heading for screen readers only. */
   quietTitle?: boolean;
+  /** This TV's button gallery (PC 0.9.0+): buttons shared by an owner's phone, to copy. */
+  shared?: readonly SharedButton[];
+  /** Put this phone's buttons in the TV's gallery (absent: a guest, or a TV without one). */
+  onShare?: (list: CustomButton[]) => void;
+  /** Take a button out of the TV's gallery (owners). */
+  onUnshare?: (id: string) => void;
 }
 
 const LONG_PRESS_MS = 550;
 /** How far a finger moves before a press in Edit becomes a drag (a smaller move is still a tap). */
 const DRAG_PX = 8;
+/** In Edit, a finger held this long on a button picks it up; moving sooner (up or down) scrolls
+ * the page instead, so the grid never traps a scroll. A sideways move picks it up at once. */
+const LIFT_MS = 180;
 
 interface Drag {
   from: number;
@@ -64,6 +80,8 @@ interface Drag {
   dy: number;
   moving: boolean;
   over: number | null;
+  /** Picked up: the finger now moves the button, not the page. */
+  lifted: boolean;
 }
 
 /** The grid's columns: five buttons a row, four on a very narrow phone. */
@@ -75,7 +93,21 @@ export const GRID_COLS = "grid grid-cols-4 gap-2 min-[360px]:grid-cols-5";
  * tab's grid starts with two rows and grows by a row at a time; a growable grid (the Keys tab)
  * takes a button at a time.
  */
-export function Favorites({ slots, connected, keysAllowed, abilities, onSend, onChange, title = "Favourites", growable = false, rows = false, quietTitle = false }: Props) {
+export function Favorites({
+  slots,
+  connected,
+  keysAllowed,
+  abilities,
+  onSend,
+  onChange,
+  title = "Favourites",
+  growable = false,
+  rows = false,
+  quietTitle = false,
+  shared = [],
+  onShare,
+  onUnshare,
+}: Props) {
   const [editing, setEditing] = useState(false);
   // the slot being filled; `slots.length` on a growable grid means "a new slot at the end"
   const [picking, setPicking] = useState<number | null>(null);
@@ -86,6 +118,30 @@ export function Favorites({ slots, connected, keysAllowed, abilities, onSend, on
   const tiles = useRef<(HTMLButtonElement | null)[]>([]);
   const [drag, setDrag] = useState<Drag | null>(null);
   const dropped = useRef(false); // the click that ends a drag must not open the picker
+  const liftTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const liftedRef = useRef(false); // read by the native touchmove listener below
+  const grid = useRef<HTMLDivElement>(null);
+  const clearLift = () => {
+    if (liftTimer.current) clearTimeout(liftTimer.current);
+    liftTimer.current = null;
+  };
+  const endDrag = () => {
+    clearLift();
+    liftedRef.current = false;
+    setDrag(null);
+  };
+  // Once a button is picked up the page must not scroll under it. React's touch handlers are
+  // passive, so this one is attached by hand to be allowed to cancel the scroll.
+  useEffect(() => {
+    const el = grid.current;
+    if (!el) return;
+    const hold = (e: TouchEvent) => {
+      if (liftedRef.current && e.cancelable) e.preventDefault();
+    };
+    el.addEventListener("touchmove", hold, { passive: false });
+    return () => el.removeEventListener("touchmove", hold);
+  }, []);
+  useEffect(() => clearLift, []);
 
   /** The slot under the finger, by the tiles' places on screen (the dragged one excluded). */
   const slotAt = (x: number, y: number, from: number): number | null => {
@@ -97,20 +153,40 @@ export function Favorites({ slots, connected, keysAllowed, abilities, onSend, on
     }
     return null;
   };
+  const lift = () => {
+    liftedRef.current = true;
+    tap(10);
+    setDrag((d) => (d ? { ...d, lifted: true } : d));
+  };
   const dragStart = (i: number) => (e: React.PointerEvent<HTMLButtonElement>) => {
     if (!e.isPrimary) return;
+    clearLift();
     e.currentTarget.setPointerCapture?.(e.pointerId);
-    setDrag({ from: i, pointer: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, dy: 0, moving: false, over: null });
+    const mouse = e.pointerType === "mouse"; // a mouse never scrolls by dragging: lifted at once
+    liftedRef.current = mouse;
+    setDrag({ from: i, pointer: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, dy: 0, moving: false, over: null, lifted: mouse });
+    if (!mouse) liftTimer.current = setTimeout(lift, LIFT_MS);
   };
   const dragMove = (e: React.PointerEvent<HTMLButtonElement>) => {
     if (!drag || e.pointerId !== drag.pointer) return;
     const dx = e.clientX - drag.x;
     const dy = e.clientY - drag.y;
-    const moving = drag.moving || Math.hypot(dx, dy) > DRAG_PX;
+    const far = Math.hypot(dx, dy) > DRAG_PX;
+    if (!liftedRef.current) {
+      if (!far) return;
+      if (Math.abs(dx) > Math.abs(dy)) {
+        clearLift(); // sideways: the page cannot scroll that way, so this is a drag
+        liftedRef.current = true;
+      } else {
+        endDrag(); // up or down before the hold: the finger is scrolling the page
+        return;
+      }
+    }
+    const moving = drag.moving || far;
     if (!moving) return;
     const over = slotAt(e.clientX, e.clientY, drag.from);
     if (over !== drag.over) tap(8);
-    setDrag({ ...drag, dx, dy, moving, over });
+    setDrag({ ...drag, dx, dy, moving, over, lifted: true });
   };
   const dragEnd = (e: React.PointerEvent<HTMLButtonElement>) => {
     if (!drag || e.pointerId !== drag.pointer) return;
@@ -121,7 +197,7 @@ export function Favorites({ slots, connected, keysAllowed, abilities, onSend, on
         tap(15);
       }
     }
-    setDrag(null);
+    endDrag();
   };
 
   const startHold = () => {
@@ -153,7 +229,7 @@ export function Favorites({ slots, connected, keysAllowed, abilities, onSend, on
           onClick={() => {
             setEditing((e) => !e);
             setPicking(null);
-            setDrag(null);
+            endDrag();
           }}
           aria-pressed={editing}
           className="press flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-full px-3 text-xs font-semibold text-accent"
@@ -163,9 +239,9 @@ export function Favorites({ slots, connected, keysAllowed, abilities, onSend, on
         </button>
       </div>
 
-      {editing && <p className="-mt-1 px-1 text-xs text-muted">Drag a button onto another to swap them. Tap one to change or move it.</p>}
+      {editing && <p className="-mt-1 px-1 text-xs text-muted">Hold a button, then drag it onto another to swap them. Tap one to change or move it.</p>}
 
-      <div className={GRID_COLS}>
+      <div ref={grid} className={GRID_COLS}>
         {slots.map((_, i) => {
           const fav = findFav(slots[i] ?? null, custom);
           const tile = "glass-btn press relative flex aspect-square flex-col items-center justify-center gap-1 rounded-[18px] px-0.5 text-center text-[10.5px] font-medium leading-tight";
@@ -189,6 +265,7 @@ export function Favorites({ slots, connected, keysAllowed, abilities, onSend, on
             );
           }
           const lifted = drag?.from === i && drag.moving;
+          const picked = drag?.from === i && drag.lifted && !drag.moving;
           return (
             <button
               key={i}
@@ -202,7 +279,7 @@ export function Favorites({ slots, connected, keysAllowed, abilities, onSend, on
               onPointerMove={editing ? dragMove : undefined}
               onPointerUp={editing ? dragEnd : stopHold}
               onPointerLeave={editing ? undefined : stopHold}
-              onPointerCancel={editing ? () => setDrag(null) : stopHold}
+              onPointerCancel={editing ? endDrag : stopHold}
               onContextMenu={(e) => e.preventDefault()}
               onClick={() => {
                 if (held.current) {
@@ -221,12 +298,12 @@ export function Favorites({ slots, connected, keysAllowed, abilities, onSend, on
               }}
               style={{
                 animationDelay: `${(i % ROW) * 35 + Math.floor(i / ROW) * 70}ms`,
-                // in Edit a finger drags the button instead of scrolling the page
-                touchAction: editing ? "none" : undefined,
+                // in Edit a vertical swipe still scrolls the page; a hold or a sideways move drags
+                touchAction: editing ? "pan-y" : undefined,
                 // animations hold `transform`, so they stop while the button follows the finger
                 ...(lifted ? { animation: "none", transform: `translate(${drag.dx}px, ${drag.dy}px) scale(1.08)`, zIndex: 20 } : {}),
               }}
-              className={`${tile} rise ${editing ? "jiggle" : ""} ${lifted ? "!shadow-xl" : ""} ${drag?.over === i ? "scale-90 !ring-2 !ring-accent transition-[scale]" : ""}`}
+              className={`${tile} rise ${editing && !picked ? "jiggle" : ""} ${picked ? "scale-110 !shadow-xl transition-[scale]" : ""} ${lifted ? "!shadow-xl" : ""} ${drag?.over === i ? "scale-90 !ring-2 !ring-accent transition-[scale]" : ""}`}
             >
               {fav.icon ? <Icon name={fav.icon} size={20} /> : <span className="text-sm font-bold">{fav.label}</span>}
               {fav.icon && <span className="line-clamp-2 px-0.5">{fav.label}</span>}
@@ -279,6 +356,9 @@ export function Favorites({ slots, connected, keysAllowed, abilities, onSend, on
           custom={custom}
           abilities={abilities}
           keysAllowed={keysAllowed}
+          shared={shared}
+          onShare={onShare}
+          onUnshare={onUnshare}
           onPick={(id) => {
             if (id === null) onChange(growable ? dropSlot(slots, picking) : assign(slots, picking, null));
             else onChange(adding ? append(slots, id) : assign(slots, picking, id));
@@ -323,7 +403,13 @@ function Picker({
   onClose,
   onMove,
   canMove,
+  shared,
+  onShare,
+  onUnshare,
 }: {
+  shared: readonly SharedButton[];
+  onShare?: (list: CustomButton[]) => void;
+  onUnshare?: (id: string) => void;
   current: string | null;
   used: readonly (string | null)[];
   custom: readonly CustomButton[];
@@ -337,6 +423,7 @@ function Picker({
   onMove?: (step: -1 | 1) => void;
   canMove?: { earlier: boolean; later: boolean };
 }) {
+  useScrollLock();
   const [creating, setCreating] = useState(false);
   const closeRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -365,13 +452,17 @@ function Picker({
     );
   };
 
-  return (
+  // On the page itself, not inside the grid: an animated ancestor (the tab panel, the Keys
+  // drawer) would otherwise become the "screen" the fixed sheet is placed in, and the sheet
+  // would move with the page and hang off its bottom.
+  return createPortal(
     <div role="dialog" aria-modal="true" aria-label="Choose a favourite" className="fade fixed inset-0 z-50 flex flex-col justify-end bg-black/60">
-      <button type="button" aria-label="Close" tabIndex={-1} className="flex-1 cursor-default" onClick={onClose} />
-      <div className="sheet mx-auto max-h-[85%] w-full max-w-md overflow-y-auto rounded-t-[32px] bg-canvas px-4 pb-[calc(env(safe-area-inset-bottom)+1.25rem)] pt-3 ring-1 ring-white/10">
-        <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-white/20" aria-hidden />
-        <header className="mb-3 flex items-center gap-2">
-          <h2 className="flex-1 text-lg font-semibold">{creating ? "New button" : "Choose a button"}</h2>
+      <button type="button" aria-label="Close" tabIndex={-1} className="flex-1 cursor-default touch-none" onClick={onClose} />
+      <div className="sheet mx-auto max-h-[90%] w-full max-w-md overflow-y-auto overscroll-contain rounded-t-[32px] bg-canvas px-4 pb-[calc(env(safe-area-inset-bottom)+1.25rem)] ring-1 ring-white/10">
+        {/* pinned: Close / Back stay in reach however far the list scrolls */}
+        <header className="sticky top-0 z-10 -mx-4 mb-3 flex items-center gap-2 bg-canvas px-4 pb-2 pt-3">
+          <div className="absolute left-1/2 top-2 h-1 w-10 -translate-x-1/2 rounded-full bg-white/20" aria-hidden />
+          <h2 className="mt-2 flex-1 text-lg font-semibold">{creating ? "New button" : "Choose a button"}</h2>
           {current && !creating && (
             <button type="button" onClick={() => onPick(null)} className="press flex min-h-11 items-center gap-1.5 rounded-full px-3 text-sm text-rose-300">
               <Icon name="trash" size={16} /> Remove
@@ -406,36 +497,53 @@ function Picker({
         ) : (
           FAV_GROUPS.map((group) => {
             if (group === "Custom") {
+              const toShare = unshared(custom, shared);
               return (
-                <div key={group} className="mb-4">
-                  <h3 className="mb-2 px-1 text-xs font-semibold uppercase tracking-widest text-muted">Your buttons</h3>
-                  {!keysAllowed && <p className="mb-2 px-1 text-xs text-zinc-400">Shortcuts press keys on the PC, so they need the touchpad and keys turned on for this phone. Commands always work.</p>}
-                  <div className="grid grid-cols-4 gap-2">
-                    {custom.map((c) => {
-                      const fav = findFav(c.id, custom);
-                      if (!fav) return null;
-                      return choice(
-                        fav,
+                <div key={group}>
+                  {shared.length > 0 && <Gallery shared={shared} custom={custom} current={current} onPick={onPick} onCreate={onCreate} onUnshare={onUnshare} />}
+                  <div className="mb-4">
+                    <div className="mb-2 flex min-h-11 items-center justify-between gap-2 px-1">
+                      <h3 className="text-xs font-semibold uppercase tracking-widest text-muted">Your buttons</h3>
+                      {onShare && custom.length > 0 && (
                         <button
                           type="button"
-                          aria-label={`Delete ${fav.label}`}
-                          onClick={() => onDelete(c.id)}
-                          className="press absolute -right-1 -top-1 flex h-7 w-7 items-center justify-center rounded-full bg-zinc-800 text-rose-300 ring-1 ring-white/15"
+                          disabled={toShare.length === 0}
+                          onClick={() => onShare(toShare)}
+                          className="press flex min-h-11 items-center gap-1.5 rounded-full px-3 text-xs font-semibold text-accent disabled:text-muted"
                         >
-                          <Icon name="close" size={12} />
-                        </button>,
-                      );
-                    })}
-                    {custom.length < MAX_CUSTOM && (
-                      <button
-                        type="button"
-                        onClick={() => setCreating(true)}
-                        className="press flex min-h-[4.5rem] flex-col items-center justify-center gap-1 rounded-2xl px-1 text-center text-[11px] leading-tight text-accent ring-1 ring-dashed ring-accent/50"
-                      >
-                        <Icon name="plus" size={20} />
-                        New button
-                      </button>
-                    )}
+                          <Icon name={toShare.length ? "share" : "check"} size={14} />
+                          {toShare.length ? `Share ${toShare.length === custom.length ? "all" : toShare.length} with this TV` : "Shared with this TV"}
+                        </button>
+                      )}
+                    </div>
+                    {!keysAllowed && <p className="mb-2 px-1 text-xs text-zinc-400">Shortcuts press keys on the PC, so they need the touchpad and keys turned on for this phone. Commands always work.</p>}
+                    <div className="grid grid-cols-4 gap-2">
+                      {custom.map((c) => {
+                        const fav = findFav(c.id, custom);
+                        if (!fav) return null;
+                        return choice(
+                          fav,
+                          <button
+                            type="button"
+                            aria-label={`Delete ${fav.label}`}
+                            onClick={() => onDelete(c.id)}
+                            className="press absolute -right-1 -top-1 flex h-7 w-7 items-center justify-center rounded-full bg-zinc-800 text-rose-300 ring-1 ring-white/15"
+                          >
+                            <Icon name="close" size={12} />
+                          </button>,
+                        );
+                      })}
+                      {custom.length < MAX_CUSTOM && (
+                        <button
+                          type="button"
+                          onClick={() => setCreating(true)}
+                          className="press flex min-h-[4.5rem] flex-col items-center justify-center gap-1 rounded-2xl px-1 text-center text-[11px] leading-tight text-accent ring-1 ring-dashed ring-accent/50"
+                        >
+                          <Icon name="plus" size={20} />
+                          New button
+                        </button>
+                      )}
+                    </div>
                   </div>
                 </div>
               );
@@ -451,7 +559,76 @@ function Picker({
           })
         )}
       </div>
-    </div>
+    </div>,
+    document.body,
+  );
+}
+
+/** This TV's gallery: buttons an owner's phone shared. Tapping one copies it into this phone's
+ * own buttons (and puts it in the slot); owners can take one out of the gallery. */
+function Gallery({
+  shared,
+  custom,
+  current,
+  onPick,
+  onCreate,
+  onUnshare,
+}: {
+  shared: readonly SharedButton[];
+  custom: readonly CustomButton[];
+  current: string | null;
+  onPick: (id: string) => void;
+  onCreate: (made: CustomButton) => void;
+  onUnshare?: (id: string) => void;
+}) {
+  return (
+    <section aria-label="From this TV" className="mb-4">
+      <h3 className="mb-1 px-1 text-xs font-semibold uppercase tracking-widest text-muted">From this TV</h3>
+      <p className="mb-2 px-1 text-xs text-zinc-400">Buttons shared on this TV. Tap one to add it to your phone.</p>
+      <div className="grid grid-cols-4 gap-2">
+        {shared.map((b) => {
+          const mine = custom.find((c) => buttonSignature(c) === buttonSignature(b));
+          const what = describeButton(b);
+          const name = b.label || what;
+          const here = mine !== undefined && mine.id === current;
+          return (
+            <div key={b.id} className="relative">
+              <button
+                type="button"
+                disabled={!mine && custom.length >= MAX_CUSTOM}
+                onClick={() => {
+                  if (mine) return onPick(mine.id);
+                  const made = fromShared(b);
+                  if (made) onCreate(made);
+                }}
+                aria-label={`${name}${b.label ? `, ${what}` : ""}${mine ? ", already on your phone" : ", add to your phone"}`}
+                aria-current={here || undefined}
+                className={`glass-btn press flex min-h-[4.5rem] w-full flex-col items-center justify-center gap-0.5 rounded-2xl px-1 text-center text-[11px] leading-tight disabled:opacity-40 ${here ? "!ring-2 !ring-accent" : ""}`}
+              >
+                <Icon name={b.kind === "say" ? "chat" : "keyboard"} size={18} />
+                <span className="line-clamp-1 w-full break-all">{name}</span>
+                {b.label && <span className="line-clamp-1 w-full break-all text-[9.5px] text-muted">{what}</span>}
+              </button>
+              {mine && (
+                <span aria-hidden className="absolute -left-1 -top-1 flex h-5 w-5 items-center justify-center rounded-full bg-accent text-zinc-950">
+                  <Icon name="check" size={11} />
+                </span>
+              )}
+              {onUnshare && (
+                <button
+                  type="button"
+                  aria-label={`Remove ${name} from this TV`}
+                  onClick={() => onUnshare(b.id)}
+                  className="press absolute -right-1 -top-1 flex h-7 w-7 items-center justify-center rounded-full bg-zinc-800 text-rose-300 ring-1 ring-white/15"
+                >
+                  <Icon name="close" size={12} />
+                </button>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </section>
   );
 }
 

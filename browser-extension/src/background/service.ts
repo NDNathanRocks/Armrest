@@ -13,6 +13,7 @@ import { guestRefusal } from "../agent/policy";
 import type { DevicePresence, Envelope, QuickAction } from "../protocol";
 import { envelope } from "../protocol";
 import type { Executor, Outcome } from "./executor";
+import { type Draft, SHARED_ID, parseDrafts } from "./sharedButtons";
 
 export type Role = "owner" | "guest";
 
@@ -56,6 +57,11 @@ export interface ServiceDeps {
   slider: (action: "volume_set" | "seek_to", value: number) => Promise<Outcome>;
   /** The phone's tab list: show or close one of the TV window's tabs. */
   tab: (action: "tab_activate" | "tab_close", id: number) => Promise<Outcome>;
+  /** The TV's button gallery (owners add and remove; every phone sees it in the room state). */
+  shared: {
+    share(drafts: Draft[], from: string): Promise<Outcome>;
+    remove(id: string): Promise<Outcome>;
+  };
   snapshot: () => Record<string, unknown>;
   /** Send to every phone (results the whole room sees, like the desktop app). */
   publish: (msg: Envelope) => void;
@@ -141,6 +147,25 @@ export class AgentService {
       if (!Number.isFinite(value)) return [this.error("bad_message", "A number is needed", msg.id)];
       const out = await this.deps.slider(action as "volume_set" | "seek_to", value);
       return out.ok ? [] : [this.error(action === "seek_to" ? "seek_failed" : "volume_failed", out.message, msg.id)];
+    }
+    if (action === "buttons_share" || action === "button_unshare") {
+      // owners only: a guest must not slip a button named "Pause" that does something else onto
+      // the other phones
+      if (this.deps.role(from) === "guest") return [this.error("guest", "Only the TV owner's phones can share buttons.", msg.id)];
+      if (!this.buttons.allow(from)) return [this.error("rate_limited", "Slow down", msg.id, true)];
+      const started = performance.now();
+      let out: Outcome;
+      if (action === "button_unshare") {
+        const id = String(args["button_id"] ?? "");
+        if (!SHARED_ID.test(id)) return [this.error("bad_message", "A button id is needed", msg.id)];
+        out = await this.deps.shared.remove(id);
+      } else {
+        const drafts = parseDrafts(args["buttons"]);
+        if (!drafts) return [this.error("bad_message", "Those buttons can't be shared", msg.id)];
+        out = await this.deps.shared.share(drafts, from);
+      }
+      this.deps.publish(this.result(commandId, out, started));
+      return [];
     }
     if (action === "tab_activate" || action === "tab_close") {
       if (!this.sliders.allow(from)) return [this.error("rate_limited", "Slow down", msg.id, true)];

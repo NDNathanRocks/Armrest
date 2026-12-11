@@ -224,6 +224,30 @@ class WindowsMediaSessions:
     async def command(self, cmd: AppCommand) -> ActionResult:
         try:
             session = await self._session()
+        except Exception as exc:
+            log.warning("media session lookup failed", exc_info=True)
+            return ActionResult(False, "os", f"{type(exc).__name__}: {exc}", "no_media_app")
+        return await self._command(session, cmd)
+
+    async def browser_command(self, cmd: AppCommand) -> ActionResult:
+        """The command through Edge's own media session: what the keyboard's media keys do while
+        Edge plays (the site's next-track handler, in whichever tab holds the music)."""
+        try:
+            if self._manager is None:
+                self._manager = await self._manager_type.request_async()
+            edge = [
+                s
+                for s in self._manager.get_sessions()
+                if is_tv_browser(str(s.source_app_user_model_id))
+            ]
+            playing = [s for s in edge if int(s.get_playback_info().playback_status) == PLAYING]
+        except Exception as exc:
+            log.debug("Edge media session lookup failed", exc_info=True)
+            return ActionResult(False, "os", f"{type(exc).__name__}: {exc}", "no_media_app")
+        return await self._command((playing or edge or [None])[0], cmd)
+
+    async def _command(self, session: Any, cmd: AppCommand) -> ActionResult:
+        try:
             if session is None:
                 return ActionResult(False, "os", "No media app is open", "no_media_app")
             call = {

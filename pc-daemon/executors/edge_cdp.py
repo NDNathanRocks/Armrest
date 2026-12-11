@@ -54,6 +54,87 @@ JS_PICK_MEDIA = """const pickMedia = () => {
   return all.sort((a, b) => score(b) - score(a))[0] || null;
 };"""
 
+# Runs before the page's own scripts (the extension's document_start script in the page's world):
+# remembers the handlers a site gives the browser for its media keys, so "next" from the phone
+# does exactly what the keyboard's next-track key does. YouTube Music, Spotify, SoundCloud and
+# most players register them. The desktop app injects nothing into every page: when a tab has no
+# skip button it asks Edge's own media session instead (media_sessions.browser_command).
+MEDIA_ACTIONS_KEY = "armrest.mediaActions"
+JS_MEDIA_SESSION_HOOK = """() => {
+  const ms = navigator.mediaSession;
+  const key = Symbol.for('armrest.mediaActions');
+  if (!ms || window[key]) return;
+  const acts = {};
+  Object.defineProperty(window, key, { value: acts });
+  const set = ms.setActionHandler;
+  ms.setActionHandler = function (action, handler) {
+    acts[action] = typeof handler === 'function' ? handler : undefined;
+    return set.call(this, action, handler);
+  };
+}"""
+
+# Each site's own skip buttons; hidden or disabled ones are passed over (YouTube keeps a hidden
+# "previous" button, YouTube Music disables "next" during an ad).
+NEXT_BUTTONS = ", ".join(
+    [
+        "ytmusic-player-bar .next-button",
+        ".ytp-next-button",
+        "[data-testid='control-button-skip-forward']",
+        ".skipControl__next",
+        "button[data-uia='control-next']",
+    ]
+)
+PREV_BUTTONS = ", ".join(
+    [
+        "ytmusic-player-bar .previous-button",
+        ".ytp-prev-button",
+        "[data-testid='control-button-skip-back']",
+        ".skipControl__previous",
+    ]
+)
+
+# Next / previous track. The site's media-key handler first (when the hook above recorded it),
+# then its visible button, then any
+# visible button named "Next" / "Previous". "Previous" goes to the previous track, not back to
+# the start of this one (players do that past ~3 s, which reads as "nothing happened" from the
+# sofa). Returns true when something was pressed.
+JS_TRACK = (
+    "(dir) => {"
+    + JS_PICK_MEDIA
+    + """
+  const next = dir === 'next';
+  const usable = (e) => {
+    if (!e || e.disabled || e.hasAttribute('disabled') || e.getAttribute('aria-disabled') === 'true') return false;
+    const r = e.getBoundingClientRect();
+    if (r.width < 4 || r.height < 4) return false;
+    const s = getComputedStyle(e);
+    return s.visibility !== 'hidden' && s.display !== 'none' && Number(s.opacity) > 0.05;
+  };
+  if (!next) {
+    const m = pickMedia();
+    if (m && isFinite(m.duration) && m.currentTime > 3) { try { m.currentTime = 0; } catch (e) {} }
+  }
+  const acts = window[Symbol.for('armrest.mediaActions')];
+  const handler = acts && acts[next ? 'nexttrack' : 'previoustrack'];
+  if (typeof handler === 'function') {
+    try { handler({ action: next ? 'nexttrack' : 'previoustrack' }); return true; } catch (e) {}
+  }
+  let b = [...document.querySelectorAll(next ? """
+    + repr(NEXT_BUTTONS)
+    + " : "
+    + repr(PREV_BUTTONS)
+    + """)].find(usable);
+  if (!b) {
+    const name = next ? /^next( (track|song|episode|video))?( *\\(.*\\))?$/i : /^prev(ious)?( (track|song|episode|video))?( *\\(.*\\))?$/i;
+    b = [...document.querySelectorAll('button, [role="button"]')].find((e) =>
+      usable(e) && name.test((e.getAttribute('aria-label') || e.getAttribute('title') || '').trim()));
+  }
+  if (!b) return false;
+  (b.querySelector('button') || b).click();
+  return true;
+}"""
+)
+
 JS_SNAPSHOT = (
     "() => {"
     + JS_PICK_MEDIA
@@ -135,14 +216,8 @@ ALLOWLISTED_JS: dict[str, str] = {
       el.requestFullscreen();
       return true;
     }""",
-    "next": """() => {
-      const b = document.querySelector('.ytp-next-button, ytmusic-player-bar .next-button');
-      if (!b) return false; b.click(); return true;
-    }""",
-    "prev": """() => {
-      const b = document.querySelector('.ytp-prev-button, ytmusic-player-bar .previous-button');
-      if (!b) return false; b.click(); return true;
-    }""",
+    "next": f"() => ({JS_TRACK})('next')",
+    "prev": f"() => ({JS_TRACK})('prev')",
 }
 
 

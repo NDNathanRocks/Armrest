@@ -23,7 +23,9 @@ export interface Env {
   page<K extends keyof Lib>(...call: Extract<LibCall, [K, ...unknown[]]>): Promise<LibResult<K>>;
   pageAny<K extends keyof Lib>(useful: (r: LibResult<K>) => boolean, ...call: Extract<LibCall, [K, ...unknown[]]>): Promise<LibResult<K> | null>;
   netflixSeek(a: { to?: number; by?: number }): Promise<boolean>;
-  tab(): Promise<TabInfo | null>;
+  /** Next / previous track: the site's media-key handler, else its skip button. */
+  track(dir: "next" | "prev"): Promise<boolean>;
+  tab():Promise<TabInfo | null>;
   open(url: string, opts?: { newTab?: boolean }): Promise<void>;
   nav(action: NavAction): Promise<boolean>;
   windowFullscreen(on: boolean): Promise<void>;
@@ -209,8 +211,7 @@ export class Executor {
       }
       case "next":
       case "prev": {
-        const hit = await this.env.pageAny((x) => x === true, key === "next" ? "next" : "prev");
-        if (hit) return done(key === "next" ? "Next" : "Previous");
+        if (await this.env.track(key)) return done(key === "next" ? "Next" : "Previous");
         return key === "prev" ? this.seek({ to: 0 }, "Back to the start") : fail("This page has no next button Armrest can press.");
       }
       case "vol_up":

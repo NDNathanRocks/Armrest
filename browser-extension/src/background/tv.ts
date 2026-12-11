@@ -4,7 +4,7 @@
  */
 import type { Lib, LibCall, LibResult } from "../site/lib";
 import { LIB_VERSION } from "../site/lib";
-import { netflixSeek as netflixSeekInPage } from "../site/snippets.gen.js";
+import { allow_next as allowNext, allow_prev as allowPrev, netflixSeek as netflixSeekInPage } from "../site/snippets.gen.js";
 
 export class NoPageError extends Error {
   constructor(public readonly reason: "no_tab" | "no_access" | "restricted") {
@@ -101,6 +101,33 @@ export async function callAnyFrame<K extends keyof Lib>(
   results.sort((a, b) => (a.frameId === 0 ? -1 : b.frameId === 0 ? 1 : 0));
   for (const r of results) if (r.result !== null && r.result !== undefined && useful(r.result as LibResult<K>)) return r.result as LibResult<K>;
   return null;
+}
+
+/**
+ * Next / previous track, in the page's own world: that is where the site's media-key handlers
+ * (remembered by media-hook.js) live. The top frame first; an embedded player's frame only when
+ * the top frame had nothing to press, so one tap never skips twice.
+ */
+export async function track(dir: "next" | "prev"): Promise<boolean> {
+  const tab = await targetTab();
+  const func = dir === "next" ? allowNext : allowPrev;
+  const [top] = await chrome.scripting.executeScript({ target: { tabId: tab.id! }, world: "MAIN", func });
+  if (top?.result === true) return true;
+  const all = await chrome.scripting.executeScript({ target: { tabId: tab.id!, allFrames: true }, world: "MAIN", func });
+  return all.some((r) => r.frameId !== 0 && r.result === true);
+}
+
+const MEDIA_HOOK_ID = "armrest-media-hook";
+
+/** Every page, from its first script on, remembers the handlers it gives its media keys (see
+ * mediaSessionHook). Needs page access; registering twice is harmless. */
+export async function registerMediaHook(): Promise<void> {
+  if (!(await hasPageAccess())) return;
+  const known = await chrome.scripting.getRegisteredContentScripts({ ids: [MEDIA_HOOK_ID] });
+  if (known.length) return;
+  await chrome.scripting.registerContentScripts([
+    { id: MEDIA_HOOK_ID, matches: ["<all_urls>"], js: ["media-hook.js"], runAt: "document_start", allFrames: true, world: "MAIN", persistAcrossSessions: true },
+  ]);
 }
 
 /** Netflix's own player API lives in the page's world, not ours. */

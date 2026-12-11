@@ -116,6 +116,7 @@ function deps(over: Partial<ServiceDeps> = {}) {
     input: { enabled: async () => true, pointer: vi.fn(async () => undefined), key: vi.fn(async () => true), text: vi.fn(async () => undefined) },
     slider: vi.fn(async () => ({ ok: true, message: "" })),
     tab: vi.fn(async () => ({ ok: true, message: "" })),
+    shared: { share: vi.fn(async () => ({ ok: true, message: "Shared 1 button with every phone here" })), remove: vi.fn(async () => ({ ok: true, message: "Removed from this TV" })) },
     snapshot: () => ({ rev: 3 }),
     publish: (m) => published.push(m),
     ...over,
@@ -147,6 +148,23 @@ describe("answering phones", () => {
     expect(d.tab).toHaveBeenLastCalledWith("tab_close", 7);
     const bad = await s.handle(button("tab_activate", { tab_id: "javascript:x" }), "dev-1");
     expect(bad[0]!.payload).toMatchObject({ code: "bad_message" });
+  });
+
+  it("shares buttons with the TV's gallery for owners only", async () => {
+    const { d, published } = deps();
+    const s = new AgentService(d);
+    const buttons = JSON.stringify([{ label: "Reopen", kind: "key", key: "t", mods: ["ctrl", "shift"] }]);
+    expect(await s.handle(button("buttons_share", { buttons }), "dev-1")).toEqual([]);
+    expect(d.shared.share).toHaveBeenCalledWith([{ label: "Reopen", kind: "key", key: "t", mods: ["ctrl", "shift"] }], "dev-1");
+    expect(published.at(-1)!.payload).toMatchObject({ ok: true });
+    await s.handle(button("button_unshare", { button_id: "sb_ab12cd" }), "dev-1");
+    expect(d.shared.remove).toHaveBeenCalledWith("sb_ab12cd");
+    // a guest can't slip a button onto the others' phones, or take one away
+    expect((await s.handle(button("buttons_share", { buttons }), "guest"))[0]!.payload).toMatchObject({ code: "guest" });
+    expect((await s.handle(button("button_unshare", { button_id: "sb_ab12cd" }), "guest"))[0]!.payload).toMatchObject({ code: "guest" });
+    const bad = await s.handle(button("buttons_share", { buttons: "[{\"kind\":\"key\",\"key\":\"win\"}]" }), "dev-1");
+    expect(bad[0]!.payload).toMatchObject({ code: "bad_message" });
+    expect(d.shared.share).toHaveBeenCalledTimes(1);
   });
 
   it("says plainly when a phrase needs the desktop app", async () => {
@@ -223,6 +241,7 @@ function fakeEnv(over: Partial<Env> = {}): Env & { opened: string[] } {
       return null;
     }) as unknown as Env["pageAny"],
     netflixSeek: vi.fn(async () => true),
+    track: vi.fn(async () => true),
     tab: async () => ({ id: 1, url: "https://www.youtube.com/watch?v=x", title: "Lofi" }),
     open: vi.fn(async (url: string) => {
       opened.push(url);

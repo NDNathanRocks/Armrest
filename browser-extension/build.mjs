@@ -55,6 +55,8 @@ const builds = [
   { ...common, entryPoints: { background: "src/background/index.ts" }, format: "esm", outdir: dist },
   // injected into the TV's tab on demand; also the desktop app's page snippets (snippets.gen.js)
   { ...common, entryPoints: { site: "src/site/inject.ts" }, format: "iife", outdir: dist },
+  // the page's own world, before its scripts: remembers its media-key handlers (next / previous)
+  { ...common, entryPoints: { "media-hook": "src/site/mediaHook.ts" }, format: "iife", outdir: dist },
   {
     ...common,
     entryPoints: { setup: "src/pages/setup.tsx", popup: "src/pages/popup.tsx", tv: "src/pages/tv.tsx" },

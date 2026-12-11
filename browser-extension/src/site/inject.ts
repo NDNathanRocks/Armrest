@@ -198,8 +198,6 @@ const lib: Lib = {
     return { ok: true, playing: !m.paused };
   },
 
-  next: () => S.allow_next(),
-  prev: () => S.allow_prev(),
   skipAd: () => S.allow_skip_ad(),
   seek: (a) => S.seek(a),
   speed: (a) => S.speed(a),

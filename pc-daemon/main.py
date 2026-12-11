@@ -62,6 +62,7 @@ from platform_layer import platform_media_apps, platform_os
 from roles import RoleStore
 from room import RoomStore
 from service import CommandService
+from shared_buttons import SharedButtonStore
 from stt_engine import STTEngine, build_stt_engine
 from telemetry import Telemetry
 from timers import TimerService
@@ -303,6 +304,9 @@ def build_runtime(settings: Settings, *, dry_run: bool) -> Runtime:
     service_ref.append(service)
     if not dry_run:
         service.roles = RoleStore(settings.room_file.parent / "roles.json")
+        service.use_shared_buttons(
+            SharedButtonStore(settings.room_file.parent / "shared_buttons.json")
+        )
     deps.is_guest = lambda device_id: service.roles.role(device_id) == "guest"
     service.state.update(voice=deps.voice.state, browser=prefs.state, bookmarks=bookmarks.items())
     return Runtime(service, telemetry, watchdog, room_id, room_store, bus, deps, stt)

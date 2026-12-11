@@ -39,7 +39,9 @@ def test_phone_screenshots(phone: Callable[..., Page], daemon: Daemon, name: str
     page.screenshot(path=str(OUT / f"phone-remote-{name}.png"))
     page.get_by_role("tab", name="Browse").click()
     page.get_by_role("list", name="Open tabs").wait_for()
-    page.get_by_text("Playing lofi hip hop radio").last.wait_for(state="hidden", timeout=15_000)  # the toast
+    page.get_by_text("Playing lofi hip hop radio").last.wait_for(
+        state="hidden", timeout=15_000
+    )  # the toast
     page.wait_for_timeout(600)
     page.screenshot(path=str(OUT / f"phone-browse-{name}.png"))
     page.get_by_role("tab", name="Remote").click()

@@ -1,4 +1,5 @@
 import { LICENCES_URL, PRIVACY_URL, SUPPORT_URL, TERMS_URL } from "../brand";
+import { useScrollLock } from "../hooks/useScrollLock";
 import type { Abilities, Capability } from "../utils/capabilities";
 import { GetTheApp } from "./GetTheApp";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
@@ -242,6 +243,7 @@ export function SettingsSheet({
   onLog,
   logProblem = false,
 }: Props) {
+  useScrollLock();
   const has = (cap: Capability) => abilities?.has(cap) ?? true;
   const agentLabel = abilities?.name || "PC app";
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -269,8 +271,8 @@ export function SettingsSheet({
 
   return (
     <div role="dialog" aria-modal="true" aria-label="Settings" className="fade fixed inset-0 z-50 flex flex-col justify-end bg-black/60">
-      <button type="button" aria-label="Close settings" tabIndex={-1} className="flex-1 cursor-default" onClick={onClose} />
-      <div className="sheet mx-auto max-h-[88%] w-full max-w-md overflow-y-auto rounded-t-3xl bg-canvas px-4 pb-[calc(env(safe-area-inset-bottom)+1.25rem)] pt-3 ring-1 ring-line">
+      <button type="button" aria-label="Close settings" tabIndex={-1} className="flex-1 cursor-default touch-none" onClick={onClose} />
+      <div className="sheet mx-auto max-h-[88%] w-full max-w-md overflow-y-auto overscroll-contain rounded-t-3xl bg-canvas px-4 pb-[calc(env(safe-area-inset-bottom)+1.25rem)] pt-3 ring-1 ring-line">
         <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-line" aria-hidden />
         <header className="mb-4 flex items-center gap-2">
           <h2 className="flex-1 text-lg font-semibold">Settings</h2>

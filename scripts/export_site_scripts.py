@@ -35,6 +35,7 @@ FUNCTIONS = {
     "netflixSeek": edge_cdp.JS_NETFLIX_SEEK,
     "speed": edge_cdp.JS_SPEED,
     "exitFullscreen": edge_cdp.JS_EXIT_FULLSCREEN,
+    "mediaSessionHook": edge_cdp.JS_MEDIA_SESSION_HOOK,
     **{f"allow_{name}": src for name, src in edge_cdp.ALLOWLISTED_JS.items()},
 }
 STRINGS = {
