@@ -81,6 +81,101 @@ function fillStyle(): void {
   document.documentElement.appendChild(style);
 }
 
+
+// ------------------------------------------------------------------ input without the debugger
+// Chrome will not let an extension attach its debugger to a tab holding another extension's
+// frame (password managers and the like add one to most pages). Then the phone's touchpad and
+// keyboard arrive here as page events: not "trusted", but they click links and buttons, type
+// into boxes (through the editing commands, which sites see as real typing) and scroll.
+
+/** The element under a point, through open shadow roots. */
+function elementAt(x: number, y: number): Element | null {
+  let el = document.elementFromPoint(x, y);
+  while (el?.shadowRoot) {
+    const inner = el.shadowRoot.elementFromPoint(x, y);
+    if (!inner || inner === el) break;
+    el = inner;
+  }
+  return el;
+}
+
+/** The focused element, through open shadow roots. */
+function focused(): Element | null {
+  let el = document.activeElement;
+  while (el?.shadowRoot?.activeElement) el = el.shadowRoot.activeElement;
+  return el;
+}
+
+const TEXT_TYPES = new Set(["text", "search", "email", "url", "tel", "password", "number", ""]);
+function editable(el: Element | null): el is HTMLInputElement | HTMLTextAreaElement | HTMLElement {
+  if (el instanceof HTMLTextAreaElement) return !el.disabled && !el.readOnly;
+  if (el instanceof HTMLInputElement) return !el.disabled && !el.readOnly && TEXT_TYPES.has(el.type);
+  return el instanceof HTMLElement && el.isContentEditable;
+}
+
+/** Type into the focused box as the browser's own editing would (input events, undo). */
+function insert(text: string): boolean {
+  const el = focused();
+  if (!editable(el)) return false;
+  // execCommand is old but still the one way to type as the user would (input events, undo)
+  if (document.execCommand("insertText", false, text)) return true;
+  if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) {
+    const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+    const start = el.selectionStart ?? el.value.length;
+    const end = el.selectionEnd ?? el.value.length;
+    Object.getOwnPropertyDescriptor(proto, "value")?.set?.call(el, el.value.slice(0, start) + text + el.value.slice(end));
+    el.setSelectionRange?.(start + text.length, start + text.length);
+    el.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertText", data: text }));
+    return true;
+  }
+  return false;
+}
+
+const KEY_INFO: Record<string, [key: string, code: string, keyCode: number]> = {
+  enter: ["Enter", "Enter", 13],
+  backspace: ["Backspace", "Backspace", 8],
+  delete: ["Delete", "Delete", 46],
+  tab: ["Tab", "Tab", 9],
+  esc: ["Escape", "Escape", 27],
+  space: [" ", "Space", 32],
+  left: ["ArrowLeft", "ArrowLeft", 37],
+  up: ["ArrowUp", "ArrowUp", 38],
+  right: ["ArrowRight", "ArrowRight", 39],
+  down: ["ArrowDown", "ArrowDown", 40],
+  home: ["Home", "Home", 36],
+  end: ["End", "End", 35],
+  pageup: ["PageUp", "PageUp", 33],
+  pagedown: ["PageDown", "PageDown", 34],
+};
+function keyInfo(name: string, shift: boolean): [string, string, number] {
+  const known = KEY_INFO[name];
+  if (known) return known;
+  const f = /^f([1-9]|1[0-2])$/.exec(name);
+  if (f) return [`F${f[1]}`, `F${f[1]}`, 111 + Number(f[1])];
+  if (/^[a-z]$/.test(name)) return [shift ? name.toUpperCase() : name, `Key${name.toUpperCase()}`, name.toUpperCase().charCodeAt(0)];
+  if (/^[0-9]$/.test(name)) return [name, `Digit${name}`, name.charCodeAt(0)];
+  return [name, "", 0];
+}
+
+function focusables(): HTMLElement[] {
+  const sel = "a[href],button,input,select,textarea,[tabindex],[contenteditable=true]";
+  return [...document.querySelectorAll<HTMLElement>(sel)].filter(
+    (el) => el.tabIndex >= 0 && !(el as HTMLButtonElement).disabled && visible(el),
+  );
+}
+
+/** Keydown on the focused element; true when the page did not cancel it. */
+function keyEvent(type: "keydown" | "keyup", name: string, mods: string[]): boolean {
+  const [key, code, keyCode] = keyInfo(name, mods.includes("shift"));
+  const target = focused() ?? document.body;
+  return target.dispatchEvent(
+    new KeyboardEvent(type, {
+      key, code, keyCode, which: keyCode, bubbles: true, cancelable: true, composed: true,
+      ctrlKey: mods.includes("ctrl"), altKey: mods.includes("alt"), shiftKey: mods.includes("shift"),
+    } as KeyboardEventInit),
+  );
+}
+
 const lib: Lib = {
   version: LIB_VERSION,
 
@@ -231,6 +326,76 @@ const lib: Lib = {
     el.style.opacity = "1";
     clearTimeout(hideTimer);
     hideTimer = setTimeout(() => (el.style.opacity = "0"), 4000);
+    return true;
+  },
+
+  synthClick(x, y, button, count) {
+    const el = elementAt(x, y);
+    if (!(el instanceof HTMLElement || el instanceof SVGElement)) return false;
+    const which = { left: 0, middle: 1, right: 2 }[button];
+    const init = { bubbles: true, cancelable: true, composed: true, clientX: x, clientY: y, button: which, buttons: 1 << which, view: window };
+    el.dispatchEvent(new PointerEvent("pointerdown", { ...init, pointerType: "mouse", isPrimary: true }));
+    el.dispatchEvent(new MouseEvent("mousedown", init));
+    const target = el.closest<HTMLElement>("a[href],button,input,select,textarea,label,[tabindex],[contenteditable=true]") ?? (el instanceof HTMLElement ? el : null);
+    target?.focus({ preventScroll: true });
+    el.dispatchEvent(new PointerEvent("pointerup", { ...init, buttons: 0, pointerType: "mouse", isPrimary: true }));
+    el.dispatchEvent(new MouseEvent("mouseup", { ...init, buttons: 0 }));
+    if (button === "right") return el.dispatchEvent(new MouseEvent("contextmenu", { ...init, buttons: 0 })) || true;
+    if (button === "middle") return el.dispatchEvent(new MouseEvent("auxclick", { ...init, buttons: 0 })) || true;
+    // click() runs the browser's own activation: links open, buttons press, boxes check
+    if (el instanceof HTMLElement) el.click();
+    else el.dispatchEvent(new MouseEvent("click", { ...init, buttons: 0 }));
+    if (count > 1) el.dispatchEvent(new MouseEvent("dblclick", { ...init, buttons: 0, detail: 2 }));
+    return true;
+  },
+
+  synthScroll(x, y, dy) {
+    for (let el = elementAt(x, y); el && el !== document.documentElement; el = el.parentElement) {
+      const style = getComputedStyle(el);
+      if (/(auto|scroll)/.test(style.overflowY) && el.scrollHeight > el.clientHeight) {
+        el.scrollBy({ top: dy });
+        return true;
+      }
+    }
+    window.scrollBy({ top: dy });
+    return true;
+  },
+
+  synthText(text) {
+    return insert(text);
+  },
+
+  synthKey(name, mods) {
+    const el = focused();
+    const plain = !mods.includes("ctrl") && !mods.includes("alt");
+    if (!keyEvent("keydown", name, mods)) {
+      keyEvent("keyup", name, mods);
+      return true; // the page handled it (a player's shortcut, a menu)
+    }
+    if (plain && editable(el)) {
+      // what the key does in a box
+      if (name === "backspace") document.execCommand("delete");
+      else if (name === "delete") document.execCommand("forwardDelete");
+      else if (name === "space") insert(" ");
+      else if (name.length === 1) insert(mods.includes("shift") ? name.toUpperCase() : name);
+      else if (name === "enter") {
+        if (el instanceof HTMLInputElement) el.form?.requestSubmit();
+        else document.execCommand("insertLineBreak");
+      }
+    } else if (plain && name === "enter" && el instanceof HTMLElement && el !== document.body) {
+      el.click();
+    } else if (plain && name === "space" && (el instanceof HTMLButtonElement || el?.getAttribute("role") === "button")) {
+      (el as HTMLElement).click();
+    } else if (name === "tab") {
+      const all = focusables();
+      const at = el instanceof HTMLElement ? all.indexOf(el) : -1;
+      const next = all[(at + (mods.includes("shift") ? -1 : 1) + all.length) % all.length];
+      next?.focus();
+    } else if (plain && ["up", "down", "pageup", "pagedown", "home", "end"].includes(name)) {
+      const step = { up: -60, down: 60, pageup: -innerHeight * 0.85, pagedown: innerHeight * 0.85, home: -1e9, end: 1e9 }[name] ?? 0;
+      window.scrollBy({ top: step });
+    }
+    keyEvent("keyup", name, mods);
     return true;
   },
 };

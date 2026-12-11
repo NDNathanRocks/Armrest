@@ -2,7 +2,7 @@
 import type { Item, Snapshot } from "./snippets.gen.js";
 
 /** Bumped when the library changes, so a tab holding an older copy gets the new one. */
-export const LIB_VERSION = 1;
+export const LIB_VERSION = 2;
 
 export interface PageSnapshot extends Snapshot {
   volume: number | null;
@@ -30,6 +30,11 @@ export interface Lib {
   exitFullscreen(): boolean;
   viewport(): { w: number; h: number };
   showCursor(x: number, y: number): boolean;
+  /** Typing and clicks without the debugger (a tab Chrome will not let it attach to). */
+  synthClick(x: number, y: number, button: "left" | "right" | "middle", count: number): boolean;
+  synthScroll(x: number, y: number, dy: number): boolean;
+  synthText(text: string): boolean;
+  synthKey(name: string, mods: string[]): boolean;
 }
 
 export type LibCall = {

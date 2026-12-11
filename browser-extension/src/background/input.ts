@@ -68,45 +68,71 @@ export function describeKey(name: string, shift: boolean): NamedKey & { text?: s
 const MOD_BITS: Record<string, number> = { alt: 1, ctrl: 2, shift: 8 };
 const modifiers = (mods: readonly string[]): number => mods.reduce((n, m) => n | (MOD_BITS[m] ?? 0), 0);
 
+/** Chrome's refusals to attach (another extension's frame in the tab, a protected page). */
+const REFUSED = /Cannot access|Cannot attach|different extension|not allowed|Detached while handling/i;
+
 export class PageInput {
   private attached: number | null = null;
+  /** A tab Chrome would not let the debugger into: input goes through the page script there. */
+  private scripted: number | null = null;
   private idle: ReturnType<typeof setTimeout> | null = null;
   private x = 0;
   private y = 0;
   private dragging = false;
   private listening = false;
 
-  // chrome.debugger exists only once "Typing and clicks" is allowed (an optional permission), so
-  // nothing here may touch it when the service worker loads: that would stop it starting at all.
   private listen(): void {
-    if (this.listening) return;
+    if (this.listening || !chrome.debugger) return;
     this.listening = true;
     chrome.debugger.onDetach.addListener((source) => {
       if (source.tabId === this.attached) this.attached = null; // the person cancelled the bar, or the tab closed
     });
   }
 
-  private async target(): Promise<number> {
+  /** The TV's tab, with the debugger attached if Chrome allows it; else the page-script way. */
+  private async target(): Promise<{ tabId: number; trusted: boolean }> {
     if (!(await inputAllowed())) throw new Error("input_off");
     const tab = await tvTab();
     if (!tab?.id) throw new Error("no_tab");
-    if (this.attached !== tab.id) {
+    if (this.attached !== tab.id && this.scripted !== tab.id) {
       await this.detach();
       this.listen();
-      await chrome.debugger.attach({ tabId: tab.id }, PROTOCOL);
-      this.attached = tab.id;
+      try {
+        await chrome.debugger.attach({ tabId: tab.id }, PROTOCOL);
+        this.attached = tab.id;
+      } catch (err) {
+        if (!REFUSED.test(String((err as Error)?.message ?? err))) throw err;
+        this.scripted = tab.id;
+      }
       const vp = await call("viewport");
       this.x = Math.round(vp.w / 2);
       this.y = Math.round(vp.h / 2);
     }
     if (this.idle) clearTimeout(this.idle);
     this.idle = setTimeout(() => void this.detach(), IDLE_DETACH_MS);
-    return tab.id;
+    return { tabId: tab.id, trusted: this.attached === tab.id };
+  }
+
+  /** Run with the debugger; if Chrome takes it away mid-way, carry on through the page script. */
+  private async either(trusted: () => Promise<unknown>, scripted: () => Promise<unknown>): Promise<void> {
+    const { tabId, trusted: ok } = await this.target();
+    if (ok) {
+      try {
+        await trusted();
+        return;
+      } catch (err) {
+        if (!REFUSED.test(String((err as Error)?.message ?? err))) throw err;
+        await this.detach();
+        this.scripted = tabId;
+      }
+    }
+    await scripted();
   }
 
   async detach(): Promise<void> {
     if (this.idle) clearTimeout(this.idle);
     this.idle = null;
+    this.scripted = null;
     const tabId = this.attached;
     this.attached = null;
     if (tabId !== null && chrome.debugger) await chrome.debugger.detach({ tabId }).catch(() => undefined);
@@ -121,38 +147,60 @@ export class PageInput {
   }
 
   async pointer(p: { dx?: number; dy?: number; scroll?: number; action?: string | null }): Promise<void> {
-    const tabId = await this.target();
+    const { tabId } = await this.target();
     if (p.dx || p.dy) {
       const vp = await call("viewport");
       this.x = Math.max(0, Math.min(vp.w - 1, this.x + (p.dx ?? 0)));
       this.y = Math.max(0, Math.min(vp.h - 1, this.y + (p.dy ?? 0)));
-      await this.mouse(tabId, "mouseMoved", this.dragging ? { button: "left", buttons: 1 } : {});
+      await this.either(
+        () => this.mouse(tabId, "mouseMoved", this.dragging ? { button: "left", buttons: 1 } : {}),
+        async () => undefined, // the drawn cursor is all a page script can move
+      );
       await call("showCursor", this.x, this.y);
     }
-    if (p.scroll) await this.mouse(tabId, "mouseWheel", { deltaX: 0, deltaY: p.scroll * 100 });
+    if (p.scroll) {
+      const dy = p.scroll * 100;
+      await this.either(
+        () => this.mouse(tabId, "mouseWheel", { deltaX: 0, deltaY: dy }),
+        () => call("synthScroll", this.x, this.y, dy),
+      );
+    }
     switch (p.action) {
       case "click":
       case "right_click":
       case "middle_click": {
         const button = p.action === "click" ? "left" : p.action === "right_click" ? "right" : "middle";
-        await this.mouse(tabId, "mousePressed", { button, clickCount: 1 });
-        await this.mouse(tabId, "mouseReleased", { button, clickCount: 1 });
+        await this.either(
+          async () => {
+            await this.mouse(tabId, "mousePressed", { button, clickCount: 1 });
+            await this.mouse(tabId, "mouseReleased", { button, clickCount: 1 });
+          },
+          () => call("synthClick", this.x, this.y, button, 1),
+        );
         await call("showCursor", this.x, this.y);
         break;
       }
       case "double_click":
-        for (const clickCount of [1, 2]) {
-          await this.mouse(tabId, "mousePressed", { button: "left", clickCount });
-          await this.mouse(tabId, "mouseReleased", { button: "left", clickCount });
-        }
+        await this.either(
+          async () => {
+            for (const clickCount of [1, 2]) {
+              await this.mouse(tabId, "mousePressed", { button: "left", clickCount });
+              await this.mouse(tabId, "mouseReleased", { button: "left", clickCount });
+            }
+          },
+          () => call("synthClick", this.x, this.y, "left", 2),
+        );
         break;
       case "drag_start":
         this.dragging = true;
-        await this.mouse(tabId, "mousePressed", { button: "left", clickCount: 1 });
+        await this.either(() => this.mouse(tabId, "mousePressed", { button: "left", clickCount: 1 }), async () => undefined);
         break;
       case "drag_end":
         this.dragging = false;
-        await this.mouse(tabId, "mouseReleased", { button: "left", clickCount: 1 });
+        await this.either(
+          () => this.mouse(tabId, "mouseReleased", { button: "left", clickCount: 1 }),
+          () => call("synthClick", this.x, this.y, "left", 1), // a page script can't drag: a tap where it ended
+        );
         break;
       default:
         break;
@@ -162,24 +210,36 @@ export class PageInput {
   /** One key or chord; refused chords (contracts' pattern, policy) never reach the page. */
   async key(name: string, mods: readonly string[]): Promise<boolean> {
     if (!keyComboAllowed(name, mods)) return false;
-    const tabId = await this.target();
+    const { tabId } = await this.target();
     const k = describeKey(name, mods.includes("shift"));
     const bits = modifiers(mods);
     const base = { key: k.key, code: k.code, windowsVirtualKeyCode: k.vk, nativeVirtualKeyCode: k.vk, modifiers: bits };
     // text only for plain typing: a chord (Ctrl+T) must not also type a "t"
     const text = k.text && !(bits & 3) ? { text: k.text, unmodifiedText: k.text } : {};
-    await this.send(tabId, "Input.dispatchKeyEvent", { type: text.text ? "keyDown" : "rawKeyDown", ...base, ...text });
-    await this.send(tabId, "Input.dispatchKeyEvent", { type: "keyUp", ...base });
+    await this.either(
+      async () => {
+        await this.send(tabId, "Input.dispatchKeyEvent", { type: text.text ? "keyDown" : "rawKeyDown", ...base, ...text });
+        await this.send(tabId, "Input.dispatchKeyEvent", { type: "keyUp", ...base });
+      },
+      () => call("synthKey", name, [...mods]),
+    );
     return true;
   }
 
   async text(raw: string): Promise<void> {
     const text = sanitizeTypedText(raw);
     if (!text) return;
-    const tabId = await this.target();
+    const { tabId } = await this.target();
     const lines = text.split("\n");
     for (const [i, line] of lines.entries()) {
-      if (line) await this.send(tabId, "Input.insertText", { text: line });
+      if (line) {
+        await this.either(
+          () => this.send(tabId, "Input.insertText", { text: line }),
+          async () => {
+            if (!(await call("synthText", line))) throw new Error("no_box");
+          },
+        );
+      }
       if (i < lines.length - 1) await this.key("enter", []);
     }
   }

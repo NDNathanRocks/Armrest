@@ -207,7 +207,8 @@ function Setup() {
           <p id={inputNote} className="flex-1">
             Lets your phone&apos;s touchpad and keyboard work inside the TV&apos;s tab: sign in, type a search, click anything. While you use them,{" "}
             {browser} shows a bar saying Armrest &quot;started debugging this browser&quot;: that is this feature, and it goes away a minute after you
-            stop. Armrest only sends taps and keys; it never reads the page.
+            stop. On a page where another extension has added something of its own, {browser} doesn&apos;t allow that, so Armrest taps and types
+            through its page helper instead (no bar). Armrest only sends taps and keys; it never reads the page.
           </p>
           <Switch
             label="Typing and clicks"

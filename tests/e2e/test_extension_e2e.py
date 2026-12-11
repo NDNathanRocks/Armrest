@@ -302,13 +302,52 @@ def test_the_phone_plays_and_pauses_a_video_in_the_tv_tab(
             ctx.close()
 
 
-def test_typing_and_clicks_turns_on_in_setup_and_types_into_the_tv_tab(
-    relay: LocalRelay, granted: Path, site: str, tmp_path: Path
+def other_extension(folder: Path) -> Path:
+    """An extension that puts its own frame into every page, as password managers do. Chrome
+    then refuses to attach Armrest's debugger to the tab."""
+    folder.mkdir()
+    (folder / "manifest.json").write_text(
+        json.dumps(
+            {
+                "manifest_version": 3,
+                "name": "Other",
+                "version": "1",
+                "content_scripts": [{"matches": ["<all_urls>"], "js": ["cs.js"]}],
+                "web_accessible_resources": [{"resources": ["f.html"], "matches": ["<all_urls>"]}],
+            }
+        ),
+        encoding="utf-8",
+    )
+    (folder / "cs.js").write_text(
+        "const f = document.createElement('iframe'); f.src = chrome.runtime.getURL('f.html');"
+        " f.style.cssText = 'width:4px;height:4px'; document.documentElement.appendChild(f);",
+        encoding="utf-8",
+    )
+    (folder / "f.html").write_text("<p>other</p>", encoding="utf-8")
+    return folder
+
+
+@pytest.mark.parametrize("with_other_extension", [False, True], ids=["debugger", "page-script"])
+def test_typing_and_clicks_turns_on_in_setup_and_drives_the_tv_tab(
+    relay: LocalRelay, granted: Path, site: str, tmp_path: Path, with_other_extension: bool
 ) -> None:
-    """Chrome refuses "debugger" as an optional permission, so the switch is a setting: turning
-    it on must work with one click, and the phone's keyboard then types into the TV's page."""
+    """Chrome refuses "debugger" as an optional permission, so the switch is a setting: one click
+    turns it on. Then the phone types, deletes, scrolls and taps in the TV's page: through the
+    debugger, or (another extension's frame in the page) through Armrest's page script."""
+    exts = [str(granted)]
+    if with_other_extension:
+        exts.append(str(other_extension(tmp_path / "other")))
     with sync_playwright() as p:
-        ctx = launch(p, granted, tmp_path / "profile")
+        ctx = p.chromium.launch_persistent_context(
+            str(tmp_path / "profile"),
+            channel="chromium",
+            headless=True,
+            viewport={"width": 1280, "height": 720},
+            args=[
+                f"--disable-extensions-except={','.join(exts)}",
+                f"--load-extension={','.join(exts)}",
+            ],
+        )
         try:
             ident = identity(ctx)
             room = ident["roomId"]
@@ -326,8 +365,14 @@ def test_typing_and_clicks_turns_on_in_setup_and_types_into_the_tv_tab(
             tv = ctx.pages[0] if ctx.pages else ctx.new_page()
             tv.goto(site)
             tv.evaluate(
-                "() => { const i = document.createElement('input'); i.id = 'box';"
-                " document.body.prepend(i); i.focus(); }"
+                """() => {
+                  const i = document.createElement('input'); i.id = 'box';
+                  document.body.prepend(i); i.focus();
+                  const b = document.createElement('button'); b.id = 'b'; b.textContent = 'Tap me';
+                  b.style.cssText = 'position:fixed;left:540px;top:310px;width:200px;height:100px';
+                  b.onclick = () => (b.dataset.tapped = '1'); document.body.append(b);
+                  document.body.style.height = '4000px';
+                }"""
             )
             tv.bring_to_front()
 
@@ -339,11 +384,23 @@ def test_typing_and_clicks_turns_on_in_setup_and_types_into_the_tv_tab(
                         agent = msg["payload"].get("agent") or {}
                         if "page_keyboard" in agent.get("capabilities", []):
                             break
-                await phone.send(frame("input.text", {"text": "hello"}, room))
-                await asyncio.sleep(1.5)
+                for type_, payload in [
+                    ("input.text", {"text": "hello"}),
+                    ("input.key", {"key": "backspace", "mods": []}),
+                    ("input.pointer", {"scroll": 3}),
+                    ("input.pointer", {"action": "click"}),  # the cursor starts mid-screen
+                ]:
+                    await phone.send(frame(type_, payload, room))
+                    try:  # no news is good news: a failure comes back as an error
+                        err = await receive(phone, "error", 1.5)
+                        raise AssertionError(f"{type_}: {err['payload']}")
+                    except TimeoutError:
+                        pass
                 await phone.close()
 
             run_async(phone_side())
-            tv.wait_for_function("() => document.getElementById('box').value === 'hello'")
+            tv.wait_for_function("() => document.getElementById('box').value === 'hell'")
+            tv.wait_for_function("() => scrollY > 0")
+            tv.wait_for_function("() => document.getElementById('b').dataset.tapped === '1'")
         finally:
             ctx.close()
