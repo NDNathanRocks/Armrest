@@ -24,7 +24,7 @@ from common import auth
 from common.ddb import Store
 from common.models import HEX64_RE, ROOM_ID_RE
 from common.presence import broadcast_presence
-from common.runtime import get_gateway, get_store
+from common.runtime import get_gateway, get_store, prewarm
 
 log = logging.getLogger(__name__)
 
@@ -163,3 +163,6 @@ def _connect_with_code(
         return _reject(403, "unknown or expired code")
     store.put_connection(connection_id, room_id, "phone", None, authed=False, pair_code_hash=hashed)
     return {"statusCode": 200}
+
+
+prewarm()

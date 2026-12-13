@@ -26,7 +26,7 @@ from common.models import (
     stamp_sender,
 )
 from common.presence import broadcast_presence, presence_message
-from common.runtime import get_gateway, get_store
+from common.runtime import get_gateway, get_store, prewarm
 
 log = logging.getLogger(__name__)
 
@@ -381,3 +381,6 @@ def _count_result(store: Store, payload: dict[str, Any]) -> None:
     if isinstance(tier, str) and tier in ("dom", "js", "vision", "os"):
         counts[f"tier_{tier}"] = 1
     store.usage.add(counts)
+
+
+prewarm()

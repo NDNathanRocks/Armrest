@@ -6,7 +6,7 @@ import logging
 from typing import Any
 
 from common.presence import broadcast_presence
-from common.runtime import get_gateway, get_store
+from common.runtime import get_gateway, get_store, prewarm
 
 log = logging.getLogger(__name__)
 
@@ -25,3 +25,6 @@ def handler(event: dict[str, Any], context: Any = None) -> dict[str, Any]:
     except Exception:  # presence is best-effort; never fail a disconnect
         log.exception("presence broadcast failed for room %s", room_id)
     return {"statusCode": 200}
+
+
+prewarm()

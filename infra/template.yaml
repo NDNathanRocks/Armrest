@@ -68,7 +68,7 @@ Globals:
     Runtime: python3.12
     Architectures: [arm64]
     Timeout: 10
-    MemorySize: 256
+    MemorySize: 512 # twice the CPU of 256: quicker first messages; still in the free tier at this volume
     CodeUri: lambdas/
     Environment:
       Variables:

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import os
 from collections.abc import Callable
 from typing import Any
@@ -14,6 +15,7 @@ _gateway_factory: Callable[[dict[str, Any], Store], Gateway] | None = None
 # One management-API client per endpoint, kept for the life of the Lambda container: building a
 # boto3 client costs tens of milliseconds, which every relayed message used to pay.
 _api_clients: dict[str, Any] = {}
+log = logging.getLogger(__name__)
 
 
 def get_store() -> Store:
@@ -51,3 +53,21 @@ def override(
 ) -> None:
     global _store, _gateway_factory
     _store, _gateway_factory = store, gateway_factory
+
+
+def prewarm() -> None:
+    """Do the slow first-time work while Lambda starts the container, not in the first request.
+
+    Importing boto3, building clients and opening the first DynamoDB connection took about 2.5 s
+    inside the first message after a quiet spell (a button press that hangs). In the init phase
+    it is quicker and never in front of a user. Outside Lambda (tests) this does nothing.
+    """
+    if "AWS_LAMBDA_FUNCTION_NAME" not in os.environ:
+        return
+    try:
+        import boto3
+
+        get_store().master_key()  # boto3 resource, credentials, a warm DynamoDB connection
+        boto3.client("apigatewaymanagementapi", endpoint_url="https://prewarm.invalid")  # model
+    except Exception:  # noqa: BLE001 - the first request will simply do it instead
+        log.warning("prewarm failed", exc_info=True)
