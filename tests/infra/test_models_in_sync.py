@@ -35,6 +35,10 @@ def test_every_type_the_relay_routes_exists_in_the_contract() -> None:
     assert {"room.key", "presence", "pair.granted", "pair.denied", "pong"} <= known
 
 
+def test_button_actions_match_the_contract() -> None:
+    assert set(get_args(contracts.QuickAction)) == models.QUICK_ACTIONS
+
+
 def test_protocol_version_and_audio_limit_match() -> None:
     assert models.PROTOCOL_VERSION == contracts.PROTOCOL_VERSION
     chunk = {"command_id": "c", "seq": 0, "b64": "A" * contracts.MAX_AUDIO_CHUNK_B64}

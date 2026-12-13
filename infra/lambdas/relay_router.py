@@ -17,6 +17,7 @@ from common.models import (
     IDEMPOTENT_TYPES,
     PC_BROADCAST_TYPES,
     PHONE_TYPES,
+    QUICK_ACTIONS,
     RELAY_FEATURES,
     VETTED_FOLLOWUP_TYPES,
     EnvelopeError,
@@ -85,6 +86,8 @@ def _from_pc(store: Store, gw: Gateway, conn_id: str, room_id: str, msg: dict[st
             and (to is None or c.get("device_id") == to)
         ]
         gw.broadcast(phones, stamp_sender(msg, room_id, "pc"))
+        if kind == "cmd.result":
+            _count_result(store, msg["payload"])
     elif kind == "state.sync":  # the PC's hello after (re)connecting
         key = auth.derive_room_key(store.master_key(), room_id)
         gw.send(
@@ -244,6 +247,7 @@ def _pair(
         )
         reason = "invalid_secret"
     if not valid:
+        store.usage.add({"pair_failures": 1})
         failures = store.record_pair_failure(conn_id)
         gw.send(conn_id, build("pair.denied", room_id, {"reason": reason}, msg["id"]))
         if failures >= MAX_PAIR_FAILURES or code is not None:  # a code gets one try per socket
@@ -260,6 +264,8 @@ def _pair(
         granted["room_id"] = room_id  # the phone only knew the code
     gw.send(conn_id, build("pair.granted", room_id, granted, msg["id"]))
     broadcast_presence(store, gw, room_id)
+    store.usage.add({"new_phones": 1, "new_phones_by_code": int(code is not None)})
+    store.usage.seen("phone", f"{room_id}/{device_id}")
 
 
 def _normal_code(code: str) -> str:
@@ -311,6 +317,7 @@ def _command(
             )
             return
         if not store.claim_idempotency(room_id, key):
+            store.usage.add({"cmd_duplicates": 1})
             gw.send(
                 conn_id,
                 build(
@@ -321,5 +328,56 @@ def _command(
                 ),
             )
             return
-    if not _forward_to_pc(store, gw, conn_id, room_id, device_id, msg) and isinstance(key, str):
-        store.release_idempotency(room_id, key)  # never delivered: allow the retry
+    if not _forward_to_pc(store, gw, conn_id, room_id, device_id, msg):
+        store.usage.add({"cmd_pc_offline": 1} if kind not in VETTED_FOLLOWUP_TYPES else {})
+        if isinstance(key, str):
+            store.release_idempotency(room_id, key)  # never delivered: allow the retry
+        return
+    _count_command(store, room_id, device_id, kind, payload)
+
+
+# -------------------------------------------------------------------------- usage
+
+# What each forwarded message counts as. Touchpad moves and keys arrive many times a second, so
+# they only count which phones used the touchpad or keyboard that day; audio parts not at all.
+_COMMAND_COUNTERS = {"cmd.button": "cmd_button", "cmd.text": "cmd_text", "audio.begin": "cmd_voice"}
+_INPUT_KINDS = {
+    "input.pointer": "touchpad_phone",
+    "input.key": "keyboard_phone",
+    "input.text": "keyboard_phone",
+}
+
+
+def _count_command(
+    store: Store, room_id: str, device_id: str, kind: str, payload: dict[str, Any]
+) -> None:
+    if kind in _INPUT_KINDS:
+        store.usage.seen(_INPUT_KINDS[kind], f"{room_id}/{device_id}", periods=("d",))
+        return
+    counter = _COMMAND_COUNTERS.get(kind)
+    if counter is None:
+        return
+    counts = {"commands": 1, counter: 1}
+    action = payload.get("action")
+    if kind == "cmd.button" and action in QUICK_ACTIONS:
+        counts[f"b_{action}"] = 1  # which buttons people use
+    store.usage.add(counts)
+    store.usage.seen("home_using", room_id)
+    store.usage.seen("phone_using", f"{room_id}/{device_id}")
+
+
+def _count_result(store: Store, payload: dict[str, Any]) -> None:
+    ok = payload.get("ok")
+    if not isinstance(ok, bool):
+        return
+    counts = {"results_ok" if ok else "results_failed": 1}
+    latency = payload.get("latency_ms")
+    if isinstance(latency, int | float) and not isinstance(latency, bool) and latency > 0:
+        bucket = (
+            "lat_under_1s" if latency < 1000 else "lat_under_3s" if latency < 3000 else "lat_slow"
+        )
+        counts[bucket] = 1
+    tier = payload.get("tier_used")
+    if isinstance(tier, str) and tier in ("dom", "js", "vision", "os"):
+        counts[f"tier_{tier}"] = 1
+    store.usage.add(counts)

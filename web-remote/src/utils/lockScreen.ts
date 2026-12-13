@@ -5,6 +5,11 @@ import type { NowPlaying } from "../protocol";
  * player while it is itself playing audio, so this plays a silent loop and tells the phone what
  * the TV is playing; the lock screen's play / pause / next / previous then send TV commands.
  *
+ * Chrome on Android only gives a page the lock-screen player for media at least 5 seconds long, so
+ * the loop is 10 seconds (a shorter one plays but never reaches the lock screen). Browsers only
+ * start audio from a tap: if the first play() is refused (the setting was on when the page
+ * loaded), the next tap anywhere on the page starts it.
+ *
  * Off by default: the silent track takes the phone's audio focus (it pauses music playing on the
  * phone) and keeps the page awake, which costs battery. iPhone Live Activities need a native app,
  * so this is the closest a web app gets.
@@ -31,10 +36,14 @@ export function saveLockScreen(on: boolean): void {
 export const lockScreenSupported = (nav: unknown = typeof navigator === "undefined" ? undefined : navigator): boolean =>
   typeof (nav as { mediaSession?: unknown } | undefined)?.mediaSession === "object" && typeof Audio !== "undefined";
 
-/** One second of silence (8 kHz, 8-bit, mono) as a WAV data URI: 8 kB, loops forever. */
-export function silentWav(): string {
+/** Chrome for Android shows media controls only for media at least this long (seconds). */
+export const MIN_LOCK_SCREEN_MEDIA_S = 5;
+export const SILENCE_S = 10;
+
+/** ``seconds`` of silence (8 kHz, 8-bit, mono) as a WAV data URI: 8 kB a second, loops forever. */
+export function silentWav(seconds = SILENCE_S): string {
   const rate = 8000;
-  const samples = rate; // 1 s
+  const samples = rate * seconds;
   const bytes = new Uint8Array(44 + samples);
   const view = new DataView(bytes.buffer);
   const ascii = (at: number, text: string) => {
@@ -71,6 +80,8 @@ interface Deps {
   audio: Pick<HTMLAudioElement, "play" | "pause" | "loop" | "src">;
   metadata: (init: { title: string; artist: string; artwork: { src: string }[] }) => unknown;
   send: (action: LockAction) => void;
+  /** Calls ``retry`` on the user's next tap or key; returns a function that stops listening. */
+  onNextGesture?: (retry: () => void) => () => void;
 }
 
 export const ACTIONS: readonly { media: string; send: LockAction }[] = [
@@ -83,6 +94,7 @@ export const ACTIONS: readonly { media: string; send: LockAction }[] = [
 /** Holds the lock-screen player while on. `update` mirrors the TV's state; `stop` gives it back. */
 export class LockScreenPlayer {
   private running = false;
+  private stopListening: (() => void) | null = null;
 
   constructor(private readonly deps: Deps) {}
 
@@ -92,7 +104,7 @@ export class LockScreenPlayer {
     const { audio, session } = this.deps;
     audio.loop = true;
     audio.src = silentWav();
-    void audio.play()?.catch?.(() => undefined); // needs a user gesture first: the Settings tap
+    this.play();
     for (const a of ACTIONS) {
       try {
         session.setActionHandler(a.media, () => this.deps.send(a.send));
@@ -100,6 +112,18 @@ export class LockScreenPlayer {
         /* an action this phone does not offer */
       }
     }
+  }
+
+  /** Start the loop; refused without a recent tap, so then try again on the next one. */
+  private play(): void {
+    const started = this.deps.audio.play();
+    void started?.catch?.(() => {
+      if (!this.running || !this.deps.onNextGesture || this.stopListening) return;
+      this.stopListening = this.deps.onNextGesture(() => {
+        this.stopListening = null;
+        if (this.running) this.play();
+      });
+    });
   }
 
   update(playing: NowPlaying | null, tvName = "TV"): void {
@@ -128,6 +152,8 @@ export class LockScreenPlayer {
   stop(): void {
     if (!this.running) return;
     this.running = false;
+    this.stopListening?.();
+    this.stopListening = null;
     const { audio, session } = this.deps;
     audio.pause();
     audio.src = "";
@@ -153,5 +179,17 @@ export function browserLockScreenPlayer(send: (action: LockAction) => void): Loc
     audio: new Audio(),
     metadata: (init) => new Meta(init),
     send,
+    onNextGesture: (retry) => {
+      const events = ["pointerdown", "keydown"] as const;
+      const once = () => {
+        stop();
+        retry();
+      };
+      const stop = () => {
+        for (const e of events) document.removeEventListener(e, once, true);
+      };
+      for (const e of events) document.addEventListener(e, once, true);
+      return stop;
+    },
   });
 }

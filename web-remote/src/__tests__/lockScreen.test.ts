@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { ACTIONS, LockScreenPlayer, loadLockScreen, lockScreenSupported, saveLockScreen, silentWav } from "../utils/lockScreen";
+import { ACTIONS, LockScreenPlayer, MIN_LOCK_SCREEN_MEDIA_S, loadLockScreen, lockScreenSupported, saveLockScreen, silentWav } from "../utils/lockScreen";
 
 class FakeSession {
   metadata: unknown = null;
@@ -32,13 +32,15 @@ describe("lock-screen controls", () => {
     expect(lockScreenSupported({})).toBe(false);
   });
 
-  it("the silent loop is a valid one-second 8-bit WAV", () => {
+  it("the silent loop is a valid 8-bit WAV, long enough for Android's lock screen", () => {
     const uri = silentWav();
     expect(uri.startsWith("data:audio/wav;base64,")).toBe(true);
     const bytes = Uint8Array.from(atob(uri.split(",")[1]!), (c) => c.charCodeAt(0));
     expect(String.fromCharCode(...bytes.subarray(0, 4))).toBe("RIFF");
     expect(String.fromCharCode(...bytes.subarray(36, 40))).toBe("data");
-    expect(bytes.length).toBe(44 + 8000);
+    const seconds = (bytes.length - 44) / 8000;
+    expect(seconds).toBeGreaterThanOrEqual(MIN_LOCK_SCREEN_MEDIA_S); // shorter never reaches the lock screen
+    expect(new DataView(bytes.buffer).getUint32(40, true)).toBe(bytes.length - 44);
     expect(bytes[44]).toBe(128); // silence, not a click
   });
 
@@ -78,5 +80,33 @@ describe("lock-screen controls", () => {
     expect(session.playbackState).toBe("none");
     player.update({ title: "x" }); // after stop: nothing happens
     expect(session.metadata).toBeNull();
+  });
+
+  it("a refused start (no tap yet) plays on the next tap, and stop cancels the wait", async () => {
+    const session = new FakeSession();
+    const play = vi.fn((): Promise<void> => Promise.reject(new Error("NotAllowedError")));
+    const audio = { play, pause: vi.fn(), loop: false, src: "" };
+    let retry: (() => void) | null = null;
+    const unlisten = vi.fn();
+    const onNextGesture = vi.fn((cb: () => void) => {
+      retry = cb;
+      return unlisten;
+    });
+    const player = new LockScreenPlayer({ session, audio, metadata: (i) => i, send: vi.fn(), onNextGesture });
+    player.start();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(onNextGesture).toHaveBeenCalledTimes(1);
+    play.mockImplementation(() => Promise.resolve());
+    retry!();
+    expect(play).toHaveBeenCalledTimes(2);
+
+    play.mockImplementation(() => Promise.reject(new Error("again")));
+    player.stop();
+    player.start();
+    await Promise.resolve();
+    await Promise.resolve();
+    player.stop();
+    expect(unlisten).toHaveBeenCalledTimes(1);
   });
 });

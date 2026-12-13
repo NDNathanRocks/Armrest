@@ -69,7 +69,13 @@ States, Ohio region). The relay:
 - keeps the network connection records for at most 3 hours, and short-lived records used to stop a command from
   running twice for 15 minutes;
 - uses your IP address to limit abuse (too many connections or new rooms). It is kept for at most one hour;
-- writes technical logs without message contents, kept for 3 days.
+- writes technical logs without message contents, kept for 3 days;
+- keeps anonymous usage totals, so we can see how Armrest is used and how well it works: for each day, week and
+  month, counts such as how many TVs and phones connected, how many commands of each kind (for example "play/pause"
+  or "voice") were sent, and how many succeeded and how fast. The totals hold no room or phone IDs, names, IP
+  addresses or what was said, typed or watched. To count each TV or phone only once a day, week or month, the relay
+  keeps a scrambled one-way fingerprint of its ID until two days after that period ends (at most about 33 days). The
+  totals are kept for up to 2 years. Commands sent over your home Wi-Fi never reach the relay and are not counted.
 
 **Delete my cloud data:** in the Armrest window on the PC, Help > Delete my cloud data removes this TV's room and its
 phones from the relay at once. Uninstalling the app and not using it again lets everything expire as above.

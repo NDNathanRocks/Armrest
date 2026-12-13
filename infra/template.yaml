@@ -49,7 +49,16 @@ Parameters:
       Hard cost cap. Past this many relay messages + connects in a calendar month the relay switches itself off
       until the 1st (phones keep working on home Wi-Fi). 2M is about 4 USD even with no free tier. 0 = no cap.
 
+  StatsToken:
+    Type: String
+    Default: ""
+    NoEcho: true
+    Description: >
+      Optional. A long random secret (24+ characters) that opens the owner's stats dashboard
+      (dashboard/index.html) through the StatsUrl output. Empty = no stats endpoint.
+
 Conditions:
+  HasStatsToken: !Not [!Equals [!Ref StatsToken, ""]]
   HasBudgetEmail: !Not [!Equals [!Ref BudgetEmail, ""]]
   HasSpendCap: !Not [!Equals [!Ref MonthlyMessageCap, 0]]
   HasReservedConcurrency: !Not [!Equals [!Ref ReservedConcurrency, 0]]
@@ -503,7 +512,116 @@ Resources:
       TreatMissingData: notBreaching
       AlarmActions: [!Ref AlarmTopic]
 
+  # ------------------------------------------------------------------ Owner's stats and health
+  # Read by dashboard/index.html. A public function URL that answers only with the StatsToken.
+  StatsLogGroup:
+    Type: AWS::Logs::LogGroup
+    Condition: HasStatsToken
+    Properties:
+      RetentionInDays: !Ref LogRetentionDays
+
+  StatsFunction:
+    Type: AWS::Serverless::Function
+    Condition: HasStatsToken
+    Properties:
+      Handler: stats_api.handler
+      Description: Owner's dashboard - anonymous usage totals and the relay's health (StatsToken)
+      Timeout: 15
+      MemorySize: 256
+      LoggingConfig:
+        LogGroup: !Ref StatsLogGroup
+      Environment:
+        Variables:
+          STATS_TOKEN: !Ref StatsToken
+          API_ID: !Ref RelayApi
+          STAGE_NAME: !Ref StageName
+          ROUTER_FUNCTION: !Ref RouterFunction
+          CONNECT_FUNCTION: !Ref ConnectFunction
+          MONTHLY_MESSAGE_CAP: !Ref MonthlyMessageCap
+      Policies:
+        - DynamoDBReadPolicy: { TableName: !Ref IdempotencyTable }
+        - DynamoDBReadPolicy: { TableName: !Ref ConfigTable }
+        - Statement:
+            - Effect: Allow
+              Action: dynamodb:DescribeTable
+              Resource: [!GetAtt RoomsTable.Arn, !GetAtt DevicesTable.Arn]
+            - Effect: Allow
+              Action: [cloudwatch:GetMetricData, cloudwatch:GetMetricStatistics]
+              Resource: "*"
+            - Effect: Allow
+              Action: apigateway:GET
+              Resource: !Sub "arn:${AWS::Partition}:apigateway:${AWS::Region}::/apis/${RelayApi}/stages/${StageName}"
+
+  StatsUrl:
+    Type: AWS::Lambda::Url
+    Condition: HasStatsToken
+    Properties:
+      TargetFunctionArn: !GetAtt StatsFunction.Arn
+      AuthType: NONE # the function checks the StatsToken itself
+      Cors:
+        AllowOrigins: ["*"]
+        AllowMethods: [GET]
+        AllowHeaders: [authorization]
+        MaxAge: 3600
+
+  # Since October 2025 a public function URL needs both permissions.
+  StatsUrlPermission:
+    Type: AWS::Lambda::Permission
+    Condition: HasStatsToken
+    Properties:
+      Action: lambda:InvokeFunctionUrl
+      FunctionName: !Ref StatsFunction
+      Principal: "*"
+      FunctionUrlAuthType: NONE
+
+  StatsInvokePermission:
+    Type: AWS::Lambda::Permission
+    Condition: HasStatsToken
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref StatsFunction
+      Principal: "*"
+      InvokedViaFunctionUrl: true
+
+  # The same health in the AWS console (CloudWatch > Dashboards). Up to 3 dashboards are free.
+  HealthDashboard:
+    Type: AWS::CloudWatch::Dashboard
+    Properties:
+      DashboardName: !Sub "${AWS::StackName}-health"
+      DashboardBody: !Sub |
+        {
+          "widgets": [
+            {"type": "metric", "x": 0, "y": 0, "width": 12, "height": 6, "properties": {
+              "title": "Messages and connects", "region": "${AWS::Region}", "stat": "Sum", "period": 3600, "view": "timeSeries",
+              "metrics": [["AWS/ApiGateway", "MessageCount", "ApiId", "${RelayApi}", "Stage", "${StageName}"],
+                          ["AWS/ApiGateway", "ConnectCount", "ApiId", "${RelayApi}", "Stage", "${StageName}"]]}},
+            {"type": "metric", "x": 12, "y": 0, "width": 12, "height": 6, "properties": {
+              "title": "Errors and throttles", "region": "${AWS::Region}", "stat": "Sum", "period": 300, "view": "timeSeries",
+              "metrics": [["AWS/Lambda", "Errors", "FunctionName", "${RouterFunction}", {"label": "Router errors"}],
+                          ["AWS/Lambda", "Errors", "FunctionName", "${ConnectFunction}", {"label": "Connect errors"}],
+                          ["AWS/Lambda", "Throttles", "FunctionName", "${RouterFunction}", {"label": "Router throttles"}],
+                          ["AWS/ApiGateway", "IntegrationError", "ApiId", "${RelayApi}", "Stage", "${StageName}", {"label": "API errors"}]]}},
+            {"type": "metric", "x": 0, "y": 6, "width": 12, "height": 6, "properties": {
+              "title": "Router time per message (ms)", "region": "${AWS::Region}", "period": 300, "view": "timeSeries",
+              "metrics": [["AWS/Lambda", "Duration", "FunctionName", "${RouterFunction}", {"stat": "p50", "label": "p50"}],
+                          ["...", {"stat": "p95", "label": "p95"}],
+                          ["...", {"stat": "p99", "label": "p99"}]]}},
+            {"type": "metric", "x": 12, "y": 6, "width": 12, "height": 6, "properties": {
+              "title": "DynamoDB throttled requests", "region": "${AWS::Region}", "stat": "Sum", "period": 300, "view": "timeSeries",
+              "metrics": [["AWS/DynamoDB", "ThrottledRequests", "TableName", "${ConnectionsTable}"],
+                          ["AWS/DynamoDB", "ThrottledRequests", "TableName", "${IdempotencyTable}"],
+                          ["AWS/DynamoDB", "ThrottledRequests", "TableName", "${RoomsTable}"]]}}
+          ]
+        }
+
 Outputs:
   WebSocketUrl:
     Description: Put this in the daemon's ARMREST_RELAY_WS_URL and the PWA's VITE_RELAY_WS_URL
     Value: !Sub "wss://${RelayApi}.execute-api.${AWS::Region}.amazonaws.com/${StageName}"
+  StatsUrl:
+    Condition: HasStatsToken
+    Description: Paste into dashboard/index.html with your StatsToken to see usage and health
+    Value: !GetAtt StatsUrl.FunctionUrl
+  HealthDashboardUrl:
+    Description: The relay's health in the AWS console
+    Value: !Sub "https://${AWS::Region}.console.aws.amazon.com/cloudwatch/home?region=${AWS::Region}#dashboards/dashboard/${HealthDashboard}"

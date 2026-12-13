@@ -91,13 +91,21 @@ def handler(event: dict[str, Any], context: Any = None) -> dict[str, Any]:
         new_room = room is None and ip is not None
         if new_room and store.bump_counter(f"newroom#{ip}", 3600) > NEW_ROOMS_PER_HOUR:
             return _reject(429, "too many new rooms")
+        registered = False
         if room is None and not store.register_room(room_id, pc_key_hash, secret_hash):
             room = store.get_room(room_id)  # lost the registration race
         elif room is None:
             room = {"pc_key_hash": pc_key_hash, "room_secret_hash": secret_hash}
+            registered = True
         assert room is not None
         if not auth.equals(str(room["pc_key_hash"]), pc_key_hash):
             return _reject(401, "bad pc key")
+        agent = "ext" if by_subprotocol else "app"
+        store.usage.add(
+            {"pc_connects": 1, "new_homes": int(registered), f"new_homes_{agent}": int(registered)}
+        )
+        store.usage.seen("home", room_id)
+        store.usage.seen(f"home_{agent}", room_id, periods=("d",))
         if room["room_secret_hash"] != secret_hash:
             store.set_room_secret_hash(room_id, secret_hash)  # QR secret was rotated
         store.put_connection(connection_id, room_id, "pc", "pc", authed=True)
@@ -129,6 +137,8 @@ def handler(event: dict[str, Any], context: Any = None) -> dict[str, Any]:
             connection_id, room_id, "phone", claims["sub"], authed=True, token_exp=claims["exp"]
         )
         store.touch_device(room_id, claims["sub"])
+        store.usage.add({"phone_connects": 1})
+        store.usage.seen("phone", f"{room_id}/{claims['sub']}")
         broadcast_presence(store, get_gateway(event), room_id, frozenset({connection_id}))
         return {"statusCode": 200}
 

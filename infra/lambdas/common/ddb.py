@@ -10,6 +10,8 @@ from typing import Any
 
 from botocore.exceptions import ClientError
 
+from common.usage import Usage
+
 CONNECTION_TTL_S = 3 * 3600
 DEVICE_TTL_S = 200 * 24 * 3600
 IDEMPOTENCY_TTL_S = 15 * 60
@@ -43,6 +45,7 @@ class Store:
         self._config = resource.Table(tables.config)
         self._clock = clock
         self._master_cache: str | None = None
+        self.usage = Usage(self._idem, clock)  # anonymous totals for the owner's dashboard
 
     # ------------------------------------------------------------------ master key
 

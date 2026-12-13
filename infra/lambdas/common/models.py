@@ -60,6 +60,51 @@ IDEMPOTENT_TYPES = frozenset({"cmd.button", "cmd.text", "audio.begin"})
 # agent_subprotocol: an agent may log in with WebSocket subprotocols (browsers cannot set headers).
 # keepalive: {"type":"keepalive"} frames are swallowed by API Gateway (template.yaml), no Lambda.
 RELAY_FEATURES = ("unicast", "agent_subprotocol", "keepalive")
+# The phone's buttons (contracts.QuickAction). Only these are counted by name in the usage totals,
+# so a phone cannot fill the day's counters with made-up names. A newer action missing here is just
+# not counted by name; tests/infra/test_models_in_sync.py says when to add it.
+QUICK_ACTIONS = frozenset(
+    {
+        "play_pause",
+        "next",
+        "prev",
+        "vol_up",
+        "vol_down",
+        "mute",
+        "fullscreen",
+        "skip_ad",
+        "close_tab",
+        "seek_fwd_10",
+        "seek_back_10",
+        "sleep_display",
+        "show_qr",
+        "panic",
+        "back",
+        "forward",
+        "reload",
+        "new_tab",
+        "next_tab",
+        "prev_tab",
+        "scroll_up",
+        "scroll_down",
+        "subtitles",
+        "volume_set",
+        "seek_to",
+        "buy",
+        "exit_fullscreen",
+        "duplicate_tab",
+        "pc_lock",
+        "pc_sleep",
+        "pc_shutdown",
+        "pc_cancel_shutdown",
+        "open_url",
+        "invite",
+        "tab_activate",
+        "tab_close",
+        "buttons_share",
+        "button_unshare",
+    }
+)
 # PC -> every phone in the room (or one phone, with "to")
 PC_BROADCAST_TYPES = frozenset(
     {"state.snapshot", "state.patch", "agent.progress", "cmd.ack", "cmd.result", "error"}
