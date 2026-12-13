@@ -208,7 +208,7 @@ Build on a Mac, per architecture, then merge and sign:
 
 ```bash
 ARMREST_ARCH=arm64 bash installer/macos/build_mac.sh            # on Apple silicon
-ARMREST_ARCH=x86_64 bash installer/macos/build_mac.sh           # on Intel (or CI's macos-13)
+ARMREST_ARCH=x86_64 bash installer/macos/build_mac.sh           # on Intel (or CI's macos-15-intel)
 python3 scripts/merge_universal_app.py installer/dist/arm64/Armrest.app installer/dist/x86_64/Armrest.app \
     installer/dist/universal/Armrest.app
 installer/macos/sign_and_notarize.sh installer/dist/universal/Armrest.app   # -> installer/dist/Armrest-x.y.z.dmg

@@ -14,8 +14,18 @@ def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
     sync Playwright leaves an event loop running in the process, after which anything that calls
     asyncio.run() (the real-Edge integration fixtures) fails with "cannot be called from a
     running event loop". Each group passes alone; this keeps a full run clean.
+
+    The session's own Playwright driver (the ``pw`` fixture, behind ``browser`` and ``phone``)
+    stays open until the run ends, so the tests using it come after every other e2e test: one
+    that opens its own sync_playwright() or calls asyncio.run() must run before that loop exists.
     """
-    items.sort(key=lambda item: "/e2e/" in item.nodeid.replace("\\", "/"))
+
+    def order(item: pytest.Item) -> tuple[bool, bool]:
+        e2e = "/e2e/" in item.nodeid.replace("\\", "/")
+        holds_driver = "pw" in getattr(item, "fixturenames", ())
+        return e2e, holds_driver
+
+    items.sort(key=order)
 
 
 @pytest.fixture

@@ -46,6 +46,10 @@ export class RelayConnection {
   private retry: ReturnType<typeof setTimeout> | null = null;
   private keepalive: ReturnType<typeof setInterval> | null = null;
   private stopped = true;
+  /** Bumped by stop(): a connect still loading credentials from before then gives up. */
+  private generation = 0;
+  /** A connect is loading credentials (no socket yet): ensure() must not start another. */
+  private loading = false;
   private roomId = "";
   status: RelayStatus = "down";
   /** relay.info features of the relay we are talking to (empty: an older relay). */
@@ -65,6 +69,8 @@ export class RelayConnection {
 
   stop(): void {
     this.stopped = true;
+    this.generation++;
+    this.loading = false;
     this.clearTimers();
     this.ws?.close(1000, "stopped");
     this.ws = null;
@@ -81,7 +87,7 @@ export class RelayConnection {
   /** Make sure a socket exists (the alarm that wakes a stopped service worker calls this). */
   ensure(): void {
     if (this.stopped) this.start();
-    else if (!this.ws && !this.retry) void this.connect();
+    else if (!this.ws && !this.retry && !this.loading) void this.connect();
   }
 
   send(msg: Envelope): boolean {
@@ -107,14 +113,22 @@ export class RelayConnection {
 
   private async connect(): Promise<void> {
     if (this.stopped || !this.opts.url) return;
+    const gen = this.generation;
     this.setStatus("connecting");
+    this.loading = true;
     let creds: Credentials;
     try {
       creds = await this.opts.credentials();
     } catch {
+      if (gen !== this.generation) return;
+      this.loading = false;
       this.scheduleRetry();
       return;
     }
+    // stopped or restarted meanwhile: that newer connect (if any) owns the socket, and these
+    // credentials may be a forgotten room's
+    if (gen !== this.generation) return;
+    this.loading = false;
     this.roomId = creds.roomId;
     const url = `${this.opts.url}?${new URLSearchParams({ room: creds.roomId, role: "pc" }).toString()}`;
     const protocols = ["armrest.v1", `k.${creds.pcKey}`, `h.${creds.secretHash}`];
@@ -137,6 +151,7 @@ export class RelayConnection {
       this.opts.onOpen((msg) => this.send(msg));
     };
     ws.onmessage = (event) => {
+      if (this.ws !== ws) return; // a replaced socket's last words
       const msg = parseEnvelope(event.data);
       if (!msg) return;
       if (msg.type === "relay.info") {

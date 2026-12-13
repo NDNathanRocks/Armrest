@@ -28,7 +28,17 @@ PHRASES = ROOT / "shared" / "fixtures" / "fastpath_phrases.txt"
 CASES = ROOT / "shared" / "fixtures" / "fastpath_cases.json"
 # the extension's copy of the language names (subtitles in any language, on any agent)
 LANGS = ROOT / "browser-extension" / "src" / "agent" / "languages.gen.json"
-NOT_PLANNED = {"volume_set", "seek_to", "buy", "invite"}  # applied by the service, never planned
+# applied by the service, never planned (fastpath.plan_button refuses them)
+NOT_PLANNED = {
+    "volume_set",
+    "seek_to",
+    "buy",
+    "invite",
+    "tab_activate",
+    "tab_close",
+    "buttons_share",
+    "button_unshare",
+}
 
 
 def plan_dict(plan: IntentPlan | None) -> dict[str, Any] | None:

@@ -21,7 +21,7 @@ from typing import Any
 
 import httpx
 import pytest
-from playwright.sync_api import Browser, BrowserContext, Page, sync_playwright
+from playwright.sync_api import Browser, BrowserContext, Page, Playwright, sync_playwright
 
 from room import RoomStore
 
@@ -97,15 +97,23 @@ def daemon(tmp_path: Path) -> Iterator[Daemon]:
 
 
 @pytest.fixture(scope="session")
-def browser() -> Iterator[Browser]:
+def pw() -> Iterator[Playwright]:
+    """The one Playwright driver of the run. The sync API runs an event loop on this thread
+    while it is open, so a second sync_playwright() in a test would be refused ("Sync API
+    inside the asyncio loop"): tests that need their own browser launch it from this one."""
     with sync_playwright() as p:
-        b = p.chromium.launch(
-            channel="msedge",
-            headless=True,
-            args=["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"],
-        )
-        yield b
-        b.close()
+        yield p
+
+
+@pytest.fixture(scope="session")
+def browser(pw: Playwright) -> Iterator[Browser]:
+    b = pw.chromium.launch(
+        channel="msedge",
+        headless=True,
+        args=["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"],
+    )
+    yield b
+    b.close()
 
 
 PHONES = {

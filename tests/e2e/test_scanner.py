@@ -7,7 +7,7 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
-from playwright.sync_api import Browser, sync_playwright
+from playwright.sync_api import Browser, Playwright
 
 from e2e_support import Daemon
 from hud.qr import qr_matrix
@@ -49,21 +49,24 @@ def qr_y4m(text: str, path: Path, frames: int = 10, quiet: bool = True) -> Path:
     return path
 
 
+def launch_with_camera(pw: Playwright, clip: Path) -> Browser:
+    """Edge whose camera plays ``clip`` (launched from the run's one Playwright driver)."""
+    return pw.chromium.launch(
+        channel="msedge",
+        headless=True,
+        args=[
+            "--use-fake-device-for-media-stream",
+            "--use-fake-ui-for-media-stream",
+            f"--use-file-for-fake-video-capture={clip}",
+        ],
+    )
+
+
 @pytest.fixture
-def camera_browser(tmp_path: Path, daemon: Daemon) -> Iterator[Browser]:
-    clip = qr_y4m(daemon.pair_url, tmp_path / "tv-qr.y4m")
-    with sync_playwright() as p:
-        b = p.chromium.launch(
-            channel="msedge",
-            headless=True,
-            args=[
-                "--use-fake-device-for-media-stream",
-                "--use-fake-ui-for-media-stream",
-                f"--use-file-for-fake-video-capture={clip}",
-            ],
-        )
-        yield b
-        b.close()
+def camera_browser(pw: Playwright, tmp_path: Path, daemon: Daemon) -> Iterator[Browser]:
+    b = launch_with_camera(pw, qr_y4m(daemon.pair_url, tmp_path / "tv-qr.y4m"))
+    yield b
+    b.close()
 
 
 def test_scanning_the_tv_qr_inside_the_app_pairs_the_phone(
@@ -95,18 +98,11 @@ def test_scanning_the_tv_qr_inside_the_app_pairs_the_phone(
     ctx.close()
 
 
-def test_a_foreign_qr_is_named_as_such_and_scanning_goes_on(tmp_path: Path, daemon: Daemon) -> None:
-    clip = qr_y4m("https://example.com/not-a-tv", tmp_path / "other.y4m")
-    with sync_playwright() as p:
-        b = p.chromium.launch(
-            channel="msedge",
-            headless=True,
-            args=[
-                "--use-fake-device-for-media-stream",
-                "--use-fake-ui-for-media-stream",
-                f"--use-file-for-fake-video-capture={clip}",
-            ],
-        )
+def test_a_foreign_qr_is_named_as_such_and_scanning_goes_on(
+    pw: Playwright, tmp_path: Path, daemon: Daemon
+) -> None:
+    b = launch_with_camera(pw, qr_y4m("https://example.com/not-a-tv", tmp_path / "other.y4m"))
+    try:
         page = b.new_context(
             viewport={"width": 390, "height": 844}, permissions=["camera"]
         ).new_page()
@@ -114,4 +110,5 @@ def test_a_foreign_qr_is_named_as_such_and_scanning_goes_on(tmp_path: Path, daem
         page.get_by_role("button", name="Scan the code on the TV").click()
         page.get_by_text("That isn't the TV's pairing code").wait_for(timeout=20_000)
         assert page.get_by_role("button", name="Play / Pause").count() == 0
+    finally:
         b.close()

@@ -19,6 +19,7 @@ import os
 import sys
 import threading
 import uuid
+from collections.abc import Iterator
 from pathlib import Path
 from types import TracebackType
 from typing import Any
@@ -102,6 +103,31 @@ class _Sockets:
             queue.put_nowait(None)  # the writer closes the socket after what is queued
 
 
+# Every phone, PC and test here connects from 127.0.0.1, so the per-IP limits of a real relay
+# (a few new rooms an hour) would refuse a whole test module. connect_handler reads them once,
+# at import, which may already have happened (tests/infra imports it while collecting), so they
+# are set on the module itself, and put back after: the infra tests check the real limits.
+GENEROUS_LIMITS = {
+    "CONNECTS_PER_MINUTE": 100_000,
+    "NEW_ROOMS_PER_HOUR": 100_000,
+    "CODE_TRIES_PER_10_MIN": 100_000,
+}
+
+
+@contextlib.contextmanager
+def _generous_limits() -> Iterator[None]:
+    import connect_handler
+
+    saved = {name: getattr(connect_handler, name) for name in GENEROUS_LIMITS}
+    for name, value in GENEROUS_LIMITS.items():
+        setattr(connect_handler, name, value)
+    try:
+        yield
+    finally:
+        for name, value in saved.items():
+            setattr(connect_handler, name, value)
+
+
 class LocalRelay:
     def __init__(self, port: int = 0, host: str = "127.0.0.1") -> None:
         self.host, self.port = host, port
@@ -152,9 +178,6 @@ class LocalRelay:
             "AWS_ACCESS_KEY_ID": "local",
             "AWS_SECRET_ACCESS_KEY": "local",
             "AWS_DEFAULT_REGION": "us-east-1",
-            "CONNECTS_PER_MINUTE": "100000",
-            "NEW_ROOMS_PER_HOUR": "100000",
-            "CODE_TRIES_PER_10_MIN": "100000",
         }.items():
             os.environ.setdefault(name, value)
         import boto3
@@ -175,7 +198,8 @@ class LocalRelay:
             )
             runtime.override(store, lambda _event, s: Gateway(sockets, s))
             try:
-                await self._serve(sockets)
+                with _generous_limits():
+                    await self._serve(sockets)
             finally:
                 runtime.override(None, None)
 

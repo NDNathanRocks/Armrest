@@ -5,7 +5,12 @@ from __future__ import annotations
 import asyncio
 from typing import Any
 
+import pytest
+
 from executors.edge_cdp import EdgeCDP
+
+# a real Chromium (Playwright): not part of the quick run, which has no browsers installed
+pytestmark = pytest.mark.e2e
 
 HTML = """
 <body style="font:16px sans-serif">
