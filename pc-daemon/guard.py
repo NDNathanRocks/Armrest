@@ -33,6 +33,7 @@ SECURITY_HEADERS: tuple[tuple[bytes, bytes], ...] = (
         b"default-src 'self'; connect-src 'self' ws: wss:; "
         b"img-src 'self' data: https://i.ytimg.com https://*.ytimg.com "
         b"https://*.googleusercontent.com; "
+        b"media-src 'self' data:; "  # the lock-screen controls' silent loop (utils/lockScreen.ts)
         b"style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'",
     ),
 )

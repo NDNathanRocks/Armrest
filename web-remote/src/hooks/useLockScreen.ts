@@ -14,8 +14,10 @@ export function useLockScreen({ playing, connected, send }: Options) {
   const supported = lockScreenSupported();
   const player = useRef<LockScreenPlayer | null>(null);
   const latestSend = useRef(send);
+  const latestPlaying = useRef(playing);
   useEffect(() => {
     latestSend.current = send;
+    latestPlaying.current = playing;
   });
 
   useEffect(() => {
@@ -28,6 +30,7 @@ export function useLockScreen({ playing, connected, send }: Options) {
     if (!p) return;
     player.current = p;
     p.start();
+    p.update(latestPlaying.current); // the lock screen shows what is on now, not after the next change
     return () => {
       p.stop();
       player.current = null;
