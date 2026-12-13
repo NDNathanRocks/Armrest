@@ -37,3 +37,6 @@ browser-extension/armrest-extension-*.zip
 installer/macos/Armrest.iconset/
 installer/macos/Armrest.icns
 installer/macos/menubarTemplate*.png
+
+# TypeScript incremental build state (tsc -b)
+*.tsbuildinfo
