@@ -55,8 +55,22 @@ class FakeApiGw:
 
 
 class FakeDynamo:
+    """3 homes; 9 phones of which 2 were removed. Counts come back in two pages, like a big table."""
+
+    def __init__(self, scan_fails: bool = False) -> None:
+        self.scan_fails = scan_fails
+
+    def scan(self, **kw: Any) -> dict[str, Any]:
+        if self.scan_fails:
+            raise RuntimeError("AccessDenied")
+        assert kw["Select"] == "COUNT"
+        n = {"rooms": 3, "devices": 7 if "FilterExpression" in kw else 9}[kw["TableName"]]
+        if "ExclusiveStartKey" not in kw:
+            return {"Count": 1, "LastEvaluatedKey": {"k": "1"}}
+        return {"Count": n - 1}
+
     def describe_table(self, TableName: str) -> dict[str, Any]:  # noqa: N803
-        return {"Table": {"ItemCount": {"rooms": 3, "devices": 7}[TableName]}}
+        return {"Table": {"ItemCount": {"rooms": 30, "devices": 90}[TableName]}}
 
 
 def call(
@@ -129,3 +143,8 @@ def test_health_says_off_and_survives_missing_metrics(world: World) -> None:
 def test_days_are_clamped(world: World) -> None:
     assert len(call(world, query={"days": "9999"})[1]["days"]) == 400
     assert len(call(world, query={"days": "x"})[1]["days"]) == 30
+
+
+def test_totals_fall_back_to_the_lagging_count() -> None:
+    env = {"ROOMS_TABLE": "rooms", "DEVICES_TABLE": "devices"}
+    assert stats_api.totals(FakeDynamo(scan_fails=True), env) == {"homes": 30, "phones": 90}

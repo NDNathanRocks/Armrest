@@ -69,15 +69,38 @@ def usage_report(usage: Usage, days: int, now: float) -> dict[str, Any]:
 
 
 def totals(dynamodb: Any, env: Mapping[str, str]) -> dict[str, int | None]:
-    """Homes and phones the relay knows (DynamoDB refreshes these counts about every 6 hours)."""
+    """Homes and phones the relay knows, counted exactly (DescribeTable's ItemCount lags up to 6
+    hours, and would count removed phones). A COUNT scan returns no items: about 1 read unit per
+    16,000 rooms, so it stays cheap; if it fails, the lagging count is better than none."""
     out: dict[str, int | None] = {}
-    for name, table in (("homes", "ROOMS_TABLE"), ("phones", "DEVICES_TABLE")):
+    for name, table, live_only in (
+        ("homes", "ROOMS_TABLE", False),
+        ("phones", "DEVICES_TABLE", True),
+    ):
         try:
-            out[name] = int(dynamodb.describe_table(TableName=env[table])["Table"]["ItemCount"])
+            out[name] = _count(dynamodb, env[table], live_only)
         except Exception:  # noqa: BLE001 - report what we can
-            log.warning("describe_table %s failed", table, exc_info=True)
-            out[name] = None
+            log.warning("count %s failed", table, exc_info=True)
+            try:
+                out[name] = int(dynamodb.describe_table(TableName=env[table])["Table"]["ItemCount"])
+            except Exception:  # noqa: BLE001
+                out[name] = None
     return out
+
+
+def _count(dynamodb: Any, table: str, live_only: bool) -> int:
+    """Rows in ``table``; with ``live_only``, leaving out phones that were removed (revoked)."""
+    kwargs: dict[str, Any] = {"TableName": table, "Select": "COUNT"}
+    if live_only:
+        kwargs["FilterExpression"] = "attribute_not_exists(revoked) OR revoked = :no"
+        kwargs["ExpressionAttributeValues"] = {":no": {"BOOL": False}}
+    total = 0
+    while True:
+        page = dynamodb.scan(**kwargs)
+        total += int(page["Count"])
+        if "LastEvaluatedKey" not in page:
+            return total
+        kwargs["ExclusiveStartKey"] = page["LastEvaluatedKey"]
 
 
 def _metric(qid: str, namespace: str, name: str, dims: dict[str, str], stat: str) -> dict[str, Any]:

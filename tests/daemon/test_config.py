@@ -73,3 +73,21 @@ def test_qr_codes_never_point_at_the_retired_vercel_site() -> None:
     assert qr_base_url(SITE_URL) == SITE_URL
     assert qr_base_url("https://my.own.host") == "https://my.own.host"  # untouched
     assert qr_base_url("http://localhost:5173") == "http://localhost:5173"
+
+
+@pytest.mark.parametrize(
+    "line", ["ARMREST_RELAY_WS_URL=wss://live/prod", "CJ_RELAY_WS_URL=wss://live/prod"]
+)
+def test_test_daemons_never_reach_the_live_relay(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, line: str
+) -> None:
+    """The e2e daemons blank the relay in their environment (e2e_support.daemon_env): that must win
+    over a developer's config.env, or every test run registers fake homes on the production relay."""
+    from e2e_support import daemon_env
+
+    config = tmp_path / "config.env"
+    config.write_text(line + "\n", "utf-8")
+    for key, value in daemon_env(tmp_path / "room.json").items():
+        if "RELAY" in key:
+            monkeypatch.setenv(key, value)
+    assert not Settings(_env_file=config).relay_ws_url  # type: ignore[call-arg]

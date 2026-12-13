@@ -30,6 +30,22 @@ DIST = ROOT / "web-remote" / "dist"
 SHOTS = Path(os.environ.get("E2E_SHOTS", ROOT / "tests" / "e2e" / ".shots"))
 
 
+def daemon_env(room_file: Path) -> dict[str, str]:
+    """The environment for a test daemon: its own room, and never the live relay.
+
+    A developer's %APPDATA%\\Armrest\\config.env names the production relay; a test daemon reading
+    it registered a brand-new home there on every run (each test has a fresh room), which is what
+    filled the owner stats with hundreds of fake homes. An empty value beats the file.
+    """
+    return {
+        **os.environ,
+        "ARMREST_ROOM_FILE": str(room_file),
+        "ARMREST_RELAY_WS_URL": "",
+        "CJ_RELAY_WS_URL": "",
+        "PYTHONUNBUFFERED": "1",
+    }
+
+
 def free_port() -> int:
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
@@ -53,7 +69,7 @@ class Daemon:
         return f"{self.url}/?room={ident.room_id}&secret={ident.room_secret}"
 
     def start(self) -> None:
-        env = {**os.environ, "ARMREST_ROOM_FILE": str(self.room_file), "PYTHONUNBUFFERED": "1"}
+        env = daemon_env(self.room_file)
         log = open(self.log, "ab") if self.log else subprocess.DEVNULL  # noqa: SIM115
         self.proc = subprocess.Popen(  # noqa: S603
             [

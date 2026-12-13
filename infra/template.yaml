@@ -541,10 +541,9 @@ Resources:
       Policies:
         - DynamoDBReadPolicy: { TableName: !Ref IdempotencyTable }
         - DynamoDBReadPolicy: { TableName: !Ref ConfigTable }
+        - DynamoDBReadPolicy: { TableName: !Ref RoomsTable } # counts only: Select COUNT
+        - DynamoDBReadPolicy: { TableName: !Ref DevicesTable }
         - Statement:
-            - Effect: Allow
-              Action: dynamodb:DescribeTable
-              Resource: [!GetAtt RoomsTable.Arn, !GetAtt DevicesTable.Arn]
             - Effect: Allow
               Action: [cloudwatch:GetMetricData, cloudwatch:GetMetricStatistics]
               Resource: "*"
