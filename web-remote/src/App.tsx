@@ -165,7 +165,7 @@ export default function App() {
   const lockScreen = useLockScreen({
     playing: view.room.now_playing,
     connected,
-    send: (action) => actions.sendButton(action),
+    send: (action, args) => actions.sendButton(action, args),
   });
   const pairWith = (params: PairParams) => {
     setPairingInApp(true);

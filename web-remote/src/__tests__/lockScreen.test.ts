@@ -1,30 +1,37 @@
 import { describe, expect, it, vi } from "vitest";
-import { ACTIONS, LockScreenPlayer, MIN_LOCK_SCREEN_MEDIA_S, loadLockScreen, lockScreenSupported, saveLockScreen, silentWav } from "../utils/lockScreen";
+import { ACTIONS, LockScreenPlayer, MIN_LOCK_SCREEN_MEDIA_S, drawArtwork, loadLockScreen, lockScreenSupported, lookFor, saveLockScreen, silentWav } from "../utils/lockScreen";
+
+type Handler = (details: { seekTime?: number }) => void;
 
 class FakeSession {
   metadata: unknown = null;
   playbackState = "none";
-  handlers = new Map<string, (() => void) | null>();
-  positions: unknown[] = [];
-  setActionHandler(action: string, handler: (() => void) | null) {
-    if (action === "seekto") throw new TypeError("not supported here");
+  handlers = new Map<string, Handler | null>();
+  positions: { duration: number; playbackRate: number; position: number }[] = [];
+  constructor(private readonly refuse: string[] = []) {}
+  setActionHandler(action: string, handler: Handler | null) {
+    if (this.refuse.includes(action)) throw new TypeError("not supported here");
     this.handlers.set(action, handler);
   }
-  setPositionState(state: unknown) {
+  setPositionState(state: { duration: number; playbackRate: number; position: number }) {
     this.positions.push(state);
   }
 }
 
-const setup = () => {
-  const session = new FakeSession();
+const setup = (refuse: string[] = []) => {
+  const session = new FakeSession(refuse);
   const audio = { play: vi.fn(() => Promise.resolve()), pause: vi.fn(), loop: false, src: "" };
   const send = vi.fn();
-  const player = new LockScreenPlayer({ session, audio, metadata: (init) => ({ ...init }), send });
-  return { session, audio, send, player };
+  const artwork = vi.fn(() => "data:image/png;base64,ART");
+  const player = new LockScreenPlayer({ session, audio, metadata: (init) => ({ ...init }), send, artwork });
+  return { session, audio, send, player, artwork };
 };
 
 describe("lock-screen controls", () => {
-  it("is off until chosen, and remembers the choice", () => {
+  it("is on until switched off, and remembers the choice", () => {
+    localStorage.clear();
+    expect(loadLockScreen()).toBe(true);
+    saveLockScreen(false);
     expect(loadLockScreen()).toBe(false);
     saveLockScreen(true);
     expect(loadLockScreen()).toBe(true);
@@ -50,23 +57,53 @@ describe("lock-screen controls", () => {
     expect(audio.loop).toBe(true);
     expect(audio.src.startsWith("data:audio/wav")).toBe(true);
     expect(audio.play).toHaveBeenCalledTimes(1);
-    expect([...session.handlers.keys()].sort()).toEqual(ACTIONS.map((a) => a.media).sort());
+    expect([...session.handlers.keys()].sort()).toEqual([...ACTIONS].sort());
 
     player.update({ title: "Lofi Girl", source: "youtube", is_playing: true, position_s: 30, duration_s: 300, thumbnail_url: "https://i.ytimg.com/x.jpg" });
-    expect(session.metadata).toEqual({ title: "Lofi Girl", artist: "YouTube", artwork: [{ src: "https://i.ytimg.com/x.jpg" }] });
+    expect(session.metadata).toEqual({ title: "Lofi Girl", artist: "YouTube", album: "On the TV · Armrest", artwork: [{ src: "https://i.ytimg.com/x.jpg" }] });
     expect(session.playbackState).toBe("playing");
     expect(session.positions.at(-1)).toEqual({ duration: 300, playbackRate: 1, position: 30 });
 
-    session.handlers.get("pause")!();
-    session.handlers.get("nexttrack")!();
-    session.handlers.get("previoustrack")!();
+    session.handlers.get("pause")!({});
+    expect(session.playbackState).toBe("paused"); // at once, before the TV answers
+    session.handlers.get("nexttrack")!({});
+    session.handlers.get("previoustrack")!({});
     expect(send.mock.calls.map((c) => c[0])).toEqual(["play_pause", "next", "prev"]);
 
     player.update({ title: "Blinding Lights", app: "Spotify", is_playing: false });
-    expect(session.metadata).toMatchObject({ artist: "Spotify" });
+    expect(session.metadata).toMatchObject({ artist: "Spotify", artwork: [{ src: "data:image/png;base64,ART", sizes: "512x512" }] });
     expect(session.playbackState).toBe("paused");
     player.update(null);
-    expect(session.metadata).toMatchObject({ title: "Nothing playing", artist: "TV" });
+    expect(session.metadata).toMatchObject({ title: "Nothing playing", artist: "TV", album: "Armrest" });
+  });
+
+  it("seeks from the lock screen: the buttons jump 10 s and the timeline drags anywhere", () => {
+    const { session, send, player } = setup();
+    player.start();
+    player.update({ title: "Film", source: "youtube", is_playing: false, position_s: 100, duration_s: 600 });
+    session.handlers.get("seekforward")!({});
+    expect(session.positions.at(-1)).toMatchObject({ position: 110 }); // the bar moves at once
+    session.handlers.get("seekbackward")!({});
+    session.handlers.get("seekbackward")!({});
+    expect(session.positions.at(-1)).toMatchObject({ position: 90 });
+    session.handlers.get("seekto")!({ seekTime: 421.6 });
+    expect(session.positions.at(-1)).toMatchObject({ position: 421.6 });
+    session.handlers.get("seekto")!({}); // no time: ignored
+    expect(send.mock.calls).toEqual([["seek_fwd_10"], ["seek_back_10"], ["seek_back_10"], ["seek_to", { position_s: 422 }]]);
+  });
+
+  it("skips actions a phone does not offer and keeps the rest", () => {
+    const { session, player } = setup(["seekto", "seekbackward"]);
+    player.start();
+    expect([...session.handlers.keys()].sort()).toEqual(["nexttrack", "pause", "play", "previoustrack", "seekforward"]);
+  });
+
+  it("colours the cover art by app, and falls back to the TV's name", () => {
+    expect(lookFor({ title: "x", app: "Spotify" })).toEqual({ label: "Spotify", tint: "#1ed760" });
+    expect(lookFor({ title: "x", source: "ytmusic" }).label).toBe("YouTube Music");
+    expect(lookFor({ title: "x", app: "Plex" })).toEqual({ label: "Plex", tint: "#5b68f0" });
+    expect(lookFor(null, "Living room")).toEqual({ label: "Living room", tint: "#5b68f0" });
+    expect(drawArtwork({ label: "x", tint: "#000000" }, { createElement: () => ({}) } as unknown as Document)).toBeNull(); // no canvas: no art
   });
 
   it("stop gives the phone its audio back and clears the lock screen", () => {

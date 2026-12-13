@@ -594,7 +594,7 @@ export function SettingsSheet({
             {lockScreen && (
               <Row
                 title="Lock-screen controls"
-                detail="Shows what the TV is playing on this phone's lock screen, with play, pause, next and previous. It plays silence to get there, which pauses music on this phone and uses more battery."
+                detail="Shows what the TV is playing on this phone's lock screen, with play, pause, next, previous, 10-second skips and a timeline you can drag. It plays silence to get there, so while connected it pauses music on this phone and uses a little more battery."
               >
                 <Switch label="Lock-screen controls" checked={lockScreen.enabled} disabled={disabled} onChange={lockScreen.choose} />
               </Row>

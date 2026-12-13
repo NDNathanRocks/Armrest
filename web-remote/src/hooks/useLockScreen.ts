@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import type { NowPlaying } from "../protocol";
-import { browserLockScreenPlayer, loadLockScreen, lockScreenSupported, saveLockScreen, type LockAction, type LockScreenPlayer } from "../utils/lockScreen";
+import { browserLockScreenPlayer, loadLockScreen, lockScreenSupported, saveLockScreen, type LockScreenPlayer, type LockSend } from "../utils/lockScreen";
 
 interface Options {
   playing: NowPlaying | null;
   connected: boolean;
-  send: (action: LockAction) => void;
+  send: LockSend;
 }
 
 /** The lock-screen player setting, and the player itself while it is on and connected. */
@@ -26,7 +26,7 @@ export function useLockScreen({ playing, connected, send }: Options) {
       player.current = null;
       return;
     }
-    const p = browserLockScreenPlayer((a) => latestSend.current(a));
+    const p = browserLockScreenPlayer((a, args) => latestSend.current(a, args));
     if (!p) return;
     player.current = p;
     p.start();

@@ -39,19 +39,18 @@ SPY = """
 """
 
 
-def test_lock_screen_controls_play_silence_and_send_tv_commands(
+def test_lock_screen_controls_are_on_by_default_and_send_tv_commands(
     phone: PhoneFactory, daemon: Daemon
 ) -> None:
     page = phone()
     page.add_init_script(SPY)
     pair(page, daemon)
-    page.get_by_role("button", name="Settings").click()
+    page.get_by_role("button", name="Settings").click()  # a tap: the browser now allows sound
     page.get_by_role("button", name="This phone", exact=False).and_(
         page.locator("[aria-expanded]")
     ).click()
     switch = page.get_by_role("switch", name="Lock-screen controls")
-    switch.click()
-    assert switch.get_attribute("aria-checked") == "true"
+    assert switch.get_attribute("aria-checked") == "true"  # nobody had to find the setting
 
     # The loop really plays, and is long enough for Android's lock screen (5 s or more).
     page.wait_for_function(
@@ -60,31 +59,48 @@ def test_lock_screen_controls_play_silence_and_send_tv_commands(
     )
     page.wait_for_function("() => navigator.mediaSession.metadata !== null", timeout=10_000)
     handlers = page.evaluate("() => Object.keys(window.__lock.handlers).sort()")
-    assert handlers == ["nexttrack", "pause", "play", "previoustrack"]
+    assert handlers == [
+        "nexttrack",
+        "pause",
+        "play",
+        "previoustrack",
+        "seekbackward",
+        "seekforward",
+        "seekto",
+    ]
+    # Cover art is drawn on the phone when the TV has no thumbnail.
+    art = page.evaluate("() => navigator.mediaSession.metadata.artwork.map(a => a.src)")
+    assert art and art[0].startswith("data:image/png;base64,")
+    assert page.evaluate("() => navigator.mediaSession.metadata.album").endswith("Armrest")
 
-    # A tap on the lock screen's "next" becomes a TV command.
-    page.evaluate("() => window.__lock.handlers.nexttrack()")
+    # Lock-screen taps become TV commands: next, a 10 s skip, and a drag on the timeline.
+    page.evaluate("() => window.__lock.handlers.nexttrack({})")
+    page.evaluate("() => window.__lock.handlers.seekforward({})")
+    page.evaluate("() => window.__lock.handlers.seekto({ seekTime: 42 })")
     page.wait_for_function(
-        "() => window.__lock.sent.some(s => s.includes('\"cmd.button\"') && s.includes('\"next\"'))",
-        timeout=5_000,
+        "() => window.__lock.sent.some(s => s.includes('\"seek_to\"'))", timeout=5_000
     )
-    sent = [json.loads(s) for s in page.evaluate("() => window.__lock.sent")]
-    assert any(m["type"] == "cmd.button" and m["payload"]["action"] == "next" for m in sent)
+    buttons = [
+        m["payload"]
+        for m in map(json.loads, page.evaluate("() => window.__lock.sent"))
+        if m["type"] == "cmd.button"
+    ]
+    actions = [b["action"] for b in buttons]
+    assert actions[-3:] == ["next", "seek_fwd_10", "seek_to"]
+    assert buttons[-1]["args"] == {"position_s": 42}
 
-    # Switching it off gives the phone its audio back.
+    # Switching it off gives the phone its audio back, and stays off after a reload.
     switch.click()
     page.wait_for_function("() => window.__lock.audios.every(a => a.paused)", timeout=5_000)
     assert page.evaluate("() => navigator.mediaSession.metadata") is None
+    assert page.evaluate("() => localStorage.getItem('cj.lockScreen')") == "0"
     assert page.errors == []  # type: ignore[attr-defined]
 
 
-def test_a_reload_with_the_setting_on_starts_on_the_first_tap(
-    phone: PhoneFactory, daemon: Daemon
-) -> None:
+def test_after_a_reload_it_starts_on_the_first_tap(phone: PhoneFactory, daemon: Daemon) -> None:
     page = phone()
     page.add_init_script(SPY)
     pair(page, daemon)
-    page.evaluate("() => localStorage.setItem('cj.lockScreen', '1')")
     page.reload()
     page.get_by_role("button", name="Play / Pause").wait_for(timeout=15_000)
     page.wait_for_function("() => window.__lock.audios.length > 0", timeout=10_000)

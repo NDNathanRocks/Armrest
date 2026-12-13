@@ -10,18 +10,27 @@ import type { NowPlaying } from "../protocol";
  * start audio from a tap: if the first play() is refused (the setting was on when the page
  * loaded), the next tap anywhere on the page starts it.
  *
- * Off by default: the silent track takes the phone's audio focus (it pauses music playing on the
- * phone) and keeps the page awake, which costs battery. iPhone Live Activities need a native app,
- * so this is the closest a web app gets.
+ * On by default (it is what people expect of a remote), and switchable off in Settings: the
+ * silent track takes the phone's audio focus (it pauses music playing on the phone) and keeps the
+ * page awake, which costs some battery. It only runs while the phone is connected to a TV. iPhone
+ * Live Activities need a native app, so this is the closest a web app gets.
+ *
+ * What a web page can put there (the OS draws it, so no custom layout or animation): title,
+ * artist, album and cover art; play / pause, previous, next, seek back / forward and a draggable
+ * timeline. Android 13+ tints its player from the cover art and animates the timeline while
+ * playing, so the art below is drawn per app in its own colour.
  */
 const KEY = "cj.lockScreen";
-export type LockAction = "play_pause" | "next" | "prev";
+export type LockAction = "play_pause" | "next" | "prev" | "seek_back_10" | "seek_fwd_10" | "seek_to";
+export type LockSend = (action: LockAction, args?: { position_s: number }) => void;
+/** How far the lock screen's seek buttons jump: the TV's seek_back_10 / seek_fwd_10. */
+export const SEEK_STEP_S = 10;
 
 export function loadLockScreen(): boolean {
   try {
-    return localStorage.getItem(KEY) === "1";
+    return localStorage.getItem(KEY) !== "0";
   } catch {
-    return false;
+    return true;
   }
 }
 
@@ -68,33 +77,67 @@ export function silentWav(seconds = SILENCE_S): string {
   return `data:audio/wav;base64,${btoa(binary)}`;
 }
 
+interface ActionDetails {
+  seekTime?: number;
+}
+
 interface MediaSessionLike {
   metadata: unknown;
   playbackState?: string;
-  setActionHandler(action: string, handler: (() => void) | null): void;
+  setActionHandler(action: string, handler: ((details: ActionDetails) => void) | null): void;
   setPositionState?(state: { duration: number; playbackRate: number; position: number }): void;
 }
 
 interface Deps {
   session: MediaSessionLike;
   audio: Pick<HTMLAudioElement, "play" | "pause" | "loop" | "src">;
-  metadata: (init: { title: string; artist: string; artwork: { src: string }[] }) => unknown;
-  send: (action: LockAction) => void;
+  metadata: (init: { title: string; artist: string; album: string; artwork: Artwork[] }) => unknown;
+  send: LockSend;
+  /** Cover art for when the TV gives no thumbnail (an app's colours); null where it cannot draw. */
+  artwork?: (look: ArtLook) => string | null;
   /** Calls ``retry`` on the user's next tap or key; returns a function that stops listening. */
   onNextGesture?: (retry: () => void) => () => void;
 }
 
-export const ACTIONS: readonly { media: string; send: LockAction }[] = [
-  { media: "play", send: "play_pause" },
-  { media: "pause", send: "play_pause" },
-  { media: "nexttrack", send: "next" },
-  { media: "previoustrack", send: "prev" },
+interface Artwork {
+  src: string;
+  sizes?: string;
+  type?: string;
+}
+
+export const ACTIONS = ["play", "pause", "nexttrack", "previoustrack", "seekbackward", "seekforward", "seekto"] as const;
+type MediaAction = (typeof ACTIONS)[number];
+
+/** What the generated cover art shows: the app's name on its colour. */
+export interface ArtLook {
+  label: string;
+  tint: string;
+}
+
+const LOOKS: readonly { match: RegExp; look: ArtLook }[] = [
+  { match: /youtube music|ytmusic/i, look: { label: "YouTube Music", tint: "#ff2d55" } },
+  { match: /youtube/i, look: { label: "YouTube", tint: "#ff3b30" } },
+  { match: /spotify/i, look: { label: "Spotify", tint: "#1ed760" } },
+  { match: /netflix/i, look: { label: "Netflix", tint: "#e50914" } },
+  { match: /prime|amazon/i, look: { label: "Prime Video", tint: "#1a98ff" } },
+  { match: /disney/i, look: { label: "Disney+", tint: "#3d6bff" } },
+  { match: /twitch/i, look: { label: "Twitch", tint: "#a970ff" } },
+  { match: /apple/i, look: { label: "Apple", tint: "#fa2d48" } },
 ];
+
+/** Who is playing, as the lock screen's artist line and the cover art's colours. */
+export function lookFor(playing: NowPlaying | null, tvName = "TV"): ArtLook {
+  const name = playing?.app ?? (playing?.source === "ytmusic" ? "YouTube Music" : playing?.source === "youtube" ? "YouTube" : "");
+  const known = name ? LOOKS.find((l) => l.match.test(name)) : undefined;
+  return known ? { ...known.look, label: name || known.look.label } : { label: name || tvName, tint: "#5b68f0" };
+}
 
 /** Holds the lock-screen player while on. `update` mirrors the TV's state; `stop` gives it back. */
 export class LockScreenPlayer {
   private running = false;
   private stopListening: (() => void) | null = null;
+  /** The TV's state as last shown, and when (for where the timeline is between reports). */
+  private shown: (NowPlaying & { since: number }) | null = null;
 
   constructor(private readonly deps: Deps) {}
 
@@ -107,10 +150,66 @@ export class LockScreenPlayer {
     this.play();
     for (const a of ACTIONS) {
       try {
-        session.setActionHandler(a.media, () => this.deps.send(a.send));
+        session.setActionHandler(a, (details) => this.act(a, details));
       } catch {
         /* an action this phone does not offer */
       }
+    }
+  }
+
+  /** A lock-screen tap: show its effect at once (the TV confirms a moment later), then send it. */
+  private act(action: MediaAction, details: ActionDetails): void {
+    const { session, send } = this.deps;
+    const at = this.position();
+    switch (action) {
+      case "play":
+      case "pause":
+        if ("playbackState" in session) session.playbackState = action === "play" ? "playing" : "paused";
+        if (this.shown) this.shown = { ...this.shown, is_playing: action === "play", position_s: at, since: Date.now() };
+        return send("play_pause");
+      case "nexttrack":
+        return send("next");
+      case "previoustrack":
+        return send("prev");
+      case "seekbackward":
+        this.showPosition(at - SEEK_STEP_S);
+        return send("seek_back_10");
+      case "seekforward":
+        this.showPosition(at + SEEK_STEP_S);
+        return send("seek_fwd_10");
+      case "seekto": {
+        const to = details.seekTime;
+        if (typeof to !== "number" || !Number.isFinite(to)) return;
+        this.showPosition(to);
+        return send("seek_to", { position_s: Math.max(0, Math.round(to)) });
+      }
+    }
+  }
+
+  /** Where the TV is now, by the clock since its last report. */
+  private position(): number {
+    const s = this.shown;
+    if (!s) return 0;
+    const run = s.is_playing ? (Date.now() - s.since) / 1000 : 0;
+    return Math.min(s.duration_s || Infinity, (s.position_s ?? 0) + run);
+  }
+
+  private showPosition(position: number): void {
+    const s = this.shown;
+    if (!s?.duration_s) return;
+    this.shown = { ...s, position_s: Math.min(s.duration_s, Math.max(0, position)), since: Date.now() };
+    this.pushPosition();
+  }
+
+  private pushPosition(): void {
+    const { session } = this.deps;
+    const s = this.shown;
+    const duration = s?.duration_s ?? 0;
+    if (!session.setPositionState || !s || duration <= 0) return;
+    try {
+      session.setPositionState({ duration, playbackRate: 1, position: Math.min(duration, Math.max(0, s.position_s ?? 0)) });
+    } catch {
+      /* a position past the end during a seek: skip this update */
     }
   }
 
@@ -128,25 +227,22 @@ export class LockScreenPlayer {
 
   update(playing: NowPlaying | null, tvName = "TV"): void {
     if (!this.running) return;
-    const { session, metadata } = this.deps;
+    const { session, metadata, artwork } = this.deps;
+    const look = lookFor(playing, tvName);
+    const drawn = playing?.thumbnail_url ? null : artwork?.(look);
     session.metadata = metadata({
       title: playing?.title ?? "Nothing playing",
-      artist: playing?.app ?? (playing?.source === "ytmusic" ? "YouTube Music" : playing?.source === "youtube" ? "YouTube" : tvName),
-      artwork: playing?.thumbnail_url ? [{ src: playing.thumbnail_url }] : [],
+      artist: look.label,
+      album: playing ? "On the TV · Armrest" : "Armrest",
+      artwork: playing?.thumbnail_url
+        ? [{ src: playing.thumbnail_url }]
+        : drawn
+          ? [{ src: drawn, sizes: `${ART_PX}x${ART_PX}`, type: "image/png" }]
+          : [],
     });
     if ("playbackState" in session) session.playbackState = playing?.is_playing ? "playing" : "paused";
-    const duration = playing?.duration_s ?? 0;
-    if (session.setPositionState && duration > 0) {
-      try {
-        session.setPositionState({
-          duration,
-          playbackRate: 1,
-          position: Math.min(duration, Math.max(0, playing?.position_s ?? 0)),
-        });
-      } catch {
-        /* a position past the end during a seek: skip this update */
-      }
-    }
+    this.shown = playing ? { ...playing, since: Date.now() } : null;
+    this.pushPosition();
   }
 
   stop(): void {
@@ -157,9 +253,10 @@ export class LockScreenPlayer {
     const { audio, session } = this.deps;
     audio.pause();
     audio.src = "";
+    this.shown = null;
     for (const a of ACTIONS) {
       try {
-        session.setActionHandler(a.media, null);
+        session.setActionHandler(a, null);
       } catch {
         /* ignore */
       }
@@ -170,7 +267,77 @@ export class LockScreenPlayer {
 }
 
 /** The real thing in a browser, or null where the API is missing. */
-export function browserLockScreenPlayer(send: (action: LockAction) => void): LockScreenPlayer | null {
+export const ART_PX = 512;
+
+/**
+ * Cover art drawn on the phone: a glow of the app's colour on the night background, a TV with a
+ * play mark, and the app's name. Android 13+ tints its whole lock-screen player from it.
+ */
+export function drawArtwork(look: ArtLook, doc: Document = document): string | null {
+  const canvas = doc.createElement("canvas");
+  canvas.width = canvas.height = ART_PX;
+  const g = canvas.getContext?.("2d");
+  if (!g) return null;
+  const S = ART_PX;
+  g.fillStyle = "#0b0c10";
+  g.fillRect(0, 0, S, S);
+  const glow = g.createRadialGradient(S * 0.25, S * 0.2, 0, S * 0.25, S * 0.2, S * 0.95);
+  glow.addColorStop(0, look.tint);
+  glow.addColorStop(0.55, `${look.tint}55`);
+  glow.addColorStop(1, "#0b0c1000");
+  g.fillStyle = glow;
+  g.fillRect(0, 0, S, S);
+  const shade = g.createLinearGradient(0, S * 0.45, 0, S);
+  shade.addColorStop(0, "#0b0c1000");
+  shade.addColorStop(1, "#0b0c10cc");
+  g.fillStyle = shade;
+  g.fillRect(0, 0, S, S);
+  // the TV: a rounded screen on a short stand, with a play mark
+  const w = S * 0.5, h = S * 0.31, x = (S - w) / 2, y = S * 0.27, r = S * 0.04;
+  g.lineWidth = S * 0.028;
+  g.strokeStyle = "#ffffffee";
+  g.lineJoin = g.lineCap = "round";
+  g.beginPath();
+  if (g.roundRect) g.roundRect(x, y, w, h, r);
+  else g.rect(x, y, w, h);
+  g.stroke();
+  g.beginPath();
+  g.moveTo(S * 0.4, y + h + S * 0.07);
+  g.lineTo(S * 0.6, y + h + S * 0.07);
+  g.stroke();
+  const cx = S / 2, cy = y + h / 2, t = S * 0.055;
+  g.fillStyle = "#ffffff";
+  g.beginPath();
+  g.moveTo(cx - t * 0.7, cy - t);
+  g.lineTo(cx + t, cy);
+  g.lineTo(cx - t * 0.7, cy + t);
+  g.closePath();
+  g.fill();
+  g.textAlign = "center";
+  g.textBaseline = "alphabetic";
+  g.font = `600 ${Math.round(S * 0.075)}px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`;
+  g.fillText(look.label.length > 18 ? `${look.label.slice(0, 17)}…` : look.label, cx, S * 0.83, S * 0.86);
+  g.font = `500 ${Math.round(S * 0.042)}px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`;
+  g.fillStyle = "#ffffffaa";
+  g.fillText("ARMREST", cx, S * 0.9);
+  try {
+    return canvas.toDataURL("image/png");
+  } catch {
+    return null;
+  }
+}
+
+/** drawArtwork, remembered per look: the art is redrawn only when the app changes. */
+function cachedArtwork(): (look: ArtLook) => string | null {
+  const cache = new Map<string, string | null>();
+  return (look) => {
+    const key = `${look.label}|${look.tint}`;
+    if (!cache.has(key)) cache.set(key, drawArtwork(look));
+    return cache.get(key) ?? null;
+  };
+}
+
+export function browserLockScreenPlayer(send: LockSend): LockScreenPlayer | null {
   if (!lockScreenSupported()) return null;
   const Meta = (window as unknown as { MediaMetadata?: new (init: unknown) => unknown }).MediaMetadata;
   if (!Meta) return null;
@@ -179,6 +346,7 @@ export function browserLockScreenPlayer(send: (action: LockAction) => void): Loc
     audio: new Audio(),
     metadata: (init) => new Meta(init),
     send,
+    artwork: cachedArtwork(),
     onNextGesture: (retry) => {
       const events = ["pointerdown", "keydown"] as const;
       const once = () => {
