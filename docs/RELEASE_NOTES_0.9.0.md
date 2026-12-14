@@ -1,6 +1,6 @@
 # Armrest 0.9.0
 
-Lock-screen controls, a button gallery for the whole household, and next / previous that really skip.
+Lock-screen controls, a PC app that looks and works like the phone, and next / previous that really skip.
 
 ## Control the TV from your phone's lock screen
 
@@ -14,6 +14,20 @@ Lock-screen controls, a button gallery for the whole household, and next / previ
   nothing.
 - A Wi-Fi blip no longer takes it off the lock screen: it says "Reconnecting…" and carries on.
 - Fixed: play / pause on the lock screen could do the opposite of what it showed.
+
+## A new look for the PC app
+
+- The Armrest window (Start menu > Armrest, or the tray icon) now looks like the phone app: the same dark glass,
+  colours and icon.
+- **Remote:** what's on the TV, with play / pause, 10-second skips, next / previous, a timeline you can drag,
+  volume and mute, skip ad, subtitles and fullscreen. Type a request ("play lofi on YouTube") just as on the phone.
+  It also shows when something needs attention.
+- **Activity:** every recent command from each phone (and from the PC itself), and whether it worked or why not,
+  so "it didn't do anything" has an answer. Kept on the PC only, until the app restarts.
+- **Phones:** "New QR code · remove guests" and "Show it on the TV", as on the phone.
+- The tray menu has play / pause, next and previous; the app, tray and installer use the Armrest icon.
+- A modern installer that follows Windows' light or dark mode, with a welcome page and a clearer "Say anything"
+  step. Updates skip straight to installing.
 
 ## Everywhere
 

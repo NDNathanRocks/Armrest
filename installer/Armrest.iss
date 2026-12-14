@@ -28,11 +28,40 @@ OutputDir=dist
 OutputBaseFilename=Armrest-Setup
 Compression=lzma2/max
 SolidCompression=yes
-WizardStyle=modern
+; The phone app's look: modern, following Windows' light / dark mode, no dividing lines, and the
+; artwork build.ps1 draws (scripts/make_icons.py --windows: night canvas, soft glows, the app tile).
+WizardStyle=modern dynamic windows11 hidebevels
+WizardSizePercent=120
+; the phone's page colours (web-remote/src/index.css --page-bg, light and dark)
+WizardBackColor=#f3f4f8
+WizardBackColorDynamicDark=#101116
+WizardSmallImageBackColor=#f3f4f8
+WizardSmallImageBackColorDynamicDark=#101116
+WizardImageFile=brand\wizard-202.png,brand\wizard-336.png,brand\wizard-430.png
+WizardImageFileDynamicDark=brand\wizard-202.png,brand\wizard-336.png,brand\wizard-430.png
+WizardSmallImageFile=brand\small-58.png,brand\small-97.png,brand\small-124.png
+WizardSmallImageFileDynamicDark=brand\small-58.png,brand\small-97.png,brand\small-124.png
+SetupIconFile=brand\Armrest.ico
+UninstallDisplayIcon={app}\{#AppExe}
+; A first install opens on the welcome page (the artwork); an update skips it (ShouldSkipPage).
+DisableWelcomePage=no
+DisableReadyPage=yes
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 UninstallDisplayName={#AppName}
 CloseApplications=force
+
+[Messages]
+WelcomeLabel1=Welcome to {#AppName}
+WelcomeLabel2=Your PC, within arm's reach: any phone becomes the remote for the computer on your TV, by voice, buttons, a touchpad and a keyboard.%n%nNo accounts and no Wi-Fi setup. This takes about a minute.
+SelectTasksDesc=A couple of choices before installing.
+SelectTasksLabel2=
+FinishedHeadingLabel=You're all set
+FinishedLabelNoIcons={#AppName} is installed. Open it and a QR code appears on the TV: scan it with your phone's camera and you're paired.
+FinishedLabel={#AppName} is installed. Open it and a QR code appears on the TV: scan it with your phone's camera and you're paired.
+ClickFinish=
+ButtonFinish=&Done
+UninstalledAll={#AppName} was removed from your computer.
 
 [InstallDelete]
 ; 0.x shortcuts used the old name; the new ones replace them (the app, its data and the AppId are unchanged)
@@ -43,8 +72,8 @@ Type: files; Name: "{autodesktop}\{#OldAppName}.lnk"
 Type: files; Name: "{app}\{#OldExe}"
 
 [Tasks]
-Name: "startup"; Description: "Start {#AppName} when I sign in to Windows"; GroupDescription: "Startup:"
-Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Shortcuts:"; Flags: unchecked
+Name: "startup"; Description: "Start {#AppName} when I sign in, so the phone always finds the TV"
+Name: "desktopicon"; Description: "Add a desktop shortcut"; Flags: unchecked
 
 [Files]
 Source: "dist\Armrest\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
@@ -63,8 +92,8 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: 
 
 [Run]
 Filename: "{app}\{#AppExe}"; Flags: nowait runasoriginaluser; Check: RelaunchAfterSilentUpdate
-Filename: "{app}\{#AppExe}"; Description: "Start {#AppName} now (a pairing QR code appears on screen)"; Flags: nowait postinstall skipifsilent
-Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\setup_brain.ps1"" -PauseOnError"; Description: "Download the local AI brain now (Ollama and a model, 2-8 GB; skip it if you entered a Gemini key)"; Flags: nowait postinstall skipifsilent; Check: OfferBrainDownload
+Filename: "{app}\{#AppExe}"; Description: "Open {#AppName} now (the pairing QR code appears on the TV)"; Flags: nowait postinstall skipifsilent
+Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\setup_brain.ps1"" -PauseOnError"; Description: "Download the offline AI for free-form commands (2-8 GB; not needed with a Gemini key)"; Flags: nowait postinstall skipifsilent; Check: OfferBrainDownload
 
 [UninstallRun]
 Filename: "taskkill.exe"; Parameters: "/im {#AppExe} /im {#OldExe} /f"; Flags: runhidden; RunOnceId: "StopArmrest"
@@ -121,17 +150,19 @@ end;
 
 function ShouldSkipPage(PageID: Integer): Boolean;
 begin
-  Result := Updating and (PageID = KeyPage.ID);  { settings (and any key) are kept as they are }
+  { an update keeps the settings (and any key) as they are, and needs no welcome }
+  Result := Updating and ((PageID = KeyPage.ID) or (PageID = wpWelcome));
 end;
 
 procedure InitializeWizard;
 begin
-  KeyPage := CreateInputQueryPage(wpSelectTasks, 'AI brain (optional)',
-    'A free Gemini key makes free-form commands fast and needs no big download.',
-    'Get a free key at aistudio.google.com/apikey and paste it here, or leave this empty to ' +
-    'download a local AI model after installing (several GB). You can change it later in ' +
-    'Start menu > {#AppName} settings.');
-  KeyPage.Add('Gemini API key (optional):', False);
+  KeyPage := CreateInputQueryPage(wpSelectTasks, 'Say anything (optional)',
+    'Buttons, the touchpad and common phrases work without this.',
+    'For free-form requests ("put on something relaxing"), paste a free Gemini key from ' +
+    'aistudio.google.com/apikey. Fast, and no big download.' + #13#10#13#10 +
+    'Or leave it empty and download the offline AI after installing. You can change this any ' +
+    'time in Start menu > {#AppName} settings.');
+  KeyPage.Add('Gemini key:', False);
 end;
 
 { The settings folder the app uses: the CouchJarvis one until the app has moved it (app_dirs.py). }

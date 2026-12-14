@@ -145,6 +145,10 @@ if (Get-Command uv -ErrorAction SilentlyContinue) {
 }
 if ($LASTEXITCODE -ne 0) { throw 'could not install build requirements (uv, or pip in the venv)' }
 
+Write-Host '==> app icon and installer artwork'
+Invoke-Native { & $python (Join-Path $repo 'scripts\make_icons.py') --windows (Join-Path $PSScriptRoot 'brand') }
+if ($LASTEXITCODE -ne 0) { throw 'could not draw the app icon' }
+
 Write-Host '==> freezing the daemon (this takes a few minutes)'
 Invoke-Native {
     & $python -m PyInstaller --noconfirm --clean `

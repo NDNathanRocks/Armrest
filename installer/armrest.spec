@@ -6,6 +6,7 @@
 
 import json
 import os
+from pathlib import Path
 
 from PyInstaller.utils.hooks import collect_all, collect_submodules
 
@@ -94,6 +95,7 @@ exe = EXE(
     exclude_binaries=True,
     name="Armrest",
     console=False,  # no console window: logs go to %LOCALAPPDATA%\Armrest\logs
+    icon=str(Path(SPECPATH) / "brand" / "Armrest.ico"),  # build.ps1 draws it (scripts/make_icons.py)
     disable_windowed_traceback=False,
     upx=False,
 )

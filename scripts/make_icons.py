@@ -4,6 +4,7 @@ python scripts/make_icons.py
 python scripts/make_icons.py --msix DIR     # the Windows package tiles (installer/build_msix.ps1)
 python scripts/make_icons.py --extension    # browser-extension/public/icons (committed)
 python scripts/make_icons.py --mac DIR      # the Mac app's .iconset and menu-bar template images
+python scripts/make_icons.py --windows DIR  # the app's .ico and the installer artwork (build.ps1)
 """
 
 from __future__ import annotations
@@ -11,7 +12,7 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-from PIL import Image, ImageDraw
+from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
 
 OUT = Path(__file__).resolve().parent.parent / "web-remote" / "public" / "icons"
 BG = (11, 13, 18)
@@ -120,12 +121,87 @@ def mac_assets(out: Path) -> None:
     print(f"wrote {iconset} and the menu-bar template images")
 
 
+# The phone app's look (web-remote/src/index.css): night canvas, soft indigo / pink / cyan glows.
+CANVAS = (11, 12, 16)
+GLOWS = (((139, 155, 255), 0.34), ((236, 130, 210), 0.16), ((80, 200, 255), 0.14))
+INK = (236, 237, 243)
+MUTED = (154, 160, 174)
+# The wizard's side image keeps 164:314; one file per DPI step (Inno Setup picks the closest).
+WIZARD_SIZES = ((202, 386), (336, 643), (430, 824))
+SMALL_SIZES = (58, 97, 124)
+
+
+def _font(size: int, *, bold: bool = False) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
+    for name in ("segoeuib.ttf", "seguisb.ttf") if bold else ("segoeui.ttf",):
+        try:
+            return ImageFont.truetype(name, size)
+        except OSError:
+            continue
+    return ImageFont.load_default()
+
+
+def backdrop(w: int, h: int) -> Image.Image:
+    """The phone's background: three blurred colour glows over the night canvas."""
+    img = Image.new("RGB", (w, h), CANVAS)
+    glow = Image.new("RGB", (w, h), (0, 0, 0))
+    d = ImageDraw.Draw(glow)
+    spots = ((0.2, 0.08, 0.75), (1.0, 0.6, 0.55), (0.1, 1.0, 0.6))
+    for ((r, g, b), a), (fx, fy, fr) in zip(GLOWS, spots, strict=True):
+        rad = fr * w
+        d.ellipse(
+            [fx * w - rad, fy * h - rad, fx * w + rad, fy * h + rad],
+            fill=(int(r * a), int(g * a), int(b * a)),
+        )
+    glow = glow.filter(ImageFilter.GaussianBlur(w * 0.28))
+    return ImageChops.add(img, glow)
+
+
+def wizard_image(w: int, h: int) -> Image.Image:
+    """The Welcome / Finished pages' side panel: the glows, the app's tile, its name and tagline."""
+    img = backdrop(w, h).convert("RGBA")
+    side = round(w * 0.46)
+    icon = tile(side, pad=0.0)
+    shadow = Image.new("RGBA", (side * 2, side * 2), (0, 0, 0, 0))
+    ImageDraw.Draw(shadow).rounded_rectangle(
+        [side // 2, side // 2 + side // 10, side * 3 // 2, side * 3 // 2 + side // 10],
+        radius=side * 0.225,
+        fill=(0, 0, 0, 150),
+    )
+    shadow = shadow.filter(ImageFilter.GaussianBlur(side * 0.12))
+    top = round(h * 0.34) - side // 2
+    img.alpha_composite(shadow, ((w - side * 2) // 2, top - side // 2))
+    img.alpha_composite(icon, ((w - side) // 2, top))
+    d = ImageDraw.Draw(img)
+    title, tag = _font(round(w * 0.135), bold=True), _font(round(w * 0.058))
+    y = top + side + round(h * 0.05)
+    d.text((w / 2, y), "Armrest", font=title, fill=INK, anchor="mt")
+    y += round(w * 0.135 * 1.35)
+    for line in ("Your PC,", "within arm's reach"):
+        d.text((w / 2, y), line, font=tag, fill=MUTED, anchor="mt")
+        y += round(w * 0.058 * 1.45)
+    return img.convert("RGB")
+
+
+def windows_assets(out: Path) -> None:
+    out.mkdir(parents=True, exist_ok=True)
+    big = tile(256, pad=0.0)
+    big.save(out / "Armrest.ico", sizes=[(s, s) for s in (16, 20, 24, 32, 40, 48, 64, 128, 256)])
+    for w, h in WIZARD_SIZES:
+        wizard_image(w, h).save(out / f"wizard-{w}.png")
+    for size in SMALL_SIZES:
+        tile(size, pad=0.06).save(out / f"small-{size}.png")
+    print(f"wrote the Windows icon and installer artwork to {out}")
+
+
 def main() -> None:
     if sys.argv[1:2] == ["--msix"]:
         msix_assets(Path(sys.argv[2]))
         return
     if sys.argv[1:2] == ["--extension"]:
         extension_icons()
+        return
+    if sys.argv[1:2] == ["--windows"]:
+        windows_assets(Path(sys.argv[2]))
         return
     if sys.argv[1:2] == ["--mac"]:
         mac_assets(Path(sys.argv[2]))

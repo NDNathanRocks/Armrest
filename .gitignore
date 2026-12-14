@@ -19,6 +19,7 @@ installer/build/
 installer/defaults.env
 installer/build_info.json
 installer/THIRD_PARTY_NOTICES.txt
+installer/brand/
 
 
 # local tool state (Serena)
