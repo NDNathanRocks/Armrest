@@ -289,6 +289,8 @@ class ControlWindow(QWidget):
         elif page == "Activity":
             self.show_activity(force=True)
         elif page == "Status":
+            if self._status_box.count() == 0:  # the browser check can take a second or two
+                self._status_box.addWidget(_label("Checking this PC\u2026", "muted"))
             spawn(self.backend.status(), self.show_status)
         elif page == "Phones":
             self.show_phones()
@@ -317,6 +319,7 @@ class ControlWindow(QWidget):
         body.setContentsMargins(18, 18, 18, 18)
         body.setSpacing(18)
         self._cover = QLabel()
+        self._cover_for: str | None = None
         self._cover.setFixedSize(112, 112)
         body.addWidget(self._cover, 0, Qt.AlignmentFlag.AlignTop)
         info = QVBoxLayout()
@@ -482,6 +485,8 @@ class ControlWindow(QWidget):
             sub = name or ("TV is on" if room.pc_online else "")
         if self._np_title.text() != title:
             self._np_title.setText(title)
+        if self._cover_for != name:  # drawn on first show too, and when the app changes
+            self._cover_for = name
             self._cover.setPixmap(cover_pixmap(name))
         self._np_sub.setText(sub)
         # the timeline moves on between state updates while playing, as on the phone

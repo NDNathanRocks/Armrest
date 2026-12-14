@@ -515,6 +515,35 @@ def test_the_wizard_never_saves_a_malformed_key(qapp, tmp_path: Path) -> None:  
 
 
 @pytest.mark.gui
+def test_the_remote_draws_cover_art_when_nothing_plays_at_first(qapp, tmp_path: Path) -> None:  # type: ignore[no-untyped-def]
+    from control.window import ControlWindow
+
+    backend = FakeBackend(tmp_path)
+    backend.room_state = RoomState(pc_online=True, volume=35, now_playing=None)
+    window = ControlWindow(backend)
+    window.open_page()
+    assert not window._cover.pixmap().isNull()  # not an empty hole beside "Nothing playing"
+    netflix = window._cover.pixmap().toImage()
+    backend.room_state = RoomState(
+        pc_online=True, now_playing=NowPlaying(title="Nothing playing", app="Spotify")
+    )
+    window.show_remote()  # same title, new app: the art follows the app
+    assert window._cover.pixmap().toImage() != netflix
+
+
+@pytest.mark.gui
+def test_the_status_page_says_it_is_checking_until_the_rows_arrive(qapp, tmp_path: Path) -> None:  # type: ignore[no-untyped-def]
+    from PySide6.QtWidgets import QLabel
+
+    from control.window import ControlWindow
+
+    window = ControlWindow(FakeBackend(tmp_path))
+    window.open_page("Status")  # no event loop here, so the check never returns
+    texts = [w.text() for w in window.findChildren(QLabel)]
+    assert "Checking this PC\u2026" in texts
+
+
+@pytest.mark.gui
 def test_the_remote_page_shows_the_tv_and_sends_buttons(qapp, tmp_path: Path) -> None:  # type: ignore[no-untyped-def]
     from PySide6.QtWidgets import QLabel
 
