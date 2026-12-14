@@ -39,6 +39,13 @@ def test_button_actions_match_the_contract() -> None:
     assert set(get_args(contracts.QuickAction)) == models.QUICK_ACTIONS
 
 
+def test_fail_reasons_and_app_kinds_match_the_pc() -> None:
+    import usage_report
+
+    assert contracts.FAIL_REASONS == models.FAIL_REASONS
+    assert usage_report.APP_KEYS == models.APP_KEYS
+
+
 def test_protocol_version_and_audio_limit_match() -> None:
     assert models.PROTOCOL_VERSION == contracts.PROTOCOL_VERSION
     chunk = {"command_id": "c", "seq": 0, "b64": "A" * contracts.MAX_AUDIO_CHUNK_B64}

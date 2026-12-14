@@ -60,6 +60,25 @@ IDEMPOTENT_TYPES = frozenset({"cmd.button", "cmd.text", "audio.begin"})
 # agent_subprotocol: an agent may log in with WebSocket subprotocols (browsers cannot set headers).
 # keepalive: {"type":"keepalive"} frames are swallowed by API Gateway (template.yaml), no Lambda.
 RELAY_FEATURES = ("unicast", "agent_subprotocol", "keepalive", "usage_report")
+# Why a command failed (contracts.FailReason) and the kinds of app (pc-daemon/usage_report.APPS):
+# the only names counted as fail_<reason> and app_<key>. tests/infra/test_models_in_sync.py checks
+# both against the PC's lists.
+FAIL_REASONS = frozenset(
+    {
+        "accessibility", "blocked", "cancelled", "click_failed", "cross_origin_iframe",
+        "internal_error", "item_not_found", "no_browser", "no_media", "no_media_app",
+        "no_search_bar", "no_session", "no_subtitle_control", "no_tab", "no_user_gesture",
+        "not_understood", "nothing_to_cancel", "off_site", "selector_timeout", "timeout",
+        "unsupported", "verify_failed", "vision_only", "vlm_not_found", "other",
+    }
+)  # fmt: skip
+APP_KEYS = frozenset(
+    {
+        "ytmusic", "youtube", "netflix", "prime_video", "disney_plus", "hulu", "max", "apple_tv",
+        "paramount", "peacock", "crunchyroll", "twitch", "spotify", "apple_music", "soundcloud",
+        "deezer", "tidal", "plex", "jellyfin", "kodi", "vlc", "web", "desktop", "none",
+    }
+)  # fmt: skip
 # The phone's buttons (contracts.QuickAction). Only these are counted by name in the usage totals,
 # so a phone cannot fill the day's counters with made-up names. A newer action missing here is just
 # not counted by name; tests/infra/test_models_in_sync.py says when to add it.

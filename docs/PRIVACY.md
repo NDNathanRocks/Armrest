@@ -76,9 +76,12 @@ States, Ohio region). The relay:
   addresses or what was said, typed or watched. To count each TV or phone only once a day, week or month, and to
   tell a TV that came back from a new one, the relay keeps a scrambled one-way fingerprint of its ID until two days
   after the following period ends (at most about 65 days). The totals are kept for up to 2 years;
-- receives, a few times a day, the PC app's anonymous totals of what phones did over your home Wi-Fi (which never
-  passes through the relay): plain counts such as "commands: 40", "play/pause: 25" or "phones: 2", for the same
-  usage totals. No phone IDs, names, or what was said, typed or watched. Turn it off in the Armrest window,
+- receives, a few times a day, the PC app's anonymous totals for the same usage totals: what phones did over your
+  home Wi-Fi (which never passes through the relay), how commands ended (done or failed, how fast, and a fixed
+  reason code such as "nothing was playing"), which kind of app was in front (from a fixed list such as "YouTube",
+  "Netflix", "Spotify", or just "another website" or "another app") and the app's version number. Plain counts
+  such as "commands: 40", "play/pause: 25" or "failed, nothing playing: 2". No phone IDs, names, web addresses,
+  titles, or what was said, typed or watched. Turn it off in the Armrest window,
   Settings > Privacy > "Share anonymous usage totals" (or `ARMREST_SHARE_USAGE=false`); then nothing is counted.
 
 **Delete my cloud data:** in the Armrest window on the PC, Help > Delete my cloud data removes this TV's room and its

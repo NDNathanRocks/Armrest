@@ -206,7 +206,7 @@ async def test_handshake_credentials_hello_and_snapshot(rig: Rig, relay: FakeRel
 
 async def test_the_hello_asks_what_the_relay_supports(rig: Rig, relay: FakeRelay) -> None:
     await until(lambda: "state.snapshot" in relay.types())
-    assert relay.received[0]["payload"] == {"relay_info": True}
+    assert relay.received[0]["payload"] == {"relay_info": True, "reports_results": False}
     assert rig.service.relay_unicast is False  # an older relay never answers: assume broadcast
 
 

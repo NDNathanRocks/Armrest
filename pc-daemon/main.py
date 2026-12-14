@@ -309,7 +309,9 @@ def build_runtime(settings: Settings, *, dry_run: bool) -> Runtime:
             SharedButtonStore(settings.room_file.parent / "shared_buttons.json")
         )
         service.wifi_usage = WifiUsage(
-            settings.room_file.parent / "usage.json", enabled=settings.share_usage
+            settings.room_file.parent / "usage.json",
+            enabled=settings.share_usage,
+            version=__version__,
         )
     deps.is_guest = lambda device_id: service.roles.role(device_id) == "guest"
     service.state.update(voice=deps.voice.state, browser=prefs.state, bookmarks=bookmarks.items())

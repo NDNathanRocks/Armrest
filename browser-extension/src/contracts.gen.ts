@@ -244,6 +244,35 @@ export type ExpiresS1 = number;
 export type LatencyMs = number;
 export type Message1 = string;
 export type Ok = boolean;
+export type Reason2 =
+  | (
+      | "accessibility"
+      | "blocked"
+      | "cancelled"
+      | "click_failed"
+      | "cross_origin_iframe"
+      | "internal_error"
+      | "item_not_found"
+      | "no_browser"
+      | "no_media"
+      | "no_media_app"
+      | "no_search_bar"
+      | "no_session"
+      | "no_subtitle_control"
+      | "no_tab"
+      | "no_user_gesture"
+      | "not_understood"
+      | "nothing_to_cancel"
+      | "off_site"
+      | "selector_timeout"
+      | "timeout"
+      | "unsupported"
+      | "verify_failed"
+      | "vision_only"
+      | "vlm_not_found"
+      | "other"
+    )
+  | null;
 export type Label = string;
 export type Text2 = string;
 export type TierUsed = "dom" | "js" | "vision" | "os" | "none";
@@ -380,6 +409,7 @@ export type V15 = 1;
 export type From16 = string;
 export type Id19 = string;
 export type RelayInfo = boolean;
+export type ReportsResults = boolean;
 export type ReplyTo16 = string | null;
 export type RoomId17 = string;
 export type To16 = string | null;
@@ -739,6 +769,7 @@ export interface CmdResultPayload {
   latency_ms?: LatencyMs;
   message: Message1;
   ok: Ok;
+  reason?: Reason2;
   suggest?: Suggestion | null;
   tier_used?: TierUsed;
 }
@@ -920,6 +951,7 @@ export interface StateSync {
 }
 export interface StateSyncPayload {
   relay_info?: RelayInfo;
+  reports_results?: ReportsResults;
 }
 export interface RelayInfo1 {
   from: From17;

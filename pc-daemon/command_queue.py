@@ -166,12 +166,15 @@ class CommandQueue:
                     if self._worker_cancelled():
                         raise
                     result = CmdResultPayload(
-                        command_id=req.command_id, ok=False, message="cancelled"
+                        command_id=req.command_id, ok=False, message="cancelled", reason="cancelled"
                     )
                 except Exception as exc:  # handler bugs must never kill the worker
                     log.exception("command handler failed: %s", req.command_id)
                     result = CmdResultPayload(
-                        command_id=req.command_id, ok=False, message=f"internal error: {exc}"
+                        command_id=req.command_id,
+                        ok=False,
+                        message=f"internal error: {exc}",
+                        reason="internal_error",
                     )
             finally:
                 self._current_task = None

@@ -69,7 +69,7 @@ from shared_buttons import GalleryFull, SharedButtonStore
 from stt_engine import STTEngine, STTError
 from telemetry import Telemetry
 from timers import TimerService
-from usage_report import WifiUsage
+from usage_report import WifiUsage, app_key
 from version import __version__
 
 log = logging.getLogger(__name__)
@@ -807,6 +807,11 @@ class CommandService:
 
     async def _on_result(self, req: CommandRequest, result: CmdResultPayload) -> None:
         self.bus.publish(envelope(CmdResult, self.room_id, result))
+        if self.wifi_usage is not None:  # the owner's anonymous stats (usage_report.py)
+            room = self.state.state
+            self.wifi_usage.result(
+                result, app_key(room.now_playing, room.tab.url if room.tab else None)
+            )
         await self.refresh_state()
         self._sync_queue_state()
 

@@ -203,6 +203,14 @@ class Store:
             ExpressionAttributeValues={":t": True, ":d": device_id, ":e": int(token_exp)},
         )
 
+    def mark_reports_results(self, connection_id: str) -> None:
+        """This PC counts its own command results for the stats (usage_report.py on the PC)."""
+        self._connections.update_item(
+            Key={"connection_id": connection_id},
+            UpdateExpression="SET reports_results = :t",
+            ExpressionAttributeValues={":t": True},
+        )
+
     def record_pair_failure(self, connection_id: str) -> int:
         resp = self._connections.update_item(
             Key={"connection_id": connection_id},

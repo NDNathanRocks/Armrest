@@ -25,6 +25,7 @@ ALLOWED = {
     "infra/template.yaml": 1,  # "formerly CouchJarvis"
     "infra/samconfig.toml": 2,  # the relay stack keeps its name
     "scripts/deploy_relay.ps1": 4,  # the same stack names (prod and staging)
+    "scripts/dashboard_link.py": 2,  # the same stack names
     "installer/Armrest.iss": 6,  # the old exe, data folders, startup entry and shortcuts
     "installer/build_msix.ps1": 2,  # the local test certificate (replaced by Partner Center's)
     "scripts/test_installer_upgrade.ps1": 25,  # installs the old app and checks the move

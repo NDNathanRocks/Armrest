@@ -227,3 +227,46 @@ def test_a_home_active_again_this_week_counts_as_returning(world: World) -> None
         Key={"pk": f"seen#w#{last}#home_using#{usage.fingerprint('home_using|room-a')}"}
     )
     assert int(ttl["Item"]["ttl"]) >= usage.period_end("w", now)
+
+
+# ---------------------------------------------------------------------------- results
+
+
+def result(ok: bool, reason: str | None = None) -> dict[str, Any]:
+    payload: dict[str, Any] = {"command_id": "c1", "ok": ok, "message": "x", "latency_ms": 400}
+    if reason:
+        payload["reason"] = reason
+    return msg("cmd.result", payload)
+
+
+def test_failure_reasons_are_counted_from_a_known_list(world: World) -> None:
+    setup_room(world)
+    world.send("pc-1", result(False, "no_media"))
+    world.send("pc-1", result(False, "something new"))  # an older relay list: "other"
+    day = today(world)
+    assert day["fail_no_media"] == 1 and day["fail_other"] == 1 and day["results_failed"] == 2
+
+
+def test_a_pc_that_counts_its_own_results_is_not_counted_twice(world: World) -> None:
+    setup_room(world)
+    world.send("pc-1", msg("state.sync", {"relay_info": True, "reports_results": True}))
+    world.send("pc-1", result(True))
+    world.send("pc-1", result(False, "no_media"))
+    day = today(world)
+    assert "results_ok" not in day and "fail_no_media" not in day
+    assert world.api.to("p1", "cmd.result")  # the phones still get them
+
+
+def test_the_pcs_report_carries_results_apps_and_its_version(world: World) -> None:
+    world.connect_pc()
+    counts = {
+        "results_ok": 9, "results_failed": 1, "lat_under_1s": 8, "lat_slow": 2, "tier_dom": 9,
+        "fail_no_media": 1, "fail_made_up": 5, "app_netflix": 6, "app_spotify": 4,
+        "app_myspace": 3, "ver_0_9_0": 7, "ver_bad": 1,
+    }  # fmt: skip
+    world.send("pc-1", report("f", day_ago(0), **counts))
+    day = today(world)
+    assert day["results_ok"] == 9 and day["results_failed"] == 1 and day["lat_slow"] == 2
+    assert day["fail_no_media"] == 1 and day["app_netflix"] == 6 and day["app_spotify"] == 4
+    assert day["ver_0_9_0"] == 1  # one home on that version, however it is reported
+    assert not {"fail_made_up", "app_myspace", "ver_bad"} & set(day)

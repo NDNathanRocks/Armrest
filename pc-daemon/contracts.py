@@ -10,7 +10,7 @@ import json
 import os
 import re
 import time
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, get_args
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, model_validator
 
@@ -477,6 +477,43 @@ class Invite(_Model):
     expires_s: int = Field(ge=1, le=900)
 
 
+# Why a command failed, as a fixed code (never free text): counted in the owner's anonymous stats
+# ("why commands fail") and mirrored by the relay (infra/lambdas/common/models.py FAIL_REASONS).
+FailReason = Literal[
+    "accessibility",
+    "blocked",
+    "cancelled",
+    "click_failed",
+    "cross_origin_iframe",
+    "internal_error",
+    "item_not_found",
+    "no_browser",
+    "no_media",
+    "no_media_app",
+    "no_search_bar",
+    "no_session",
+    "no_subtitle_control",
+    "no_tab",
+    "no_user_gesture",
+    "not_understood",
+    "nothing_to_cancel",
+    "off_site",
+    "selector_timeout",
+    "timeout",
+    "unsupported",
+    "verify_failed",
+    "vision_only",
+    "vlm_not_found",
+    "other",
+]
+FAIL_REASONS: frozenset[str] = frozenset(get_args(FailReason))
+
+
+def fail_reason(code: str | None) -> FailReason:
+    """A failure code as one of FailReason ("other" for anything new or unknown)."""
+    return code if code in FAIL_REASONS else "other"  # type: ignore[return-value]
+
+
 class CmdResultPayload(_Model):
     command_id: str
     ok: bool
@@ -488,6 +525,7 @@ class CmdResultPayload(_Model):
     suggest: Suggestion | None = None  # "no search bar here: open a new tab and search?"
     ask: AskPrompt | None = None  # a question for the user: the next thing they say answers it
     invite: Invite | None = None  # the answer to an "invite" button (PC 0.8.0+)
+    reason: FailReason | None = None  # why it failed (PC 0.9.0+), for the anonymous stats
 
 
 class PresencePayload(_Model):
@@ -616,6 +654,9 @@ class StateSyncPayload(_Model):
     # An agent's hello asks the relay what it supports (answered with relay.info, 0.8.0+);
     # phones send {}.
     relay_info: bool = False
+    # PC 0.9.0+ sharing usage totals: it counts every command's result itself (usage_report.py),
+    # so the relay leaves this PC's results out of its own counts (no double counting).
+    reports_results: bool = False
 
 
 class StateSync(_EnvelopeBase):

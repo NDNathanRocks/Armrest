@@ -59,6 +59,9 @@ plus what each PC reports about use over the home Wi-Fi (`pc-daemon/usage_report
 | `cmd_pc_offline`, `cmd_duplicates`, `pair_failures` | Commands that found the TV offline, retries the relay dropped, failed pairings |
 | `wifi_commands`, `wifi_cmd_button`, `wifi_cmd_voice`, `wifi_cmd_text` | Commands sent over the home Wi-Fi, reported by the PC (they never pass through the relay). `b_<action>` includes both ways |
 | `active_wifi_home`, `wifi_phones`, `wifi_touchpad`, `wifi_keyboard` | Homes that used Armrest over the Wi-Fi; phones that did (summed over homes); homes whose phones used the touchpad or keyboard over the Wi-Fi |
+| `fail_<reason>` | Failed commands by reason, from a fixed list (`contracts.FailReason`: `no_media`, `off_site`, `not_understood`, `timeout`...) |
+| `app_<kind>` | Commands by the app in front on the TV, from a fixed list (`usage_report.APPS`: `youtube`, `netflix`, `spotify`...; else `web`, `desktop`, `none`). PC app only |
+| `ver_<x>_<y>_<z>` | Homes on each PC app version that day (each PC once a day) |
 
 Homes and phones are counted once per period through a salted, truncated SHA-256 fingerprint of the
 room or device ID. A day's fingerprint expires two days after the day ends; a week's or month's lasts
@@ -69,7 +72,9 @@ says the same to users.
 every 6 hours while it is online (`usage.report`, only to a relay that lists the `usage_report`
 feature). The relay accepts only known counter names and button names, at most 100,000 each, days
 up to a week old, 200 reports per home per day, and each report id once. A report lost to a dropped
-connection is not resent, so Wi-Fi numbers can be a little low, never doubled. Homes that turned
+connection is not resent, so Wi-Fi numbers can be a little low, never doubled. Results (`results_*`, `lat_*`, `tier_*`, `fail_*`) of a
+sharing PC come from the PC alone, for every command whichever way it came: it says so at hello
+(`reports_results`) and the relay then leaves that PC's results out of its own counts. Homes that turned
 sharing off (`ARMREST_SHARE_USAGE=false`) and the browser extension (no Wi-Fi mode) are not in them.
 
 ## Reading it

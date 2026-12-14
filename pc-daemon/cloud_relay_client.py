@@ -105,6 +105,7 @@ class CloudRelayClient:
     ) -> None:
         self._url = url
         self._wifi_usage = wifi_usage
+        self._reports_results = wifi_usage is not None and wifi_usage.enabled
         self._report_every_s = report_every_s
         # Set when this connection's relay says it takes usage reports (relay.info)
         self._takes_usage = asyncio.Event()
@@ -208,7 +209,9 @@ class CloudRelayClient:
             self._takes_usage = asyncio.Event()
             self._set_status("up")
             # hello -> room.key, presence and (relay 0.8.0+) relay.info
-            await ws.send(dump_message(envelope(StateSync, room_id, {"relay_info": True})))
+            # A PC sharing usage counts its own results: the relay then leaves them out of its own
+            hello = {"relay_info": True, "reports_results": self._reports_results}
+            await ws.send(dump_message(envelope(StateSync, room_id, hello)))
             await self._send_snapshot(ws)
             if self._codes is not None:
                 loop = asyncio.get_running_loop()

@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
+
 from contracts import (
     AudioBegin,
     AudioChunk,
@@ -16,7 +18,7 @@ from contracts import (
     UsageReportPayload,
     envelope,
 )
-from usage_report import KEEP_DAYS, WifiUsage
+from usage_report import APP_KEYS, KEEP_DAYS, WifiUsage, app_key
 
 DAY = 1_765_600_000.0  # 2025-12-13 04:26 UTC
 ROOM = "room-abcdef12"
@@ -134,3 +136,61 @@ def test_a_damaged_file_starts_afresh(tmp_path: Path) -> None:
     assert u.pending() == []
     u.record(button(), "phone-a")
     assert totals(u.pending())["2025-12-13"]["commands"] == 1
+
+
+# --------------------------------------------------------------------------- results, apps, version
+
+
+def test_every_result_is_counted_with_its_reason_speed_and_app() -> None:
+    from contracts import CmdResultPayload
+
+    u = usage_at(None, [DAY])
+    u.result(
+        CmdResultPayload(command_id="a", ok=True, message="", tier_used="dom", latency_ms=300),
+        "netflix",
+    )
+    u.result(
+        CmdResultPayload(command_id="b", ok=False, message="", latency_ms=4000, reason="no_media"),
+        "web",
+    )
+    u.result(CmdResultPayload(command_id="c", ok=False, message=""), "made_up")
+    assert totals(u.pending())["2025-12-13"] == {
+        "results_ok": 1, "results_failed": 2, "lat_under_1s": 1, "lat_slow": 1, "tier_dom": 1,
+        "fail_no_media": 1, "fail_other": 1, "app_netflix": 1, "app_web": 2,
+    }  # fmt: skip
+
+
+def test_the_version_goes_once_a_day() -> None:
+    t = [DAY]
+    u = WifiUsage(None, clock=lambda: t[0], version="0.9.0")
+    first = u.pending()
+    assert totals(first) == {"2025-12-13": {"ver_0_9_0": 1}}
+    u.sent(first[0])
+    assert u.pending() == []
+    t[0] += 86400
+    assert totals(u.pending()) == {"2025-12-14": {"ver_0_9_0": 1}}
+    assert WifiUsage(None, version="0.9.0-dev").pending() == []  # a dev build is not tracked
+
+
+@pytest.mark.parametrize(
+    ("app", "source", "url", "key"),
+    [
+        (None, "youtube", "https://www.youtube.com/watch?v=x", "youtube"),
+        (None, "ytmusic", "https://music.youtube.com/", "ytmusic"),
+        ("Spotify", "other", None, "spotify"),
+        ("VLC media player", "other", None, "vlc"),
+        ("Some Player", "other", None, "desktop"),
+        (None, None, "https://www.netflix.com/watch/1", "netflix"),
+        (None, None, "https://www.primevideo.com/", "prime_video"),
+        (None, None, "https://example.org/", "web"),
+        (None, None, None, "none"),
+    ],
+)
+def test_apps_are_known_names_or_a_plain_kind(
+    app: str | None, source: str | None, url: str | None, key: str
+) -> None:
+    from contracts import NowPlaying
+
+    playing = None if source is None else NowPlaying(title="t", source=source, app=app)  # type: ignore[arg-type]
+    assert app_key(playing, url) == key
+    assert key in APP_KEYS

@@ -13,8 +13,10 @@ from common import auth
 from common.apigw import Gateway
 from common.ddb import Store
 from common.models import (
+    APP_KEYS,
     COMMAND_TYPES,
     DEVICE_ID_RE,
+    FAIL_REASONS,
     HEX64_RE,
     IDEMPOTENT_TYPES,
     PC_BROADCAST_TYPES,
@@ -65,7 +67,7 @@ def handler(event: dict[str, Any], context: Any = None) -> dict[str, Any]:
         _error(gw, conn_id, room_id, exc.code, exc.message)
         return OK
     if conn["role"] == "pc":
-        _from_pc(store, gw, conn_id, room_id, msg)
+        _from_pc(store, gw, conn, room_id, msg)
     else:
         _from_phone(store, gw, conn, room_id, msg)
     return OK
@@ -74,7 +76,10 @@ def handler(event: dict[str, Any], context: Any = None) -> dict[str, Any]:
 # ---------------------------------------------------------------------------- PC
 
 
-def _from_pc(store: Store, gw: Gateway, conn_id: str, room_id: str, msg: dict[str, Any]) -> None:
+def _from_pc(
+    store: Store, gw: Gateway, conn: dict[str, Any], room_id: str, msg: dict[str, Any]
+) -> None:
+    conn_id = str(conn["connection_id"])
     kind = msg["type"]
     if kind in PC_BROADCAST_TYPES:
         to = msg.get("to")
@@ -89,9 +94,11 @@ def _from_pc(store: Store, gw: Gateway, conn_id: str, room_id: str, msg: dict[st
             and (to is None or c.get("device_id") == to)
         ]
         gw.broadcast(phones, stamp_sender(msg, room_id, "pc"))
-        if kind == "cmd.result":
-            _count_result(store, msg["payload"])
+        if kind == "cmd.result" and not conn.get("reports_results"):
+            _count_result(store, msg["payload"])  # a PC sharing usage counts its own
     elif kind == "state.sync":  # the PC's hello after (re)connecting
+        if msg["payload"].get("reports_results") is True:
+            store.mark_reports_results(conn_id)
         key = auth.derive_room_key(store.master_key(), room_id)
         gw.send(
             conn_id,
@@ -385,6 +392,9 @@ def _count_result(store: Store, payload: dict[str, Any]) -> None:
     tier = payload.get("tier_used")
     if isinstance(tier, str) and tier in ("dom", "js", "vision", "os"):
         counts[f"tier_{tier}"] = 1
+    if not ok:
+        reason = payload.get("reason")
+        counts[f"fail_{reason if reason in FAIL_REASONS else 'other'}"] = 1
     store.usage.add(counts)
 
 
@@ -406,6 +416,26 @@ WIFI_REPORT_MAX_AGE_DAYS = 7
 WIFI_REPORTS_PER_DAY = 200
 WIFI_MAX_COUNT = 100_000
 _REPORT_ID = re.compile(r"^[0-9a-f]{32}$")
+# Counted under the same names the relay uses for its own (buttons, results), plus the PC's own:
+# which apps commands were for, and its version (once a day).
+_RESULT_NAMES = frozenset(
+    {"results_ok", "results_failed", "lat_under_1s", "lat_under_3s", "lat_slow"}
+    | {f"tier_{t}" for t in ("dom", "js", "vision", "os")}
+)
+_VERSION = re.compile(r"^ver_\d{1,2}_\d{1,3}_\d{1,3}$")
+
+
+def _merged(name: str) -> bool:
+    prefix, _, rest = name.partition("_")
+    return (
+        name in _RESULT_NAMES
+        or (prefix == "b" and rest in QUICK_ACTIONS)
+        or (prefix == "fail" and rest in FAIL_REASONS)
+        or (prefix == "app" and rest in APP_KEYS)
+        or bool(_VERSION.match(name))
+    )
+
+
 _DAY = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
@@ -434,8 +464,8 @@ def _usage_report(store: Store, room_id: str, payload: dict[str, Any]) -> None:
             continue
         if name in _WIFI_COUNTERS:
             out[_WIFI_COUNTERS[name]] = n
-        elif isinstance(name, str) and name.startswith("b_") and name[2:] in QUICK_ACTIONS:
-            out[name] = n  # button popularity covers both ways in
+        elif isinstance(name, str) and _merged(name):
+            out[name] = 1 if name.startswith("ver_") else n  # the same totals as the relay's own
     if not out:
         return
     store.usage.add(out, at=at)

@@ -49,7 +49,7 @@ from agent.state import (
 from bookmarks import BookmarkStore
 from browser_prefs import BrowserPrefs
 from command_queue import CommandRequest
-from contracts import AskPrompt, CmdResultPayload, Suggestion
+from contracts import AskPrompt, CmdResultPayload, FailReason, Suggestion, fail_reason
 from executors.base import (
     SHUTDOWN_DELAY_S,
     ActionResult,
@@ -323,6 +323,18 @@ def failure_detail(state: AgentState) -> str:
     if state.verify is not None and not state.verify.passed:
         parts.append(f"verify {state.verify.predicate} failed")
     return "; ".join(parts)[:400]
+
+
+def failure_reason(state: AgentState) -> FailReason:
+    """Why the command failed, as a fixed code for the anonymous stats (never free text)."""
+    if state.plan is None:
+        return "not_understood"
+    for o in state.outcomes:
+        if not o.ok:
+            return fail_reason(o.reason)
+    if state.verify is not None and not state.verify.passed:
+        return "verify_failed"
+    return "other"
 
 
 def _overall_tier(outcomes: list[StepOutcome]) -> str:
@@ -757,6 +769,7 @@ def build_graph(deps: AgentDeps) -> Any:
                     tier=res.tier,
                     ok=res.ok,
                     error=res.error,
+                    reason=res.fallback_reason,
                     latency_ms=(time.perf_counter() - started) * 1000,
                 )
             )
@@ -814,6 +827,7 @@ def build_graph(deps: AgentDeps) -> Any:
                     tier="vision",
                     ok=False,
                     error=res.error,
+                    reason=res.fallback_reason,
                     latency_ms=(time.perf_counter() - started) * 1000,
                 )
                 return {
@@ -848,6 +862,7 @@ def build_graph(deps: AgentDeps) -> Any:
                 tier="vision",
                 ok=res.ok,
                 error=res.error,
+                reason=res.fallback_reason,
                 latency_ms=(time.perf_counter() - started) * 1000,
             ),
         ]
@@ -1069,6 +1084,7 @@ class AgentRunner:
                     ok=False,
                     message="That took too long.",
                     latency_ms=self._timeout_s * 1000,
+                    reason="timeout",
                 )
             final = raw if isinstance(raw, AgentState) else AgentState.model_validate(raw)
             ok = final.status == "done"
@@ -1098,6 +1114,7 @@ class AgentRunner:
                 tier_used=final.tier_used if ok else _overall_tier(final.outcomes),  # type: ignore[arg-type]
                 latency_ms=(time.perf_counter() - started) * 1000,
                 detail="" if ok else failure_detail(final),
+                reason=None if ok else failure_reason(final),
                 suggest=Suggestion(**final.suggest) if final.suggest else None,
                 ask=ask_prompt,
             )

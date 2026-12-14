@@ -944,6 +944,45 @@
           "title": "Ok",
           "type": "boolean"
         },
+        "reason": {
+          "anyOf": [
+            {
+              "enum": [
+                "accessibility",
+                "blocked",
+                "cancelled",
+                "click_failed",
+                "cross_origin_iframe",
+                "internal_error",
+                "item_not_found",
+                "no_browser",
+                "no_media",
+                "no_media_app",
+                "no_search_bar",
+                "no_session",
+                "no_subtitle_control",
+                "no_tab",
+                "no_user_gesture",
+                "not_understood",
+                "nothing_to_cancel",
+                "off_site",
+                "selector_timeout",
+                "timeout",
+                "unsupported",
+                "verify_failed",
+                "vision_only",
+                "vlm_not_found",
+                "other"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reason"
+        },
         "suggest": {
           "anyOf": [
             {
@@ -3206,6 +3245,11 @@
         "relay_info": {
           "default": false,
           "title": "Relay Info",
+          "type": "boolean"
+        },
+        "reports_results": {
+          "default": false,
+          "title": "Reports Results",
           "type": "boolean"
         }
       },

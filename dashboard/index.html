@@ -216,7 +216,7 @@ footer { color: var(--text-secondary); font-size: 12px; margin-top: 32px; }
       </div>
       <div class="card span-8">
         <h3>Success rate per day</h3>
-        <p class="hint">Commands the TV reported as done, out of all it answered (those sent over the internet)</p>
+        <p class="hint">Commands the TV reported as done, out of all it answered</p>
         <div class="chart" id="c-ok"></div>
         <details class="table"><summary>Show as table</summary><div class="scroll" id="tb-ok"></div></details>
       </div>
@@ -233,6 +233,21 @@ footer { color: var(--text-secondary); font-size: 12px; margin-top: 32px; }
         <p class="hint">Active homes by what runs on the TV, summed over days</p>
         <div class="segbar" id="sb-agent" role="img"></div>
         <div class="legend" id="lg-agent"></div>
+      </div>
+      <div class="card span-4">
+        <h3>Why commands fail</h3>
+        <p class="hint">Failures by reason, this period: what to fix first</p>
+        <div class="chart" id="c-fails"></div>
+      </div>
+      <div class="card span-4">
+        <h3>What people control</h3>
+        <p class="hint">Commands by the app in front on the TV, this period</p>
+        <div class="chart" id="c-apps"></div>
+      </div>
+      <div class="card span-4">
+        <h3>PC app versions</h3>
+        <p class="hint" id="h-versions">Homes on each version, latest day reported</p>
+        <div class="chart" id="c-versions"></div>
       </div>
     </div>
   </section>
@@ -463,14 +478,15 @@ function columnChart(host, labels, series, opts = {}) {
 }
 
 /** Horizontal bars for a ranked list (one series). */
-function barList(host, items, color) {
+function barList(host, items, color, opts = {}) {
+  const { empty = "No button presses yet.", label = "Top buttons", unit = "Presses" } = opts;
   host.replaceChildren();
-  if (!items.length) { host.textContent = "No button presses yet."; host.style.color = css("--text-secondary"); return; }
+  if (!items.length) { host.textContent = empty; host.style.color = css("--text-secondary"); return; }
   host.style.color = "";
   const w = Math.max(220, host.clientWidth), rowH = 30, labelW = Math.min(130, w * 0.42), pad = 44;
   const h = items.length * rowH;
   const max = Math.max(...items.map((d) => d.value));
-  const svg = svgEl("svg", { viewBox: `0 0 ${w} ${h}`, height: h, role: "img", "aria-label": "Top buttons" });
+  const svg = svgEl("svg", { viewBox: `0 0 ${w} ${h}`, height: h, role: "img", "aria-label": label });
   items.forEach((d, i) => {
     const y = i * rowH + (rowH - 14) / 2, len = Math.max(2, (w - labelW - pad) * d.value / max);
     const g = svgEl("g", { tabindex: 0 });
@@ -480,7 +496,7 @@ function barList(host, items, color) {
     g.append(name, svgEl("path", { d: `M${x},${y}H${x + len - r}Q${x + len},${y} ${x + len},${y + r}V${y + 14 - r}Q${x + len},${y + 14} ${x + len - r},${y + 14}H${x}Z`, fill: color }));
     const v = svgEl("text", { x: x + len + 6, y: y + 11, class: "end" }); v.textContent = compact(d.value); g.append(v);
     g.append(svgEl("rect", { x: 0, y: i * rowH, width: w, height: rowH, fill: "transparent" }));
-    const show = (ev) => showTip(ev, d.name, [{ name: "Presses", color, value: nf.format(d.value) }]);
+    const show = (ev) => showTip(ev, d.name, [{ name: unit, color, value: nf.format(d.value) }]);
     g.addEventListener("pointermove", show);
     g.addEventListener("pointerleave", hideTip);
     g.addEventListener("focus", () => { const b = g.getBoundingClientRect(); show({ clientX: b.right, clientY: b.top }); });
@@ -619,6 +635,31 @@ function render() {
   for (const d of days) for (const [k, v] of Object.entries(d)) if (k.startsWith("b_")) buttons[k.slice(2)] = (buttons[k.slice(2)] || 0) + v;
   const pretty = (a) => a.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
   barList($("c-buttons"), Object.entries(buttons).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k, v]) => ({ name: pretty(k), value: v })), S1);
+
+  const prefixed = (prefix) => {
+    const out = {};
+    for (const d of days) for (const [k, v] of Object.entries(d)) if (k.startsWith(prefix)) out[k.slice(prefix.length)] = (out[k.slice(prefix.length)] || 0) + v;
+    return Object.entries(out).sort((a, b) => b[1] - a[1]);
+  };
+  const REASONS = {
+    no_media: "Nothing playing", off_site: "Site not supported", unsupported: "App won't allow it",
+    not_understood: "Not understood", timeout: "Took too long", item_not_found: "Not found on page",
+    vlm_not_found: "Not found on screen", no_media_app: "No media app", no_browser: "Browser closed",
+    no_tab: "No TV tab", blocked: "Safety rule", selector_timeout: "Page too slow",
+    no_search_bar: "No search bar", no_subtitle_control: "No subtitles button", verify_failed: "No change seen",
+    no_user_gesture: "Needed a click", cancelled: "Cancelled", internal_error: "App error", other: "Other",
+  };
+  barList($("c-fails"), prefixed("fail_").slice(0, 8).map(([k, v]) => ({ name: REASONS[k] || pretty(k), value: v })), css("--critical"),
+    { empty: "No failures reported yet.", label: "Failures by reason", unit: "Failures" });
+  const APPS = { ytmusic: "YouTube Music", youtube: "YouTube", netflix: "Netflix", prime_video: "Prime Video", disney_plus: "Disney+",
+    apple_tv: "Apple TV", apple_music: "Apple Music", hulu: "Hulu", max: "Max", web: "Other website", desktop: "Other PC app", none: "Nothing open" };
+  barList($("c-apps"), prefixed("app_").slice(0, 8).map(([k, v]) => ({ name: APPS[k] || pretty(k), value: v })), S2,
+    { empty: "Shows once PCs on 0.9.0+ report.", label: "Commands by app", unit: "Commands" });
+  const verDay = days.slice().reverse().find((d) => Object.keys(d).some((k) => k.startsWith("ver_")));
+  const versions = verDay ? Object.entries(verDay).filter(([k]) => k.startsWith("ver_")).sort((a, b) => b[1] - a[1]) : [];
+  setText("h-versions", verDay ? `Homes on each version, ${verDay.date}` : "Homes on each version, latest day reported");
+  barList($("c-versions"), versions.map(([k, v]) => ({ name: k.slice(4).replace(/_/g, "."), value: v })), S1,
+    { empty: "Shows once PCs on 0.9.0+ report.", label: "Homes by PC app version", unit: "Homes" });
 
   const okDaily = days.map((d) => okRate([d]));
   const known = okDaily.filter((v) => v != null);
@@ -811,6 +852,11 @@ function sampleData(n) {
       b_skip_ad: Math.round(buttons * 0.06), b_back: Math.round(buttons * 0.04), b_mute: Math.round(buttons * 0.03),
       wifi_commands: Math.round(results * 1.6), wifi_cmd_button: Math.round(buttons * 1.6), wifi_cmd_voice: Math.round(voice * 1.6),
       wifi_cmd_text: Math.round(text * 1.6), active_wifi_home: Math.round(using * 0.7), wifi_phones: Math.round(phones * 0.8),
+      fail_no_media: Math.round(failed * 0.3), fail_off_site: Math.round(failed * 0.2), fail_not_understood: Math.round(failed * 0.2),
+      fail_timeout: Math.round(failed * 0.1), fail_item_not_found: Math.round(failed * 0.1), fail_other: Math.round(failed * 0.1),
+      app_youtube: Math.round(results * 0.9), app_netflix: Math.round(results * 0.5), app_spotify: Math.round(results * 0.3),
+      app_prime_video: Math.round(results * 0.2), app_web: Math.round(results * 0.15), app_disney_plus: Math.round(results * 0.1),
+      ver_0_9_0: Math.round(homes * 0.7), ver_0_8_0: Math.round(homes * 0.3),
     });
   }
   const weeks = [], months = [];

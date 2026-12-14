@@ -105,6 +105,7 @@ class StepOutcome(BaseModel):
     tier: Tier
     ok: bool
     error: str | None = None
+    reason: str | None = None  # the executor's failure code (ActionResult.fallback_reason)
     latency_ms: float
 
 

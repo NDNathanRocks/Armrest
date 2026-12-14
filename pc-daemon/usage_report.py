@@ -5,10 +5,16 @@ and the owner's stats would miss every home that mostly uses Wi-Fi. This counts,
 what phones did over the Wi-Fi (local_api.py) and sends the totals through the relay a few times
 a day (cloud_relay_client.py) as contracts.UsageReport.
 
-What is sent: counts only ("commands: 40", "b_play_pause: 25", "phones: 2"). Never phone ids or
-names, what was typed or said, page addresses or titles. Phones are told apart for "phones" by a
-salted hash kept in the local file only. ARMREST_SHARE_USAGE=false turns it off (nothing is then
-counted or sent).
+It also counts, for every command whichever way it came (service.py), how it ended: done or
+failed, how fast, how it was carried out, the failure's fixed reason code (contracts.FailReason),
+and which kind of app was in front ("app_netflix", from a fixed list: APPS); and once a day this
+PC app's version. A PC that shares these tells the relay at hello (reports_results), and the
+relay then leaves this PC's results out of its own counts.
+
+What is sent: counts only ("commands: 40", "b_play_pause: 25", "fail_no_media: 2"). Never phone
+ids or names, what was typed or said, page addresses or titles. Phones are told apart for "phones"
+by a salted hash kept in the local file only. ARMREST_SHARE_USAGE=false turns it off (nothing is
+then counted or sent).
 
 Reports are increments since the last one, each with a random id the relay counts once, so a
 report resent after a dropped connection is not counted twice. The file keeps the last 8 days;
@@ -32,11 +38,13 @@ from typing import Any
 from contracts import (
     AudioBegin,
     CmdButton,
+    CmdResultPayload,
     CmdText,
     InputKey,
     InputPointer,
     InputText,
     Message,
+    NowPlaying,
     UsageReportPayload,
 )
 
@@ -46,16 +54,76 @@ KEEP_DAYS = 8
 MAX_COUNT = 100_000  # the relay ignores anything bigger
 
 
+# The kinds of app counted by name ("app_<key>"); the relay accepts only these (it keeps the same
+# list: infra/lambdas/common/models.py APP_KEYS). Matched on the app's or site's name.
+APPS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("ytmusic", ("music.youtube", "youtube music")),
+    ("youtube", ("youtube", "youtu.be")),
+    ("netflix", ("netflix",)),
+    ("prime_video", ("primevideo", "prime video", "amazon")),
+    ("disney_plus", ("disney",)),
+    ("hulu", ("hulu",)),
+    ("max", ("max.com", "hbo")),
+    ("apple_tv", ("tv.apple", "apple tv")),
+    ("paramount", ("paramount",)),
+    ("peacock", ("peacock",)),
+    ("crunchyroll", ("crunchyroll",)),
+    ("twitch", ("twitch",)),
+    ("spotify", ("spotify",)),
+    ("apple_music", ("music.apple", "apple music", "itunes")),
+    ("soundcloud", ("soundcloud",)),
+    ("deezer", ("deezer",)),
+    ("tidal", ("tidal",)),
+    ("plex", ("plex",)),
+    ("jellyfin", ("jellyfin",)),
+    ("kodi", ("kodi",)),
+    ("vlc", ("vlc",)),
+)
+APP_KEYS = frozenset({key for key, _ in APPS} | {"web", "desktop", "none"})
+
+
+def app_key(playing: NowPlaying | None, tab_url: str | None) -> str:
+    """Which kind of app a command was for: a known name, else "web" / "desktop" / "none"."""
+    names = []
+    if playing is not None:
+        names.append(playing.app or "")
+        if playing.source == "ytmusic":
+            return "ytmusic"
+        if playing.source == "youtube":
+            return "youtube"
+    names.append((tab_url or "").lower())
+    text = " ".join(n.lower() for n in names)
+    for key, words in APPS:
+        if any(w in text for w in words):
+            return key
+    if playing is not None and playing.app:
+        return "desktop"
+    return "web" if tab_url else "none"
+
+
+def version_key(version: str) -> str | None:
+    """ "0.9.0" as "ver_0_9_0"; None for a version the stats do not track (a dev build)."""
+    parts = version.split(".")
+    if len(parts) == 3 and all(p.isdigit() and len(p) <= 3 for p in parts):
+        return "ver_" + "_".join(str(int(p)) for p in parts)
+    return None
+
+
 def _day(ts: float) -> str:
     return dt.datetime.fromtimestamp(ts, dt.UTC).strftime("%Y-%m-%d")
 
 
 class WifiUsage:
     def __init__(
-        self, path: Path | None, enabled: bool = True, clock: Callable[[], float] = time.time
+        self,
+        path: Path | None,
+        enabled: bool = True,
+        clock: Callable[[], float] = time.time,
+        version: str = "",
     ) -> None:
         self._path = path
         self.enabled = enabled
+        self._version = version_key(version)
         self._clock = clock
         self._lock = threading.Lock()
         # {day: {"counts": {...}, "sent": {...}, "phones": [hash...]}}
@@ -97,15 +165,40 @@ class WifiUsage:
                 day["counts"][name] = min(MAX_COUNT, day["counts"].get(name, 0) + n)
             self._save()
 
+    def result(self, result: CmdResultPayload, app: str) -> None:
+        """Count how one command ended (any way in): done or failed and why, speed, method, app."""
+        if not self.enabled:
+            return
+        counts = {"results_ok" if result.ok else "results_failed": 1}
+        if result.latency_ms > 0:
+            ms = result.latency_ms
+            counts["lat_under_1s" if ms < 1000 else "lat_under_3s" if ms < 3000 else "lat_slow"] = 1
+        if result.ok and result.tier_used != "none":
+            counts[f"tier_{result.tier_used}"] = 1
+        if not result.ok:
+            counts[f"fail_{result.reason or 'other'}"] = 1
+        counts[f"app_{app if app in APP_KEYS else 'web'}"] = 1
+        with self._lock:
+            day = self._day_row(_day(self._clock()))
+            for name, n in counts.items():
+                day["counts"][name] = min(MAX_COUNT, day["counts"].get(name, 0) + n)
+            self._save()
+
     # ------------------------------------------------------------------ reporting
 
     def pending(self) -> list[UsageReportPayload]:
-        """What the relay has not heard yet: one report per day with something new."""
+        """What the relay has not heard yet: one report per day with something new (and, once a
+        day, which version this PC runs)."""
         if not self.enabled:
             return []
         out: list[UsageReportPayload] = []
         with self._lock:
             self._prune()
+            today = self._day_row(_day(self._clock()))
+            if self._version and not today["flags"].get("version"):
+                today["flags"]["version"] = 1
+                today["counts"][self._version] = 1
+                self._save()
             for day, row in sorted(self._days.items()):
                 delta = {
                     name: n - row["sent"].get(name, 0)
