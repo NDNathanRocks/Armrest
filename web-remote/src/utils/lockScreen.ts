@@ -16,12 +16,12 @@ import type { NowPlaying } from "../protocol";
  * Live Activities need a native app, so this is the closest a web app gets.
  *
  * What a web page can put there (the OS draws it, so no custom layout or animation): title,
- * artist, album and cover art; play / pause, previous, next, seek back / forward and a draggable
- * timeline. Android 13+ tints its player from the cover art and animates the timeline while
+ * artist, album and cover art; play / pause, previous, next, seek back / forward, skip ad and a
+ * draggable timeline. With nothing playing it shows the TV's page; with the TV off, says so. Android 13+ tints its player from the cover art and animates the timeline while
  * playing, so the art below is drawn per app in its own colour.
  */
 const KEY = "cj.lockScreen";
-export type LockAction = "play_pause" | "next" | "prev" | "seek_back_10" | "seek_fwd_10" | "seek_to";
+export type LockAction = "play_pause" | "next" | "prev" | "seek_back_10" | "seek_fwd_10" | "seek_to" | "skip_ad";
 export type LockSend = (action: LockAction, args?: { position_s: number }) => void;
 /** How far the lock screen's seek buttons jump: the TV's seek_back_10 / seek_fwd_10. */
 export const SEEK_STEP_S = 10;
@@ -105,7 +105,7 @@ interface Artwork {
   type?: string;
 }
 
-export const ACTIONS = ["play", "pause", "nexttrack", "previoustrack", "seekbackward", "seekforward", "seekto"] as const;
+export const ACTIONS = ["play", "pause", "nexttrack", "previoustrack", "seekbackward", "seekforward", "seekto", "skipad"] as const;
 type MediaAction = (typeof ACTIONS)[number];
 
 /** What the generated cover art shows: the app's name on its colour. */
@@ -125,11 +125,35 @@ const LOOKS: readonly { match: RegExp; look: ArtLook }[] = [
   { match: /apple/i, look: { label: "Apple", tint: "#fa2d48" } },
 ];
 
-/** Who is playing, as the lock screen's artist line and the cover art's colours. */
-export function lookFor(playing: NowPlaying | null, tvName = "TV"): ArtLook {
+/** Who is playing (or, with nothing playing, which site the TV shows), as the lock screen's
+ * artist line and the cover art's colours. */
+export function lookFor(playing: NowPlaying | null, tvName = "TV", pageUrl?: string | null): ArtLook {
   const name = playing?.app ?? (playing?.source === "ytmusic" ? "YouTube Music" : playing?.source === "youtube" ? "YouTube" : "");
   const known = name ? LOOKS.find((l) => l.match.test(name)) : undefined;
-  return known ? { ...known.look, label: name || known.look.label } : { label: name || tvName, tint: "#5b68f0" };
+  if (known) return { ...known.look, label: name || known.look.label };
+  if (name) return { label: name, tint: "#5b68f0" };
+  const host = siteOf(pageUrl);
+  const site = host ? LOOKS.find((l) => l.match.test(host.replace(/\.(com|tv|net|org)$/, "").replace(/^music\./, "youtube music "))) : undefined;
+  return site ? site.look : { label: host || tvName, tint: "#5b68f0" };
+}
+
+/** "www.netflix.com/watch/1" -> "netflix.com" (no path: nothing of what is watched). */
+function siteOf(url?: string | null): string {
+  try {
+    return url ? new URL(url).hostname.replace(/^www\./, "") : "";
+  } catch {
+    return "";
+  }
+}
+
+/** What else the lock screen shows besides the TV's media. */
+export interface TvScene {
+  /** The page on the TV (title and address), for when nothing is playing. */
+  page?: { title?: string; url: string } | null;
+  /** The TV's PC is off or asleep. */
+  offline?: boolean;
+  /** This phone lost its connection for a moment and is reconnecting. */
+  reconnecting?: boolean;
 }
 
 /** Holds the lock-screen player while on. `update` mirrors the TV's state; `stop` gives it back. */
@@ -180,6 +204,8 @@ export class LockScreenPlayer {
         return send("next");
       case "previoustrack":
         return send("prev");
+      case "skipad":
+        return send("skip_ad");
       case "seekbackward":
         this.showPosition(at - SEEK_STEP_S);
         return send("seek_back_10");
@@ -254,14 +280,21 @@ export class LockScreenPlayer {
     );
   }
 
-  update(playing: NowPlaying | null, tvName = "TV"): void {
+  update(playing: NowPlaying | null, tvName = "TV", scene: TvScene = {}): void {
     if (!this.running) return;
     const { session, metadata, artwork } = this.deps;
-    const look = lookFor(playing, tvName);
+    if (scene.offline || scene.reconnecting) playing = null; // what it showed is no longer true
+    const page = !playing && !scene.offline && !scene.reconnecting ? scene.page : null;
+    const look = lookFor(playing, tvName, page?.url);
     const drawn = playing?.thumbnail_url ? null : artwork?.(look);
+    const title = scene.reconnecting
+      ? "Reconnecting…"
+      : scene.offline
+        ? `${tvName} is off`
+        : (playing?.title ?? (page?.title || "Nothing playing"));
     session.metadata = metadata({
-      title: playing?.title ?? "Nothing playing",
-      artist: look.label,
+      title,
+      artist: scene.offline || scene.reconnecting ? "Armrest" : look.label,
       album: playing ? "On the TV · Armrest" : "Armrest",
       artwork: playing?.thumbnail_url
         ? [{ src: playing.thumbnail_url }]

@@ -73,6 +73,7 @@ def test_lock_screen_controls_are_on_by_default_and_send_tv_commands(
         "seekbackward",
         "seekforward",
         "seekto",
+        "skipad",
     ]
     # Cover art is drawn on the phone when the TV has no thumbnail.
     art = page.evaluate("() => navigator.mediaSession.metadata.artwork.map(a => a.src)")

@@ -149,7 +149,33 @@ describe("lock-screen controls", () => {
   it("skips actions a phone does not offer and keeps the rest", () => {
     const { session, player } = setup(["seekto", "seekbackward"]);
     player.start();
-    expect([...session.handlers.keys()].sort()).toEqual(["nexttrack", "pause", "play", "previoustrack", "seekforward"]);
+    expect([...session.handlers.keys()].sort()).toEqual(["nexttrack", "pause", "play", "previoustrack", "seekforward", "skipad"]);
+  });
+
+  it("skips an ad from the lock screen", () => {
+    const { session, send, player } = setup();
+    player.start();
+    session.handlers.get("skipad")!({});
+    expect(send.mock.calls).toEqual([["skip_ad"]]);
+  });
+
+  it("with nothing playing it shows the TV's page; with the TV off or the phone reconnecting, says so", async () => {
+    const { session, audio, player } = setup();
+    player.start();
+    await settle();
+    player.update(null, "TV", { page: { title: "Stranger Things | Netflix", url: "https://www.netflix.com/watch/80057281" } });
+    expect(session.metadata).toMatchObject({ title: "Stranger Things | Netflix", artist: "Netflix", album: "Armrest" });
+    player.update(null, "TV", { page: { url: "https://example.org/a/b" } });
+    expect(session.metadata).toMatchObject({ title: "Nothing playing", artist: "example.org" }); // the site, never the path
+    const film = { title: "Film", source: "youtube" as const, is_playing: true, position_s: 3, duration_s: 600 };
+    player.update(film, "TV", { offline: true });
+    expect(session.metadata).toMatchObject({ title: "TV is off", artist: "Armrest" });
+    expect(audio.paused).toBe(true); // stale "playing" would show a pause button that does nothing
+    player.update(film, "TV", { reconnecting: true });
+    expect(session.metadata).toMatchObject({ title: "Reconnecting…" });
+    player.update(film, "TV", {});
+    expect(session.metadata).toMatchObject({ title: "Film" });
+    expect(audio.paused).toBe(false);
   });
 
   it("colours the cover art by app, and falls back to the TV's name", () => {

@@ -170,6 +170,8 @@ export default function App() {
   const lockScreen = useLockScreen({
     playing: view.room.now_playing,
     connected,
+    pcOnline: view.room.pc_online,
+    page: view.room.tab ?? null,
     send: (action, args) => actions.sendButton(action, args),
   });
   const pairWith = (params: PairParams) => {

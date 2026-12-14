@@ -1,45 +1,79 @@
 import { useEffect, useRef, useState } from "react";
 import type { NowPlaying } from "../protocol";
-import { browserLockScreenPlayer, loadLockScreen, lockScreenSupported, saveLockScreen, type LockScreenPlayer, type LockSend } from "../utils/lockScreen";
+import { browserLockScreenPlayer, loadLockScreen, lockScreenSupported, saveLockScreen, type LockScreenPlayer, type LockSend, type TvScene } from "../utils/lockScreen";
+
+/**
+ * How long the lock-screen player outlives a lost connection. A phone drops Wi-Fi for a moment, or
+ * the relay reconnects: stopping at once would take the player off the lock screen, and the
+ * browser only lets it back after a tap in the app. Past this, the phone gets its audio back.
+ */
+export const RECONNECT_GRACE_MS = 2 * 60_000;
 
 interface Options {
   playing: NowPlaying | null;
   connected: boolean;
+  /** The TV's PC is on (room.pc_online). */
+  pcOnline: boolean;
+  /** The page on the TV, shown when nothing is playing. */
+  page: { title?: string; url: string } | null;
   send: LockSend;
+  /** Replaceable in tests. */
+  makePlayer?: (send: LockSend) => LockScreenPlayer | null;
 }
 
 /** The lock-screen player setting, and the player itself while it is on and connected. */
-export function useLockScreen({ playing, connected, send }: Options) {
+export function useLockScreen({ playing, connected, pcOnline, page, send, makePlayer = browserLockScreenPlayer }: Options) {
   const [enabled, setEnabled] = useState(loadLockScreen);
   const supported = lockScreenSupported();
   const player = useRef<LockScreenPlayer | null>(null);
-  const latestSend = useRef(send);
-  const latestPlaying = useRef(playing);
+  const stopTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const latest = useRef({ send, playing, scene: {} as TvScene });
+  const scene: TvScene = { page, offline: connected && !pcOnline, reconnecting: !connected };
   useEffect(() => {
-    latestSend.current = send;
-    latestPlaying.current = playing;
+    latest.current = { send, playing, scene };
   });
 
   useEffect(() => {
-    if (!enabled || !connected || !supported) {
+    const cancelStop = () => {
+      if (stopTimer.current) clearTimeout(stopTimer.current);
+      stopTimer.current = null;
+    };
+    const stopNow = () => {
+      cancelStop();
       player.current?.stop();
       player.current = null;
+    };
+    if (!enabled || !supported) {
+      stopNow();
       return;
     }
-    const p = browserLockScreenPlayer((a, args) => latestSend.current(a, args));
-    if (!p) return;
-    player.current = p;
-    p.start();
-    p.update(latestPlaying.current); // the lock screen shows what is on now, not after the next change
-    return () => {
-      p.stop();
+    if (connected) {
+      cancelStop();
+      if (!player.current) {
+        const p = makePlayer((a, args) => latest.current.send(a, args));
+        if (!p) return;
+        player.current = p;
+        p.start();
+        p.update(latest.current.playing, "TV", latest.current.scene); // what is on now
+      }
+      return;
+    }
+    // Lost the connection: keep the player (it says "Reconnecting…") for a while.
+    if (player.current && !stopTimer.current) stopTimer.current = setTimeout(stopNow, RECONNECT_GRACE_MS);
+  }, [enabled, supported, connected, makePlayer]);
+
+  useEffect(
+    () => () => {
+      if (stopTimer.current) clearTimeout(stopTimer.current);
+      player.current?.stop();
       player.current = null;
-    };
-  }, [enabled, connected, supported]);
+    },
+    [],
+  );
 
   useEffect(() => {
-    player.current?.update(playing);
-  }, [playing]);
+    player.current?.update(playing, "TV", { page, offline: connected && !pcOnline, reconnecting: !connected });
+  }, [playing, page?.title, page?.url, connected, pcOnline]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const choose = (on: boolean) => {
     setEnabled(on);
