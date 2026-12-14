@@ -67,6 +67,8 @@ interface Props {
   onCode?: (code: string) => void;
   /** Lock-screen player controls (Media Session). Absent: this phone's browser has none. */
   lockScreen?: { enabled: boolean; choose: (on: boolean) => void };
+  /** Install the remote as an app (the browser offers it; absent: installed, or not offered). */
+  onInstall?: () => void;
   /** Keep the upright layout when the phone is turned on its side (and lock it where allowed). */
   portraitLock?: { enabled: boolean; choose: (on: boolean) => void };
   /** Show the invite QR on this phone (owners of a 0.8.0+ PC; absent = not offered). */
@@ -236,6 +238,7 @@ export function SettingsSheet({
   onScan,
   onCode,
   lockScreen,
+  onInstall,
   portraitLock,
   onInvite,
   abilities,
@@ -591,6 +594,13 @@ export function SettingsSheet({
           )}
 
           <Group title="This phone" hint="Lock screen · rotation · app cache" icon="phone" open={open === "phone"} onToggle={() => toggle("phone")}>
+            {onInstall && (
+              <Row title="Install the app" detail="Puts the remote on your home screen: it opens full screen and faster, and stays paired.">
+                <button type="button" onClick={onInstall} className="press min-h-11 shrink-0 rounded-full bg-accent px-4 text-sm font-semibold text-zinc-950">
+                  Install
+                </button>
+              </Row>
+            )}
             {lockScreen && (
               <Row
                 title="Lock-screen controls"

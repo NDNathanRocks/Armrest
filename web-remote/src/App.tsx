@@ -26,6 +26,8 @@ import { InviteSheet } from "./components/InviteSheet";
 import { Transport } from "./components/Transport";
 import { VolumeSlider } from "./components/VolumeSlider";
 import { HomeScreenGuide } from "./components/HomeScreenGuide";
+import { InstallBanner } from "./components/InstallBanner";
+import { useInstallOffer } from "./hooks/useInstallOffer";
 import { OpenLink } from "./components/OpenLink";
 import { useRoomSocket } from "./hooks/useRoomSocket";
 import { useLockScreen } from "./hooks/useLockScreen";
@@ -36,7 +38,8 @@ import { selectDevices } from "./state/roomReducer";
 import { resolveEndpoint } from "./utils/config";
 import { loadFavorites, saveFavorites, shareArgs, type CustomButton, type Fav, type Grid } from "./utils/favorites";
 import { tap } from "./utils/haptics";
-import { dismissGuide, guideDismissed, wantsHomeScreenGuide } from "./utils/install";
+import { dismissGuide, guideDismissed, isStandalone, wantsHomeScreenGuide } from "./utils/install";
+import { bannerDismissed, dismissBanner } from "./utils/installPrompt";
 import { clearSharedLink, linkHost, readSharedLink } from "./utils/links";
 import { loadRecents, rememberCommand } from "./utils/recents";
 import { browserPairingStorage, storedRoomId, type Pairing } from "./utils/storage";
@@ -83,6 +86,8 @@ export default function App() {
   // A link from Android's share menu (/share?url=...), opened on the TV once connected.
   const [shared, setShared] = useState<string | null>(() => readSharedLink(window.location));
   const [showGuide, setShowGuide] = useState(() => wantsHomeScreenGuide() && !guideDismissed());
+  const install = useInstallOffer();
+  const [installHidden, setInstallHidden] = useState(() => bannerDismissed() || isStandalone());
   // An Android app shortcut (?do=play_pause ...): pressed once the TV is connected.
   const [launch, setLaunch] = useState(() => readLaunchAction(window.location));
   // Another TV was picked: its name while we reconnect to it (no page reload any more).
@@ -436,6 +441,16 @@ export default function App() {
         />
       )}
 
+      {install.available && connected && !installHidden && !showGuide && (
+        <InstallBanner
+          onInstall={() => void install.install().then((done) => done && setInstallHidden(true))}
+          onDismiss={() => {
+            dismissBanner();
+            setInstallHidden(true);
+          }}
+        />
+      )}
+
       {shared && (
         <aside className="glass rise flex items-center gap-3 rounded-2xl p-3 text-sm" role="status" aria-label="Shared link">
           <Icon name="link" size={18} />
@@ -686,6 +701,7 @@ export default function App() {
             pairWithCode(code);
           }}
           lockScreen={lockScreen.supported ? { enabled: lockScreen.enabled, choose: lockScreen.choose } : undefined}
+          onInstall={install.available ? () => void install.install() : undefined}
           portraitLock={{ enabled: portraitLocked, choose: choosePortrait }}
           theme={{ choice: theme, choose: chooseTheme }}
           abilities={abilities}
