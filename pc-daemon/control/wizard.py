@@ -23,7 +23,7 @@ from PySide6.QtWidgets import (
 
 from brand import APP_NAME, GEMINI_KEY_URL, TAGLINE
 from control import settings_file
-from control.qt_common import STYLE, ControlBackend, qr_pixmap, spawn
+from control.qt_common import STYLE, ControlBackend, app_icon, app_icon_pixmap, qr_pixmap, spawn
 
 
 def _text(text: str, muted: bool = False) -> QLabel:
@@ -50,6 +50,9 @@ class WelcomeWizard(QWizard):
         self._on_finished = on_finished
         self.setWindowTitle(f"Welcome to {APP_NAME}")
         self.setStyleSheet(STYLE)
+        self.setWindowIcon(app_icon())
+        self.setWizardStyle(QWizard.WizardStyle.ModernStyle)
+        self.setPixmap(QWizard.WizardPixmap.LogoPixmap, app_icon_pixmap(44))
         self.setWizardStyle(QWizard.WizardStyle.ModernStyle)
         self.setOption(QWizard.WizardOption.NoBackButtonOnStartPage)
         self.resize(720, 540)

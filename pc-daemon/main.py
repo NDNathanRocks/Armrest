@@ -613,15 +613,21 @@ def start_hud(rt: Runtime, settings: Settings, host: str, port: int) -> asyncio.
 
         rt.deps.show_qr = show_qr
     center = start_control_center(rt, settings, cloud_url)
+    attach = getattr(center.backend, "attach_qr", None)
+    if attach is not None:
+        attach(toggle_qr, reset_qr)
     from macos import updates as mac_updates  # Sparkle; a no-op off a Mac and in a source copy
 
     sparkle = mac_updates.start()
+    from control.qt_common import spawn
+
     tray = QrTray(
         toggle_qr,
         reset_qr,
         lambda: lifecycle.request_exit(lifecycle.EXIT_QUIT),
         open_app=center.open,
         check_updates=mac_updates.check_now if sparkle else None,
+        media=lambda action: spawn(center.backend.press(action)),
     )
     rt.tray = tray  # keep the tray icon alive for the life of the app
     controller = HudController(rt.service, vm, on_change=overlay.refresh)

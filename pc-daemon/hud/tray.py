@@ -7,7 +7,7 @@ from collections.abc import Awaitable, Callable
 from typing import Any
 
 from PySide6.QtCore import QRectF, Qt
-from PySide6.QtGui import QAction, QColor, QFont, QIcon, QPainter, QPen, QPixmap
+from PySide6.QtGui import QAction, QColor, QIcon, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import QMenu, QSystemTrayIcon
 
 from brand import APP_NAME
@@ -35,20 +35,9 @@ def _menubar_icon() -> QIcon:
 def _icon() -> QIcon:
     if sys.platform == "darwin":
         return _menubar_icon()
-    pix = QPixmap(64, 64)
-    pix.fill(Qt.GlobalColor.transparent)
-    painter = QPainter(pix)
-    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-    painter.setBrush(QColor("#7dd3fc"))
-    painter.setPen(Qt.PenStyle.NoPen)
-    painter.drawRoundedRect(2, 2, 60, 60, 14, 14)
-    painter.setPen(QColor("#0b1220"))
-    font = QFont("Segoe UI", 24)
-    font.setBold(True)
-    painter.setFont(font)
-    painter.drawText(pix.rect(), Qt.AlignmentFlag.AlignCenter, APP_NAME[0])
-    painter.end()
-    return QIcon(pix)
+    from control.qt_common import app_icon  # the phone app's tile, as the window uses
+
+    return app_icon()
 
 
 class QrTray:
@@ -59,6 +48,7 @@ class QrTray:
         quit_app: Callable[[], None],
         open_app: Callable[[], None] | None = None,
         check_updates: Callable[[], None] | None = None,
+        media: Callable[[str], None] | None = None,
     ) -> None:
         self._tray = QSystemTrayIcon(_icon())
         self._tray.setToolTip(f"{APP_NAME} - click to show or hide the QR code")
@@ -66,6 +56,17 @@ class QrTray:
         self._open_action = QAction(f"Open {APP_NAME}...")
         self._open_action.triggered.connect(lambda: open_app() if open_app else None)
         self._open_action.setVisible(open_app is not None)
+        # the TV's media, without reaching for the phone (or opening the window)
+        self._media_actions: list[QAction] = []
+        for text, key in (
+            ("Play / pause", "play_pause"),
+            ("Next", "next"),
+            ("Previous", "prev"),
+        ):
+            item = QAction(text)
+            item.triggered.connect(lambda _=False, a=key: media(a) if media else None)
+            item.setVisible(media is not None)
+            self._media_actions.append(item)
         self._toggle_action = QAction("Show / hide QR code")
         self._toggle_action.triggered.connect(lambda: toggle())
         self._reset_action = QAction("New QR code (removes guest phones)")
@@ -77,6 +78,7 @@ class QrTray:
         self._quit_action.triggered.connect(lambda: quit_app())
         actions = (
             self._open_action,
+            *self._media_actions,
             self._toggle_action,
             self._reset_action,
             self._update_action,
@@ -84,6 +86,10 @@ class QrTray:
         )
         for action in actions:
             menu.addAction(action)
+            if action is self._open_action or (
+                self._media_actions and action is self._media_actions[-1]
+            ):
+                menu.addSeparator()
         self._menu = menu  # keep alive
         self._tray.setContextMenu(menu)
         self._tray.activated.connect(

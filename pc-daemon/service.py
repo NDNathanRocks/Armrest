@@ -13,6 +13,7 @@ import contextlib
 import logging
 import re
 import time
+import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any, Literal, Protocol
@@ -20,6 +21,7 @@ from urllib.parse import urlsplit, urlunsplit
 
 from pydantic import BaseModel
 
+from activity import ActivityLog
 from agent.graph import AgentRunner
 from agent.policy import url_allowed
 from capabilities import desktop_agent
@@ -203,6 +205,10 @@ class _AudioBuffer:
     size: int = 0
 
 
+# The PC's own Control Center window, when it sends commands like a phone (the owner, at the PC).
+THIS_PC = "this-pc"
+
+
 class CommandService:
     def __init__(
         self,
@@ -257,6 +263,7 @@ class CommandService:
         self.revoked: set[str] = set()
         # Counts what phones do over the Wi-Fi for the owner's stats (set by main; None: off)
         self.wifi_usage: WifiUsage | None = None
+        self.activity = ActivityLog()  # recent commands for the Control Center (memory only)
         self.on_revoke: Callable[[str], None] = lambda _device_id: None
         # A phone lost owner rights (revoked, or made a guest): main replaces the pairing code so
         # one it may have been shown before stops working.
@@ -595,6 +602,52 @@ class CommandService:
                     await os_ctl.type_text(text)
         return []
 
+    def _who(self, device_id: str) -> str:
+        if device_id == THIS_PC:
+            return "This PC"
+        name = next((d.name for d in self._known_devices() if d.device_id == device_id), "")
+        return name or "A phone"
+
+    async def local_command(
+        self,
+        *,
+        action: str | None = None,
+        args: dict[str, str | int | float | bool] | None = None,
+        text: str | None = None,
+    ) -> str | None:
+        """A button or typed command from the PC's own window, run like a phone's (the owner's).
+        Returns why it was refused, or None when it was accepted (the result follows on the bus
+        and in the activity log)."""
+        if self.licence is not None and not self.licence.allows():
+            return self.licence.refusal()
+        command_id = uuid.uuid4().hex
+        if text is not None:
+            text = text.strip()[:500]
+            if not text:
+                return "Type what the TV should do"
+            req = CommandRequest(
+                command_id=command_id,
+                idempotency_key=command_id,
+                device_id=THIS_PC,
+                kind="text",
+                text=text,
+            )
+        else:
+            if action in ("volume_set", "seek_to"):
+                replies = await self._handle_slider(action, args or {}, THIS_PC)
+                errors = [r for r in replies if isinstance(r, ErrorMsg)]
+                return errors[0].payload.message if errors else None
+            req = CommandRequest(
+                command_id=command_id,
+                idempotency_key=command_id,
+                device_id=THIS_PC,
+                kind="button",
+                action=action,  # type: ignore[arg-type]  # QuickAction, checked by the model
+                args=args or {},
+            )
+        ack = self.submit(req)
+        return "Slow down a little" if ack.status == "rejected" else None
+
     def submit(self, req: CommandRequest) -> SubmitAck:
         if req.effective_priority() != Priority.EMERGENCY and not self._limiter.allow(
             req.device_id
@@ -602,6 +655,12 @@ class CommandService:
             ack = SubmitAck(command_id=req.command_id, status="rejected", reason="rate_limited")
         else:
             ack = self.queue.submit(req)
+        if ack.status != "duplicate":  # a retried press is answered from cache: one line
+            who = self._who(req.device_id)
+            self.activity.started(req.command_id, who, req.kind, req.action, req.text)
+        if ack.status == "rejected":
+            why = "Too many commands at once" if ack.reason == "rate_limited" else "The TV is busy"
+            self.activity.finished(req.command_id, False, why, None, 0.0)
         self.bus.publish(
             envelope(
                 CmdAck,
@@ -807,6 +866,14 @@ class CommandService:
 
     async def _on_result(self, req: CommandRequest, result: CmdResultPayload) -> None:
         self.bus.publish(envelope(CmdResult, self.room_id, result))
+        self.activity.finished(
+            result.command_id,
+            result.ok,
+            result.message,
+            result.reason,
+            result.latency_ms,
+            heard=result.heard,
+        )
         if self.wifi_usage is not None:  # the owner's anonymous stats (usage_report.py)
             room = self.state.state
             self.wifi_usage.result(

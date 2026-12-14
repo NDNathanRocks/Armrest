@@ -13,7 +13,8 @@ import pytest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from contracts import DevicePresence  # noqa: E402
+from activity import ActivityLog, Entry  # noqa: E402
+from contracts import DevicePresence, NowPlaying, RoomState  # noqa: E402
 from control import diagnostics, settings_file  # noqa: E402
 from control.health import Health, Row, rows  # noqa: E402
 from control.ui_state import FRESH_ROOM_S, UiState, needs_welcome  # noqa: E402
@@ -263,6 +264,22 @@ class FakeBackend:
         self.guests: dict[str, bool] = {}
         self.opened: list[str] = []
         self.lic = Licence("trial", "trial", 5)
+        self.room_state = RoomState(
+            pc_online=True,
+            volume=35,
+            now_playing=NowPlaying(
+                title="Stranger Things: Chapter One",
+                app="Netflix",
+                is_playing=True,
+                position_s=754,
+                duration_s=2940,
+            ),
+        )
+        self.pressed: list[tuple[str, dict[str, str | int | float | bool] | None]] = []
+        self.said: list[str] = []
+        self.qr_toggles = 0
+        self.new_qrs = 0
+        self.log = ActivityLog()
         self.phones = [
             DevicePresence(
                 device_id="d1", name="Jane's iPhone", online=True, last_seen=time.time()
@@ -327,6 +344,36 @@ class FakeBackend:
 
     def notices_path(self) -> Path | None:
         return None
+
+    # the remote and activity (0.9.0)
+    def room(self) -> RoomState:
+        return self.room_state
+
+    async def press(
+        self, action: str, args: dict[str, str | int | float | bool] | None = None
+    ) -> str | None:
+        self.pressed.append((action, args))
+        return None
+
+    async def say(self, text: str) -> str | None:
+        self.said.append(text)
+        return None if text.strip() else "Type what the TV should do"
+
+    def activity(self) -> list[Entry]:
+        return self.log.entries()
+
+    def clear_activity(self) -> None:
+        self.log.clear()
+
+    def has_tv_qr(self) -> bool:
+        return True
+
+    def toggle_qr(self) -> bool:
+        self.qr_toggles += 1
+        return True
+
+    async def new_qr(self) -> None:
+        self.new_qrs += 1
 
 
 @pytest.fixture(scope="module")
@@ -403,7 +450,7 @@ def test_licence_page_activates_a_key(qapp, tmp_path: Path) -> None:  # type: ig
 async def test_status_page_draws_rows_and_routes_fixes(qapp, tmp_path: Path) -> None:  # type: ignore[no-untyped-def]
     from PySide6.QtWidgets import QPushButton
 
-    from control.window import ControlWindow
+    from control.window import PAGES, ControlWindow
 
     backend = FakeBackend(tmp_path)
     window = ControlWindow(backend)
@@ -411,7 +458,7 @@ async def test_status_page_draws_rows_and_routes_fixes(qapp, tmp_path: Path) -> 
     labels = [b.text() for b in window.findChildren(QPushButton)]
     assert "Open the TV browser" in labels
     window.run_fix("buy")
-    assert window.stack.currentIndex() == 3  # Licence
+    assert window.stack.currentIndex() == PAGES.index("Licence")
     window.hide()
 
 
@@ -465,3 +512,72 @@ def test_the_wizard_never_saves_a_malformed_key(qapp, tmp_path: Path) -> None:  
     wizard.use_gemini.setChecked(True)
     wizard.gemini_key.setText("oops")
     assert "ARMREST_GEMINI_API_KEY" not in wizard.choices()
+
+
+@pytest.mark.gui
+def test_the_remote_page_shows_the_tv_and_sends_buttons(qapp, tmp_path: Path) -> None:  # type: ignore[no-untyped-def]
+    from PySide6.QtWidgets import QLabel
+
+    from control.window import ControlWindow
+
+    backend = FakeBackend(tmp_path)
+    window = ControlWindow(backend)
+    window.open_page()  # the remote is the first page
+    texts = [w.text() for w in window.findChildren(QLabel)]
+    assert "Stranger Things: Chapter One" in texts and "Netflix \u00b7 Playing" in texts
+    assert "12:34" in texts and "49:00" in texts
+    assert window._volume.value() == 35
+
+    async def go() -> None:
+        window.press("next")
+        window.ask_input.setText("Spanish subtitles")
+        window.ask()
+        await asyncio.sleep(0.05)
+
+    asyncio.run(go())
+    assert backend.pressed == [("next", None)] and backend.said == ["Spanish subtitles"]
+    assert window.ask_input.text() == ""  # sent
+    backend.room_state = backend.room_state.model_copy(update={"now_playing": None, "muted": True})
+    window.show_remote()
+    texts = [w.text() for w in window.findChildren(QLabel)]
+    assert "Nothing playing" in texts and not window._seek.isEnabled()
+    window.hide()
+
+
+@pytest.mark.gui
+def test_the_activity_page_lists_what_phones_did(qapp, tmp_path: Path) -> None:  # type: ignore[no-untyped-def]
+    from PySide6.QtWidgets import QLabel
+
+    from control.window import ControlWindow
+
+    backend = FakeBackend(tmp_path)
+    backend.log.started("a", "Jane's iPhone", "button", "skip_ad", None)
+    backend.log.finished("a", False, "", "no_media", 410)
+    window = ControlWindow(backend)
+    window.open_page("Activity")
+    texts = [w.text() for w in window.findChildren(QLabel)]
+    assert "Skip ad" in texts and "Failed: nothing was playing" in texts
+    assert any(t.startswith("Jane's iPhone \u00b7 just now \u00b7 0.4 s") for t in texts)
+    window.clear_activity()
+    texts = [w.text() for w in window.findChildren(QLabel)]
+    assert any(t.startswith("Nothing yet.") for t in texts)
+    window.hide()
+
+
+@pytest.mark.gui
+def test_a_new_qr_code_from_the_phones_page(qapp, tmp_path: Path) -> None:  # type: ignore[no-untyped-def]
+    from control.window import ControlWindow
+
+    backend = FakeBackend(tmp_path)
+    window = ControlWindow(backend)
+    window.open_page("Phones")
+
+    async def go() -> None:
+        window.new_qr(confirm=False)
+        await asyncio.sleep(0.05)
+
+    asyncio.run(go())
+    assert backend.new_qrs == 1
+    window._qr_on_tv.click()
+    assert backend.qr_toggles == 1
+    window.hide()

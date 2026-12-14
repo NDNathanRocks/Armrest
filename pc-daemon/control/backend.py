@@ -10,9 +10,10 @@ from collections.abc import Awaitable, Callable
 from pathlib import Path
 
 import lifecycle
+from activity import Entry
 from build_info import channel, is_packaged, runs_brain_installer
 from config import Settings, resource_root, user_config_file
-from contracts import DevicePresence
+from contracts import DevicePresence, RoomState
 from control import diagnostics, settings_file
 from control.health import Health, Row, rows
 from licensing import LICENSED_DEV, Licence, LicenceManager
@@ -50,6 +51,43 @@ class RuntimeBackend:
         self.channel: str = channel()
         self.packaged = is_packaged()
         self.config_path = user_config_file()
+        # The TV overlay's QR controls (main attaches them once the overlay exists)
+        self._qr_toggle: Callable[[], bool] | None = None
+        self._qr_reset: Callable[[], Awaitable[object]] | None = None
+
+    def attach_qr(self, toggle: Callable[[], bool], reset: Callable[[], Awaitable[object]]) -> None:
+        self._qr_toggle, self._qr_reset = toggle, reset
+
+    # ------------------------------------------------------------------ the remote
+
+    def room(self) -> RoomState:
+        return self._service.state.state
+
+    async def press(
+        self, action: str, args: dict[str, str | int | float | bool] | None = None
+    ) -> str | None:
+        """A phone button, from this PC (the owner). Returns why it was refused, else None."""
+        return await self._service.local_command(action=action, args=args)
+
+    async def say(self, text: str) -> str | None:
+        """A typed command, as the phone's text box sends it."""
+        return await self._service.local_command(text=text)
+
+    def activity(self) -> list[Entry]:
+        return self._service.activity.entries()
+
+    def clear_activity(self) -> None:
+        self._service.activity.clear()
+
+    def has_tv_qr(self) -> bool:
+        return self._qr_toggle is not None
+
+    def toggle_qr(self) -> bool:
+        return self._qr_toggle() if self._qr_toggle is not None else False
+
+    async def new_qr(self) -> None:
+        if self._qr_reset is not None:
+            await self._qr_reset()
 
     # ------------------------------------------------------------------ status
 
