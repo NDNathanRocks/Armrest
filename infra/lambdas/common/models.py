@@ -59,7 +59,7 @@ IDEMPOTENT_TYPES = frozenset({"cmd.button", "cmd.text", "audio.begin"})
 # unicast: a PC message with "to": <device_id> reaches that phone only.
 # agent_subprotocol: an agent may log in with WebSocket subprotocols (browsers cannot set headers).
 # keepalive: {"type":"keepalive"} frames are swallowed by API Gateway (template.yaml), no Lambda.
-RELAY_FEATURES = ("unicast", "agent_subprotocol", "keepalive")
+RELAY_FEATURES = ("unicast", "agent_subprotocol", "keepalive", "usage_report")
 # The phone's buttons (contracts.QuickAction). Only these are counted by name in the usage totals,
 # so a phone cannot fill the day's counters with made-up names. A newer action missing here is just
 # not counted by name; tests/infra/test_models_in_sync.py says when to add it.

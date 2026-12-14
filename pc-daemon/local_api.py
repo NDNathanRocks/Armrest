@@ -328,6 +328,8 @@ def create_app(
                 if device_id in service.revoked:
                     await ws.close(code=4403)
                     return
+                if service.wifi_usage is not None:
+                    service.wifi_usage.record(msg, device_id)  # the relay never sees Wi-Fi use
                 for reply in await service.handle_envelope(msg, device_id):
                     await ws.send_text(dump_message(reply))
         except WebSocketDisconnect:

@@ -310,6 +310,25 @@ class PairCodePayload(_Model):
     expires_s: int = Field(ge=30, le=900)
 
 
+UsageName = Annotated[str, Field(pattern=r"^[a-z0-9_]{1,48}$")]
+UsageCount = Annotated[int, Field(ge=0, le=100_000)]
+
+
+class UsageReportPayload(_Model):
+    """PC -> relay (relay feature "usage_report"): anonymous totals of what phones did over the
+    home Wi-Fi, which the relay never sees, so the owner's stats count every home (usage_report.py).
+
+    Increments since the last report for one UTC day: "commands", "cmd_button", "cmd_text",
+    "cmd_voice", "b_<action>" per button, "phones" (phones first seen that day), "touchpad" and
+    "keyboard" (1 the first time that day). No ids, names or contents. ``report_id`` makes a
+    resent report count once. Off with ARMREST_SHARE_USAGE=false.
+    """
+
+    report_id: str = Field(pattern=r"^[0-9a-f]{32}$")
+    day: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
+    counts: dict[UsageName, UsageCount] = Field(max_length=64)
+
+
 class PairCodeOkPayload(_Model):
     code_hash: str = Field(pattern=r"^[0-9a-f]{64}$")
 
@@ -656,6 +675,13 @@ class PairCode(_EnvelopeBase):
     payload: PairCodePayload
 
 
+class UsageReport(_EnvelopeBase):
+    """PC -> relay: Wi-Fi usage totals for the owner's stats (see UsageReportPayload)."""
+
+    type: Literal["usage.report"] = "usage.report"
+    payload: UsageReportPayload
+
+
 class PairCodeOk(_EnvelopeBase):
     """Relay -> PC: the code is stored; the TV may show it."""
 
@@ -703,6 +729,7 @@ Message = Annotated[
     | RoomDeleted
     | PairCode
     | PairCodeOk
+    | UsageReport
     | DeviceRevoke
     | Ping
     | Pong

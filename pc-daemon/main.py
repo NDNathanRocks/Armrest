@@ -66,6 +66,7 @@ from shared_buttons import SharedButtonStore
 from stt_engine import STTEngine, build_stt_engine
 from telemetry import Telemetry
 from timers import TimerService
+from usage_report import WifiUsage
 from version import __version__
 from voice import VoicePrefsStore, VoiceService
 from wake import watch_for_wake
@@ -307,6 +308,9 @@ def build_runtime(settings: Settings, *, dry_run: bool) -> Runtime:
         service.use_shared_buttons(
             SharedButtonStore(settings.room_file.parent / "shared_buttons.json")
         )
+        service.wifi_usage = WifiUsage(
+            settings.room_file.parent / "usage.json", enabled=settings.share_usage
+        )
     deps.is_guest = lambda device_id: service.roles.role(device_id) == "guest"
     service.state.update(voice=deps.voice.state, browser=prefs.state, bookmarks=bookmarks.items())
     return Runtime(service, telemetry, watchdog, room_id, room_store, bus, deps, stt)
@@ -440,6 +444,7 @@ async def amain(args: argparse.Namespace) -> None:
             telemetry=rt.telemetry,
             on_status=on_cloud_status,
             pair_codes=rt.pair_codes,
+            wifi_usage=rt.service.wifi_usage,
         )
         rt.cloud = cloud
         # a friend's code goes through the relay, so it is offered only once the relay knows it

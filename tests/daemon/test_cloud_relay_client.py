@@ -36,6 +36,7 @@ from room import RoomStore
 from service import CommandService
 from support import AgentEnv
 from timers import TimerService
+from usage_report import WifiUsage
 
 
 # --------------------------------------------------------------------------- backoff
@@ -584,3 +585,83 @@ async def _wait_shown(codes: PairCodes) -> str:
 def test_pair_code_ok_is_a_relay_message() -> None:
     ok = parse_message(dump_message(envelope(PairCodeOk, "r", {"code_hash": "a" * 64})))
     assert isinstance(ok, PairCodeOk)
+
+
+# --------------------------------------------------------------------------- Wi-Fi usage reports
+
+
+def _usage_button(n: int) -> Any:
+    payload = {"command_id": f"u{n}", "idempotency_key": f"u{n}", "action": "play_pause"}
+    return envelope(CmdButton, "room-abcdef12", payload)
+
+
+@pytest.fixture
+async def client_with_usage(
+    relay: FakeRelay,
+    env: AgentEnv,
+    tmp_path: Path,
+) -> AsyncIterator[tuple[WifiUsage, list[float]]]:
+    bus = EventBus()
+    store = RoomStore(tmp_path / "room.json")
+    store.load_or_create()
+    service = CommandService(
+        room_id=store.identity.room_id,
+        bus=bus,
+        runner=env.runner(),
+        browser=env.browser,
+        os_ctl=env.os,
+        telemetry=env.telemetry,
+        timers=TimerService(lambda info: asyncio.sleep(0)),
+        mode="lan",
+        state_poll_s=3600,
+    )
+    await service.start()
+    t = [1_765_600_000.0]  # 2025-12-13
+    usage = WifiUsage(None, clock=lambda: t[0])
+    usage.record(_usage_button(1), "phone-a")
+    client = CloudRelayClient(
+        url=relay.url,
+        store=store,
+        service=service,
+        bus=bus,
+        rng=lambda: 1.0,
+        sleep=lambda s: asyncio.sleep(0.02),  # reconnect at once
+        ping_interval_s=3600,
+        wifi_usage=usage,
+        report_every_s=0.05,
+    )
+    task = asyncio.create_task(client.run())
+    yield usage, t
+    task.cancel()
+    await asyncio.gather(task, return_exceptions=True)
+    await service.stop()
+
+
+async def test_reports_go_to_a_relay_that_takes_them(
+    relay: FakeRelay,
+    client_with_usage: tuple[WifiUsage, list[float]],
+) -> None:
+    await until(lambda: "state.snapshot" in relay.types())  # connected once
+    relay.features = ["unicast", "usage_report"]
+    await relay.drop_all()  # reconnect: this time the relay says it takes reports
+    await until(lambda: "usage.report" in relay.types())
+    report: dict[str, Any] = next(m for m in relay.received if m["type"] == "usage.report")
+    assert report["payload"]["day"] == "2025-12-13"
+    assert report["payload"]["counts"]["commands"] == 1
+    usage, _ = client_with_usage
+    usage.record(
+        _usage_button(2), "phone-a"
+    )  # sent by the next round, a few hours later in real life
+    await until(lambda: sum(m["type"] == "usage.report" for m in relay.received) >= 2)
+
+
+async def test_an_older_relay_gets_no_reports(
+    relay: FakeRelay,
+    client_with_usage: tuple[WifiUsage, list[float]],
+) -> None:
+    await until(lambda: "state.snapshot" in relay.types())  # connected once
+    relay.features = ["unicast"]
+    await relay.drop_all()
+    await until(lambda: relay.types().count("state.sync") >= 2)
+    await asyncio.sleep(0.2)
+    assert "usage.report" not in relay.types()

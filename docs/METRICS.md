@@ -34,12 +34,14 @@ the endpoint on later shows the history from that point back.
 
 ## What is counted
 
-Counts come from the relay (`infra/lambdas/common/usage.py`) as daily, ISO-weekly and monthly totals, kept for 2 years.
+Counts come from the relay (`infra/lambdas/common/usage.py`) as daily, ISO-weekly and monthly totals, kept for 2 years,
+plus what each PC reports about use over the home Wi-Fi (`pc-daemon/usage_report.py`, opt-out).
 
 | Name | Meaning |
 |---|---|
 | `active_home` | Homes (TVs) whose PC or extension connected to the relay: installs that are alive |
-| `active_home_using` | Homes where a phone sent at least one command: homes that **use** Armrest |
+| `active_home_using` | Homes where a phone sent at least one command, over the relay or the Wi-Fi: homes that **use** Armrest |
+| `returning_home_using` | Weekly and monthly: homes using Armrest this period that also did the period before. Divided by last period's `active_home_using`, it is the **retention** rate |
 | `active_phone`, `active_phone_using` | Phones that opened the app, and phones that sent a command |
 | `active_home_app`, `active_home_ext` | Daily active homes by agent: the Windows/Mac app, or the browser extension |
 | `active_touchpad_phone`, `active_keyboard_phone` | Phones that used the touchpad or keyboard that day |
@@ -50,18 +52,28 @@ Counts come from the relay (`infra/lambdas/common/usage.py`) as daily, ISO-weekl
 | `lat_under_1s`, `lat_under_3s`, `lat_slow` | How long the TV took to answer |
 | `tier_dom`, `tier_js`, `tier_vision`, `tier_os` | How the PC carried a command out |
 | `cmd_pc_offline`, `cmd_duplicates`, `pair_failures` | Commands that found the TV offline, retries the relay dropped, failed pairings |
+| `wifi_commands`, `wifi_cmd_button`, `wifi_cmd_voice`, `wifi_cmd_text` | Commands sent over the home Wi-Fi, reported by the PC (they never pass through the relay). `b_<action>` includes both ways |
+| `active_wifi_home`, `wifi_phones`, `wifi_touchpad`, `wifi_keyboard` | Homes that used Armrest over the Wi-Fi; phones that did (summed over homes); homes whose phones used the touchpad or keyboard over the Wi-Fi |
 
 Homes and phones are counted once per period through a salted, truncated SHA-256 fingerprint of the
-room or device ID. It expires two days after the period ends, and no ID is ever stored. `docs/PRIVACY.md`
+room or device ID. A day's fingerprint expires two days after the day ends; a week's or month's lasts
+through the following period too (to see who came back), and no ID is ever stored. `docs/PRIVACY.md`
 says the same to users.
 
-**Not counted:** commands sent over home Wi-Fi (LAN mode) never reach the relay. A home that only uses
-Wi-Fi still shows as `active_home` while its PC is online, but its commands don't appear. Adding a
-daily, opt-out usage summary from the PC would close that gap.
+**Wi-Fi use:** the PC counts what phones do over the home Wi-Fi per UTC day and sends the new counts
+every 6 hours while it is online (`usage.report`, only to a relay that lists the `usage_report`
+feature). The relay accepts only known counter names and button names, at most 100,000 each, days
+up to a week old, 200 reports per home per day, and each report id once. A report lost to a dropped
+connection is not resent, so Wi-Fi numbers can be a little low, never doubled. Homes that turned
+sharing off (`ARMREST_SHARE_USAGE=false`) and the browser extension (no Wi-Fi mode) are not in them.
 
 ## Reading it
 
 - **Homes active this week** is the headline number (WAU). Growth means WAU rising week on week.
+- **Retention** is this week's returning homes over last week's active homes (the Weeks table). It
+  needs one full week of history before it reads anything.
+- **Wi-Fi share** is the part of all commands sent over the home Wi-Fi. A high share is good news
+  (fast, free to run) but means relay-only numbers understate use.
 - **Stickiness** is the average daily active homes over the last 7 days, divided by the month's active
   homes. Around 20% is decent for a utility and 50%+ is a habit. A remote used every evening should
   sit high.

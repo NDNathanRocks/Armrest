@@ -37,6 +37,7 @@ from contracts import (
     RoomDeleted,
     RoomKey,
     StateSync,
+    UsageReport,
     dump_message,
     envelope,
     parse_message,
@@ -46,6 +47,7 @@ from pair_codes import PairCodes
 from room import RoomStore
 from service import CommandService
 from telemetry import Telemetry
+from usage_report import WifiUsage
 
 log = logging.getLogger(__name__)
 
@@ -98,8 +100,14 @@ class CloudRelayClient:
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
         clock: Callable[[], float] = time.monotonic,
         pair_codes: PairCodes | None = None,
+        wifi_usage: WifiUsage | None = None,
+        report_every_s: float = 6 * 3600,
     ) -> None:
         self._url = url
+        self._wifi_usage = wifi_usage
+        self._report_every_s = report_every_s
+        # Set when this connection's relay says it takes usage reports (relay.info)
+        self._takes_usage = asyncio.Event()
         self._codes = pair_codes
         self._known_devices: set[str] | None = None  # phone ids at the last presence
         self._store = store
@@ -197,6 +205,7 @@ class CloudRelayClient:
             self._ws = ws
             self.phones_online = None  # a new connection: wait for the relay's presence
             self._service.relay_unicast = False  # until this relay says otherwise (relay.info)
+            self._takes_usage = asyncio.Event()
             self._set_status("up")
             # hello -> room.key, presence and (relay 0.8.0+) relay.info
             await ws.send(dump_message(envelope(StateSync, room_id, {"relay_info": True})))
@@ -215,6 +224,10 @@ class CloudRelayClient:
                 asyncio.create_task(self._forward_events(ws), name="relay-send"),
                 asyncio.create_task(self._heartbeat(ws, room_id), name="relay-ping"),
             ]
+            if self._wifi_usage is not None:
+                tasks.append(
+                    asyncio.create_task(self._report_usage(ws, room_id), name="relay-usage")
+                )
             try:
                 done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
                 for task in done:
@@ -242,6 +255,19 @@ class CloudRelayClient:
         while True:  # API Gateway drops connections idle for 10 minutes
             await asyncio.sleep(self._ping_interval_s)  # real time, independent of backoff
             await ws.send(dump_message(envelope(Ping, room_id, {})))
+
+    async def _report_usage(self, ws: ClientConnection, room_id: str) -> None:
+        """Send the Wi-Fi usage totals (usage_report.py) now and every few hours, if this relay
+        takes them. Each report is marked sent once handed to the socket: one lost to a dropped
+        connection is not resent (the counts stay a little low rather than ever doubled)."""
+        usage = self._wifi_usage
+        assert usage is not None
+        await self._takes_usage.wait()
+        while True:
+            for report in usage.pending():
+                await ws.send(dump_message(envelope(UsageReport, room_id, report.model_dump())))
+                usage.sent(report)
+            await asyncio.sleep(self._report_every_s)  # real time, independent of backoff
 
     async def _forward_events(self, ws: ClientConnection) -> None:
         async with self._bus.subscribe() as queue:
@@ -271,6 +297,8 @@ class CloudRelayClient:
                 self._store.set_room_key(msg.payload.key)
             elif isinstance(msg, RelayInfo):
                 self._service.relay_unicast = "unicast" in msg.payload.features
+                if "usage_report" in msg.payload.features:
+                    self._takes_usage.set()
             elif isinstance(msg, RoomDeleted):
                 if self._deleted is not None and not self._deleted.done():
                     self._deleted.set_result(None)

@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import datetime as dt
 import logging
+import re
 import time
 import uuid
 from typing import Any
@@ -27,6 +29,7 @@ from common.models import (
 )
 from common.presence import broadcast_presence, presence_message
 from common.runtime import get_gateway, get_store, prewarm
+from common.usage import day_key, day_start, fingerprint
 
 log = logging.getLogger(__name__)
 
@@ -105,6 +108,8 @@ def _from_pc(store: Store, gw: Gateway, conn_id: str, room_id: str, msg: dict[st
         _delete_room(store, gw, conn_id, room_id, msg)
     elif kind == "pair.code":
         _register_code(store, gw, conn_id, room_id, msg)
+    elif kind == "usage.report":
+        _usage_report(store, room_id, msg["payload"])  # no reply: it costs a message
     elif kind == "ping":
         gw.send(conn_id, build("pong", room_id, {}, msg["id"]))
     elif kind not in ("pong", "keepalive"):  # keepalive: normally answered by API Gateway
@@ -381,6 +386,63 @@ def _count_result(store: Store, payload: dict[str, Any]) -> None:
     if isinstance(tier, str) and tier in ("dom", "js", "vision", "os"):
         counts[f"tier_{tier}"] = 1
     store.usage.add(counts)
+
+
+
+# ---------------------------------------------------------------------------- Wi-Fi usage
+# The PC's anonymous totals of what phones did over the home Wi-Fi (contracts.UsageReportPayload),
+# which never passes through here otherwise. Checked as strictly as a phone's message: a PC is a
+# customer's machine, and its numbers go into the owner's dashboard.
+
+_WIFI_COUNTERS = {
+    "commands": "wifi_commands",
+    "cmd_button": "wifi_cmd_button",
+    "cmd_text": "wifi_cmd_text",
+    "cmd_voice": "wifi_cmd_voice",
+    "phones": "wifi_phones",
+    "touchpad": "wifi_touchpad",
+    "keyboard": "wifi_keyboard",
+}
+WIFI_REPORT_MAX_AGE_DAYS = 7
+WIFI_REPORTS_PER_DAY = 200
+WIFI_MAX_COUNT = 100_000
+_REPORT_ID = re.compile(r"^[0-9a-f]{32}$")
+_DAY = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+
+def _usage_report(store: Store, room_id: str, payload: dict[str, Any]) -> None:
+    report_id, day, counts = payload.get("report_id"), payload.get("day"), payload.get("counts")
+    if not (isinstance(report_id, str) and _REPORT_ID.match(report_id)):
+        return
+    if not (isinstance(day, str) and _DAY.match(day)) or not isinstance(counts, dict):
+        return
+    if len(counts) > 64:
+        return
+    try:
+        at = day_start(day)
+        age = (dt.date.fromisoformat(day_key(time.time())) - dt.date.fromisoformat(day)).days
+    except ValueError:
+        return
+    if not 0 <= age <= WIFI_REPORT_MAX_AGE_DAYS:
+        return  # the future, or older than a week
+    if store.bump_counter(f"usagerep#{room_id}", 86400) > WIFI_REPORTS_PER_DAY:
+        return
+    if not store.usage.once(f"wifi#{fingerprint(f'{room_id}|{report_id}')}", 10 * 86400):
+        return  # this report was already counted
+    out: dict[str, int] = {}
+    for name, n in counts.items():
+        if not isinstance(n, int) or isinstance(n, bool) or not 0 < n <= WIFI_MAX_COUNT:
+            continue
+        if name in _WIFI_COUNTERS:
+            out[_WIFI_COUNTERS[name]] = n
+        elif isinstance(name, str) and name.startswith("b_") and name[2:] in QUICK_ACTIONS:
+            out[name] = n  # button popularity covers both ways in
+    if not out:
+        return
+    store.usage.add(out, at=at)
+    if out.get("wifi_commands"):
+        store.usage.seen("home_using", room_id, at=at)
+        store.usage.seen("wifi_home", room_id, at=at)
 
 
 prewarm()

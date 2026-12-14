@@ -3319,6 +3319,112 @@
       "title": "TimerInfo",
       "type": "object"
     },
+    "UsageReport": {
+      "additionalProperties": false,
+      "description": "PC -> relay: Wi-Fi usage totals for the owner's stats (see UsageReportPayload).",
+      "properties": {
+        "from": {
+          "title": "From",
+          "type": "string"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "payload": {
+          "$ref": "#/$defs/UsageReportPayload"
+        },
+        "reply_to": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reply To"
+        },
+        "room_id": {
+          "title": "Room Id",
+          "type": "string"
+        },
+        "to": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Za-z0-9_-]{1,64}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "To"
+        },
+        "ts": {
+          "title": "Ts",
+          "type": "number"
+        },
+        "type": {
+          "const": "usage.report",
+          "default": "usage.report",
+          "title": "Type",
+          "type": "string"
+        },
+        "v": {
+          "const": 1,
+          "default": 1,
+          "title": "V",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "ts",
+        "room_id",
+        "from",
+        "payload"
+      ],
+      "title": "UsageReport",
+      "type": "object"
+    },
+    "UsageReportPayload": {
+      "additionalProperties": false,
+      "description": "PC -> relay (relay feature \"usage_report\"): anonymous totals of what phones did over the\nhome Wi-Fi, which the relay never sees, so the owner's stats count every home (usage_report.py).\n\nIncrements since the last report for one UTC day: \"commands\", \"cmd_button\", \"cmd_text\",\n\"cmd_voice\", \"b_<action>\" per button, \"phones\" (phones first seen that day), \"touchpad\" and\n\"keyboard\" (1 the first time that day). No ids, names or contents. ``report_id`` makes a\nresent report count once. Off with ARMREST_SHARE_USAGE=false.",
+      "properties": {
+        "counts": {
+          "maxProperties": 64,
+          "patternProperties": {
+            "^[a-z0-9_]{1,48}$": {
+              "maximum": 100000,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "title": "Counts",
+          "type": "object"
+        },
+        "day": {
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "title": "Day",
+          "type": "string"
+        },
+        "report_id": {
+          "pattern": "^[0-9a-f]{32}$",
+          "title": "Report Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "report_id",
+        "day",
+        "counts"
+      ],
+      "title": "UsageReportPayload",
+      "type": "object"
+    },
     "VoiceState": {
       "additionalProperties": false,
       "description": "This TV's spoken-reply preferences (saved on the PC, so every phone sees the same).",
@@ -3399,7 +3505,8 @@
       "room.key": "#/$defs/RoomKey",
       "state.patch": "#/$defs/StatePatch",
       "state.snapshot": "#/$defs/StateSnapshot",
-      "state.sync": "#/$defs/StateSync"
+      "state.sync": "#/$defs/StateSync",
+      "usage.report": "#/$defs/UsageReport"
     },
     "propertyName": "type"
   },
@@ -3475,6 +3582,9 @@
     },
     {
       "$ref": "#/$defs/PairCodeOk"
+    },
+    {
+      "$ref": "#/$defs/UsageReport"
     },
     {
       "$ref": "#/$defs/DeviceRevoke"

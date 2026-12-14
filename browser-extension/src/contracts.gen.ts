@@ -27,6 +27,7 @@ export type Message =
   | RoomDeleted
   | PairCode1
   | PairCodeOk
+  | UsageReport
   | DeviceRevoke
   | Ping
   | Pong
@@ -458,20 +459,22 @@ export type Type23 = "pair.code.ok";
 export type V23 = 1;
 export type From24 = string;
 export type Id27 = string;
-export type DeviceId2 = string;
+export type Day = string;
+export type ReportId = string;
 export type ReplyTo24 = string | null;
 export type RoomId25 = string;
 export type To24 = string | null;
 export type Ts24 = number;
-export type Type24 = "device.revoke";
+export type Type24 = "usage.report";
 export type V24 = 1;
 export type From25 = string;
 export type Id28 = string;
+export type DeviceId2 = string;
 export type ReplyTo25 = string | null;
 export type RoomId26 = string;
 export type To25 = string | null;
 export type Ts25 = number;
-export type Type25 = "ping";
+export type Type25 = "device.revoke";
 export type V25 = 1;
 export type From26 = string;
 export type Id29 = string;
@@ -479,19 +482,27 @@ export type ReplyTo26 = string | null;
 export type RoomId27 = string;
 export type To26 = string | null;
 export type Ts26 = number;
-export type Type26 = "pong";
+export type Type26 = "ping";
 export type V26 = 1;
 export type From27 = string;
 export type Id30 = string;
-export type Code1 = string;
-export type Message2 = string;
-export type Retryable = boolean;
 export type ReplyTo27 = string | null;
 export type RoomId28 = string;
 export type To27 = string | null;
 export type Ts27 = number;
-export type Type27 = "error";
+export type Type27 = "pong";
 export type V27 = 1;
+export type From28 = string;
+export type Id31 = string;
+export type Code1 = string;
+export type Message2 = string;
+export type Retryable = boolean;
+export type ReplyTo28 = string | null;
+export type RoomId29 = string;
+export type To28 = string | null;
+export type Ts28 = number;
+export type Type28 = "error";
+export type V28 = 1;
 
 export interface PairRequest {
   from: From;
@@ -1029,12 +1040,12 @@ export interface PairCodeOkPayload {
   code_hash: CodeHash1;
 }
 /**
- * PC -> relay: cut a phone off (live connections are closed, future tokens refused).
+ * PC -> relay: Wi-Fi usage totals for the owner's stats (see UsageReportPayload).
  */
-export interface DeviceRevoke {
+export interface UsageReport {
   from: From24;
   id: Id27;
-  payload: DeviceRevokePayload;
+  payload: UsageReportPayload;
   reply_to?: ReplyTo24;
   room_id: RoomId25;
   to?: To24;
@@ -1042,13 +1053,34 @@ export interface DeviceRevoke {
   type?: Type24;
   v?: V24;
 }
-export interface DeviceRevokePayload {
-  device_id: DeviceId2;
+/**
+ * PC -> relay (relay feature "usage_report"): anonymous totals of what phones did over the
+ * home Wi-Fi, which the relay never sees, so the owner's stats count every home (usage_report.py).
+ *
+ * Increments since the last report for one UTC day: "commands", "cmd_button", "cmd_text",
+ * "cmd_voice", "b_<action>" per button, "phones" (phones first seen that day), "touchpad" and
+ * "keyboard" (1 the first time that day). No ids, names or contents. ``report_id`` makes a
+ * resent report count once. Off with ARMREST_SHARE_USAGE=false.
+ */
+export interface UsageReportPayload {
+  counts: Counts;
+  day: Day;
+  report_id: ReportId;
 }
-export interface Ping {
+export interface Counts {
+  /**
+   * This interface was referenced by `Counts`'s JSON-Schema definition
+   * via the `patternProperty` "^[a-z0-9_]{1,48}$".
+   */
+  [k: string]: number;
+}
+/**
+ * PC -> relay: cut a phone off (live connections are closed, future tokens refused).
+ */
+export interface DeviceRevoke {
   from: From25;
   id: Id28;
-  payload?: Empty;
+  payload: DeviceRevokePayload;
   reply_to?: ReplyTo25;
   room_id: RoomId26;
   to?: To25;
@@ -1056,7 +1088,10 @@ export interface Ping {
   type?: Type25;
   v?: V25;
 }
-export interface Pong {
+export interface DeviceRevokePayload {
+  device_id: DeviceId2;
+}
+export interface Ping {
   from: From26;
   id: Id29;
   payload?: Empty;
@@ -1067,16 +1102,27 @@ export interface Pong {
   type?: Type26;
   v?: V26;
 }
-export interface ErrorMsg {
+export interface Pong {
   from: From27;
   id: Id30;
-  payload: ErrorPayload;
+  payload?: Empty;
   reply_to?: ReplyTo27;
   room_id: RoomId28;
   to?: To27;
   ts: Ts27;
   type?: Type27;
   v?: V27;
+}
+export interface ErrorMsg {
+  from: From28;
+  id: Id31;
+  payload: ErrorPayload;
+  reply_to?: ReplyTo28;
+  room_id: RoomId29;
+  to?: To28;
+  ts: Ts28;
+  type?: Type28;
+  v?: V28;
 }
 export interface ErrorPayload {
   code: Code1;

@@ -148,6 +148,15 @@ FIELDS: tuple[Field, ...] = (
         section="Privacy",
         help="Only the error and where it happened: no names, addresses or what you watch.",
     ),
+    Field(
+        "ARMREST_SHARE_USAGE",
+        "Share anonymous usage totals",
+        "bool",
+        "true",
+        section="Privacy",
+        help="How many commands phones send over your Wi-Fi each day, as plain counts: no names, "
+        "phone ids or what you watch.",
+    ),
 )
 BY_NAME = {f.name: f for f in FIELDS}
 

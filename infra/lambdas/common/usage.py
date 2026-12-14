@@ -6,7 +6,9 @@ command it came from.
 
 Counting each home or phone once per day, week and month needs to remember who was already
 counted. That is a marker row holding a one-way fingerprint (a truncated salted SHA-256) of
-the room or device id, never the id itself, and it expires a couple of days after its period ends.
+the room or device id, never the id itself. It expires a couple of days after its period ends;
+week and month markers are kept one period longer, so a home active again this week can be
+told from a new one ("returning", the retention rate), and are then gone.
 
 Rows live in the idempotency table (pk + ttl, like the rate-limit counters): "stats#..." and
 "seen#..." keys can never meet "<room_id>#<key>" idempotency keys (room ids have no "#" and
@@ -31,6 +33,16 @@ log = logging.getLogger(__name__)
 
 STATS_TTL_S = 800 * 24 * 3600  # two years of history, for year-on-year growth
 MARKER_GRACE_S = 2 * 24 * 3600
+# How long past its period a marker lives: through the next period for weeks and months, to see
+# who comes back (retention); a day marker is only for counting once.
+_DAY_S = 24 * 3600
+MARKER_KEEP_S = {
+    "d": MARKER_GRACE_S,
+    "w": 7 * _DAY_S + MARKER_GRACE_S,
+    "m": 31 * _DAY_S + MARKER_GRACE_S,
+}
+# Kinds whose week / month return is counted as "returning_<kind>".
+RETAINED = frozenset({"home_using"})
 _NAME = re.compile(r"^[a-z0-9_]{1,48}$")
 _SALT = "armrest-usage-v1|"
 _MEMO_MAX = 20_000
@@ -67,6 +79,21 @@ def period_key(period: str, ts: float) -> str:
     return {"d": day_key, "w": week_key, "m": month_key}[period](ts)
 
 
+def previous_key(period: str, ts: float) -> str:
+    """The key of the period before the one holding ``ts`` (last week, last month)."""
+    day = dt.datetime.fromtimestamp(ts, dt.UTC)
+    if period == "d":
+        return day_key((day - dt.timedelta(days=1)).timestamp())
+    if period == "w":
+        return week_key((day - dt.timedelta(days=7)).timestamp())
+    return month_key((day.replace(day=1) - dt.timedelta(days=1)).timestamp())
+
+
+def day_start(day: str) -> float:
+    """Noon UTC of a "YYYY-MM-DD" day: a time safely inside it."""
+    return dt.datetime.strptime(day, "%Y-%m-%d").replace(hour=12, tzinfo=dt.UTC).timestamp()
+
+
 def fingerprint(ident: str) -> str:
     return hashlib.sha256((_SALT + ident).encode()).hexdigest()[:20]
 
@@ -87,13 +114,17 @@ class Usage:
 
     # ------------------------------------------------------------------ writing
 
-    def add(self, counters: dict[str, int]) -> None:
-        """Add to today's counters, e.g. {"cmd_button": 1, "b_play_pause": 1}."""
-        self._add(f"stats#d#{day_key(self._clock())}", counters)
+    def add(self, counters: dict[str, int], at: float | None = None) -> None:
+        """Add to the counters of today (or of the day holding ``at``), e.g. {"cmd_button": 1}."""
+        self._add(f"stats#d#{day_key(self._clock() if at is None else at)}", counters)
 
-    def seen(self, kind: str, ident: str, periods: Iterable[str] = PERIODS) -> None:
-        """Count ``ident`` once per period as ``active_<kind>`` (homes, phones...)."""
-        now = self._clock()
+    def seen(
+        self, kind: str, ident: str, periods: Iterable[str] = PERIODS, at: float | None = None
+    ) -> None:
+        """Count ``ident`` once per period as ``active_<kind>`` (homes, phones...), for now or
+        for the periods holding ``at``. For RETAINED kinds, a week or month whose ``ident`` was
+        also active the period before counts as ``returning_<kind>`` too."""
+        now = self._clock() if at is None else at
         fp = fingerprint(f"{kind}|{ident}")
         for period in periods:
             key = period_key(period, now)
@@ -102,7 +133,7 @@ class Usage:
                 continue
             try:
                 self._table.put_item(
-                    Item={"pk": marker, "ttl": period_end(period, now) + MARKER_GRACE_S},
+                    Item={"pk": marker, "ttl": period_end(period, now) + MARKER_KEEP_S[period]},
                     ConditionExpression="attribute_not_exists(pk)",
                 )
                 first = True
@@ -118,7 +149,30 @@ class Usage:
                 self._memo.clear()
             self._memo.add(marker)
             if first:
-                self._add(f"stats#{period}#{key}", {f"active_{kind}": 1})
+                counters = {f"active_{kind}": 1}
+                if kind in RETAINED and period != "d" and self._was_seen(period, now, kind, fp):
+                    counters[f"returning_{kind}"] = 1
+                self._add(f"stats#{period}#{key}", counters)
+
+    def once(self, name: str, keep_s: int) -> bool:
+        """True the first time ``name`` (already anonymous) is claimed within ``keep_s``; False
+        after that, or if the claim fails (then nothing is counted twice)."""
+        try:
+            self._table.put_item(
+                Item={"pk": f"once#{name}", "ttl": int(self._clock()) + keep_s},
+                ConditionExpression="attribute_not_exists(pk)",
+            )
+            return True
+        except Exception:  # noqa: BLE001 - counting must never break the relay
+            return False
+
+    def _was_seen(self, period: str, ts: float, kind: str, fp: str) -> bool:
+        marker = f"seen#{period}#{previous_key(period, ts)}#{kind}#{fp}"
+        try:
+            return "Item" in self._table.get_item(Key={"pk": marker})
+        except Exception:  # noqa: BLE001 - counting must never break the relay
+            log.warning("usage retention lookup failed", exc_info=True)
+            return False
 
     def _add(self, pk: str, counters: dict[str, int]) -> None:
         names: dict[str, str] = {}

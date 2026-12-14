@@ -147,3 +147,83 @@ def test_period_keys() -> None:
     assert recent_keys("d", 3, ts) == ["2026-12-29", "2026-12-30", "2026-12-31"]
     assert recent_keys("m", 2, ts) == ["2026-11", "2026-12"]
     assert recent_keys("w", 2, ts) == ["2026-W52", "2026-W53"]
+
+
+# ---------------------------------------------------------------------------- Wi-Fi reports
+
+
+def report(rid: str, day: str, **counts: int) -> dict[str, Any]:
+    return msg("usage.report", {"report_id": rid * 32, "day": day, "counts": counts})
+
+
+def day_ago(n: int) -> str:
+    return (dt.datetime.now(dt.UTC) - dt.timedelta(days=n)).strftime("%Y-%m-%d")
+
+
+def test_wifi_use_reported_by_the_pc_is_counted_once(world: World) -> None:
+    world.connect_pc()
+    today_key = day_ago(0)
+    r = report("a", today_key, commands=40, cmd_button=30, cmd_voice=10, phones=2, b_play_pause=25)
+    world.send("pc-1", r)
+    world.send("pc-1", r)  # resent after a reconnect: counted once
+    world.send("pc-1", report("b", today_key, commands=2, cmd_text=2))
+    day = today(world)
+    assert day["wifi_commands"] == 42 and day["wifi_cmd_button"] == 30
+    assert day["wifi_cmd_voice"] == 10 and day["wifi_cmd_text"] == 2 and day["wifi_phones"] == 2
+    assert day["b_play_pause"] == 25  # buttons are ranked across Wi-Fi and the relay
+    assert day["active_home_using"] == 1 and day["active_wifi_home"] == 1
+    assert "commands" not in day  # relay commands stay apart from Wi-Fi ones
+    assert world.api.to("pc-1", "error") == []  # no reply at all: each one costs a message
+
+
+def test_a_report_lands_on_its_own_day(world: World) -> None:
+    world.connect_pc()
+    world.send("pc-1", report("c", day_ago(2), commands=5))
+    key = day_ago(2)
+    assert world.store.usage.read("d", [key])[key]["wifi_commands"] == 5
+    assert "wifi_commands" not in today(world)
+
+
+@pytest.mark.parametrize(
+    ("day", "counts"),
+    [
+        (day_ago(-1), {"commands": 5}),  # the future
+        (day_ago(8), {"commands": 5}),  # older than a week
+        (day_ago(0), {"commands": 100_001}),  # beyond belief
+        (day_ago(0), {"commands": -3, "made_up": 4, "b_not_a_button": 2}),
+        ("2026-13-45", {"commands": 5}),
+    ],
+)
+def test_bad_reports_count_nothing(world: World, day: str, counts: dict[str, int]) -> None:
+    world.connect_pc()
+    world.send("pc-1", msg("usage.report", {"report_id": "d" * 32, "day": day, "counts": counts}))
+    keys = [day_ago(n) for n in range(-1, 9)]
+    rows = world.store.usage.read("d", keys)
+    assert not any(k.startswith(("wifi_", "b_")) for row in rows.values() for k in row)
+
+
+def test_a_phone_cannot_send_a_usage_report(world: World) -> None:
+    setup_room(world)
+    world.send("p1", report("e", day_ago(0), commands=5))
+    assert "wifi_commands" not in today(world)
+
+
+# ---------------------------------------------------------------------------- retention
+
+
+def test_a_home_active_again_this_week_counts_as_returning(world: World) -> None:
+    now = dt.datetime.now(dt.UTC).timestamp()
+    clock = {"t": now - 7 * 86400}
+    u = Usage(world.store._idem, clock=lambda: clock["t"])
+    u.seen("home_using", "room-a")  # last week
+    clock["t"] = now
+    u.seen("home_using", "room-a")  # back this week
+    u.seen("home_using", "room-b")  # new this week
+    week = u.read("w", [usage.week_key(now)])[usage.week_key(now)]
+    assert week["active_home_using"] == 2 and week["returning_home_using"] == 1
+    # last week's marker lasts through this week, then expires
+    last = usage.previous_key("w", now)
+    ttl = world.store._idem.get_item(
+        Key={"pk": f"seen#w#{last}#home_using#{usage.fingerprint('home_using|room-a')}"}
+    )
+    assert int(ttl["Item"]["ttl"]) >= usage.period_end("w", now)

@@ -149,6 +149,9 @@ class Settings(BaseSettings):
     # Opt-in: send a scrubbed error report when the app crashes (see crash_reports.py for what is
     # sent). crash_dsn overrides the address baked into the build (testing only).
     crash_reports: bool = False
+    # Opt-out: a few times a day, send anonymous counts of what phones did over the Wi-Fi (which the
+    # relay never sees) for the owner's usage stats. Counts only: see usage_report.py.
+    share_usage: bool = True
     crash_dsn: str | None = None
     # Direct download: paste the licence key you bought here (the Control Center will do it).
     license_key: SecretStr | None = None

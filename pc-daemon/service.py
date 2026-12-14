@@ -69,6 +69,7 @@ from shared_buttons import GalleryFull, SharedButtonStore
 from stt_engine import STTEngine, STTError
 from telemetry import Telemetry
 from timers import TimerService
+from usage_report import WifiUsage
 from version import __version__
 
 log = logging.getLogger(__name__)
@@ -254,6 +255,8 @@ class CommandService:
         self._devices: dict[str, DevicePresence] = {}
         self._cloud_devices: list[DevicePresence] = []
         self.revoked: set[str] = set()
+        # Counts what phones do over the Wi-Fi for the owner's stats (set by main; None: off)
+        self.wifi_usage: WifiUsage | None = None
         self.on_revoke: Callable[[str], None] = lambda _device_id: None
         # A phone lost owner rights (revoked, or made a guest): main replaces the pairing code so
         # one it may have been shown before stops working.
