@@ -57,8 +57,8 @@ WelcomeLabel2=Your PC, within arm's reach: any phone becomes the remote for the 
 SelectTasksDesc=A couple of choices before installing.
 SelectTasksLabel2=
 FinishedHeadingLabel=You're all set
-FinishedLabelNoIcons={#AppName} is installed. Open it and a QR code appears on the TV: scan it with your phone's camera and you're paired.
-FinishedLabel={#AppName} is installed. Open it and a QR code appears on the TV: scan it with your phone's camera and you're paired.
+FinishedLabelNoIcons={#AppName} is installed. Open it and a QR code appears on the TV: scan it with your phone's camera and you're paired.%n%n{#AppName} then waits in the tray by the clock. Right-click its icon for play / pause, the remote on this PC, or Quit.
+FinishedLabel={#AppName} is installed. Open it and a QR code appears on the TV: scan it with your phone's camera and you're paired.%n%n{#AppName} then waits in the tray by the clock. Right-click its icon for play / pause, the remote on this PC, or Quit.
 ClickFinish=
 ButtonFinish=&Done
 UninstalledAll={#AppName} was removed from your computer.
@@ -81,7 +81,7 @@ Source: "..\scripts\setup_brain.ps1"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"
-Name: "{autoprograms}\{#AppName} settings"; Filename: "{app}\{#AppExe}"; Parameters: "--open-settings"; Comment: "Open your settings file (add your own Groq or Gemini key here)"
+Name: "{autoprograms}\{#AppName} settings"; Filename: "{app}\{#AppExe}"; Parameters: "--open-settings"; Comment: "Open {#AppName}'s settings (AI keys, subtitles, which screen is the TV)"
 Name: "{autoprograms}\Set up AI brain"; Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\setup_brain.ps1"" -Pause"; Comment: "Download the local AI model that understands free-form commands (about 2-8 GB)"
 Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopicon
 
@@ -96,7 +96,7 @@ Filename: "{app}\{#AppExe}"; Description: "Open {#AppName} now (the pairing QR c
 Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\setup_brain.ps1"" -PauseOnError"; Description: "Download the offline AI for free-form commands (2-8 GB; not needed with a Gemini key)"; Flags: nowait postinstall skipifsilent; Check: OfferBrainDownload
 
 [UninstallRun]
-Filename: "taskkill.exe"; Parameters: "/im {#AppExe} /im {#OldExe} /f"; Flags: runhidden; RunOnceId: "StopArmrest"
+Filename: "taskkill.exe"; Parameters: "/im {#AppExe} /im {#OldExe} /f /t"; Flags: runhidden; RunOnceId: "StopArmrest"
 
 [Code]
 const

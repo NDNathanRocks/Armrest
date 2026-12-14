@@ -13,6 +13,7 @@ from __future__ import annotations
 import logging
 import platform
 import re
+import sys
 from typing import Any
 
 from build_info import Channel, channel, crash_dsn
@@ -121,3 +122,19 @@ def start(enabled: bool, dsn_override: str | None = None) -> bool:
         return False
     log.info("crash reports are on (opt-in)")
     return True
+
+
+FLUSH_TIMEOUT_S = 2.0
+
+
+def flush() -> None:
+    """Send any queued report before the app exits (the worker skips Python's own teardown).
+    A no-op when reporting is off: sentry_sdk is then never imported."""
+    sentry_sdk = sys.modules.get("sentry_sdk")
+    if sentry_sdk is None:
+        return
+    try:
+        if sentry_sdk.is_initialized():
+            sentry_sdk.flush(timeout=FLUSH_TIMEOUT_S)
+    except Exception:  # noqa: BLE001 - reporting must never stop the app
+        log.warning("crash reports could not flush", exc_info=True)

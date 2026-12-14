@@ -21,8 +21,11 @@ class ControlCenter:
         self.ui_state = ui_state
         self.window: ControlWindow | None = None
         self.wizard: WelcomeWizard | None = None
+        self.closed = False  # the app is quitting: nothing opens any more
 
     def open(self, page: str = "Status") -> None:
+        if self.closed:
+            return
         if self.wizard is not None and self.wizard.isVisible():
             self.wizard.raise_()
             self.wizard.activateWindow()
@@ -34,7 +37,18 @@ class ControlCenter:
         self.window.open_page(page)
         log.info("control center opened (%s)", page)
 
+    def close(self) -> None:
+        """Quit: put every window away now. The window's own close stops its refresh timers;
+        the wizard is only hidden, since closing it saves the setup and may restart the app."""
+        self.closed = True
+        if self.window is not None:
+            self.window.close()
+        if self.wizard is not None:
+            self.wizard.hide()
+
     def welcome(self) -> None:
+        if self.closed:
+            return
         from control.wizard import WelcomeWizard
 
         self.wizard = WelcomeWizard(self.backend, on_finished=self.ui_state.mark_setup_done)

@@ -15,7 +15,7 @@ import secrets
 import sys
 import tempfile
 import time
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -77,6 +77,10 @@ if TYPE_CHECKING:
 
 log = logging.getLogger("armrest")
 PWA_DIST = resource_root() / "web-remote" / "dist"
+# On Quit, a phone's open event stream gets this long to end before it is cut: uvicorn otherwise
+# waits for every open response, and /events never ends by itself (Quit used to hang forever).
+SHUTDOWN_GRACE_S = 2  # whole seconds: uvicorn takes an int
+STEP_TIMEOUT_S = 3.0  # each clean-up step on the way out; a stuck one is logged and skipped
 
 
 @dataclass
@@ -372,6 +376,7 @@ async def amain(args: argparse.Namespace) -> None:
     host = "127.0.0.1" if args.dry_run else settings.lan_host
     port = args.port or settings.lan_port
     lan_auth = LanAuth(rt.room_store, rt.pair_codes) if rt.room_store is not None else None
+    stopping = asyncio.Event()  # Quit: phones' event streams end, so the server stops at once
     if lan_auth is not None:
         rt.service.on_revoke = lan_auth.revoke
         rt.service.on_access_lost = rt.pair_codes.rotate
@@ -389,19 +394,12 @@ async def amain(args: argparse.Namespace) -> None:
         ],
         static_dir=PWA_DIST,
         delete_cloud=(lambda: delete_cloud_data(rt)) if rt.room_store is not None else None,
+        stopping=stopping,
     )
-    config = uvicorn.Config(
-        app,
-        host=host,
-        port=port,
-        log_level="warning",
-        ws_max_size=64 * 1024,  # largest legitimate frame is a ~25 KB audio chunk
-        ssl_certfile=str(settings.lan_tls_cert) if settings.lan_tls_enabled else None,
-        ssl_keyfile=str(settings.lan_tls_key) if settings.lan_tls_enabled else None,
-    )
-    server = uvicorn.Server(config)
+    server = make_server(app, host=host, port=port, settings=settings)
 
     def stop_server() -> None:
+        stopping.set()
         server.should_exit = True  # serve() returns, and the finally below shuts down cleanly
 
     lifecycle.set_stopper(stop_server)
@@ -467,12 +465,45 @@ async def amain(args: argparse.Namespace) -> None:
     try:
         await server.serve()
     finally:
-        for task in background:
-            task.cancel()
-        await asyncio.gather(*background, return_exceptions=True)
-        if rt.deps is not None and rt.deps.voice is not None:
-            await rt.deps.voice.aclose()
-        await rt.service.stop()
+        await shutdown_runtime(rt, background)
+        log.info("daemon stopped (exit code %d)", lifecycle.exit_code())
+
+
+def make_server(app: object, *, host: str, port: int, settings: Settings) -> uvicorn.Server:
+    config = uvicorn.Config(
+        app,  # type: ignore[arg-type]
+        host=host,
+        port=port,
+        log_level="warning",
+        ws_max_size=64 * 1024,  # largest legitimate frame is a ~25 KB audio chunk
+        ssl_certfile=str(settings.lan_tls_cert) if settings.lan_tls_enabled else None,
+        ssl_keyfile=str(settings.lan_tls_key) if settings.lan_tls_enabled else None,
+        timeout_graceful_shutdown=SHUTDOWN_GRACE_S,  # phones' event streams never end alone
+    )
+    return uvicorn.Server(config)
+
+
+async def _bounded(name: str, step: Awaitable[object]) -> None:
+    """One clean-up step on the way out: never longer than STEP_TIMEOUT_S, never raises."""
+    try:
+        await asyncio.wait_for(step, STEP_TIMEOUT_S)
+    except TimeoutError:
+        log.warning("shutdown: %s took over %.0fs; skipped", name, STEP_TIMEOUT_S)
+    except Exception:  # noqa: BLE001 - one failing step must not stop the others
+        log.warning("shutdown: %s failed", name, exc_info=True)
+
+
+async def shutdown_runtime(rt: Runtime, background: list[asyncio.Task[None]]) -> None:
+    """Stop everything the daemon started, in order, each step with a time limit."""
+    for task in background:
+        task.cancel()
+    await _bounded("background tasks", asyncio.gather(*background, return_exceptions=True))
+    if rt.deps is not None and rt.deps.voice is not None:
+        await _bounded("voice", rt.deps.voice.aclose())
+    await _bounded("commands", rt.service.stop())
+    close = getattr(rt.deps.browser, "close", None) if rt.deps is not None else None
+    if close is not None:  # ends Playwright's node.exe; the TV's Edge itself keeps running
+        await _bounded("browser link", close())
 
 
 async def delete_cloud_data(rt: Runtime) -> str | None:
@@ -630,6 +661,14 @@ def start_hud(rt: Runtime, settings: Settings, host: str, port: int) -> asyncio.
         media=lambda action: spawn(center.backend.press(action)),
     )
     rt.tray = tray  # keep the tray icon alive for the life of the app
+
+    def put_away() -> None:
+        """Quit: the icon, the windows and the TV overlay go at once, before the clean-up."""
+        tray.hide()
+        center.close()
+        overlay.hide()
+
+    lifecycle.add_closer(put_away)
     controller = HudController(rt.service, vm, on_change=overlay.refresh)
     return asyncio.create_task(controller.run(), name="hud")
 

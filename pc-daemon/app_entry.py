@@ -187,9 +187,18 @@ def open_running_ui(page: str = "Status", port: int | None = None) -> bool:
 
 def run_worker(argv: list[str]) -> int:
     configure_logging("daemon")
+    import crash_reports
+    import lifecycle
     import main as daemon_main
 
-    return daemon_main.main(worker_args(argv))
+    # Once Quit is chosen the process ends within HARD_EXIT_AFTER_S, whatever still hangs
+    lifecycle.enable_hard_exit()
+    code = daemon_main.main(worker_args(argv))
+    # Clean-up is done. Skip the interpreter's own teardown: on Windows its atexit hooks (COM's
+    # CoUninitialize on the Qt thread) and thread joins could hang the exit for good.
+    crash_reports.flush()
+    lifecycle.flush_and_exit(code)
+    return code  # not reached; keeps the signature for tests that stub flush_and_exit
 
 
 def run_supervisor(argv: list[str]) -> int:

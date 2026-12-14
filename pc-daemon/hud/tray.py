@@ -97,6 +97,10 @@ class QrTray:
         )
         self._tray.show()
 
+    def hide(self) -> None:
+        """Quit: the icon leaves the tray at once, while the app finishes in the background."""
+        self._tray.hide()
+
 
 def _spawn(coro: Awaitable[Any]) -> None:
     import asyncio

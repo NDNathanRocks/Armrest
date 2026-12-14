@@ -102,6 +102,31 @@ def _revokes(event: BusEvent, device_id: str) -> bool:
 UI_PAGES = frozenset({"Status", "Phones", "Settings", "Licence", "Help"})
 
 
+async def _next_event(
+    queue: asyncio.Queue[BusEvent], timeout_s: float, stopping: asyncio.Event | None
+) -> BusEvent | None:
+    """The next bus event; None once ``stopping`` is set; TimeoutError after ``timeout_s``."""
+    if stopping is None:
+        return await asyncio.wait_for(queue.get(), timeout_s)
+    if stopping.is_set():
+        return None
+    getter = asyncio.ensure_future(queue.get())
+    stopper = asyncio.ensure_future(stopping.wait())
+    try:
+        done, _ = await asyncio.wait(
+            {getter, stopper}, timeout=timeout_s, return_when=asyncio.FIRST_COMPLETED
+        )
+    finally:
+        for waiter in (getter, stopper):
+            if not waiter.done():
+                waiter.cancel()
+    if getter in done:
+        return getter.result()  # an event that arrived with the stop is still delivered
+    if stopper in done:
+        return None
+    raise TimeoutError
+
+
 def create_app(
     service: CommandService,
     telemetry: Telemetry,
@@ -114,6 +139,7 @@ def create_app(
     keepalive_s: float = 15.0,
     static_dir: Path | None = None,
     delete_cloud: DeleteCloudFn | None = None,
+    stopping: asyncio.Event | None = None,  # set when the app quits: event streams end at once
 ) -> FastAPI:
     app = FastAPI(title="Armrest daemon", docs_url=None, redoc_url=None)
     if allowed_origins:
@@ -232,10 +258,12 @@ def create_app(
                         yield old.to_sse()
                 while True:
                     try:
-                        event = await asyncio.wait_for(queue.get(), keepalive_s)
+                        event = await _next_event(queue, keepalive_s, stopping)
                     except TimeoutError:
                         yield ": keepalive\n\n"
                         continue
+                    if event is None:
+                        return  # the app is quitting: end the stream so shutdown need not wait
                     if _revokes(event, device):
                         return  # this phone was removed: end its stream
                     if bus.consume_lag(queue):  # this client fell behind: events were dropped
