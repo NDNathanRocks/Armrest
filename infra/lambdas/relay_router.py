@@ -388,7 +388,6 @@ def _count_result(store: Store, payload: dict[str, Any]) -> None:
     store.usage.add(counts)
 
 
-
 # ---------------------------------------------------------------------------- Wi-Fi usage
 # The PC's anonymous totals of what phones did over the home Wi-Fi (contracts.UsageReportPayload),
 # which never passes through here otherwise. Checked as strictly as a phone's message: a PC is a

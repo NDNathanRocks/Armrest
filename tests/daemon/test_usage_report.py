@@ -61,9 +61,7 @@ def test_counts_commands_buttons_phones_and_inputs_once() -> None:
     for _ in range(50):  # a touchpad stream: one "used the touchpad today"
         u.record(pointer(), "phone-a")
     u.record(envelope(InputKey, ROOM, {"key": "enter"}), "phone-a")
-    u.record(
-        envelope(AudioChunk, ROOM, {"command_id": "v", "seq": 0, "b64": "AA=="}), "phone-b"
-    )
+    u.record(envelope(AudioChunk, ROOM, {"command_id": "v", "seq": 0, "b64": "AA=="}), "phone-b")
     assert totals(u.pending()) == {
         "2025-12-13": {
             "commands": 6,

@@ -12,22 +12,27 @@ monthly budget and the spending cap.
 
 ## Turning it on
 
-1. Choose a long random token (24+ characters), for example
-   `python -c "import secrets; print(secrets.token_urlsafe(32))"`. Keep it in your password manager.
-2. Deploy with it: `cd infra && sam build && sam deploy --parameter-overrides StatsToken=<token>`.
-   If you deploy with `--guided`, answer the StatsToken prompt instead.
-   `--parameter-overrides` replaces every override you gave before, so repeat the others too, for example
-   `BudgetEmail=you@example.com StatsToken=<token>`. A parameter you leave out goes back to its default,
-   and an empty BudgetEmail turns the alarm emails off. Don't put the token in `samconfig.toml`: that
-   file is committed.
-3. Copy the `StatsUrl` output.
-4. Open `dashboard/index.html`, click **Connect relay**, and paste the URL and the token. They are
-   kept in that browser's local storage only.
+1. Put a long random key (24+ characters) in `%USERPROFILE%\.armrest\stats-token.txt`, for example
+   `python -c "import secrets; print(secrets.token_urlsafe(32))"`, and keep a copy in your password
+   manager. It never goes in the repo.
+2. Deploy: `scripts/deploy_relay.ps1 -Env prod` passes it as `StatsToken` and keeps every other
+   setting (with plain `sam deploy`, a parameter you leave out goes back to its default).
+3. Publish the page: `scripts/deploy_dashboard.ps1` puts it at https://armrest-stats.pages.dev.
+4. Sign in a browser: `python scripts/dashboard_link.py` writes a sign-in QR and link to
+   `%USERPROFILE%\.armrest`. Scan the QR with your phone (or open the link on a computer) once; the
+   browser keeps the key and the page drops it from the address bar. Delete the QR afterwards.
+   **Forget** in the Connect dialog removes the key from a browser.
 
-To put the dashboard online, deploy the `dashboard/` folder as its own Cloudflare Pages project (free):
-`npx wrangler pages deploy dashboard --project-name armrest-dashboard`. The page holds no data and no
-secrets. Anyone who opens it sees sample data until they enter the token. Add Cloudflare Access (free
-for up to 50 users) if you'd rather the page itself were private.
+**Who can see the stats:** only a browser holding the key. The hosted page has no numbers and no
+key in it: anyone else who opens it sees an empty page offering sample data. The key travels only
+in the `#` part of the sign-in link (never sent to any server) and then only to the relay, and the
+page refuses any address but a relay's. The site sends a strict Content-Security-Policy (only its
+own script runs, network only to the relay), is kept out of search engines and cannot be framed.
+For a second lock on the page itself, put Cloudflare Access (free up to 50 users, email one-time
+codes) in front of `armrest-stats.pages.dev` from the Cloudflare Zero Trust dashboard.
+
+You can also open `dashboard/index.html` straight from disk and paste the `StatsUrl` output and the
+key under **Connect relay**.
 
 Without a StatsToken, no stats endpoint is deployed. The relay still keeps the totals, so turning
 the endpoint on later shows the history from that point back.

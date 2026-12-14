@@ -3,7 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="robots" content="noindex">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#0b0b0b">
 <title>Armrest · Owner dashboard</title>
 <style>
 .viz-root {
@@ -172,12 +174,13 @@ footer { color: var(--text-secondary); font-size: 12px; margin-top: 32px; }
           <div class="tile"><div class="label">Homes installed</div><div class="value" id="t-homes"></div><div class="delta" id="d-homes"></div></div>
           <div class="tile"><div class="label">Phones paired</div><div class="value" id="t-phones"></div><div class="delta" id="d-phones"></div></div>
           <div class="tile"><div class="label">Homes active this month</div><div class="value" id="t-mau"></div><div class="delta" id="d-mau"></div></div>
-          <div class="tile"><div class="label">Stickiness (daily ÷ monthly)</div><div class="value" id="t-stick"></div><div class="delta">How often a home comes back</div></div>
+          <div class="tile"><div class="label">Stickiness (daily ÷ monthly)</div><div class="value" id="t-stick"></div><div class="delta">How often a home uses it</div></div>
+          <div class="tile"><div class="label">Weekly retention</div><div class="value" id="t-ret"></div><div class="delta" id="d-ret"></div></div>
         </div>
       </div>
       <div class="card span-8">
         <h3>Daily active</h3>
-        <p class="hint">Homes whose TV was online, homes that sent a command from a phone, and phones that opened the app</p>
+        <p class="hint">Homes whose TV was online, homes that sent a command from a phone (over the internet or the home Wi-Fi), and phones that opened the app</p>
         <div class="legend" id="lg-active"></div>
         <div class="chart" id="c-active"></div>
         <details class="table"><summary>Show as table</summary><div class="scroll" id="tb-active"></div></details>
@@ -201,7 +204,7 @@ footer { color: var(--text-secondary); font-size: 12px; margin-top: 32px; }
       <div class="card span-3 tile"><div class="label">Sent while TV was offline</div><div class="value" id="t-off"></div><div class="delta" id="d-off"></div></div>
       <div class="card span-8">
         <h3>Commands per day</h3>
-        <p class="hint">Sent from phones through the relay (home Wi-Fi commands are not counted)</p>
+        <p class="hint">Sent from phones, over the internet and the home Wi-Fi</p>
         <div class="legend" id="lg-cmds"></div>
         <div class="chart" id="c-cmds"></div>
         <details class="table"><summary>Show as table</summary><div class="scroll" id="tb-cmds"></div></details>
@@ -213,7 +216,7 @@ footer { color: var(--text-secondary); font-size: 12px; margin-top: 32px; }
       </div>
       <div class="card span-8">
         <h3>Success rate per day</h3>
-        <p class="hint">Commands the TV reported as done, out of all it answered</p>
+        <p class="hint">Commands the TV reported as done, out of all it answered (those sent over the internet)</p>
         <div class="chart" id="c-ok"></div>
         <details class="table"><summary>Show as table</summary><div class="scroll" id="tb-ok"></div></details>
       </div>
@@ -222,6 +225,10 @@ footer { color: var(--text-secondary); font-size: 12px; margin-top: 32px; }
         <p class="hint">Time from command to result, this period</p>
         <div class="segbar" id="sb-speed" role="img"></div>
         <div class="legend" id="lg-speed"></div>
+        <h3 style="margin-top:18px">How phones reach the TV</h3>
+        <p class="hint">Commands this period, by the way they travelled</p>
+        <div class="segbar" id="sb-path" role="img"></div>
+        <div class="legend" id="lg-path"></div>
         <h3 style="margin-top:18px">TV app or browser extension</h3>
         <p class="hint">Active homes by what runs on the TV, summed over days</p>
         <div class="segbar" id="sb-agent" role="img"></div>
@@ -261,8 +268,9 @@ footer { color: var(--text-secondary); font-size: 12px; margin-top: 32px; }
     </div>
   </section>
 
-  <footer>Counts are anonymous totals kept by your relay: no room ids, phone ids, names, IP addresses or command contents.
-    Totals of homes and phones refresh about every 6 hours. Times are UTC.</footer>
+  <footer>Counts are anonymous totals kept by your relay, plus each PC's counts of use over the home Wi-Fi (sent a few
+    times a day, so today's Wi-Fi numbers fill in as the day goes): no room ids, phone ids, names, IP addresses or command
+    contents. Times are UTC.</footer>
 </div>
 <div id="tip" role="tooltip"></div>
 
@@ -275,6 +283,7 @@ footer { color: var(--text-secondary); font-size: 12px; margin-top: 32px; }
     <label for="f-token">Stats token</label>
     <input id="f-token" type="password" autocomplete="off" required minlength="24">
     <div class="actions">
+      <button class="btn" value="forget" type="submit" formnovalidate title="Remove the key from this browser">Forget</button>
       <button class="btn" value="sample" id="f-sample" type="submit" formnovalidate>Show sample data</button>
       <button class="btn primary" value="save" type="submit">Connect</button>
     </div>
@@ -550,8 +559,15 @@ function render() {
   delta("d-phones", sum(days, "new_phones"), 0, `new in ${days.length} days`);
   setText("t-mau", compact(get(lastMonth, "active_home")));
   delta("d-mau", get(lastMonth, "active_home"), prevMonth ? get(prevMonth, "active_home") : null, "vs last month (so far)");
-  const dauAvg = days.slice(-7).reduce((a, d) => a + get(d, "active_home"), 0) / Math.max(1, Math.min(7, days.length));
-  setText("t-stick", get(lastMonth, "active_home") ? pct(dauAvg / get(lastMonth, "active_home")) : "–");
+  const dauAvg = days.slice(-7).reduce((a, d) => a + get(d, "active_home_using"), 0) / Math.max(1, Math.min(7, days.length));
+  setText("t-stick", get(lastMonth, "active_home_using") ? pct(dauAvg / get(lastMonth, "active_home_using")) : "–");
+  // Retention: of the homes using Armrest in a week, the share that used it again the next week.
+  // The current week is not over, so the last full pair is the week before it and the one before that.
+  const retention = (later, earlierRow) => (later && earlierRow && get(earlierRow, "active_home_using") ? get(later, "returning_home_using") / get(earlierRow, "active_home_using") : null);
+  const fullWeek = weeks[weeks.length - 2], weekBefore = weeks[weeks.length - 3];
+  const ret = retention(fullWeek, weekBefore);
+  setText("t-ret", ret == null ? "–" : pct(ret));
+  setText("d-ret", ret == null ? "Shows after two full weeks" : `${nf.format(get(fullWeek, "returning_home_using"))} of ${nf.format(get(weekBefore, "active_home_using"))} homes came back in ${fullWeek.week}`);
 
   const active = [
     { name: "Homes online", color: S1, values: days.map((d) => get(d, "active_home")) },
@@ -572,9 +588,13 @@ function render() {
   table($("tb-new"), ["Day", "Homes", "Phones"], days.slice().reverse().map((d) => [d.date, nf.format(get(d, "new_homes")), nf.format(get(d, "new_phones"))]));
 
   // Usage and quality
-  const cmds = sum(days, "commands");
+  // Every command, whichever way it reached the TV: the relay counts its own, the PCs report Wi-Fi ones.
+  const both = (row, name) => get(row, name) + get(row, `wifi_${name}`);
+  const allCmds = (rows) => rows.reduce((a, d) => a + both(d, "commands"), 0);
+  const relayCmds = sum(days, "commands"), wifiCmds = sum(days, "wifi_commands");
+  const cmds = relayCmds + wifiCmds;
   setText("t-cmds", compact(cmds));
-  delta("d-cmds", sum(recent, "commands"), earlier.length ? sum(earlier, "commands") : null, `vs the ${earlier.length} days before`);
+  delta("d-cmds", allCmds(recent), earlier.length ? allCmds(earlier) : null, `vs the ${earlier.length} days before`);
   const okRate = (rows) => { const o = sum(rows, "results_ok"), f = sum(rows, "results_failed"); return o + f ? o / (o + f) : null; };
   setText("t-ok", pct(okRate(days), 1));
   setText("d-ok", `${nf.format(sum(days, "results_failed"))} failed of ${nf.format(sum(days, "results_ok") + sum(days, "results_failed"))}`);
@@ -583,17 +603,17 @@ function render() {
   setText("d-fast", `${pct(fastAll ? sum(days, "lat_slow") / fastAll : null)} took 3 s or more`);
   const off = sum(days, "cmd_pc_offline");
   setText("t-off", compact(off));
-  setText("d-off", `${pct(cmds + off ? off / (cmds + off) : null, 1)} of commands didn't reach the TV`);
+  setText("d-off", `${pct(relayCmds + off ? off / (relayCmds + off) : null, 1)} of commands over the internet didn't reach it`);
 
   const cmdSeries = [
-    { name: "Buttons", color: S1, values: days.map((d) => get(d, "cmd_button")) },
-    { name: "Voice", color: S2, values: days.map((d) => get(d, "cmd_voice")) },
-    { name: "Typed", color: S3, values: days.map((d) => get(d, "cmd_text")) },
+    { name: "Buttons", color: S1, values: days.map((d) => both(d, "cmd_button")) },
+    { name: "Voice", color: S2, values: days.map((d) => both(d, "cmd_voice")) },
+    { name: "Typed", color: S3, values: days.map((d) => both(d, "cmd_text")) },
   ];
   legend($("lg-cmds"), cmdSeries, true);
   columnChart($("c-cmds"), labels, cmdSeries, { label: "Commands per day by kind" });
-  table($("tb-cmds"), ["Day", "Buttons", "Voice", "Typed", "Duplicates dropped"],
-    days.slice().reverse().map((d) => [d.date, nf.format(get(d, "cmd_button")), nf.format(get(d, "cmd_voice")), nf.format(get(d, "cmd_text")), nf.format(get(d, "cmd_duplicates"))]));
+  table($("tb-cmds"), ["Day", "Buttons", "Voice", "Typed", "Over Wi-Fi", "Homes on Wi-Fi"],
+    days.slice().reverse().map((d) => [d.date, nf.format(both(d, "cmd_button")), nf.format(both(d, "cmd_voice")), nf.format(both(d, "cmd_text")), nf.format(get(d, "wifi_commands")), nf.format(get(d, "active_wifi_home"))]));
 
   const buttons = {};
   for (const d of days) for (const [k, v] of Object.entries(d)) if (k.startsWith("b_")) buttons[k.slice(2)] = (buttons[k.slice(2)] || 0) + v;
@@ -612,6 +632,10 @@ function render() {
     { name: "1 to 3 s", color: css("--warning"), value: sum(days, "lat_under_3s"), dark: true },
     { name: "3 s or more", color: css("--critical"), value: sum(days, "lat_slow") },
   ]);
+  segBar($("sb-path"), $("lg-path"), [
+    { name: "Home Wi-Fi", color: S1, value: wifiCmds },
+    { name: "Internet (relay)", color: S2, value: relayCmds },
+  ]);
   segBar($("sb-agent"), $("lg-agent"), [
     { name: "TV app", color: S1, value: sum(days, "active_home_app") },
     { name: "Extension", color: S2, value: sum(days, "active_home_ext") },
@@ -619,10 +643,13 @@ function render() {
 
   renderHealth(data.health);
 
-  table($("tb-weeks"), ["Week", "Homes online", "Homes using", "Phones", "Phones using"],
-    weeks.slice().reverse().map((r) => [r.week, nf.format(get(r, "active_home")), nf.format(get(r, "active_home_using")), nf.format(get(r, "active_phone")), nf.format(get(r, "active_phone_using"))]));
-  table($("tb-months"), ["Month", "Homes online", "Homes using", "Phones", "Phones using"],
-    months.slice().reverse().map((r) => [r.month, nf.format(get(r, "active_home")), nf.format(get(r, "active_home_using")), nf.format(get(r, "active_phone")), nf.format(get(r, "active_phone_using"))]));
+  const history = (rows, key) => rows.map((r, i) => {
+    const kept = retention(r, rows[i - 1]);
+    return [r[key], nf.format(get(r, "active_home")), nf.format(get(r, "active_home_using")), nf.format(get(r, "returning_home_using")), kept == null ? "–" : pct(kept), nf.format(get(r, "active_phone_using"))];
+  }).reverse();
+  const head = (first) => [first, "Homes online", "Homes using", "Came back", "Retention", "Phones using"];
+  table($("tb-weeks"), head("Week"), history(weeks, "week"));
+  table($("tb-months"), head("Month"), history(months, "month"));
 }
 
 const STATUS = {
@@ -677,6 +704,21 @@ function renderHealth(hl) {
 // ------------------------------------------------------------------ data
 function config() { try { return JSON.parse(localStorage.getItem(KEY) || "null"); } catch { return null; } }
 
+// Only a relay's stats address is accepted: a link can't point the key somewhere else.
+const STATS_HOST = /^[a-z0-9]+\.lambda-url\.[a-z0-9-]+\.on\.aws$/;
+const isStatsUrl = (u) => { try { const x = new URL(u); return x.protocol === "https:" && STATS_HOST.test(x.hostname); } catch { return false; } };
+
+// A sign-in link (#u=<stats url>&k=<key>, made on the owner's PC by scripts/dashboard_link.py) is
+// kept in this browser, then removed from the address bar and history. Browsers never send the part
+// after "#" to any server, so the key only ever travels to the relay itself.
+(function importSignInLink() {
+  if (location.hash.length < 2) return;
+  const p = new URLSearchParams(location.hash.slice(1));
+  const u = p.get("u"), k = p.get("k");
+  if (u && k && k.length >= 24 && isStatsUrl(u)) localStorage.setItem(KEY, JSON.stringify({ url: u, token: k }));
+  if (u || k) history.replaceState(null, "", location.pathname + location.search);
+})();
+
 async function load() {
   const cfg = config();
   document.getElementById("app").classList.add("loading");
@@ -687,6 +729,7 @@ async function load() {
       state.data = sampleData(state.days);
     } else {
       state.sample = false;
+      if (!isStatsUrl(cfg.url)) throw new Error("That isn't a relay stats address. Check it under Connect relay.");
       const url = new URL(cfg.url);
       url.searchParams.set("days", String(state.days));
       const resp = await fetch(url, { headers: { authorization: `Bearer ${cfg.token}` }, cache: "no-store" });
@@ -722,7 +765,7 @@ function openDialog() {
 $("dlg").addEventListener("close", () => {
   const v = $("dlg").returnValue;
   if (v === "save") localStorage.setItem(KEY, JSON.stringify({ url: $("f-url").value.trim(), token: $("f-token").value.trim() }));
-  else if (v === "sample") localStorage.setItem(KEY, JSON.stringify({ sample: true }));
+  else if (v === "sample" || v === "forget") localStorage.setItem(KEY, JSON.stringify({ sample: true }));
   else return;
   load();
 });
@@ -766,17 +809,21 @@ function sampleData(n) {
       b_play_pause: Math.round(buttons * 0.31), b_vol_up: Math.round(buttons * 0.14), b_vol_down: Math.round(buttons * 0.12),
       b_next: Math.round(buttons * 0.1), b_seek_fwd_10: Math.round(buttons * 0.09), b_fullscreen: Math.round(buttons * 0.07),
       b_skip_ad: Math.round(buttons * 0.06), b_back: Math.round(buttons * 0.04), b_mute: Math.round(buttons * 0.03),
+      wifi_commands: Math.round(results * 1.6), wifi_cmd_button: Math.round(buttons * 1.6), wifi_cmd_voice: Math.round(voice * 1.6),
+      wifi_cmd_text: Math.round(text * 1.6), active_wifi_home: Math.round(using * 0.7), wifi_phones: Math.round(phones * 0.8),
     });
   }
   const weeks = [], months = [];
   for (let i = 11; i >= 0; i--) {
     const t = 1 - i / 17;
-    weeks.push({ week: `W-${i}`, active_home: Math.round(260 * t + 30), active_home_using: Math.round(190 * t + 20), active_phone: Math.round(300 * t + 30), active_phone_using: Math.round(240 * t + 20) });
+    const using = Math.round(190 * t + 20);
+    weeks.push({ week: `W-${i}`, active_home: Math.round(260 * t + 30), active_home_using: using, returning_home_using: Math.round(using * (0.62 + rand() * 0.08)), active_phone: Math.round(300 * t + 30), active_phone_using: Math.round(240 * t + 20) });
   }
   for (let i = 11; i >= 0; i--) {
     const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - i, 1));
     const t = 1 - i / 13;
-    months.push({ month: d.toISOString().slice(0, 7), active_home: Math.round(380 * t + 20), active_home_using: Math.round(270 * t + 10), active_phone: Math.round(450 * t + 20), active_phone_using: Math.round(350 * t + 10) });
+    const using = Math.round(270 * t + 10);
+    months.push({ month: d.toISOString().slice(0, 7), active_home: Math.round(380 * t + 20), active_home_using: using, returning_home_using: Math.round(using * (0.55 + rand() * 0.1)), active_phone: Math.round(450 * t + 20), active_phone_using: Math.round(350 * t + 10) });
   }
   weeks.forEach((w, i) => { const d = new Date(now.getTime() - (11 - i) * 7 * 86400000); w.week = isoWeek(d); });
   const hours = [], messages = [], routerErrors = [], connectErrors = [], p95 = [];
