@@ -103,7 +103,9 @@ try {
             Where-Object { $_.LineNumber -gt $section } | Select-Object -First 1
         if ($line) { $overrides += @($line.Matches[0].Groups[1].Value -split "\s+" | Where-Object { $_ }) }
     }
-    $overrides += @($params.Keys | ForEach-Object { "$_=$($params[$_])" })
+    # SAM refuses "Name=" with nothing after it; every parameter that can be empty (BudgetEmail,
+    # StatsToken) has an empty default, so leaving it out keeps it empty.
+    $overrides += @($params.Keys | Where-Object { $params[$_] -ne "" } | ForEach-Object { "$_=$($params[$_])" })
     $deploy = @("deploy", "--config-env", $configEnv, "--stack-name", $stack, "--region", $region,
         "--no-fail-on-empty-changeset", "--parameter-overrides") + $overrides
     if ($Yes -or $Env -eq "staging") { $deploy += "--no-confirm-changeset" }
