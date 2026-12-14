@@ -40,3 +40,6 @@ installer/macos/menubarTemplate*.png
 
 # TypeScript incremental build state (tsc -b)
 *.tsbuildinfo
+
+# Cloudflare wrangler cache (deploy scripts)
+.wrangler/
