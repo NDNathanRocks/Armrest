@@ -45,6 +45,14 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 $repo = Split-Path -Parent $PSScriptRoot
+
+# Runs a native tool (npm, python, ISCC). Windows PowerShell 5.1 turns a tool's stderr output (npm's warnings,
+# PyInstaller's progress) into errors when the output is redirected, and 'Stop' would end the build on the first
+# one. Success is judged by $LASTEXITCODE, which each call checks.
+function Invoke-Native([scriptblock]$Block) {
+    $ErrorActionPreference = 'Continue'
+    & $Block 2>&1 | ForEach-Object { "$_" }
+}
 if (-not $Version) {
     $versionSource = Get-Content -LiteralPath (Join-Path $repo 'pc-daemon\version.py') -Raw
     if ($versionSource -notmatch '__version__\s*=\s*"([0-9]+\.[0-9]+\.[0-9]+)"') {
@@ -93,15 +101,15 @@ Write-Host "==> phone app $PwaUrl"
 
 if (-not $SkipWeb) {
     Write-Host '==> website pages (privacy, terms, licences...)'
-    & $python (Join-Path $repo 'scripts\legal_pages.py')
+    Invoke-Native { & $python (Join-Path $repo 'scripts\legal_pages.py') }
     if ($LASTEXITCODE -ne 0) { throw 'legal pages failed' }
     Write-Host '==> building the phone app'
     Push-Location (Join-Path $repo 'web-remote')
     try {
-        npm ci
+        Invoke-Native { npm.cmd ci }  # npm.cmd: the npm.ps1 shim fails under strict mode in PowerShell 5.1
         if ($LASTEXITCODE -ne 0) { throw 'npm ci failed' }
         $env:VITE_RELAY_WS_URL = $RelayUrl
-        npm run build
+        Invoke-Native { npm.cmd run build }
         if ($LASTEXITCODE -ne 0) { throw 'web build failed' }
     } finally { Pop-Location }
 }
@@ -125,16 +133,23 @@ $buildInfo = $info | ConvertTo-Json -Compress
 Write-Host "==> channel $Channel"
 
 Write-Host '==> licence check and third-party notices'
-& $python (Join-Path $repo 'scripts\licenses.py') --write (Join-Path $PSScriptRoot 'THIRD_PARTY_NOTICES.txt')
+Invoke-Native { & $python (Join-Path $repo 'scripts\licenses.py') --write (Join-Path $PSScriptRoot 'THIRD_PARTY_NOTICES.txt') }
 if ($LASTEXITCODE -ne 0) { throw 'A dependency has a licence this paid app may not ship (see above).' }
 
 Write-Host '==> installing build tools'
-uv pip install -r (Join-Path $repo 'requirements-build.txt') --python $python
-if ($LASTEXITCODE -ne 0) { throw 'could not install build requirements' }
+$requirements = Join-Path $repo 'requirements-build.txt'
+if (Get-Command uv -ErrorAction SilentlyContinue) {
+    Invoke-Native { uv pip install -r $requirements --python $python }
+} else {
+    Invoke-Native { & $python -m pip install --disable-pip-version-check -q -r $requirements }
+}
+if ($LASTEXITCODE -ne 0) { throw 'could not install build requirements (uv, or pip in the venv)' }
 
 Write-Host '==> freezing the daemon (this takes a few minutes)'
-& $python -m PyInstaller --noconfirm --clean `
-    --distpath $dist --workpath (Join-Path $PSScriptRoot 'build') (Join-Path $PSScriptRoot 'armrest.spec')
+Invoke-Native {
+    & $python -m PyInstaller --noconfirm --clean `
+        --distpath $dist --workpath (Join-Path $PSScriptRoot 'build') (Join-Path $PSScriptRoot 'armrest.spec')
+}
 if ($LASTEXITCODE -ne 0) { throw 'PyInstaller failed' }
 
 function Assert-NoSecrets {
@@ -204,7 +219,7 @@ $iscc = @(
 
 if ($iscc) {
     Write-Host '==> compiling the installer'
-    & $iscc "/DAppVersion=$Version" (Join-Path $PSScriptRoot 'Armrest.iss')
+    Invoke-Native { & $iscc "/DAppVersion=$Version" (Join-Path $PSScriptRoot 'Armrest.iss') }
     if ($LASTEXITCODE -ne 0) { throw 'Inno Setup failed' }
     Write-Host "==> installer: $(Join-Path $dist 'Armrest-Setup.exe')"
 } else {

@@ -18,9 +18,11 @@ a store submission, or an outward-facing deploy.
 
 ## 3. Windows
 
-- [ ] Upgrade test from 0.7.0 (`scripts/test_installer_upgrade.ps1`), then build: `installer\build.ps1`.
-- [ ] Tag `v0.8.0` and publish the GitHub release with `Armrest-Setup.exe`, the portable zip and the Mac DMG, using
-      `docs/RELEASE_NOTES_0.8.0.md`.
+- [ ] Upgrade test from the last published installer (`scripts/test_installer_upgrade.ps1`), then build:
+      `installer\build.ps1`.
+- [ ] 0.9.0: tag `v0.9.0` and publish the GitHub release with `Armrest-Setup.exe` and the portable zip, using
+      `docs/RELEASE_NOTES_0.9.0.md`. Deploy the relay first (it accepts the PC's new usage report fields; an
+      older relay just ignores them).
 
 ## 4. Mac (Apple Developer Program, USD 99/year)
 
