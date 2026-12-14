@@ -44,7 +44,8 @@ try {
     $ErrorActionPreference = "Continue"
     $projects = npx wrangler pages project list 2>$null | Out-String
     if ($projects -notmatch "\b$Project\b") {
-        Invoke-Step "create the Pages project" { npx wrangler pages project create $Project --production-branch main }
+        # --force: a plain Pages project like armrest-app (newer wrangler would make a Worker instead)
+        Invoke-Step "create the Pages project" { npx wrangler pages project create $Project --production-branch main --force }
     }
     Invoke-Step "wrangler pages deploy" {
         npx wrangler pages deploy $out --project-name $Project --branch main --commit-hash $commit
