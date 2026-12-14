@@ -35,6 +35,14 @@ version is in use. The PC app now also adds the totals for commands sent over yo
 through the relay. Plain counts only: no phone IDs, names, web addresses, titles or what was said, typed or watched.
 Details in the privacy policy; turn it off with **Share anonymous usage totals** (PC Settings > Privacy).
 
+## Install (Windows 10 or 11)
+
+- **Armrest-Setup.exe**: the installer. Run it, then open Armrest; a QR code appears on the TV for your phone.
+- **Armrest-portable-0.9.0.zip**: the same app without installing. Unzip it anywhere and run `Armrest.exe`.
+
+Windows may show "Windows protected your PC" the first time, because the download is new to SmartScreen: choose
+**More info**, then **Run anyway**.
+
 ## Upgrading
 
 Install over your current version: settings, paired phones and the TV's browser profile are kept. Phones update the
