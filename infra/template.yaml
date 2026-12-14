@@ -441,11 +441,23 @@ Resources:
     Type: AWS::SNS::Topic
     Condition: HasBudgetEmail
     Properties:
-      Subscription:
-        - Protocol: email
-          Endpoint: !Ref BudgetEmail
+      DisplayName: Armrest relay
 
-  # Customers notice a broken relay before you do: these email you first.
+  # Its own resource, not the topic's inline list: an inline subscription that was never confirmed
+  # (AWS drops it after 3 days) is never sent again, so alerts silently went nowhere. A changed
+  # logical id here re-sends the "Confirm subscription" email.
+  AlarmEmailSubscription:
+    Type: AWS::SNS::Subscription
+    Condition: HasBudgetEmail
+    Properties:
+      TopicArn: !Ref AlarmTopic
+      Protocol: email
+      Endpoint: !Ref BudgetEmail
+
+  # Customers notice a broken relay before you do: these email you first. Quiet by design: an
+  # alarm emails once when a problem has lasted 10 of the last 15 minutes (2 of 3 periods), never
+  # again while it lasts, and not for one-off blips. No "back to OK" emails; the dashboard shows
+  # the current state.
   RouterErrorsAlarm:
     Type: AWS::CloudWatch::Alarm
     Condition: HasBudgetEmail
@@ -456,8 +468,9 @@ Resources:
       Dimensions: [{ Name: FunctionName, Value: !Ref RouterFunction }]
       Statistic: Sum
       Period: 300
-      EvaluationPeriods: 1
-      Threshold: 20
+      EvaluationPeriods: 3
+      DatapointsToAlarm: 2
+      Threshold: 10
       ComparisonOperator: GreaterThanThreshold
       TreatMissingData: notBreaching
       AlarmActions: [!Ref AlarmTopic]
@@ -472,7 +485,8 @@ Resources:
       Dimensions: [{ Name: FunctionName, Value: !Ref ConnectFunction }]
       Statistic: Sum
       Period: 300
-      EvaluationPeriods: 1
+      EvaluationPeriods: 3
+      DatapointsToAlarm: 2
       Threshold: 20
       ComparisonOperator: GreaterThanThreshold
       TreatMissingData: notBreaching
@@ -482,14 +496,15 @@ Resources:
     Type: AWS::CloudWatch::Alarm
     Condition: HasBudgetEmail
     Properties:
-      AlarmDescription: The message router is being throttled (raise concurrency or ReservedConcurrency)
+      AlarmDescription: The message router is being throttled (raise the account's Lambda concurrency or ReservedConcurrency)
       Namespace: AWS/Lambda
       MetricName: Throttles
       Dimensions: [{ Name: FunctionName, Value: !Ref RouterFunction }]
       Statistic: Sum
       Period: 300
-      EvaluationPeriods: 1
-      Threshold: 0
+      EvaluationPeriods: 3
+      DatapointsToAlarm: 2
+      Threshold: 10
       ComparisonOperator: GreaterThanThreshold
       TreatMissingData: notBreaching
       AlarmActions: [!Ref AlarmTopic]
@@ -506,7 +521,8 @@ Resources:
         - { Name: Stage, Value: !Ref StageName }
       Statistic: Sum
       Period: 300
-      EvaluationPeriods: 1
+      EvaluationPeriods: 3
+      DatapointsToAlarm: 2
       Threshold: 20
       ComparisonOperator: GreaterThanThreshold
       TreatMissingData: notBreaching

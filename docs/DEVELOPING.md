@@ -107,16 +107,35 @@ with an in-repo fake (`pc-daemon/executors/fakes.py`, `tests/support.py`), so mo
 **Anything the phone sends to the PC** must keep working with older PCs: hide new controls behind
 `daemon_version` (`web-remote/src/utils/version.ts`). See the release rules below.
 
+## Environments: staging first, then production
+
+| | Staging | Production |
+|---|---|---|
+| Relay stack | `couch-jarvis-staging` (`/staging`) | `couch-jarvis` (`/prod`) |
+| Phone app | https://staging.armrest-app.pages.dev | https://armrest-app.pages.dev |
+| Who uses it | tests, load tests, you trying a change | every customer |
+| Alerts, budget | none, $2 budget, 300k-message monthly cap | emails the owner, the stack's budget and cap |
+| Stats key | `%USERPROFILE%\.armrest\stats-token-staging.txt` | `%USERPROFILE%\.armrest\stats-token.txt` |
+
+Rules: automated tests never touch either (they run their own relay, `tests/local_relay.py`, and test daemons get an
+empty relay URL: `tests/e2e_support.daemon_env`); `scripts/relay_load.py` refuses `/prod`; a relay or phone-app change
+goes to staging, gets tried there, and only then to production. To point a PC at staging while you try something, set
+`ARMREST_RELAY_WS_URL=wss://8legexbqk3.execute-api.us-east-2.amazonaws.com/staging` in `%APPDATA%\Armrest\config.env`
+(and put it back after). Both stacks share the account's Lambda concurrency: keep load tests small until the account
+limit is raised, and give staging `-Set ReservedConcurrency=50` after that so it can never starve production.
+
 ## Deploy the cloud relay (AWS)
 
 ```powershell
-uv tool install aws-sam-cli
-cd infra
-sam build
-sam deploy --no-execute-changeset     # review the change set, then execute it
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/deploy_relay.ps1             # staging
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/deploy_relay.ps1 -Env prod   # production, after staging
 ```
 
-The first deploy needs `--guided` (set `BudgetEmail` for a budget alarm). Copy the **WebSocketUrl** output into
+The script keeps every parameter the stack already has (an omitted one would reset to its default: the budget email,
+the throttles), reads the stats key from outside the repo, refuses uncommitted `infra/` changes for production and
+shows the change set for approval. Change a setting with `-Set Name=Value`. It needs the AWS CLI (`aws login`) and
+SAM CLI. A brand-new production stack needs `sam deploy --guided` once (set `BudgetEmail` for budget and health
+alerts; confirm the email AWS sends, or the alerts go nowhere). Copy the **WebSocketUrl** output into
 `ARMREST_RELAY_WS_URL` and `VITE_RELAY_WS_URL`. The relay creates its own master secret on first use. Lambda and DynamoDB
 (on-demand) stay inside the always-free allowances for a household; API Gateway WebSocket costs cents per month at this
 traffic. Measured cost and load numbers are in `plan.md` section 13.2.
@@ -126,7 +145,8 @@ traffic. Measured cost and load numbers are in `plan.md` section 13.2.
 The phone app is hosted on **Cloudflare Pages**, project `armrest-app`, at https://armrest-app.pages.dev (free,
 commercial use allowed). Log in once with `npx wrangler login`, then run
 `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/deploy_web.ps1` (it refuses uncommitted changes under
-`web-remote/`, builds against the production relay and tags the deploy with the commit). By hand it is:
+`web-remote/`, builds against the production relay and tags the deploy with the commit); add `-Env staging` for the
+staging copy. By hand it is:
 
 ```powershell
 cd web-remote

@@ -142,3 +142,22 @@ def test_template_wires_the_guard() -> None:
     # the budget's notification list must stay as deployed: changing it makes CloudFormation replace the budget
     notes = tpl["Resources"]["CostBudget"]["Properties"]["NotificationsWithSubscribers"]
     assert [n["Notification"]["NotificationType"] for n in notes] == ["ACTUAL"]
+
+
+def test_alarms_email_only_for_lasting_problems() -> None:
+    """Owner alerts must not spam: 2 of 3 five-minute periods over a real threshold, no OK emails,
+    and the email subscription is its own resource (an unconfirmed inline one is never re-sent)."""
+    tpl = yaml.load(
+        (Path(__file__).parents[2] / "infra" / "template.yaml").read_text(encoding="utf-8"),
+        _CfnLoader,
+    )
+    res = tpl["Resources"]
+    alarms = {k: v["Properties"] for k, v in res.items() if v["Type"] == "AWS::CloudWatch::Alarm"}
+    assert len(alarms) >= 4
+    for name, alarm in alarms.items():
+        assert (alarm["EvaluationPeriods"], alarm["DatapointsToAlarm"]) == (3, 2), name
+        assert alarm["Threshold"] >= 10, name
+        assert alarm["TreatMissingData"] == "notBreaching", name
+        assert "OKActions" not in alarm and "InsufficientDataActions" not in alarm, name
+    assert "Subscription" not in res["AlarmTopic"]["Properties"]
+    assert res["AlarmEmailSubscription"]["Properties"]["Protocol"] == "email"

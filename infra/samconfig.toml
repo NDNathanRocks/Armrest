@@ -19,7 +19,8 @@ resolve_s3 = true
 # Optional: parameter_overrides = "BudgetEmail=you@example.com MonthlyBudgetUsd=25"
 
 # A separate copy for testing relay changes (and scripts/relay_load.py) before customers get them:
-#   sam deploy --config-env staging
+#   scripts/deploy_relay.ps1            (staging)
+#   scripts/deploy_relay.ps1 -Env prod  (production, after staging)
 [staging.global.parameters]
 stack_name = "couch-jarvis-staging"
 region = "us-east-2"
@@ -29,5 +30,7 @@ region = "us-east-2"
 capabilities = "CAPABILITY_IAM"
 confirm_changeset = true
 resolve_s3 = true
-parameter_overrides = "StageName=staging MonthlyBudgetUsd=5 ThrottleRatePerSecond=200 ThrottleBurst=400 ConnectsPerMinute=2000 NewRoomsPerHour=1000"
-# The load test costs well under 1 USD; remove the stack afterwards with: sam delete --config-env staging
+# No BudgetEmail: staging never emails. A low message cap: a runaway test switches it off, not the bill.
+parameter_overrides = "StageName=staging MonthlyBudgetUsd=2 MonthlyMessageCap=300000 LogRetentionDays=3 ThrottleRatePerSecond=200 ThrottleBurst=400 ConnectsPerMinute=2000 NewRoomsPerHour=1000"
+# Deploy with scripts/deploy_relay.ps1 (keeps the live settings and the stats key out of git).
+# Idle it costs nothing (pay per message); remove it with: sam delete --config-env staging

@@ -7,18 +7,31 @@
   Refuses to run with uncommitted changes under web-remote/ (the live app should always match a commit),
   unless -AllowDirty is passed. Log in once first with: npx wrangler login
 
+  -Env staging builds against the staging relay (scripts/deploy_relay.ps1) and publishes to
+  https://staging.armrest-app.pages.dev instead: try phone-app and relay changes there first.
+
 .EXAMPLE
   powershell -NoProfile -ExecutionPolicy Bypass -File scripts/deploy_web.ps1
+  powershell -NoProfile -ExecutionPolicy Bypass -File scripts/deploy_web.ps1 -Env staging
 #>
 param(
-    [string]$RelayUrl = "wss://ltqv0kbaoc.execute-api.us-east-2.amazonaws.com/prod",
+    [ValidateSet("prod", "staging")]
+    [string]$Env = "prod",
+    [string]$RelayUrl = "",
     [string]$Project = "armrest-app",
-    [string]$Branch = "main",
+    [string]$Branch = "",
     [switch]$AllowDirty,
     [switch]$SkipInstall
 )
 
 $ErrorActionPreference = "Stop"
+$relays = @{
+    prod    = "wss://ltqv0kbaoc.execute-api.us-east-2.amazonaws.com/prod"
+    staging = "wss://8legexbqk3.execute-api.us-east-2.amazonaws.com/staging"
+}
+if (-not $RelayUrl) { $RelayUrl = $relays[$Env] }
+if (-not $Branch) { $Branch = if ($Env -eq "prod") { "main" } else { "staging" } }
+$site = if ($Branch -eq "main") { "https://$Project.pages.dev" } else { "https://$Branch.$Project.pages.dev" }
 $repo = Split-Path -Parent $PSScriptRoot
 $web = Join-Path $repo "web-remote"
 
@@ -51,7 +64,7 @@ try {
     Invoke-Step "wrangler pages deploy" {
         npx wrangler pages deploy dist --project-name $Project --branch $Branch --commit-hash $commit "--commit-dirty=$dirtyFlag"
     }
-    Write-Host "Done: https://$Project.pages.dev (commit $commit)" -ForegroundColor Green
+    Write-Host "Done: $site (commit $commit, relay $RelayUrl)" -ForegroundColor Green
 } finally {
     Remove-Item Env:VITE_RELAY_WS_URL -ErrorAction SilentlyContinue
     Pop-Location
