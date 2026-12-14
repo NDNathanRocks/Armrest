@@ -18,9 +18,29 @@ class FakeSession {
   }
 }
 
+/** An audio element whose play() resolves and which knows whether it is paused. */
+const fakeAudio = () => {
+  const audio = {
+    paused: true,
+    loop: false,
+    src: "",
+    play: vi.fn(() => {
+      audio.paused = false;
+      return Promise.resolve();
+    }),
+    pause: vi.fn(() => {
+      audio.paused = true;
+    }),
+  };
+  return audio;
+};
+const settle = async () => {
+  for (let i = 0; i < 4; i++) await Promise.resolve();
+};
+
 const setup = (refuse: string[] = []) => {
   const session = new FakeSession(refuse);
-  const audio = { play: vi.fn(() => Promise.resolve()), pause: vi.fn(), loop: false, src: "" };
+  const audio = fakeAudio();
   const send = vi.fn();
   const artwork = vi.fn(() => "data:image/png;base64,ART");
   const player = new LockScreenPlayer({ session, audio, metadata: (init) => ({ ...init }), send, artwork });
@@ -77,6 +97,40 @@ describe("lock-screen controls", () => {
     expect(session.metadata).toMatchObject({ title: "Nothing playing", artist: "TV", album: "Armrest" });
   });
 
+  it("the lock screen's play / pause button matches the TV, and never does the opposite", async () => {
+    const { session, audio, send, player } = setup();
+    player.start();
+    await settle(); // the loop played once: the phone has its lock-screen player
+    player.update({ title: "Film", source: "youtube", is_playing: false, position_s: 5, duration_s: 600 });
+    // Chrome shows "pause" while the page's audio plays, whatever playbackState says: so the
+    // silent loop pauses with the TV and the lock screen offers "play".
+    expect(audio.paused).toBe(true);
+
+    session.handlers.get("play")!({});
+    expect(audio.paused).toBe(false); // the button flips at once
+    expect(send.mock.calls).toEqual([["play_pause"]]);
+    session.handlers.get("play")!({}); // already playing: nothing to toggle
+    expect(send.mock.calls).toEqual([["play_pause"]]);
+
+    session.handlers.get("pause")!({});
+    expect(audio.paused).toBe(true);
+    expect(send.mock.calls).toEqual([["play_pause"], ["play_pause"]]);
+
+    player.update({ title: "Film", source: "youtube", is_playing: true, position_s: 9, duration_s: 600 });
+    expect(audio.paused).toBe(false); // played from the TV or the app: the lock screen follows
+    player.update(null);
+    expect(audio.paused).toBe(true);
+  });
+
+  it("when the TV is paused at the start, the loop still plays once, then pauses", async () => {
+    const { audio, player } = setup();
+    player.start();
+    player.update({ title: "Film", is_playing: false });
+    expect(audio.play).toHaveBeenCalledTimes(1);
+    await settle();
+    expect(audio.paused).toBe(true);
+  });
+
   it("seeks from the lock screen: the buttons jump 10 s and the timeline drags anywhere", () => {
     const { session, send, player } = setup();
     player.start();
@@ -122,7 +176,7 @@ describe("lock-screen controls", () => {
   it("a refused start (no tap yet) plays on the next tap, and stop cancels the wait", async () => {
     const session = new FakeSession();
     const play = vi.fn((): Promise<void> => Promise.reject(new Error("NotAllowedError")));
-    const audio = { play, pause: vi.fn(), loop: false, src: "" };
+    const audio = { play, pause: vi.fn(), loop: false, src: "", paused: true };
     let retry: (() => void) | null = null;
     const unlisten = vi.fn();
     const onNextGesture = vi.fn((cb: () => void) => {

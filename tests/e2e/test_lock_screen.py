@@ -17,7 +17,13 @@ pytestmark = pytest.mark.e2e
 
 SPY = """
 (() => {
-  window.__lock = { handlers: {}, audios: [], sent: [] };
+  window.__lock = { handlers: {}, audios: [], sent: [], started: 0 };
+  const realPlay = HTMLMediaElement.prototype.play;
+  HTMLMediaElement.prototype.play = function () {
+    const p = realPlay.call(this);
+    p.then(() => { window.__lock.started += 1; }, () => {});
+    return p;
+  };
   const ms = navigator.mediaSession;
   const set = ms.setActionHandler.bind(ms);
   ms.setActionHandler = (action, handler) => {
@@ -52,9 +58,9 @@ def test_lock_screen_controls_are_on_by_default_and_send_tv_commands(
     switch = page.get_by_role("switch", name="Lock-screen controls")
     assert switch.get_attribute("aria-checked") == "true"  # nobody had to find the setting
 
-    # The loop really plays, and is long enough for Android's lock screen (5 s or more).
+    # The loop really played, and is long enough for Android's lock screen (5 s or more).
     page.wait_for_function(
-        "() => window.__lock.audios.some(a => !a.paused && a.loop && a.duration >= 5)",
+        "() => window.__lock.started > 0 && window.__lock.audios.some(a => a.loop && a.duration >= 5)",
         timeout=10_000,
     )
     page.wait_for_function("() => navigator.mediaSession.metadata !== null", timeout=10_000)
@@ -73,6 +79,11 @@ def test_lock_screen_controls_are_on_by_default_and_send_tv_commands(
     assert art and art[0].startswith("data:image/png;base64,")
     assert page.evaluate("() => navigator.mediaSession.metadata.album").endswith("Armrest")
 
+    # Nothing plays on the TV, so the loop pauses: Chrome then shows "play", not "pause".
+    page.wait_for_function("() => window.__lock.audios.every(a => a.paused)", timeout=5_000)
+    page.evaluate("() => window.__lock.handlers.play({})")
+    page.wait_for_function("() => window.__lock.audios.some(a => !a.paused)", timeout=5_000)
+
     # Lock-screen taps become TV commands: next, a 10 s skip, and a drag on the timeline.
     page.evaluate("() => window.__lock.handlers.nexttrack({})")
     page.evaluate("() => window.__lock.handlers.seekforward({})")
@@ -86,7 +97,7 @@ def test_lock_screen_controls_are_on_by_default_and_send_tv_commands(
         if m["type"] == "cmd.button"
     ]
     actions = [b["action"] for b in buttons]
-    assert actions[-3:] == ["next", "seek_fwd_10", "seek_to"]
+    assert actions[-4:] == ["play_pause", "next", "seek_fwd_10", "seek_to"]
     assert buttons[-1]["args"] == {"position_s": 42}
 
     # Switching it off gives the phone its audio back, and stays off after a reload.
@@ -105,4 +116,4 @@ def test_after_a_reload_it_starts_on_the_first_tap(phone: PhoneFactory, daemon: 
     page.get_by_role("button", name="Play / Pause").wait_for(timeout=15_000)
     page.wait_for_function("() => window.__lock.audios.length > 0", timeout=10_000)
     page.mouse.click(200, 200)  # any tap: the browser now allows sound
-    page.wait_for_function("() => window.__lock.audios.some(a => !a.paused)", timeout=10_000)
+    page.wait_for_function("() => window.__lock.started > 0", timeout=10_000)

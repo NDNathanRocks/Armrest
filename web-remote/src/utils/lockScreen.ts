@@ -90,7 +90,7 @@ interface MediaSessionLike {
 
 interface Deps {
   session: MediaSessionLike;
-  audio: Pick<HTMLAudioElement, "play" | "pause" | "loop" | "src">;
+  audio: Pick<HTMLAudioElement, "play" | "pause" | "loop" | "src" | "paused">;
   metadata: (init: { title: string; artist: string; album: string; artwork: Artwork[] }) => unknown;
   send: LockSend;
   /** Cover art for when the TV gives no thumbnail (an app's colours); null where it cannot draw. */
@@ -138,6 +138,8 @@ export class LockScreenPlayer {
   private stopListening: (() => void) | null = null;
   /** The TV's state as last shown, and when (for where the timeline is between reports). */
   private shown: (NowPlaying & { since: number }) | null = null;
+  /** The loop has played once: the phone has its lock-screen player, so it may now pause. */
+  private primed = false;
 
   constructor(private readonly deps: Deps) {}
 
@@ -163,10 +165,17 @@ export class LockScreenPlayer {
     const at = this.position();
     switch (action) {
       case "play":
-      case "pause":
-        if ("playbackState" in session) session.playbackState = action === "play" ? "playing" : "paused";
-        if (this.shown) this.shown = { ...this.shown, is_playing: action === "play", position_s: at, since: Date.now() };
-        return send("play_pause");
+      case "pause": {
+        // The TV has one toggle: send it only when it changes something, so a button that is a
+        // moment out of date can never do the opposite of what it shows.
+        const want = action === "play";
+        const changes = !this.shown || this.shown.is_playing !== want;
+        if (this.shown) this.shown = { ...this.shown, is_playing: want, position_s: at, since: Date.now() };
+        if ("playbackState" in session) session.playbackState = want ? "playing" : "paused";
+        this.syncAudio(want);
+        if (changes) send("play_pause");
+        return;
+      }
       case "nexttrack":
         return send("next");
       case "previoustrack":
@@ -213,16 +222,36 @@ export class LockScreenPlayer {
     }
   }
 
+  /**
+   * Chrome draws the lock screen's play / pause button from whether this page's audio is playing
+   * (it ignores playbackState "paused" while audio plays), so the silent loop follows the TV: it
+   * plays while the TV plays and pauses with it. It must play once first, or there is no
+   * lock-screen player at all.
+   */
+  private syncAudio(tvPlaying: boolean): void {
+    if (!this.running || !this.primed) return;
+    const { audio } = this.deps;
+    if (tvPlaying && audio.paused) this.play();
+    else if (!tvPlaying && !audio.paused) audio.pause();
+  }
+
   /** Start the loop; refused without a recent tap, so then try again on the next one. */
   private play(): void {
     const started = this.deps.audio.play();
-    void started?.catch?.(() => {
-      if (!this.running || !this.deps.onNextGesture || this.stopListening) return;
-      this.stopListening = this.deps.onNextGesture(() => {
-        this.stopListening = null;
-        if (this.running) this.play();
-      });
-    });
+    void started?.then?.(
+      () => {
+        if (!this.running) return;
+        this.primed = true;
+        this.syncAudio(this.shown?.is_playing ?? false);
+      },
+      () => {
+        if (!this.running || !this.deps.onNextGesture || this.stopListening) return;
+        this.stopListening = this.deps.onNextGesture(() => {
+          this.stopListening = null;
+          if (this.running) this.play();
+        });
+      },
+    );
   }
 
   update(playing: NowPlaying | null, tvName = "TV"): void {
@@ -243,11 +272,13 @@ export class LockScreenPlayer {
     if ("playbackState" in session) session.playbackState = playing?.is_playing ? "playing" : "paused";
     this.shown = playing ? { ...playing, since: Date.now() } : null;
     this.pushPosition();
+    this.syncAudio(playing?.is_playing ?? false);
   }
 
   stop(): void {
     if (!this.running) return;
     this.running = false;
+    this.primed = false;
     this.stopListening?.();
     this.stopListening = null;
     const { audio, session } = this.deps;
