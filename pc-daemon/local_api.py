@@ -150,7 +150,7 @@ def create_app(
     delete_cloud: DeleteCloudFn | None = None,
     stopping: asyncio.Event | None = None,  # set when the app quits: event streams end at once
 ) -> FastAPI:
-    app = FastAPI(title="Armrest daemon", docs_url=None, redoc_url=None)
+    app = FastAPI(title="Armrest daemon", docs_url=None, redoc_url=None, openapi_url=None)
     if allowed_origins:
         app.add_middleware(
             CORSMiddleware,

@@ -65,6 +65,9 @@ Severity: P0 broken or unsafe, P1 core flow wrong, P2 noticeable defect, P3 poli
 | F1 | P2 | web-remote Favorites.tsx | After moving a favourite, the next tap on one was swallowed | reset at drag start | fixed |
 | L1 | P1 | llm/groq.py, llm/gemini.py | The default Groq model was switched off on 2026-08-16, so Groq never answered; gemini-2.5-flash was retired on 2026-12-01 (Google reroutes it for now). Google's 400 for a wrong key was reported as "not set up" | `openai/gpt-oss-120b` and `gemini-3.5-flash-lite` per the official deprecation pages; a retired model in the settings falls back by itself. Not tried against the live services: no key here | fixed |
 | L2 | P2 | docs/PRIVACY.md | The Groq row left out that command text can go to Groq | corrected | fixed |
+| P1 | P2 | local_api.py | The LAN server handed its full API description to anyone at `/openapi.json` | turned off | fixed |
+| P2 | P3 | web-remote build tools | 4 moderate advisories in glob and minimatch, build time only | `overrides` for workbox-build | fixed |
+| P3 | P3 | pillow 13.0.0 | GHSA-rr9w-vmjp-9cg9 (moderate): crash in ImageMath. No fixed release exists. Armrest never calls ImageMath | wait for a release | accepted |
 | H1 | P2 | web-remote dialogs | Invite, Settings and the favourites picker do not keep keyboard focus inside or return it | shared Sheet with focus trap | open |
 | H2 | P2 | web-remote | Targets under 44 px: favourite delete and share badges (28), switches (32), key pages (40), cancel (32) | enlarge hit areas | open |
 | H3 | P2 | web-remote | zinc-500 and zinc-600 text is below 4.5:1 on the canvas | tokens with checked contrast | open |
@@ -72,6 +75,12 @@ Severity: P0 broken or unsafe, P1 core flow wrong, P2 noticeable defect, P3 poli
 
 ## Decisions
 - The pending tray and notification work was committed first, on its own (bdc262a), so it stays reviewable.
+- **Held back on purpose** (official docs checked 2026-12-23): sentry-sdk 3 (its defaults collect more about the user), TypeScript 7
+  (typescript-eslint supports below 6.1), PyAV 19 (breaks faster-whisper 1.2 voice decoding), @types/node 26 (we run Node 24). `npm outdated`
+  lists jsdom 29 as "latest" while 30.1.3 is installed.
+- **insecure-defaults:** its Workflow tool is not in this session, so its six reference sweeps were done by hand. Nothing to fix except P1.
+  The stats URL allows any origin on purpose: GET only, behind a bearer token, no cookies.
+- **Secret scan:** 14 patterns over all 1,856 objects in git history, no hits (gitleaks is not installed).
 
 ## Features added (max 3)
 None yet.

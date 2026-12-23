@@ -288,6 +288,13 @@ async def test_http_command_cannot_impersonate_another_device(live: Live) -> Non
     assert spans and spans[-1]["attributes"]["cj.device_id"] == "local"  # the field is ignored
 
 
+async def test_the_api_does_not_describe_itself_to_the_network(live: Live) -> None:
+    async with httpx.AsyncClient() as client:
+        for path in ("/openapi.json", "/docs", "/redoc"):
+            r = await client.get(f"http://127.0.0.1:{live.port}{path}")
+            assert r.status_code == 404, path
+
+
 def test_no_route_leaks_a_dependency_alias_as_a_query_parameter(live_app: object) -> None:
     """Regression: a locally defined Annotated alias is not resolvable under postponed annotations,
     so FastAPI silently turned auth dependencies into required query params (422 on every call)."""
