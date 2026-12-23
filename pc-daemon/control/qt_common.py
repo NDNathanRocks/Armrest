@@ -65,6 +65,12 @@ QPushButton#primary:hover {{ background: #a3b0ff; }}
 QPushButton#danger {{ background: transparent; color: {BAD};
     border: 1px solid rgba(251, 113, 133, 0.6); }}
 QPushButton#danger:hover {{ background: rgba(251, 113, 133, 0.12); }}
+QPushButton:focus {{ border: 2px solid {TEXT}; }}
+QPushButton#primary:focus, QPushButton#play:focus {{ border: 2px solid {TEXT}; }}
+QCheckBox:focus, QRadioButton:focus {{ color: #ffffff; text-decoration: underline; }}
+QCheckBox::indicator:focus, QRadioButton::indicator:focus {{ border-color: {TEXT}; }}
+QListWidget#nav::item:selected:focus {{ border: 1px solid {ACCENT}; }}
+QSlider:focus {{ border: 1px solid {ACCENT}; border-radius: 6px; }}
 QPushButton#round {{ border-radius: 22px; min-width: 44px; max-width: 44px; min-height: 44px;
     max-height: 44px; padding: 0; font-size: 13pt; }}
 QPushButton#play {{ background: {ACCENT}; color: {ACCENT_INK}; border: none; border-radius: 28px;
@@ -143,14 +149,24 @@ class ControlBackend(Protocol):
     def notices_path(self) -> Path | None: ...
 
 
-def spawn[T](coro: Awaitable[T], done: Callable[[T], Any] | None = None) -> None:
-    """Run a coroutine on the app's event loop (qasync) and hand its result back to the UI."""
+_running: set[asyncio.Task[None]] = set()  # asyncio itself keeps only weak references
+
+
+def spawn[T](
+    coro: Awaitable[T],
+    done: Callable[[T], Any] | None = None,
+    failed: Callable[[], Any] | None = None,
+) -> None:
+    """Run a coroutine on the app's event loop (qasync) and hand its result back to the UI.
+    ``failed`` runs instead when it raised, so the page can say so."""
 
     async def runner() -> None:
         try:
             result = await coro
         except Exception:  # noqa: BLE001 - a button must never take the app down
             log.warning("control center action failed", exc_info=True)
+            if failed is not None:
+                failed()
             return
         if done is not None:
             done(result)
@@ -162,7 +178,9 @@ def spawn[T](coro: Awaitable[T], done: Callable[[T], Any] | None = None) -> None
         if close is not None:
             close()
         return
-    loop.create_task(runner())
+    task = loop.create_task(runner())
+    _running.add(task)
+    task.add_done_callback(_running.discard)
 
 
 def app_icon_pixmap(size: int = 64) -> QPixmap:

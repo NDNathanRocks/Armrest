@@ -174,6 +174,7 @@ class WelcomeWizard(QWizard):
                     if ok
                     else f"{_browser()} did not start. Is it installed?"
                 ),
+                lambda: self.browser_note.setText(f"{_browser()} did not start. Try again."),
             )
         )
         row = QHBoxLayout()

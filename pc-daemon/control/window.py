@@ -36,14 +36,13 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QPushButton,
     QScrollArea,
-    QSlider,
     QStackedWidget,
     QVBoxLayout,
     QWidget,
 )
 
 from brand import APP_NAME, PRIVACY_URL, SUPPORT_URL, TAGLINE, TERMS_URL
-from contracts import NowPlaying
+from contracts import DevicePresence, NowPlaying
 from control import settings_file
 from control.health import Row
 from control.qt_common import (
@@ -57,6 +56,7 @@ from control.qt_common import (
     qr_pixmap,
     spawn,
 )
+from control.widgets import ChoiceSlider, WheelGuard
 
 PAGES = ("Remote", "Status", "Activity", "Phones", "Settings", "Licence", "Help")
 # Windows' own icon font (Segoe Fluent Icons on 11, MDL2 Assets on 10); none elsewhere: text only.
@@ -93,6 +93,9 @@ GLYPHS = {
     "volume": ("\ue767", "Vol"),
     "muted": ("\ue74f", "Muted"),
 }
+
+
+FAILED = "That didn't work. Try again."
 
 
 def _icon_font() -> str | None:
@@ -161,6 +164,7 @@ def _label(text: str, name: str | None = None, *, wrap: bool = True) -> QLabel:
 def _button(text: str, name: str | None = None) -> QPushButton:
     button = QPushButton(text)
     button.setCursor(Qt.CursorShape.PointingHandCursor)
+    button.setFocusPolicy(Qt.FocusPolicy.TabFocus)  # the focus ring is for the keyboard
     if name:
         button.setObjectName(name)
     return button
@@ -301,11 +305,11 @@ class ControlWindow(QWidget):
             self.show_remote()
             spawn(self.backend.status(), self._show_attention)
         elif page == "Activity":
-            self.show_activity(force=True)
+            self.show_activity()
         elif page == "Status":
             if self._status_box.count() == 0:  # the browser check can take a second or two
                 self._status_box.addWidget(_label("Checking this PC\u2026", "muted"))
-            spawn(self.backend.status(), self.show_status)
+            spawn(self.backend.status(), self.show_status, self._status_failed)
         elif page == "Phones":
             self.show_phones()
         elif page == "Licence":
@@ -346,9 +350,9 @@ class ControlWindow(QWidget):
         timeline = QHBoxLayout()
         self._pos = _label("0:00", "time", wrap=False)
         self._len = _label("0:00", "time", wrap=False)
-        self._seek = QSlider(Qt.Orientation.Horizontal)
+        self._seek = ChoiceSlider("Position in the video")
         self._seek.setRange(0, 1000)
-        self._seek.sliderReleased.connect(self._seek_released)
+        self._seek.chosen.connect(self._seek_chosen)
         timeline.addWidget(self._pos)
         timeline.addWidget(self._seek, 1)
         timeline.addWidget(self._len)
@@ -367,6 +371,7 @@ class ControlWindow(QWidget):
         ):
             button = self._glyph_button(glyph, name)
             button.setToolTip(tip)
+            button.setAccessibleName(tip)
             button.clicked.connect(lambda _=False, a=action: self.press(a))
             transport.addWidget(button)
             if action == "play_pause":
@@ -383,14 +388,14 @@ class ControlWindow(QWidget):
         row.setSpacing(10)
         self._mute = self._glyph_button("volume", "chip")
         self._mute.setToolTip("Mute / unmute")
+        self._mute.setAccessibleName("Mute / unmute")
         self._mute.clicked.connect(lambda: self.press("mute"))
         row.addWidget(self._mute)
-        self._volume = QSlider(Qt.Orientation.Horizontal)
+        self._volume = ChoiceSlider("Volume")
         self._volume.setRange(0, 100)
+        self._volume.setSingleStep(2)
         self._volume.setToolTip("The PC's volume")
-        self._volume.sliderReleased.connect(
-            lambda: self.press("volume_set", {"level": self._volume.value()})
-        )
+        self._volume.chosen.connect(lambda level: self.press("volume_set", {"level": level}))
         row.addWidget(self._volume, 1)
         self._vol_label = _label("50", "time", wrap=False)
         self._vol_label.setFixedWidth(28)
@@ -412,6 +417,7 @@ class ControlWindow(QWidget):
         ask_layout.setContentsMargins(18, 14, 18, 14)
         ask_row = QHBoxLayout()
         self.ask_input = QLineEdit()
+        self.ask_input.setAccessibleName("What the TV should do")
         self.ask_input.setPlaceholderText(
             "Type what the TV should do: \u201cplay lofi on YouTube\u201d, "
             "\u201cSpanish subtitles\u201d\u2026"
@@ -442,6 +448,7 @@ class ControlWindow(QWidget):
         quick.addStretch(1)
         layout.addLayout(quick)
         layout.addStretch(1)
+        self._news: tuple[str, bool, str] | None = None
         self._shown_np: tuple[str, float, float, bool] | None = None
         self._np_since = time.monotonic()
         return page
@@ -463,7 +470,7 @@ class ControlWindow(QWidget):
             if problem:
                 self._ask_note.setText(problem)
 
-        spawn(self.backend.press(action, args), done)
+        spawn(self.backend.press(action, args), done, lambda: self._ask_note.setText(FAILED))
 
     def ask(self) -> None:
         text = self.ask_input.text().strip()
@@ -475,9 +482,9 @@ class ControlWindow(QWidget):
             if not problem:
                 self.ask_input.clear()
 
-        spawn(self.backend.say(text), done)
+        spawn(self.backend.say(text), done, lambda: self._ask_note.setText(FAILED))
 
-    def _seek_released(self) -> None:
+    def _seek_chosen(self, _value: int) -> None:
         playing = self.backend.room().now_playing
         if playing is not None and playing.duration_s > 0:
             position = playing.duration_s * self._seek.value() / 1000
@@ -518,26 +525,30 @@ class ControlWindow(QWidget):
                 time.monotonic() - self._np_since if playing.is_playing else 0.0
             )
             pos = min(pos, playing.duration_s)
-            if not self._seek.isSliderDown():
-                self._seek.setValue(round(1000 * pos / playing.duration_s))
+            self._seek.setSingleStep(max(1, round(10_000 / playing.duration_s)))  # 10 s
+            self._seek.setPageStep(max(1, round(60_000 / playing.duration_s)))
+            self._seek.show_value(round(1000 * pos / playing.duration_s))
             self._pos.setText(_clock(pos))
             self._len.setText(_clock(playing.duration_s))
         else:
-            self._seek.setValue(0)
+            self._seek.release_hold()
+            self._seek.show_value(0)
             self._pos.setText("")
             self._len.setText("")
         if self._play is not None:
             self._play.setText(
                 self._glyph("pause" if playing is not None and playing.is_playing else "play")
             )
-        if not self._volume.isSliderDown():
-            self._volume.setValue(room.volume)
+        self._volume.show_value(room.volume)
         self._vol_label.setText("\u2014" if room.muted else str(room.volume))
         self._mute.setText(self._glyph("muted" if room.muted else "volume"))
         self._show_qr.setVisible(self.backend.has_tv_qr())
         mine = next((e for e in self.backend.activity() if e.who == "This PC"), None)
         if mine is not None and mine.kind == "text":
-            self._ask_note.setText(f"{mine.what}: {mine.outcome}")
+            news = (mine.command_id, mine.done, mine.outcome)
+            if news != self._news:  # else it would wipe a newer message every second
+                self._news = news
+                self._ask_note.setText(f"{mine.what}: {mine.outcome}")
 
     def _show_attention(self, rows: list[Row]) -> None:
         bad = [r for r in rows if r.tone == "bad"]
@@ -609,12 +620,26 @@ class ControlWindow(QWidget):
 
     def _status_page(self) -> QWidget:
         page, layout = _page("Status", TAGLINE)
+        self._status_rows: list[Row] | None = None
         self._status_box = QVBoxLayout()
         layout.addLayout(self._status_box)
+        self._status_note = _label("", "muted")
+        layout.addWidget(self._status_note)
         layout.addStretch(1)
         return page
 
+    def _status_failed(self) -> None:
+        self._status_rows = None
+        _clear(self._status_box)
+        self._status_box.addWidget(
+            _label("Couldn't check this PC. Trying again in a few seconds.", "muted")
+        )
+
     def show_status(self, rows: list[Row]) -> None:
+        if rows == self._status_rows:
+            return  # nothing new: the buttons, and the focus on them, stay
+        self._status_rows = rows
+        focus = self._kept_focus()
         _clear(self._status_box)
         for row in rows:
             card = QFrame()
@@ -632,15 +657,36 @@ class ControlWindow(QWidget):
             if row.fix:
                 fix = _button(row.fix_label)
                 fix.clicked.connect(lambda _=False, f=row.fix: self.run_fix(f))
+                fix.setProperty("keep", f"fix:{row.name}")
                 line.addWidget(fix)
             self._status_box.addWidget(card)
+        self._restore_focus(focus)
+
+    def _kept_focus(self) -> str | None:
+        """Which control has the keyboard, by a name that outlives a rebuilt list."""
+        widget = self.focusWidget()
+        keep = widget.property("keep") if widget is not None else None
+        return str(keep) if keep else None
+
+    def _restore_focus(self, keep: str | None) -> None:
+        if keep is None:
+            return
+        for widget in self.stack.findChildren(QWidget):
+            if widget.property("keep") == keep:
+                widget.setFocus()
+                return
 
     def run_fix(self, fix: str) -> None:
         backend = self.backend
+        self._status_note.setText("")
+
+        def failed() -> None:
+            self._status_note.setText(FAILED)
+
         if fix == "open_browser":
-            spawn(backend.open_browser(), lambda _ok: self.refresh())
+            spawn(backend.open_browser(), lambda _ok: self.refresh(), failed)
         elif fix == "reconnect":
-            spawn(backend.reconnect(), lambda _r: self.refresh())
+            spawn(backend.reconnect(), lambda _r: self.refresh(), failed)
         elif fix in ("brain_key", "brain_setup"):
             self.open_page("Settings")
         elif fix == "accessibility":
@@ -688,7 +734,11 @@ class ControlWindow(QWidget):
         qr_row.addWidget(self._new_qr)
         qr_row.addStretch(1)
         layout.addLayout(qr_row)
+        self._phones_note = _label("", "muted")
+        layout.addWidget(self._phones_note)
         layout.addStretch(1)
+        self._phones_key: tuple[object, ...] | None = None
+        self._phone_widgets: dict[str, tuple[QLabel, QCheckBox]] = {}
         return page
 
     def new_qr(self, *, confirm: bool = True) -> None:
@@ -701,42 +751,33 @@ class ControlWindow(QWidget):
             )
             if answer != QMessageBox.StandardButton.Yes:
                 return
-        spawn(self.backend.new_qr(), lambda _r: self.show_phones())
+        self._phones_note.setText("")
+        spawn(
+            self.backend.new_qr(),
+            lambda _r: self.show_phones(),
+            lambda: self._phones_note.setText(FAILED),
+        )
 
     def show_phones(self) -> None:
-        _clear(self._phones_box)
         devices = sorted(self.backend.devices(), key=lambda d: (not d.online, d.name.lower()))
-        if not devices:
-            self._phones_box.addWidget(_label("No phones paired yet.", "muted"))
-        for device in devices:
-            card = QFrame()
-            card.setObjectName("card")
-            line = QHBoxLayout(card)
-            line.setContentsMargins(14, 10, 14, 10)
-            line.addWidget(_label(device.name or "Phone", wrap=False), 1)
-            seen = (
+        key = tuple((d.device_id, d.name) for d in devices)
+        if key != self._phones_key:
+            self._phones_key = key
+            focus = self._kept_focus()
+            self._build_phones(devices)
+            self._restore_focus(focus)
+        for device in devices:  # what changes often is shown in place: nothing loses the focus
+            seen, guest = self._phone_widgets[device.device_id]
+            seen.setText(
                 "Connected now"
                 if device.online
                 else f"Last seen {_ago(device.last_seen)}"
                 if device.last_seen
                 else "Not seen yet"
             )
-            line.addWidget(_label(seen, "muted", wrap=False))
-            guest = QCheckBox("Guest")
-            guest.setToolTip(
-                "Guests get media, volume and voice: no touchpad, keyboard or settings."
-            )
+            guest.blockSignals(True)
             guest.setChecked(device.role == "guest")
-            guest.toggled.connect(
-                lambda on, d=device.device_id: self.backend.set_guest(d, bool(on))
-            )
-            line.addWidget(guest)
-            remove = _button("Remove", "danger")
-            remove.clicked.connect(
-                lambda _=False, d=device.device_id, n=device.name: self.remove_phone(d, n)
-            )
-            line.addWidget(remove)
-            self._phones_box.addWidget(card)
+            guest.blockSignals(False)
         tv = self.backend.has_tv_qr()
         self._qr_on_tv.setVisible(tv)
         self._new_qr.setVisible(tv)
@@ -745,6 +786,40 @@ class ControlWindow(QWidget):
             self._qr.setPixmap(qr_pixmap(url))
         else:
             self._qr.setText("No pairing code yet")
+
+    def _build_phones(self, devices: list[DevicePresence]) -> None:
+        _clear(self._phones_box)
+        self._phone_widgets = {}
+        if not devices:
+            self._phones_box.addWidget(_label("No phones paired yet.", "muted"))
+        for device in devices:
+            card = QFrame()
+            card.setObjectName("card")
+            line = QHBoxLayout(card)
+            line.setContentsMargins(14, 10, 14, 10)
+            line.addWidget(_label(device.name or "Phone", wrap=False), 1)
+            who = device.name or "Phone"
+            seen = _label("", "muted", wrap=False)
+            line.addWidget(seen)
+            guest = QCheckBox("Guest")
+            guest.setAccessibleName(f"Guest: {who}")
+            guest.setProperty("keep", f"guest:{device.device_id}")
+            guest.setToolTip(
+                "Guests get media, volume and voice: no touchpad, keyboard or settings."
+            )
+            self._phone_widgets[device.device_id] = (seen, guest)
+            guest.toggled.connect(
+                lambda on, d=device.device_id: self.backend.set_guest(d, bool(on))
+            )
+            line.addWidget(guest)
+            remove = _button("Remove", "danger")
+            remove.setAccessibleName(f"Remove {who}")
+            remove.setProperty("keep", f"remove:{device.device_id}")
+            remove.clicked.connect(
+                lambda _=False, d=device.device_id, n=device.name: self.remove_phone(d, n)
+            )
+            line.addWidget(remove)
+            self._phones_box.addWidget(card)
 
     def remove_phone(self, device_id: str, name: str, *, confirm: bool = True) -> None:
         if confirm:
@@ -764,6 +839,7 @@ class ControlWindow(QWidget):
     def _settings_page(self) -> QWidget:
         page, layout = _page("Settings", "Changes apply after a quick restart of the app.")
         self.inputs: dict[str, QWidget] = {}
+        self._wheel_guard = WheelGuard(self)
         self.errors: dict[str, QLabel] = {}
         values = settings_file.current(self.backend.config_path)
         self.autostart: QCheckBox | None = None
@@ -799,6 +875,9 @@ class ControlWindow(QWidget):
                 layout.addWidget(card)
             assert form is not None
             widget = self._input(field, values[field.name])
+            widget.setAccessibleName(field.label)
+            if isinstance(widget, QComboBox | QDoubleSpinBox):
+                widget.installEventFilter(self._wheel_guard)
             self.inputs[field.name] = widget
             error = _label("")
             error.setStyleSheet(f"color: {TONE_COLORS['bad']};")
@@ -967,6 +1046,7 @@ class ControlWindow(QWidget):
         key_layout.addWidget(_label("Have a licence key? Paste it here."))
         key_row = QHBoxLayout()
         self.key_input = QLineEdit()
+        self.key_input.setAccessibleName("Licence key")
         self.key_input.setPlaceholderText("ARMREST1....")
         key_row.addWidget(self.key_input, 1)
         activate = _button("Activate")
@@ -1077,7 +1157,11 @@ class ControlWindow(QWidget):
                 else "Deleted. Restarting with a new room..."
             )
 
-        spawn(self.backend.delete_cloud(), done)
+        spawn(
+            self.backend.delete_cloud(),
+            done,
+            lambda: done("something went wrong. Check the internet connection and try again."),
+        )
 
 
 def _glyph_icon(glyph: str, family: str, size: int = 36) -> QIcon:

@@ -123,6 +123,6 @@ class QrTray:
 
 
 def _spawn(coro: Awaitable[Any]) -> None:
-    import asyncio
+    from control.qt_common import spawn  # logs a failure and keeps the task alive
 
-    asyncio.ensure_future(coro)
+    spawn(coro)

@@ -30,12 +30,12 @@ Severity: P0 broken or unsafe, P1 core flow wrong, P2 noticeable defect, P3 poli
 | ID | Sev | Where | Problem | Fix | Status |
 |---|---|---|---|---|---|
 | D1 | P1 | web-remote/package-lock.json | npm audit: critical and high advisories in dev tools | update | fixed |
-| B1 | P2 | control/window.py | Volume and seek sliders only send on mouse drag release: arrow keys and clicks on the track do nothing | send on any user change | open |
-| B2 | P2 | control/window.py | A refused button's message is overwritten within 1 s by the last command's outcome | keep the newest message | open |
-| B3 | P2 | control/window.py | Status and Phones rebuild every 5 s: keyboard focus and half-finished clicks are lost | rebuild only on change | open |
-| B4 | P2 | control/qt_common.py `spawn` | A failed action says nothing: "Deleting..." or "Checking this PC..." stays for ever | report failures to the page | open |
-| B5 | P2 | autostart.py | Switch shows on when Task Manager has the startup entry disabled | read and clear StartupApproved | open |
-| A1 | P2 | control/window.py | Icon-only buttons have no accessible name; buttons show no keyboard focus | names, focus style | open |
+| B1 | P2 | control/window.py | Volume and seek sliders only send on mouse drag release: arrow keys and clicks on the track do nothing | send on any user change | fixed |
+| B2 | P2 | control/window.py | A refused button's message is overwritten within 1 s by the last command's outcome | keep the newest message | fixed |
+| B3 | P2 | control/window.py | Status and Phones rebuild every 5 s: keyboard focus and half-finished clicks are lost | rebuild only on change | fixed |
+| B4 | P2 | control/qt_common.py `spawn` | A failed action says nothing: "Deleting..." or "Checking this PC..." stays for ever | report failures to the page | fixed |
+| B5 | P2 | autostart.py | Switch shows on when Task Manager has the startup entry disabled | read and clear StartupApproved | fixed |
+| A1 | P2 | control/window.py | Icon-only buttons have no accessible name; buttons show no keyboard focus | names, focus style | fixed |
 | U1 | P2 | hud/tv_overlay.py | Status text is 16 px at 1080p and progress has no backing: unreadable from the sofa and on bright pictures | larger, one backed pill | open |
 | U2 | P2 | control/qt_common.py | Dark strips behind sliders, square mute button, ringed cover art, checkbox without a tick | style fixes | open |
 | U3 | P2 | web-remote | At 768 and 1440 px the remote is one narrow column under empty space | wide layout | open |
@@ -53,10 +53,12 @@ Severity: P0 broken or unsafe, P1 core flow wrong, P2 noticeable defect, P3 poli
 | S2 | P2 | main.py, config.py, app_entry.py | Port 8765 in use or a bad config.env value: same silent crash loop | visible explanation | fixed |
 | S3 | P2 | local_api.py `POST /api/command` | Skips the licence check | same path as `_dispatch` | fixed |
 | S4 | P2 | local_api.py `/ws` | Unpaired sockets have no deadline and no cap | add both | fixed |
-| W1 | P2 | web-remote roomConnection.ts | A socket stuck in CONNECTING has no timeout and is ignored on wake or network change | connect timeout | open, from reading |
-| W2 | P3 | web-remote roomConnection.ts | Unpair or TV switch during `storage.save` can bring back the old pairing | generation check | open, from reading |
+| W1 | P2 | web-remote roomConnection.ts | A socket stuck in CONNECTING has no timeout and is ignored on wake or network change | connect timeout | fixed |
+| W2 | P3 | web-remote roomConnection.ts | Unpair or TV switch during `storage.save` can bring back the old pairing | generation check | fixed |
 | M1 | P3 | local_api.py, main.py, ui_state.py, edge_cdp `_judge` | UI_PAGES lacks Remote and Activity; speech always "ready"; non-atomic save; popup task not retained | small fixes | fixed |
-| M2 | P3 | tray, web-remote font | Unhandled tray errors; "Inter" named but not loaded | small fixes | open |
+| M2 | P3 | tray | Unhandled tray errors | logged, task kept | fixed |
+| M3 | P3 | web-remote font | "Inter" named but not loaded | settle with the token work (U5) | open |
+| M4 | P2 | control/window.py Settings | Scrolling the page over a list or number box silently changed that setting | wheel goes to the page | fixed |
 
 ## Decisions
 - The pending tray and notification work was committed first, on its own (bdc262a), so it stays reviewable.

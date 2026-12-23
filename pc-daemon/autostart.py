@@ -16,6 +16,8 @@ from brand import APP_NAME
 log = logging.getLogger(__name__)
 
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
+# Task Manager and Windows Settings switch an entry off here and leave the Run entry in place.
+APPROVED_KEY = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run"
 VALUE_NAME = APP_NAME  # installer/Armrest.iss writes and removes the same value
 
 
@@ -37,7 +39,27 @@ def enabled() -> bool:
             value, _kind = winreg.QueryValueEx(key, VALUE_NAME)
     except OSError:
         return False
-    return bool(str(value).strip())
+    return bool(str(value).strip()) and not _switched_off_in_windows()
+
+
+def _switched_off_in_windows() -> bool:
+    import winreg
+
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, APPROVED_KEY) as key:
+            state, _kind = winreg.QueryValueEx(key, VALUE_NAME)
+    except OSError:
+        return False
+    return isinstance(state, bytes) and bool(state) and state[0] % 2 == 1  # odd: switched off
+
+
+def _clear_switched_off() -> None:
+    """The user turned the switch on here: Windows' own "disabled" note no longer holds."""
+    import winreg
+
+    if _switched_off_in_windows():
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, APPROVED_KEY, 0, winreg.KEY_SET_VALUE) as key:
+            winreg.DeleteValue(key, VALUE_NAME)
 
 
 def set_enabled(on: bool) -> bool:
@@ -50,6 +72,7 @@ def set_enabled(on: bool) -> bool:
         with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, RUN_KEY, 0, winreg.KEY_SET_VALUE) as key:
             if on:
                 winreg.SetValueEx(key, VALUE_NAME, 0, winreg.REG_SZ, command())
+                _clear_switched_off()
             else:
                 with contextlib.suppress(FileNotFoundError):
                     winreg.DeleteValue(key, VALUE_NAME)

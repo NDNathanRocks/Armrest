@@ -745,3 +745,170 @@ def test_a_new_version_is_announced_once(tmp_path: Path) -> None:
     assert backend.opened and "releases" in backend.opened[0]  # the click opens the download
     daemon_main.notify_update(SimpleNamespace(tray=None, control=center), "10.0.0")  # no tray yet
     assert center.ui_state.update_notified == "9.9.9"  # so it is still said later
+
+
+@pytest.mark.gui
+def test_the_sliders_work_from_the_keyboard_and_by_clicking_the_track(qapp, tmp_path: Path) -> None:  # type: ignore[no-untyped-def]
+    from PySide6.QtCore import QPoint, Qt
+    from PySide6.QtTest import QTest
+
+    from control.window import ControlWindow
+
+    backend = FakeBackend(tmp_path)
+    window = ControlWindow(backend)
+    window.open_page()
+    sent: list[tuple[str, dict[str, object] | None]] = []
+    window.press = lambda action, args=None: sent.append((action, args))  # type: ignore
+    volume = window._volume
+    QTest.keyClick(volume, Qt.Key.Key_Right)
+    QTest.keyClick(volume, Qt.Key.Key_Right)
+    window.show_remote()  # the room still says 35: the choice must not jump back
+    assert volume.value() > 35
+    QTest.qWait(400)
+    assert sent == [("volume_set", {"level": volume.value()})]  # once, not per key press
+    sent.clear()
+    QTest.mouseClick(volume, Qt.MouseButton.LeftButton, pos=QPoint(volume.width() - 2, 8))
+    assert sent == [("volume_set", {"level": 100})]
+    sent.clear()
+    QTest.mouseClick(
+        window._seek, Qt.MouseButton.LeftButton, pos=QPoint(window._seek.width() // 2, 8)
+    )
+    assert sent[0][0] == "seek_to" and abs(sent[0][1]["position_s"] - 1470) < 40  # type: ignore
+    sent.clear()
+    backend.room_state = backend.room_state.model_copy(update={"volume": 60})
+    window._volume.release_hold()
+    window.show_remote()  # the PC changing it is not the user choosing it
+    QTest.qWait(400)
+    assert window._volume.value() == 60 and sent == []
+    window.hide()
+
+
+@pytest.mark.gui
+def test_a_refusal_stays_until_there_is_newer_news(qapp, tmp_path: Path) -> None:  # type: ignore[no-untyped-def]
+    from control.window import ControlWindow
+
+    backend = FakeBackend(tmp_path)
+    backend.log.started("a", "This PC", "text", None, "play lofi")
+    backend.log.finished("a", True, "Playing lofi", "", 900)
+    window = ControlWindow(backend)
+    window.show_remote()
+    assert "Playing lofi" in window._ask_note.text()
+    window._ask_note.setText("Your trial has ended.")
+    window.show_remote()  # one second later
+    assert window._ask_note.text() == "Your trial has ended."
+    backend.log.started("b", "This PC", "text", None, "louder")
+    window.show_remote()
+    assert "louder" in window._ask_note.text()
+
+
+@pytest.mark.gui
+async def test_a_refresh_keeps_the_focus_and_the_widgets(qapp, tmp_path: Path) -> None:  # type: ignore[no-untyped-def]
+    from PySide6.QtWidgets import QCheckBox, QPushButton
+
+    from control.window import ControlWindow
+
+    backend = FakeBackend(tmp_path)
+    window = ControlWindow(backend)
+    rows = await backend.status()
+    window.show_status(rows)
+    fix = [b for b in window.findChildren(QPushButton) if b.text() == "Open the TV browser"]
+    window.show_status(await backend.status())
+    assert [b for b in window.findChildren(QPushButton) if b.text() == fix[0].text()] == fix
+
+    window.open_page("Phones")
+    box = [c for c in window.findChildren(QCheckBox) if c.text() == "Guest"][0]
+    box.setFocus()
+    backend.phones[0] = backend.phones[0].model_copy(update={"role": "guest"})
+    window.refresh()
+    again = [c for c in window.findChildren(QCheckBox) if c.text() == "Guest"][0]
+    assert again is box and box.isChecked()  # shown in place
+    assert backend.guests == {}  # and not taken for the user ticking it
+    backend.phones.append(DevicePresence(device_id="d3", name="Ana", online=True, last_seen=1.0))
+    window.refresh()
+    focused = window.focusWidget()
+    assert focused is not None and focused.property("keep") == "guest:d1"  # the same phone's box
+    window.hide()
+
+
+@pytest.mark.gui
+def test_an_action_that_fails_says_so(qapp, tmp_path: Path) -> None:  # type: ignore[no-untyped-def]
+    from PySide6.QtWidgets import QLabel
+
+    from control.window import ControlWindow
+
+    class Broken(FakeBackend):
+        async def delete_cloud(self) -> str | None:
+            raise RuntimeError("no network")
+
+        async def status(self) -> list[Row]:
+            raise RuntimeError("boom")
+
+        async def press(self, action: str, args: object = None) -> str | None:
+            raise RuntimeError("boom")
+
+        async def new_qr(self) -> None:
+            raise RuntimeError("boom")
+
+    window = ControlWindow(Broken(tmp_path))
+
+    async def go() -> None:
+        window.delete_cloud(confirm=False)
+        window.open_page("Status")
+        window.press("next")
+        window.new_qr(confirm=False)
+        await asyncio.sleep(0.05)
+
+    asyncio.run(go())
+    assert "Could not delete" in window._help_note.text()
+    assert "didn't work" in window._ask_note.text() and "didn't work" in window._phones_note.text()
+    texts = [w.text() for w in window.findChildren(QLabel)]
+    assert "Checking this PC\u2026" not in texts
+    assert any(t.startswith("Couldn't check this PC") for t in texts)
+    window.hide()
+
+
+@pytest.mark.gui
+def test_every_control_has_a_name_for_screen_readers(qapp, tmp_path: Path) -> None:  # type: ignore[no-untyped-def]
+    from PySide6.QtWidgets import QAbstractButton, QAbstractSlider, QLineEdit, QScrollBar
+
+    from control.window import ControlWindow
+
+    window = ControlWindow(FakeBackend(tmp_path))
+    window.open_page("Phones")
+    for button in window.findChildren(QAbstractButton):
+        name = button.accessibleName() or button.text()
+        assert any(c.isascii() and c.isalpha() for c in name), button.objectName()
+    for widget in (*window.findChildren(QAbstractSlider), *window.inputs.values()):
+        assert isinstance(widget, QScrollBar) or widget.accessibleName(), widget
+    for edit in (window.ask_input, window.key_input):
+        assert isinstance(edit, QLineEdit) and edit.accessibleName()
+    window.hide()
+
+
+@pytest.mark.gui
+def test_scrolling_the_page_does_not_change_a_setting(qapp, tmp_path: Path) -> None:  # type: ignore[no-untyped-def]
+    from PySide6.QtCore import QPoint, QPointF, Qt
+    from PySide6.QtGui import QWheelEvent
+    from PySide6.QtWidgets import QApplication
+
+    from control.window import ControlWindow
+
+    window = ControlWindow(FakeBackend(tmp_path))
+    window.open_page("Settings")
+    before = window.form_values()
+    for widget in window.inputs.values():
+        QApplication.sendEvent(
+            widget,
+            QWheelEvent(
+                QPointF(5, 5),
+                QPointF(5, 5),
+                QPoint(0, -120),
+                QPoint(0, -120),
+                Qt.MouseButton.NoButton,
+                Qt.KeyboardModifier.NoModifier,
+                Qt.ScrollPhase.NoScrollPhase,
+                False,
+            ),
+        )
+    assert window.form_values() == before
+    window.hide()
