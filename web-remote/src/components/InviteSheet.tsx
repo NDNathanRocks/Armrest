@@ -128,7 +128,7 @@ export function InviteSheet({ invite, blocked = null, onRequest, deviceCount, de
               {blocked}
             </p>
           ) : (
-            <p className="breathe text-sm" role="status">
+            <p className="waiting text-sm" role="status">
               Getting a code…
             </p>
           )}

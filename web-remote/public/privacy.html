@@ -3,6 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Armrest: Armrest privacy policy">
+<link rel="icon" type="image/png" href="/icons/icon-192.png">
 <title>Armrest privacy policy</title>
 <style>
 :root { color-scheme: dark; --bg: #0e1815; --text: #f4f0e4; --muted: #a9bbb1; --line: #2c3f38; --accent: #ffc65c; }
@@ -19,6 +21,7 @@ blockquote { margin: 1rem 0; padding: .5rem 1rem; border-left: 3px solid var(--a
 .table { overflow-x: auto; } table { border-collapse: collapse; width: 100%; font-size: .95rem; }
 th, td { text-align: left; vertical-align: top; padding: .5rem;
          border-bottom: 1px solid var(--line); }
+tr > th[scope="row"] { font-weight: inherit; }
 nav { font-size: .9rem; color: var(--muted); }
 </style>
 </head>
@@ -47,7 +50,7 @@ nav { font-size: .9rem; color: var(--muted); }
 <p><strong>Delete my cloud data:</strong> in the Armrest window on the PC, Help &gt; Delete my cloud data removes this TV's room and its phones from the relay at once. Uninstalling the app and not using it again lets everything expire as above.</p>
 <h2>Services you choose to use</h2>
 <p>These are off unless you turn them on or add your own key. When they are on, the data described is sent to that company and handled under its own privacy policy:</p>
-<div class="table"><table><tr><th>Service</th><th>When</th><th>What is sent</th></tr><tr><td>Google Gemini</td><td>you add a Gemini key</td><td>the text of commands, and screenshots of the TV when the app has to find something on the screen</td></tr><tr><td>Groq</td><td>you add a Groq key</td><td>the text of commands when Gemini is not used or cannot answer, and voice recordings from a desktop browser's mic, to turn them into text (a phone's dictation never reaches the PC as audio)</td></tr><tr><td>ElevenLabs</td><td>you add an ElevenLabs key</td><td>the text of spoken replies</td></tr><tr><td>Sentry (crash reports)</td><td>you turn on crash reports (app or extension)</td><td>the error and where in the app it happened, the app version and the Windows, macOS or browser version. Names, web addresses, IP, keys and what you watch are removed first</td></tr><tr><td>GitHub</td><td>Windows direct download only, unless you turn it off</td><td>a daily check for a newer version (no personal data)</td></tr><tr><td>Sparkle update check</td><td>Mac app</td><td>a daily request for our update list, with the app and macOS version (no personal data)</td></tr><tr><td>Microsoft Store</td><td>Store version</td><td>your purchase and trial status, handled by Microsoft</td></tr></table></div>
+<div class="table"><table><tr><th scope="col">Service</th><th scope="col">When</th><th scope="col">What is sent</th></tr><tr><th scope="row">Google Gemini</th><td>you add a Gemini key</td><td>the text of commands, and screenshots of the TV when the app has to find something on the screen</td></tr><tr><th scope="row">Groq</th><td>you add a Groq key</td><td>the text of commands when Gemini is not used or cannot answer, and voice recordings from a desktop browser's mic, to turn them into text (a phone's dictation never reaches the PC as audio)</td></tr><tr><th scope="row">ElevenLabs</th><td>you add an ElevenLabs key</td><td>the text of spoken replies</td></tr><tr><th scope="row">Sentry (crash reports)</th><td>you turn on crash reports (app or extension)</td><td>the error and where in the app it happened, the app version and the Windows, macOS or browser version. Names, web addresses, IP, keys and what you watch are removed first</td></tr><tr><th scope="row">GitHub</th><td>Windows direct download only, unless you turn it off</td><td>a daily check for a newer version (no personal data)</td></tr><tr><th scope="row">Sparkle update check</th><td>Mac app</td><td>a daily request for our update list, with the app and macOS version (no personal data)</td></tr><tr><th scope="row">Microsoft Store</th><td>Store version</td><td>your purchase and trial status, handled by Microsoft</td></tr></table></div>
 <p>The streaming sites you open (YouTube, Netflix and others) see what any web browser shows them. Your use of them is covered by their terms and privacy policies.</p>
 <h2>The phone app website</h2>
 <p>The phone app is a web page hosted by Cloudflare. Cloudflare processes your IP address and basic request details to deliver it. We do not use cookies, analytics or trackers.</p>

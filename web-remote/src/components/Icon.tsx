@@ -44,26 +44,20 @@ const PATHS: Record<string, ReactNode> = {
   back10: (
     <>
       <path d="M4 12a8 8 0 1 0 2.6-5.9M4 4v5h5" />
-      <text x="12" y="15.5" textAnchor="middle" fontSize="7" fontWeight="700" fill="currentColor" stroke="none">
-        10
-      </text>
+      <path strokeWidth="1.5" d="M9.7 10.8l1.2-.9v5.4M14.2 9.9c1 0 1.6 1 1.6 2.7s-.6 2.7-1.6 2.7-1.6-1-1.6-2.7.6-2.7 1.6-2.7z" />
     </>
   ),
   fwd10: (
     <>
       <path d="M20 12a8 8 0 1 1-2.6-5.9M20 4v5h-5" />
-      <text x="12" y="15.5" textAnchor="middle" fontSize="7" fontWeight="700" fill="currentColor" stroke="none">
-        10
-      </text>
+      <path strokeWidth="1.5" d="M9.7 10.8l1.2-.9v5.4M14.2 9.9c1 0 1.6 1 1.6 2.7s-.6 2.7-1.6 2.7-1.6-1-1.6-2.7.6-2.7 1.6-2.7z" />
     </>
   ),
   fullscreen: <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />,
   cc: (
     <>
       <rect x="3" y="5" width="18" height="14" rx="3" />
-      <text x="12" y="15" textAnchor="middle" fontSize="8" fontWeight="700" fill="currentColor" stroke="none">
-        CC
-      </text>
+      <path d="M10.6 10.5a2 2 0 1 0 0 3M16.6 10.5a2 2 0 1 0 0 3" />
     </>
   ),
   volDown: (
@@ -150,7 +144,7 @@ const PATHS: Record<string, ReactNode> = {
     <>
       <circle cx="11" cy="11" r="6.5" />
       <path d="M16 16l4.5 4.5" />
-      <text x="11" y="13.6" textAnchor="middle" fontSize="7" fill="currentColor" stroke="none" fontWeight="700">1:1</text>
+      <path strokeWidth="1.5" d="M8.6 9v4M13.4 9v4M11 9.8v.01M11 12.3v.01" />
     </>
   ),
   windows: (

@@ -636,7 +636,7 @@ export function SettingsSheet({
 
 function ResetCache() {
   const [working, setWorking] = useState(false);
-  if (working) return <p className="breathe flex min-h-11 items-center justify-center text-sm text-muted" role="status">Reloading…</p>;
+  if (working) return <p className="waiting flex min-h-11 items-center justify-center text-sm text-muted" role="status">Reloading…</p>;
   return (
     <AskFirst
       label="Reset app cache"

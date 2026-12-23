@@ -98,14 +98,14 @@ export function Toasts({
   onSuggest?: (text: string) => void;
 }) {
   return (
+    <div role="status" aria-live="polite">
     <ul
-      role="status"
-      aria-live="polite"
       className="pointer-events-none fixed inset-x-0 bottom-0 z-[60] mx-auto mb-[calc(env(safe-area-inset-bottom)+1rem)] flex max-w-md flex-col gap-2 px-4"
     >
       {toasts.map((t) => (
         <ToastItem key={t.id} toast={t} onDismiss={onDismiss} onSuggest={onSuggest} />
       ))}
     </ul>
+    </div>
   );
 }

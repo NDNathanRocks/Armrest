@@ -39,7 +39,7 @@ function Tv() {
     seen.current = ids;
   }, [status]);
 
-  if (!status) return <p className="breathe grid min-h-screen place-items-center text-3xl text-muted" role="status">Loading…</p>;
+  if (!status) return <p className="flex min-h-screen items-center justify-center text-3xl text-muted" role="status"><span className="waiting">Loading…</span></p>;
   const host = status.appUrl.replace(/^https?:\/\//, "");
   return (
     <main className="flex min-h-screen flex-col items-center justify-center gap-10 p-12 text-center">

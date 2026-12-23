@@ -53,6 +53,7 @@ blockquote { margin: 1rem 0; padding: .5rem 1rem; border-left: 3px solid var(--a
 .table { overflow-x: auto; } table { border-collapse: collapse; width: 100%; font-size: .95rem; }
 th, td { text-align: left; vertical-align: top; padding: .5rem;
          border-bottom: 1px solid var(--line); }
+tr > th[scope="row"] { font-weight: inherit; }
 nav { font-size: .9rem; color: var(--muted); }
 """
 )
@@ -106,9 +107,12 @@ def to_html(markdown: str) -> tuple[str, str]:
                     rows.append(cells)
                 i += 1
             head, *rest = rows
-            table = "<tr>" + "".join(f"<th>{inline(c)}</th>" for c in head) + "</tr>"
+            table = "<tr>" + "".join(f'<th scope="col">{inline(c)}</th>' for c in head) + "</tr>"
             table += "".join(
-                "<tr>" + "".join(f"<td>{inline(c)}</td>" for c in row) + "</tr>" for row in rest
+                f'<tr><th scope="row">{inline(row[0])}</th>'
+                + "".join(f"<td>{inline(c)}</td>" for c in row[1:])
+                + "</tr>"
+                for row in rest
             )
             body.append(f'<div class="table"><table>{table}</table></div>')
         else:
@@ -128,6 +132,8 @@ def page(title: str, body: str) -> str:
     return (
         '<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n'
         '<meta name="viewport" content="width=device-width, initial-scale=1">\n'
+        f'<meta name="description" content="Armrest: {html.escape(title)}">\n'
+        '<link rel="icon" type="image/png" href="/icons/icon-192.png">\n'
         f"<title>{html.escape(title)}</title>\n<style>{STYLE}</style>\n</head>\n<body>\n<main>\n"
         '<nav><a href="/">Armrest</a> · <a href="/privacy.html">Privacy</a> · '
         '<a href="/terms.html">Terms</a> · <a href="/licenses.html">Licences</a></nav>\n'
@@ -151,7 +157,8 @@ def licences_page() -> str:
     body = (
         "<h1>Third-party licences</h1>\n<p>The phone app is built with these open-source packages, "
         "used under their licences. The PC app lists its own in THIRD_PARTY_NOTICES.txt, "
-        "also shown in the Armrest window under Help.</p>\n"
+        "also shown in the Armrest window under Help. The typeface is Familjen Grotesk, under the "
+        '<a href="https://openfontlicense.org">SIL Open Font License 1.1</a>.</p>\n'
         f'<div class="table"><table><tr><th>Package</th><th>Version</th><th>Licence</th></tr>{rows}'
         "</table></div>"
     )

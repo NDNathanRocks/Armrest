@@ -134,6 +134,17 @@ h2 {
 .breathe {
   animation: breathe 1.4s ease-in-out infinite;
 }
+/* The same for a line of text: a dot in front breathes, the words stay readable. */
+.waiting::before {
+  content: "";
+  display: inline-block;
+  width: 0.5em;
+  height: 0.5em;
+  margin-right: 0.6em;
+  border-radius: 999px;
+  background: currentColor;
+  animation: breathe 1.4s ease-in-out infinite;
+}
 
 @media (prefers-reduced-motion: reduce) {
   .press {
@@ -142,7 +153,8 @@ h2 {
   .press:active:not(:disabled) {
     transform: none;
   }
-  .breathe {
+  .breathe,
+  .waiting::before {
     animation: none;
   }
 }

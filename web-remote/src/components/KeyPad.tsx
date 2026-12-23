@@ -225,7 +225,7 @@ export function KeyPad({ onKey, disabled, mine }: Props) {
 
         <div role="group" aria-label="Page keys" className="mt-4 grid grid-cols-5 gap-1.5">
           {STRIP.map((k) => (
-            <Key key={k.key} label={`Key ${k.key}`} disabled={disabled} onPress={() => press(k.key)} className={`${cap} text-xs`}>
+            <Key key={k.key} label={`${k.label}, key ${k.key}`} disabled={disabled} onPress={() => press(k.key)} className={`${cap} text-xs`}>
               {k.label}
             </Key>
           ))}

@@ -5,7 +5,7 @@ import { useStatus } from "./useStatus";
 /** The toolbar button: are we online, pair a phone, open setup. */
 function Popup() {
   const { status, send } = useStatus();
-  if (!status) return <p className="breathe w-[340px] p-6 text-muted" role="status">Loading…</p>;
+  if (!status) return <p className="waiting w-[340px] p-6 text-muted" role="status">Loading…</p>;
   const online = status.relay === "up";
   const phones = status.devices.filter((d) => d.online).length;
   const setup = () => void chrome.runtime.openOptionsPage();
