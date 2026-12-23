@@ -277,6 +277,8 @@ class CommandService:
         self.relay_unicast = False
         self.on_qr_toggle: Callable[[], bool] | None = None  # set when a TV overlay exists
         self.on_open_ui: Callable[[str], None] | None = None  # opens the PC Control Center
+        # a phone paired for the first time (name, "owner" | "guest"): the PC says so, once
+        self.on_new_phone: Callable[[str, str], None] = lambda _name, _role: None
         self._bg: set[asyncio.Task[None]] = set()
         self._poller: asyncio.Task[None] | None = None
 
@@ -336,16 +338,27 @@ class CommandService:
     def set_cloud_devices(self, devices: list[DevicePresence]) -> None:
         """Relay presence is authoritative for cloud-paired phones (it lists every one)."""
         self._cloud_devices = devices
+        fresh = self.roles.strangers(d.device_id for d in devices)
         self.roles.meet(d.device_id for d in devices)
+        self._announce(fresh, {d.device_id: d.name for d in devices})
         if not self.expire_guests():
             self._push_devices()
 
     def device_connected(self, device_id: str, name: str) -> None:
+        fresh = self.roles.strangers([device_id])
         self.roles.meet([device_id], every_phone=False)
+        self._announce(fresh, {device_id: name})
         self._devices[device_id] = DevicePresence(
             device_id=device_id, name=name, online=True, last_seen=time.time()
         )
         self._push_devices()
+
+    def _announce(self, fresh: list[str], names: dict[str, str]) -> None:
+        for device_id in fresh:
+            try:
+                self.on_new_phone(names.get(device_id) or "A phone", self.roles.role(device_id))
+            except Exception:  # noqa: BLE001 - a notification must never break pairing
+                log.warning("new phone notice failed", exc_info=True)
 
     def _known_devices(self) -> list[DevicePresence]:
         cloud = {d.device_id for d in self._cloud_devices}

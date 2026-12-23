@@ -7,7 +7,16 @@ taking focus or mouse input. All content decisions live in HudViewModel; this fi
 from __future__ import annotations
 
 from PySide6.QtCore import QRect, QRectF, Qt, QTimer
-from PySide6.QtGui import QColor, QFont, QFontMetrics, QGuiApplication, QPainter, QPaintEvent
+from PySide6.QtGui import (
+    QColor,
+    QFont,
+    QFontDatabase,
+    QFontMetrics,
+    QGuiApplication,
+    QPainter,
+    QPaintEvent,
+    QPen,
+)
 from PySide6.QtWidgets import QWidget
 
 from brand import APP_NAME
@@ -15,11 +24,20 @@ from hud.qr import qr_matrix
 from hud.viewmodel import HudFrame, HudViewModel, QrCard, ToastItem
 
 TONES = {"good": QColor(52, 211, 153), "warn": QColor(251, 191, 36), "bad": QColor(251, 113, 133)}
+# Toasts: the phone's glassy dark card with a coloured badge (control/qt_common.py colours)
 TOAST_COLORS = {
-    "ok": QColor(5, 150, 105, 235),
-    "error": QColor(225, 29, 72, 235),
-    "info": QColor(39, 39, 42, 235),
+    "ok": QColor(52, 211, 153),
+    "error": QColor(251, 113, 133),
+    "info": QColor(139, 155, 255),
 }
+# Windows' icon font (check, cross, info); plain symbols where it is missing
+TOAST_GLYPHS = {"ok": ("\ue73e", "\u2713"), "error": ("\ue711", "\u2715"), "info": ("", "i")}
+TOAST_BG = QColor(20, 21, 28, 238)
+TOAST_EDGE = QColor(255, 255, 255, 30)
+TOAST_TEXT = QColor(236, 237, 243)
+TOAST_H = 76
+TOAST_IN_S = 0.22  # fade and slide in
+TOAST_OUT_S = 0.3  # fade out before it expires
 PILL_BG = QColor(11, 13, 18, 205)
 WHITE = QColor(255, 255, 255)
 INK = QColor(8, 10, 14)
@@ -57,6 +75,14 @@ class TvOverlay(QWidget):
         self._timer.setInterval(500)
         self._timer.timeout.connect(self.refresh)
         self._timer.start()
+        # ~60 fps only while a toast is fading in or out; idle otherwise
+        self._anim = QTimer(self)
+        self._anim.setInterval(16)
+        self._anim.timeout.connect(self._animate)
+        families = set(QFontDatabase.families())
+        self._icons = next(
+            (f for f in ("Segoe Fluent Icons", "Segoe MDL2 Assets") if f in families), None
+        )
 
     def _place_on_screen(self, index: int) -> None:
         screens = QGuiApplication.screens()
@@ -72,6 +98,21 @@ class TvOverlay(QWidget):
         if frame != self._frame:
             self._frame = frame
             self.update()
+        if self._animating() and not self._anim.isActive():
+            self._anim.start()
+
+    def _animating(self) -> bool:
+        now = self._vm.now()
+        return any(
+            now - t.shown_at < TOAST_IN_S or t.expires_at - now < TOAST_OUT_S + 0.6
+            for t in self._frame.toasts
+        )
+
+    def _animate(self) -> None:
+        if not self._frame.toasts or not self._animating():
+            self._anim.stop()
+        self.refresh()
+        self.update()
 
     # ------------------------------------------------------------------ layout (shared with tests)
 
@@ -160,21 +201,76 @@ class TvOverlay(QWidget):
             p.setPen(QColor(186, 230, 253))
             p.drawText(x + pad, y + h + int(26 * s), frame.progress)
 
-    def _paint_toasts(self, p: QPainter, toasts: tuple[ToastItem, ...], s: float) -> None:
-        p.setFont(self._font(30 * s, bold=True))
-        metrics = QFontMetrics(p.font())
-        y = int(30 * s)
+    def _toast_font(self, s: float) -> QFont:
+        font = QFont("Segoe UI Variable Display")
+        font.setFamilies(["Segoe UI Variable Display", "Segoe UI"])
+        font.setPixelSize(max(8, int(27 * s)))
+        font.setWeight(QFont.Weight.DemiBold)
+        return font
+
+    def toast_layout(self, toasts: tuple[ToastItem, ...]) -> list[tuple[QRectF, QRectF, str]]:
+        """Each toast's card and badge (circle) rects at rest, and the text that fits."""
+        s = self._scale()
+        metrics = QFontMetrics(self._toast_font(s))
+        h, pad, badge, gap = TOAST_H * s, 18 * s, 44 * s, 16 * s
+        widest = self.width() * 0.6
+        out: list[tuple[QRectF, QRectF, str]] = []
+        y = 32 * s
         for toast in toasts:
-            w = min(int(self.width() * 0.6), metrics.horizontalAdvance(toast.text) + int(60 * s))
-            h = int(64 * s)
-            x = (self.width() - w) // 2
+            room = widest - pad * 2 - badge - gap - 10 * s
+            text = metrics.elidedText(toast.text, Qt.TextElideMode.ElideRight, int(room))
+            w = pad * 2 + badge + gap + metrics.horizontalAdvance(text) + 10 * s
+            card = QRectF((self.width() - w) / 2, y, w, h)
+            out.append((card, QRectF(card.x() + pad, y + (h - badge) / 2, badge, badge), text))
+            y += h + 12 * s
+        return out
+
+    def _paint_toasts(self, p: QPainter, toasts: tuple[ToastItem, ...], s: float) -> None:
+        now = self._vm.now()
+        font = self._toast_font(s)
+        for toast, (card, badge, text) in zip(toasts, self.toast_layout(toasts), strict=True):
+            grow = min(1.0, max(0.0, (now - toast.shown_at) / TOAST_IN_S))
+            fade = min(grow, max(0.0, (toast.expires_at - now) / TOAST_OUT_S))
+            if fade <= 0:
+                continue
+            ease = 1 - (1 - grow) ** 3  # ease-out: quick, then settles
+            dy = -14 * s * (1 - ease)
+            p.save()
+            p.setOpacity(fade)
+            p.translate(0, dy)
+            radius = card.height() / 2
             p.setPen(Qt.PenStyle.NoPen)
-            p.setBrush(TOAST_COLORS[toast.kind])
-            p.drawRoundedRect(QRectF(x, y, w, h), 16 * s, 16 * s)
-            p.setPen(WHITE)
-            shown = metrics.elidedText(toast.text, Qt.TextElideMode.ElideRight, w - int(40 * s))
-            p.drawText(QRect(x, y, w, h), Qt.AlignmentFlag.AlignCenter, shown)
-            y += h + int(14 * s)
+            for i in range(6, 0, -1):  # a soft shadow under the card, for any picture behind
+                spread = i * 3 * s
+                p.setBrush(QColor(0, 0, 0, 10))
+                p.drawRoundedRect(
+                    card.adjusted(-spread, -spread + 6 * s, spread, spread + 6 * s),
+                    radius + spread,
+                    radius + spread,
+                )
+            p.setBrush(TOAST_BG)
+            p.setPen(QPen(TOAST_EDGE, max(1.0, 1.2 * s)))
+            p.drawRoundedRect(card, radius, radius)
+            color = TOAST_COLORS[toast.kind]
+            tint = QColor(color)
+            tint.setAlpha(46)
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(tint)
+            p.drawEllipse(badge)
+            glyph, plain = TOAST_GLYPHS[toast.kind]
+            fluent = bool(self._icons and glyph)
+            icon = QFont(self._icons or "") if fluent else self._font(0, bold=True)
+            icon.setPixelSize(max(8, int((22 if fluent else 25) * s)))
+            p.setFont(icon)
+            p.setPen(color)
+            p.drawText(badge, Qt.AlignmentFlag.AlignCenter, glyph if fluent else plain)
+            p.setFont(font)
+            p.setPen(TOAST_TEXT)
+            text_rect = QRectF(
+                badge.right() + 16 * s, card.y(), card.right() - badge.right(), card.height()
+            )
+            p.drawText(text_rect, Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft, text)
+            p.restore()
 
     def _paint_timers(self, p: QPainter, frame: HudFrame, s: float) -> None:
         y = int(30 * s)

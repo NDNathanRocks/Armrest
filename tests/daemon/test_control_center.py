@@ -333,6 +333,18 @@ class FakeBackend:
     def restart(self) -> None:
         self.restarted += 1
 
+    autostart_on: bool | None = None  # None: not offered (a source copy)
+    autostart_allowed = True
+
+    def autostart(self) -> bool | None:
+        return self.autostart_on
+
+    def set_autostart(self, on: bool) -> bool:
+        if not self.autostart_allowed:
+            return False
+        self.autostart_on = on
+        return True
+
     async def delete_cloud(self) -> str | None:
         return None
 
@@ -610,3 +622,126 @@ def test_a_new_qr_code_from_the_phones_page(qapp, tmp_path: Path) -> None:  # ty
     window._qr_on_tv.click()
     assert backend.qr_toggles == 1
     window.hide()
+
+
+@pytest.mark.gui
+def test_start_with_windows_is_a_switch_in_settings(qapp, tmp_path: Path) -> None:  # type: ignore[no-untyped-def]
+    from control.window import ControlWindow
+
+    assert ControlWindow(FakeBackend(tmp_path)).autostart is None  # a source copy: not offered
+    backend = FakeBackend(tmp_path)
+    backend.autostart_on = True
+    window = ControlWindow(backend)
+    assert window.autostart is not None and window.autostart.isChecked()
+    window.autostart.setChecked(False)
+    assert backend.autostart_on is False and backend.restarted == 0  # at once, no restart
+
+
+@pytest.mark.gui
+def test_a_refused_start_with_windows_change_shows_what_is_really_set(
+    qapp, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:  # type: ignore[no-untyped-def]
+    from PySide6.QtWidgets import QMessageBox
+
+    from control.window import ControlWindow
+
+    warned: list[str] = []
+    monkeypatch.setattr(QMessageBox, "warning", lambda *a, **k: warned.append(a[2]))
+    backend = FakeBackend(tmp_path)
+    backend.autostart_on, backend.autostart_allowed = False, False
+    window = ControlWindow(backend)
+    assert window.autostart is not None
+    window.autostart.setChecked(True)
+    assert not window.autostart.isChecked() and warned
+
+
+@pytest.mark.gui
+def test_leaving_settings_with_changes_asks_first(
+    qapp, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:  # type: ignore[no-untyped-def]
+    from PySide6.QtWidgets import QCheckBox, QMessageBox
+
+    from control.window import ControlWindow
+
+    answers: list[QMessageBox.StandardButton] = []
+    asked: list[str] = []
+
+    def question(*a, **k):  # type: ignore[no-untyped-def]
+        asked.append(a[2])
+        return answers.pop(0)
+
+    monkeypatch.setattr(QMessageBox, "question", question)
+    backend = FakeBackend(tmp_path)
+    window = ControlWindow(backend)
+    window.open_page("Settings")
+    window.open_page("Phones")  # nothing changed: no question
+    assert asked == [] and window.stack.currentIndex() == 3
+    window.open_page("Settings")
+    box = next(w for w in window.inputs.values() if isinstance(w, QCheckBox))
+    box.setChecked(not box.isChecked())
+
+    answers.append(QMessageBox.StandardButton.Cancel)
+    window.open_page("Phones")
+    assert len(asked) == 1 and window.nav.currentRow() == 4 and window.stack.currentIndex() == 4
+
+    answers.append(QMessageBox.StandardButton.Discard)
+    window.open_page("Phones")
+    assert window.stack.currentIndex() == 3 and not window.settings_changed()
+    assert backend.restarted == 0 and not backend.config_path.exists()
+
+    window.open_page("Settings")
+    box.setChecked(not box.isChecked())
+    answers.append(QMessageBox.StandardButton.Save)
+    window.close()  # closing the window asks too
+    assert len(asked) == 3 and backend.config_path.exists() and not window.isVisible()
+
+    window.open_page("Settings")
+    box.setChecked(not box.isChecked())
+    window.quitting = True  # the app quitting never asks
+    window.close()
+    assert len(asked) == 3
+
+
+@pytest.mark.gui
+def test_the_window_comes_back_where_it_was_left(qapp, tmp_path: Path) -> None:  # type: ignore[no-untyped-def]
+    from control.center import ControlCenter
+
+    state = UiState(tmp_path / "ui.json")
+    center = ControlCenter(FakeBackend(tmp_path), state)
+    center.open()
+    assert center.window is not None
+    center.window.setGeometry(4, 8, 790, 560)  # the test screen is 800x600
+    center.window.close()
+    assert state.window_geometry
+    again = ControlCenter(FakeBackend(tmp_path), UiState(tmp_path / "ui.json"))
+    again.open()
+    assert again.window is not None and again.window.size().width() == 790
+    again.window.hide()
+
+
+def test_ui_state_ignores_a_broken_saved_window_place(tmp_path: Path) -> None:
+    (tmp_path / "ui.json").write_text('{"window_geometry": "%%%", "setup_done": true}', "utf-8")
+    state = UiState(tmp_path / "ui.json")
+    assert state.window_geometry is None and state.setup_done
+    state.mark_update_notified("1.2.3")
+    assert UiState(tmp_path / "ui.json").update_notified == "1.2.3" and state.setup_done
+
+
+def test_a_new_version_is_announced_once(tmp_path: Path) -> None:
+    from types import SimpleNamespace
+
+    import main as daemon_main
+    from control.center import ControlCenter
+
+    told: list[tuple[str, str]] = []
+    backend = FakeBackend(tmp_path)
+    center = ControlCenter(backend, UiState(tmp_path / "ui.json"))
+    tray = SimpleNamespace(notify=lambda title, text, click: told.append((title, text)) or click())
+    rt = SimpleNamespace(tray=tray, control=center)
+    daemon_main.notify_update(rt, None)
+    daemon_main.notify_update(rt, "9.9.9")
+    daemon_main.notify_update(rt, "9.9.9")  # the next day's check: already said
+    assert [t for t, _ in told] == ["Armrest 9.9.9 is out"]
+    assert backend.opened and "releases" in backend.opened[0]  # the click opens the download
+    daemon_main.notify_update(SimpleNamespace(tray=None, control=center), "10.0.0")  # no tray yet
+    assert center.ui_state.update_notified == "9.9.9"  # so it is still said later

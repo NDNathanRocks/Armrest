@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import datetime as dt
 import time
+from collections.abc import Callable
 from pathlib import Path
 
 from PySide6.QtCore import QRectF, QSize, Qt, QTimer
@@ -194,6 +195,9 @@ class ControlWindow(QWidget):
     def __init__(self, backend: ControlBackend) -> None:
         super().__init__()
         self.backend = backend
+        self.quitting = False  # the app is quitting: close without asking anything
+        # called with the window's size and place each time it is put away (ui.json keeps it)
+        self.on_put_away: Callable[[bytes], None] | None = None
         self.setWindowTitle(APP_NAME)
         self.setWindowIcon(app_icon())
         self.setStyleSheet(STYLE)
@@ -265,12 +269,22 @@ class ControlWindow(QWidget):
         self.refresh()
 
     def closeEvent(self, event: QCloseEvent) -> None:  # noqa: N802 - Qt API
+        if not self.quitting and not self._leave_settings():
+            event.ignore()
+            return
         self._timer.stop()
         self._fast.stop()
+        if self.on_put_away is not None:
+            self.on_put_away(bytes(self.saveGeometry().data()))
         event.ignore()
         self.hide()  # the app keeps running in the tray
 
     def _on_page(self, index: int) -> None:
+        if index != self.stack.currentIndex() and not self._leave_settings():
+            self.nav.blockSignals(True)  # stay on Settings
+            self.nav.setCurrentRow(self.stack.currentIndex())
+            self.nav.blockSignals(False)
+            return
         self.stack.setCurrentIndex(index)
         self.refresh()
 
@@ -657,7 +671,7 @@ class ControlWindow(QWidget):
             _label(
                 "Scan this code with the phone's camera and open the link. The phone stays "
                 "paired: closing the browser or locking the phone does not undo it.\n\n"
-                "The same code also shows on the TV when you press the tray icon."
+                "The same code also shows on the TV: press Show it on the TV below."
             ),
             1,
         )
@@ -752,6 +766,21 @@ class ControlWindow(QWidget):
         self.inputs: dict[str, QWidget] = {}
         self.errors: dict[str, QLabel] = {}
         values = settings_file.current(self.backend.config_path)
+        self.autostart: QCheckBox | None = None
+        if self.backend.autostart() is not None:
+            layout.addWidget(_label("THIS PC", "section"))
+            card = QFrame()
+            card.setObjectName("card")
+            box = QVBoxLayout(card)
+            box.setContentsMargins(16, 12, 16, 12)
+            self.autostart = QCheckBox(f"Start {APP_NAME} when I sign in to Windows")
+            self.autostart.setChecked(bool(self.backend.autostart()))
+            self.autostart.toggled.connect(self.set_autostart)
+            box.addWidget(self.autostart)
+            box.addWidget(
+                _label("So the phone always finds the TV. Applies right away, no restart.", "muted")
+            )
+            layout.addWidget(card)
         section = None
         form: QFormLayout | None = None
         for field in settings_file.FIELDS:
@@ -794,7 +823,62 @@ class ControlWindow(QWidget):
         self.saved_note = _label("", "muted")
         layout.addWidget(self.saved_note)
         layout.addStretch(1)
+        self._saved_form = self.form_values()
         return page
+
+    def set_autostart(self, on: bool) -> None:
+        if self.backend.set_autostart(on):
+            return
+        assert self.autostart is not None
+        self.autostart.blockSignals(True)  # Windows said no: show what is really set
+        self.autostart.setChecked(bool(self.backend.autostart()))
+        self.autostart.blockSignals(False)
+        QMessageBox.warning(self, APP_NAME, "Windows did not allow that change. Try again later.")
+
+    def settings_changed(self) -> bool:
+        return self.form_values() != self._saved_form
+
+    def discard_settings(self) -> None:
+        """Put the form back to what is saved."""
+        values = settings_file.current(self.backend.config_path)
+        for name, widget in self.inputs.items():
+            value = values.get(name, "")
+            if isinstance(widget, QCheckBox):
+                widget.setChecked(value == "true")
+            elif name == "ARMREST_HUD_SCREEN_INDEX" and isinstance(widget, QComboBox):
+                widget.setCurrentIndex(min(int(float(value or 0)), widget.count() - 1))
+            elif isinstance(widget, QComboBox):
+                widget.setCurrentIndex(max(0, widget.findData(value)))
+            elif isinstance(widget, QDoubleSpinBox):
+                widget.setValue(float(value or 0))
+            elif isinstance(widget, QLineEdit):
+                widget.setText(value)
+        for label in self.errors.values():
+            label.hide()
+        self.saved_note.setText("")
+        self._saved_form = self.form_values()
+
+    def _leave_settings(self) -> bool:
+        """Leaving the Settings page (or closing the window) with changes not saved: ask
+        first. False keeps the user where they are."""
+        if PAGES[self.stack.currentIndex()] != "Settings" or not self.settings_changed():
+            return True
+        answer = QMessageBox.question(
+            self,
+            APP_NAME,
+            "Save your changes to Settings? Saving restarts the app.",
+            QMessageBox.StandardButton.Save
+            | QMessageBox.StandardButton.Discard
+            | QMessageBox.StandardButton.Cancel,
+            QMessageBox.StandardButton.Save,
+        )
+        if answer == QMessageBox.StandardButton.Save:
+            self.save_settings()
+            return not self.settings_changed()  # a problem in the form keeps them here
+        if answer == QMessageBox.StandardButton.Discard:
+            self.discard_settings()
+            return True
+        return False
 
     def _input(self, field: settings_file.Field, value: str) -> QWidget:
         if field.kind == "bool":
@@ -854,6 +938,7 @@ class ControlWindow(QWidget):
             self.saved_note.setText("Fix the highlighted settings first.")
             return []
         changed = settings_file.save(self.backend.config_path, values)
+        self._saved_form = values
         if not changed:
             self.saved_note.setText("Nothing changed.")
             return []

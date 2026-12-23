@@ -198,3 +198,36 @@ def test_a_guest_away_for_a_day_is_removed(
     assert revoked == ["gone"]
     now += day  # later, with no new presence: the poller's check
     assert service.expire_guests() == 1 and revoked == ["gone", "recent"]
+
+
+def test_the_pc_says_once_when_a_new_phone_pairs(env: AgentEnv, tmp_path: Path) -> None:
+    service = service_for(env, tmp_path)
+    told: list[tuple[str, str]] = []
+    service.on_new_phone = lambda name, role: told.append((name, role))
+    service.set_cloud_devices([phone("mine")])  # paired before: adopted, not news
+    assert told == []
+    friend = DevicePresence(
+        device_id="friend", name="Sam's Pixel", online=True, last_seen=time.time()
+    )
+    service.set_cloud_devices([phone("mine"), friend])
+    service.set_cloud_devices([phone("mine"), friend.model_copy(update={"online": False})])
+    service.set_cloud_devices([phone("mine"), friend])  # back again: not new
+    assert told == [("Sam's Pixel", "guest")]
+    service.device_connected("lan1", "Jo's iPad")  # on this Wi-Fi only
+    assert told[-1] == ("Jo's iPad", "guest")
+    again = service_for(env, tmp_path)  # after a restart the PC still knows them
+    again.on_new_phone = lambda name, role: told.append((name, role))
+    again.set_cloud_devices([phone("mine"), friend])
+    assert len(told) == 2
+
+
+def test_a_failing_new_phone_notice_does_not_break_pairing(env: AgentEnv, tmp_path: Path) -> None:
+    service = service_for(env, tmp_path)
+    service.set_cloud_devices([phone("mine")])
+
+    def broken(_name: str, _role: str) -> None:
+        raise RuntimeError("no tray")
+
+    service.on_new_phone = broken
+    service.set_cloud_devices([phone("mine"), phone("new")])
+    assert {d.device_id for d in service.state.state.devices} == {"mine", "new"}

@@ -18,7 +18,7 @@ import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import uvicorn
 
@@ -417,6 +417,7 @@ async def amain(args: argparse.Namespace) -> None:
 
         def on_update(found: str | None) -> None:
             service.state.update(update_available=found)
+            notify_update(rt, found)
 
         from update_check import run_update_check
 
@@ -661,6 +662,32 @@ def start_hud(rt: Runtime, settings: Settings, host: str, port: int) -> asyncio.
         media=lambda action: spawn(center.backend.press(action)),
     )
     rt.tray = tray  # keep the tray icon alive for the life of the app
+    from PySide6.QtCore import QTimer
+
+    def tray_status() -> None:
+        tray.set_status(vm.status_line()[0])
+
+    tray_timer = QTimer(overlay)  # lives and dies with the overlay
+    tray_timer.setInterval(3000)
+    tray_timer.timeout.connect(tray_status)
+    tray_timer.start()
+    tray_status()
+
+    def new_phone(name: str, role: str) -> None:
+        # Windows notifications are kept to the few things worth it: a phone that can now
+        # control this PC is one (it may not be yours)
+        detail = (
+            " as a guest: media, volume and voice. Make it an owner on the Phones page."
+            if role == "guest"
+            else "."
+        )
+        tray.notify(
+            "New phone paired",
+            f"{name} can now control this PC{detail}",
+            lambda: center.open("Phones"),
+        )
+
+    rt.service.on_new_phone = new_phone
 
     def put_away() -> None:
         """Quit: the icon, the windows and the TV overlay go at once, before the clean-up."""
@@ -671,6 +698,24 @@ def start_hud(rt: Runtime, settings: Settings, host: str, port: int) -> asyncio.
     lifecycle.add_closer(put_away)
     controller = HudController(rt.service, vm, on_change=overlay.refresh)
     return asyncio.create_task(controller.run(), name="hud")
+
+
+def notify_update(rt: Runtime, version: str | None) -> None:
+    """One Windows notification per new version (ui.json remembers it), not one a day."""
+    import update_check
+
+    tray: Any = rt.tray  # hud.tray.QrTray and control.center.ControlCenter, made in start_hud
+    center: Any = rt.control
+    if not version or tray is None or center is None:
+        return
+    if center.ui_state.update_notified == version:
+        return
+    center.ui_state.mark_update_notified(version)
+    tray.notify(
+        f"{APP_NAME} {version} is out",
+        "Click to download it. Your settings and phones stay as they are.",
+        lambda: center.backend.open_url(update_check.RELEASES_PAGE),
+    )
 
 
 def run_with_qt(args: argparse.Namespace) -> None:

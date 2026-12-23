@@ -20,6 +20,7 @@ class ToastItem:
     text: str
     kind: ToastKind
     expires_at: float
+    shown_at: float = 0.0  # when it appeared: the overlay fades it in from here
 
 
 @dataclass(frozen=True)
@@ -131,7 +132,7 @@ class HudViewModel:
 
     def toast(self, text: str, kind: ToastKind = "info", ttl_s: float | None = None) -> None:
         now = self._clock()
-        item = ToastItem(text, kind, now + (ttl_s or self._ttl))
+        item = ToastItem(text, kind, now + (ttl_s or self._ttl), now)
         self._toasts = [t for t in self._toasts if t.text != text] + [item]
         self._toasts = self._toasts[-self._max :]
 
@@ -197,6 +198,18 @@ class HudViewModel:
             return None
         return replace(card, code=self._pair_code(card.transport))
 
+    def now(self) -> float:
+        return self._clock()
+
+    def status_line(self) -> tuple[str, Tone]:
+        """The status pill's words and colour (no side effects: the tray reads it too)."""
+        friends = self.online_count
+        if self._mode == "lan":
+            return f"Local mode · {friends} connected", "warn"
+        if friends:
+            return f"Online · {friends} connected", "good"
+        return "Waiting for a phone", "warn"
+
     def frame(self) -> HudFrame:
         now = self._clock()
         self._toasts = [t for t in self._toasts if t.expires_at > now]
@@ -206,15 +219,7 @@ class HudViewModel:
             )
             for t in sorted(self._timers, key=lambda t: float(t.get("ends_at", 0)))
         )
-        friends = self.online_count
-        status: str
-        tone: Tone
-        if self._mode == "lan":
-            status, tone = f"Local mode · {friends} connected", "warn"
-        elif friends:
-            status, tone = f"Online · {friends} connected", "good"
-        else:
-            status, tone = "Waiting for a phone", "warn"
+        status, tone = self.status_line()
         progress = next(reversed(self._progress.values()), None) if self._progress else None
         if (
             self._last_status and status != self._last_status

@@ -57,8 +57,8 @@ WelcomeLabel2=Your PC, within arm's reach: any phone becomes the remote for the 
 SelectTasksDesc=A couple of choices before installing.
 SelectTasksLabel2=
 FinishedHeadingLabel=You're all set
-FinishedLabelNoIcons={#AppName} is installed. Open it and a QR code appears on the TV: scan it with your phone's camera and you're paired.%n%n{#AppName} then waits in the tray by the clock. Right-click its icon for play / pause, the remote on this PC, or Quit.
-FinishedLabel={#AppName} is installed. Open it and a QR code appears on the TV: scan it with your phone's camera and you're paired.%n%n{#AppName} then waits in the tray by the clock. Right-click its icon for play / pause, the remote on this PC, or Quit.
+FinishedLabelNoIcons={#AppName} is installed. Open it and a QR code appears on the TV: scan it with your phone's camera and you're paired.%n%n{#AppName} then waits in the tray by the clock. Click its icon to open it; right-click for play / pause, the QR code, or Quit.
+FinishedLabel={#AppName} is installed. Open it and a QR code appears on the TV: scan it with your phone's camera and you're paired.%n%n{#AppName} then waits in the tray by the clock. Click its icon to open it; right-click for play / pause, the QR code, or Quit.
 ClickFinish=
 ButtonFinish=&Done
 UninstalledAll={#AppName} was removed from your computer.
@@ -89,6 +89,8 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopico
 ; the startup entry before 0.5.0 pointed at the old exe
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "CouchJarvis"; Flags: deletevalue
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "{#AppName}"; ValueData: """{app}\{#AppExe}"""; Flags: uninsdeletevalue; Tasks: startup
+; the app's Settings can turn starting at sign-in on later: uninstalling removes it either way
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "{#AppName}"; Flags: uninsdeletevalue
 
 [Run]
 Filename: "{app}\{#AppExe}"; Flags: nowait runasoriginaluser; Check: RelaunchAfterSilentUpdate

@@ -85,13 +85,25 @@ def test_transparent_where_nothing_is_drawn_so_the_video_shows_through(qapp: QAp
 
 
 def test_toasts_and_status_are_painted(qapp: QApplication) -> None:
-    overlay, vm = make_overlay(qapp)
+    clock = [1000.0]
+    vm = HudViewModel(cloud_url=lambda: URL, lan_url=lambda: None, clock=lambda: clock[0])
+    overlay = TvOverlay(vm)
     blank = render(overlay)
     vm.handle_event("cmd.result", {"command_id": "c", "ok": True, "message": "Playing lofi"})
+    assert render(overlay).pixelColor(960, 70).alpha() < 30  # it fades in, not pops in
+    clock[0] += 1.0
     shown = render(overlay)
-    top_center = shown.pixelColor(960, 60)
-    assert top_center.alpha() > 200 and top_center.green() > top_center.red()  # green "ok" toast
-    assert blank.pixelColor(960, 60).alpha() == 0
+    [(card, badge, text)] = overlay.toast_layout(vm.frame().toasts)
+    assert text == "Playing lofi"
+    middle = shown.pixelColor(int(card.right() - 10), int(card.center().y()))  # past the text
+    assert (
+        middle.alpha() > 200 and max(middle.red(), middle.green(), middle.blue()) < 80
+    )  # dark card
+    ring = shown.pixelColor(int(badge.x() + 3), int(badge.center().y()))
+    assert ring.green() > ring.red() and ring.green() > ring.blue()  # the green "ok" badge
+    assert blank.pixelColor(960, 70).alpha() == 0
+    clock[0] += 3.9  # in its last moments it fades away
+    assert render(overlay).pixelColor(int(card.right() - 10), int(card.center().y())).alpha() < 200
     status_pill = shown.pixelColor(60, 37)
     assert status_pill.alpha() > 150  # the small dark status pill, top-left
 
@@ -137,6 +149,52 @@ def test_tray_icon_builds_and_its_actions_call_through() -> None:
     tray._toggle_action.trigger()
     tray._quit_action.trigger()
     assert calls == ["toggle", "quit"]
+
+
+def test_clicking_the_tray_icon_opens_the_app_and_its_tip_says_how_things_are() -> None:
+    from PySide6.QtWidgets import QSystemTrayIcon
+
+    from hud.tray import QrTray
+
+    QApplication.instance() or QApplication([])
+    calls: list[str] = []
+
+    async def reset() -> None:
+        return None
+
+    tray = QrTray(
+        lambda: calls.append("toggle") or True,
+        reset,
+        lambda: None,
+        open_app=lambda: calls.append("open"),
+    )
+    tray._tray.activated.emit(QSystemTrayIcon.ActivationReason.Trigger)
+    assert calls == ["open"]  # not the QR code on the TV: that is in the menu
+    tray.set_status("Online · 1 connected")
+    assert tray._tray.toolTip() == "Armrest · Online · 1 connected"
+    tray.notify(
+        "New phone paired", "Sam's Pixel can now control this PC.", lambda: calls.append("phones")
+    )
+    tray._tray.messageClicked.emit()
+    assert calls[-1] == "phones"
+    tray.hide()
+
+
+def test_without_a_window_a_tray_click_still_shows_the_qr_code() -> None:
+    from PySide6.QtWidgets import QSystemTrayIcon
+
+    from hud.tray import QrTray
+
+    QApplication.instance() or QApplication([])
+    calls: list[str] = []
+
+    async def reset() -> None:
+        return None
+
+    tray = QrTray(lambda: calls.append("toggle") or True, reset, lambda: None)
+    tray._tray.activated.emit(QSystemTrayIcon.ActivationReason.Trigger)
+    assert calls == ["toggle"]
+    tray.hide()
 
 
 def test_the_status_pill_fades_away_when_nothing_happens_and_returns_on_activity(

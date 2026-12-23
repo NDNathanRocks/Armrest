@@ -34,6 +34,10 @@ class ControlCenter:
             from control.window import ControlWindow
 
             self.window = ControlWindow(self.backend)
+            geometry = self.ui_state.window_geometry
+            if geometry:
+                self.window.restoreGeometry(geometry)  # Qt keeps it on a screen that exists
+            self.window.on_put_away = self.ui_state.save_window_geometry
         self.window.open_page(page)
         log.info("control center opened (%s)", page)
 
@@ -42,6 +46,7 @@ class ControlCenter:
         the wizard is only hidden, since closing it saves the setup and may restart the app."""
         self.closed = True
         if self.window is not None:
+            self.window.quitting = True  # no "save your changes?" while quitting
             self.window.close()
         if self.wizard is not None:
             self.wizard.hide()

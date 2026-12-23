@@ -18,7 +18,10 @@ from version import __version__
 
 log = logging.getLogger(__name__)
 
-RELEASES_API = "https://api.github.com/repos/NDNathanRocks/couch-jarvis/releases/latest"
+REPO = "NDNathanRocks/couch-jarvis"
+RELEASES_API = f"https://api.github.com/repos/{REPO}/releases/latest"
+# where a person downloads it (the phone links to the same page: web-remote/src/App.tsx)
+RELEASES_PAGE = f"https://github.com/{REPO}/releases/latest"
 CHECK_EVERY_S = 24 * 3600
 RETRY_AFTER_S = 3600  # no internet yet, or GitHub unreachable
 _TAG = re.compile(r"^v?(\d{1,4})\.(\d{1,4})\.(\d{1,4})$")

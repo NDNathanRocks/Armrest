@@ -47,6 +47,14 @@ class RoleStore:
             return "owner"  # a phone the PC has not met yet, while it has no owner: the first one
         return "guest"
 
+    def strangers(self, device_ids: Iterable[str]) -> list[str]:
+        """Phones in ``device_ids`` that were paired since the PC last looked: not met before.
+        Empty while adopting (the phones paired before roles were recorded are not new)."""
+        if self._adopting:
+            return []
+        known = self._guests | self._owners
+        return [d for d in dict.fromkeys(device_ids) if d not in known]
+
     @property
     def guests(self) -> frozenset[str]:
         return frozenset(self._guests)

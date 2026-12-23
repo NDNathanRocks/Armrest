@@ -133,7 +133,7 @@ else the app needs an AI model ("the brain"). Without one you will hear *"My bra
 
 ## The Armrest window
 
-Open **Armrest** from the Start menu (or the tray icon's menu) while it is running to get its window:
+Open **Armrest** from the Start menu, or click its tray icon, while it is running to get its window:
 
 - **Status**: the relay, the TV browser, the AI, voice, the licence and phones, each with a fix-it button.
 - **Phones**: every paired phone, with **Remove**, and the QR code to pair a new one.

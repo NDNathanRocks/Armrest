@@ -15,6 +15,6 @@ on your PC, open Help > Save a diagnostics file for support. It contains no name
   the local AI (Status > AI brain > Set up AI).
 - **A phone should not control the PC any more.** Armrest window > Phones > Remove. Make it a guest instead to give it
   media and volume only.
-- **Pairing a new phone.** Click the Armrest icon in the tray to show the QR code on the TV, then scan it.
+- **Pairing a new phone.** Right-click the Armrest icon in the tray and choose Show / hide QR code (or open Armrest > Phones), then scan it from the TV.
 
 [Get Armrest](/get.html) · [Privacy](/privacy.html) · [Terms](/terms.html)
