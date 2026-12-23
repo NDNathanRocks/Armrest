@@ -22,6 +22,7 @@ from browser_prefs import BrowserPrefs
 from executors.base import ActionResult, BrowserSnapshot, MediaCommand, Tier
 from executors.page_items import (
     ITEM_NOT_FOUND,
+    NO_MEDIA,
     NO_SEARCH_BAR,
     REDIRECT_BLOCKED,
     Candidate,
@@ -978,7 +979,7 @@ class EdgeCDP:
 
     async def navigate(self, url: str) -> ActionResult:
         if not url_allowed(url):  # defense in depth: the agent already checks this
-            return ActionResult(False, "dom", "url is not on the media allowlist", "blocked")
+            return ActionResult(False, "dom", "I can't open that address.", "blocked")
 
         async def go(page: Any) -> ActionResult:
             await page.goto(url, wait_until="domcontentloaded", timeout=15000)
@@ -1074,7 +1075,7 @@ class EdgeCDP:
     async def open_saved(self, url: str) -> ActionResult:
         """Open a page the user saved, in the tab being shown (not limited to media sites)."""
         if urlparse(url).scheme not in ("http", "https"):
-            return ActionResult(False, "dom", "only web pages can be opened", "blocked")
+            return ActionResult(False, "dom", "I can only open web pages.", "blocked")
 
         async def go(page: Any) -> ActionResult:
             await page.goto(url, wait_until="domcontentloaded", timeout=20000)
@@ -1397,8 +1398,8 @@ class EdgeCDP:
             return ActionResult(
                 bool(ok),
                 "dom",
-                None if ok else "no media element",
-                None if ok else "selector_timeout",
+                None if ok else NO_MEDIA,
+                None if ok else "no_media",
             )
 
         return await self._guard(run)
@@ -1409,7 +1410,7 @@ class EdgeCDP:
             if (urlparse(page.url).hostname or "").endswith("netflix.com"):
                 ok = bool(await page.evaluate(JS_NETFLIX_SEEK, how))
             ok = ok or bool(await _first_in_frames(page, JS_SEEK, how))
-            return ActionResult(ok, "dom", None if ok else "no media element")
+            return ActionResult(ok, "dom", None if ok else NO_MEDIA, None if ok else "no_media")
 
         return await self._guard(run)
 
@@ -1429,7 +1430,7 @@ class EdgeCDP:
         async def run(page: Any) -> ActionResult:
             now = await _first_in_frames(page, JS_SPEED, how)
             if not now:
-                return ActionResult(False, "dom", "There is no video playing here.", "no_media")
+                return ActionResult(False, "dom", NO_MEDIA, "no_media")
             return ActionResult(True, "dom", observed={"rate": float(now)})
 
         return await self._guard(run)
@@ -1493,7 +1494,7 @@ class EdgeCDP:
                 await target.bring_to_front()
                 self._adopt(target)
                 return ActionResult(True, "dom")
-            return ActionResult(False, "dom", f"unknown browser action: {action}", "unsupported")
+            return ActionResult(False, "dom", "I can't do that.", "unsupported")
 
         return await self._guard(run)
 

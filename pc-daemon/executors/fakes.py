@@ -13,7 +13,7 @@ from executors.base import (
     PowerAction,
     Screenshot,
 )
-from executors.page_items import ITEM_NOT_FOUND, NO_SEARCH_BAR, Candidate, pick_item
+from executors.page_items import ITEM_NOT_FOUND, NO_MEDIA, NO_SEARCH_BAR, Candidate, pick_item
 from media_sessions import AppCommand, AppMedia
 
 
@@ -172,7 +172,7 @@ class FakeBrowser:
     async def media_command(self, cmd: MediaCommand) -> ActionResult:
         self._log(f"media:{cmd}")
         if self.no_media:
-            return ActionResult(False, "dom", "no video or audio on this page", "no_media")
+            return ActionResult(False, "dom", NO_MEDIA, "no_media")
         if cmd in ("play", "pause", "play_pause"):
             if self.fail_verify_times > 0:
                 self.fail_verify_times -= 1
@@ -183,6 +183,8 @@ class FakeBrowser:
 
     async def seek(self, delta_s: int) -> ActionResult:
         self._log(f"seek:{delta_s}")
+        if self.no_media:
+            return ActionResult(False, "dom", NO_MEDIA, "no_media")
         return ActionResult(True, "dom")
 
     async def seek_to(self, position_s: float) -> ActionResult:
@@ -196,6 +198,8 @@ class FakeBrowser:
         self, rate: float | None = None, delta: float | None = None
     ) -> ActionResult:
         self._log(f"speed:{rate if rate is not None else f'{delta or 0:+g}'}")
+        if self.no_media:
+            return ActionResult(False, "dom", NO_MEDIA, "no_media")
         self.speed = max(0.25, min(4.0, rate if rate is not None else self.speed + (delta or 0)))
         return ActionResult(True, "dom", observed={"rate": self.speed})
 
@@ -283,6 +287,7 @@ class FakeOS:
         self.awake = False
         self.power_log: list[str] = []
         self.shutdown_pending = False
+        self.fail_volume = False  # Windows refuses to change the volume
 
     async def press_media_key(self, key: MediaKey) -> ActionResult:
         self.keys.append(key)
@@ -295,6 +300,8 @@ class FakeOS:
         return ActionResult(True, "os")
 
     async def set_volume(self, level: int) -> ActionResult:
+        if self.fail_volume:
+            return ActionResult(False, "os", "COMError")
         self.volume, self.muted = max(0, min(100, level)), False
         return ActionResult(True, "os")
 

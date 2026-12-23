@@ -93,15 +93,26 @@ FAIL_MESSAGE = "Sorry, that did not work. Try again."
 # rate-limited cloud key must not leave the couch waiting for minutes.
 ROUTER_BUDGET_S = 60.0
 ROUTER_REPAIR_MIN_S = 10.0  # do not start the repair retry with less time than this left
+NOT_ABLE = "I can't do that."
+CANNOT_OPEN = "I can't open that address."
+ONLY_MEDIA_CLICKS = "I only click on video and music sites."
 LEAVE_PAGE_MESSAGE = "I stayed on this page. Say 'search' or 'YouTube' if you want me to leave it."
-# Failures that retrying cannot fix: end the command now with the step's own message.
+# Failures that retrying cannot fix: end the command now with the step's own message, so write that
+# message for the person on the sofa (recovery would press Escape and reload the page for nothing).
 TERMINAL_REASONS = {
+    "accessibility",
+    "blocked",
+    "no_media_app",
+    "no_tab",
+    "unsupported",
     "off_site",
     "item_not_found",
     "no_history",
     "no_search_bar",
     "nothing_to_cancel",
 }
+# Checks answered by Windows, not by the page: a retry must leave the page alone.
+OS_PREDICATES = frozenset({"volume_set", "muted", "unmuted"})
 BROWSER_NAV_ACTIONS = frozenset(
     {
         "back",
@@ -488,7 +499,7 @@ def build_graph(deps: AgentDeps) -> Any:
     async def choose_best(goal: str) -> ActionResult:
         """Open the result that fits what the user asked for, judged from the page's own list."""
         if not goal:
-            return ActionResult(False, "dom", "nothing to choose", "unsupported")
+            return ActionResult(False, "dom", NOT_ABLE, "unsupported")
         items: list[Any] = []
         for attempt in range(3):  # results load a moment after the page does
             items = await deps.browser.list_items(30)
@@ -553,7 +564,7 @@ def build_graph(deps: AgentDeps) -> Any:
                 )
             url = str(a.get("url", ""))
             if not url_allowed(url):  # LLM output is untrusted: only https media sites
-                return ActionResult(False, "dom", "url is not on the media allowlist", "blocked")
+                return ActionResult(False, "dom", CANNOT_OPEN, "blocked")
             return await deps.browser.navigate(url)
         if op == "media_key":
             return await run_media_key(a)
@@ -604,16 +615,14 @@ def build_graph(deps: AgentDeps) -> Any:
         if op == "browser_nav":
             action = str(a.get("action", ""))
             if action not in BROWSER_NAV_ACTIONS:
-                return ActionResult(
-                    False, "dom", f"unknown browser action: {action}", "unsupported"
-                )
+                return ActionResult(False, "dom", NOT_ABLE, "unsupported")
             return await deps.browser.browser_action(action)
         if op == "sleep_display":
             return await deps.os_ctl.sleep_display()
         if op == "power":
             action = str(a.get("action", ""))
             if action not in POWER_ACTIONS:
-                return ActionResult(False, "os", f"unknown power action: {action}", "unsupported")
+                return ActionResult(False, "os", NOT_ABLE, "unsupported")
             return await deps.os_ctl.power(action)  # narrowed by the POWER_ACTIONS check
         if op == "open_url":
             url = str(a.get("url", ""))
@@ -643,24 +652,20 @@ def build_graph(deps: AgentDeps) -> Any:
             return ActionResult(True, "os")
         if op == "click_selector":
             if not on_media_site((await deps.browser.snapshot()).url):
-                return ActionResult(
-                    False, "dom", "clicks are only allowed on media sites", "blocked"
-                )
+                return ActionResult(False, "dom", ONLY_MEDIA_CLICKS, "blocked")
             return await deps.browser.click_selector(str(a["selector"]), step.timeout_ms)
         if op == "press_key":  # "press F11": the user's own words, never model output
             if not deps.remote_input:
-                return ActionResult(False, "os", "key presses are turned off on this PC", "blocked")
+                return ActionResult(False, "os", "Key presses are turned off on this PC", "blocked")
             key = str(a.get("key", "")).lower()
             mods = tuple(m for m in str(a.get("mods", "")).split("+") if m)
             if not key_combo_allowed(key, mods):
-                return ActionResult(False, "os", "that key is not allowed", "blocked")
+                return ActionResult(False, "os", "That key is not allowed", "blocked")
             return await deps.os_ctl.press_key(key, mods)
         if op == "key":
             keys = normalize_keys(str(a.get("keys", "")))
             if not key_allowed(keys):  # never let model output press arbitrary OS shortcuts
-                return ActionResult(
-                    False, "os", f"key combination {keys!r} is not allowed", "blocked"
-                )
+                return ActionResult(False, "os", "That key is not allowed", "blocked")
             return await deps.os_ctl.key_combo(*keys.split("+"))
         if op == "js_eval_allowlisted":
             return await deps.browser.eval_allowlisted(str(a.get("name", "")))
@@ -680,7 +685,7 @@ def build_graph(deps: AgentDeps) -> Any:
             # Index/episode/text pick from the list the browser itself reported: the model never
             # supplies a selector, so this is allowed on any web page (not only media sites).
             if not _is_web_page((await deps.browser.snapshot()).url):
-                return ActionResult(False, "dom", "no web page to click on", "off_site")
+                return ActionResult(False, "dom", "There is no web page to click on", "off_site")
             picks: dict[str, Any] = {}
             for key in ("index", "episode", "result"):
                 if key in a:
@@ -688,15 +693,13 @@ def build_graph(deps: AgentDeps) -> Any:
             if "text" in a:
                 picks["text"] = str(a["text"])
             if not picks:
-                return ActionResult(False, "dom", "nothing to pick", "unsupported")
+                return ActionResult(False, "dom", NOT_ABLE, "unsupported")
             return await deps.browser.click_item(**picks)
         if op == "vision_click":
             if not on_media_site((await deps.browser.snapshot()).url):
-                return ActionResult(
-                    False, "dom", "clicks are only allowed on media sites", "blocked"
-                )
+                return ActionResult(False, "dom", ONLY_MEDIA_CLICKS, "blocked")
             return ActionResult(False, "dom", "vision-only step", "vision_only")
-        return ActionResult(False, "dom", f"unsupported op: {op}", "unsupported")
+        return ActionResult(False, "dom", NOT_ABLE, "unsupported")
 
     async def run_media_key(a: dict[str, str | int | float | bool]) -> ActionResult:
         key = str(a["key"])
@@ -777,7 +780,9 @@ def build_graph(deps: AgentDeps) -> Any:
                 cursor += 1
                 tier_used = res.tier
                 continue
-            if res.fallback_reason in TERMINAL_REASONS:
+            # A page opened by an earlier step may still be loading its player: try that once more.
+            no_media = res.fallback_reason == "no_media" and (cursor == 0 or state.attempts > 0)
+            if res.fallback_reason in TERMINAL_REASONS or no_media:
                 # Retrying cannot help (and recovery would reload the page): tell the user why.
                 return {
                     "cursor": cursor,
@@ -839,7 +844,7 @@ def build_graph(deps: AgentDeps) -> Any:
         elif not (
             step.op == "click_text" and user_said(str(step.args.get("text", "")), state.utterance)
         ) and not on_media_site((await deps.browser.snapshot()).url):
-            res = ActionResult(False, "vision", "clicks are only allowed on media sites", "blocked")
+            res = ActionResult(False, "vision", ONLY_MEDIA_CLICKS, "blocked")
         else:
             target = str(
                 f"the text '{step.args['text']}'"
@@ -873,6 +878,14 @@ def build_graph(deps: AgentDeps) -> Any:
                 "needs_vision": False,
                 "tier_used": "vision",
                 "status": "executing",
+            }
+        if state.fallback_reason == "text_not_found" and res.fallback_reason == "vlm_not_found":
+            # Neither the page nor the picture has those words: say so instead of reloading it.
+            return {
+                "outcomes": outcomes,
+                "needs_vision": False,
+                "status": "failed",
+                "final_message": state.outcomes[-1].error or FAIL_MESSAGE,
             }
         return {"outcomes": outcomes, "needs_vision": False, "status": "verifying"}
 
@@ -949,10 +962,14 @@ def build_graph(deps: AgentDeps) -> Any:
     @node("recovery_node")
     async def recovery_node(state: AgentState, span: Span) -> dict[str, Any]:
         assert state.plan is not None
-        await deps.browser.refocus()
-        await deps.browser.dismiss_overlays()
-        if state.attempts >= 1:
-            await deps.browser.reload()
+        last = state.outcomes[-1] if state.outcomes else None
+        os_step_failed = last is not None and not last.ok and last.tier == "os"
+        os_check_failed = state.verify is not None and state.verify.predicate in OS_PREDICATES
+        if not os_step_failed and not os_check_failed:
+            await deps.browser.refocus()
+            await deps.browser.dismiss_overlays()
+            if state.attempts >= 1:
+                await deps.browser.reload()
         # verification failures re-run the last step; execution failures retry the failed step
         cursor = max(0, min(state.cursor, len(state.plan.steps) - 1))
         return {

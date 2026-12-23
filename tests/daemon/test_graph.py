@@ -250,3 +250,39 @@ async def test_show_qr_calls_the_hud_hook_and_skips_the_llm(env: AgentEnv) -> No
     assert result.ok and shown == [1] and env.router.calls == []
     voice = await env.runner().run(text("pair a friend", "q2"))
     assert voice.ok and shown == [1, 1]
+
+
+UNTOUCHED = {"refocus", "dismiss_overlays", "reload"}
+
+
+@pytest.mark.parametrize(
+    ("utterance", "message"),
+    [
+        ("press alt f4", "That key is not allowed"),
+        ("play at 2x speed", "There is no video playing here."),
+        ("hide the qr code", "There is no QR code on this TV"),
+    ],
+)
+async def test_a_refusal_ends_at_once_and_leaves_the_page_alone(
+    env: AgentEnv, utterance: str, message: str
+) -> None:
+    """Recovery presses Escape (leaving full screen) and then reloads the page: never do that to
+    whoever is watching because of a command that no retry can make work."""
+    env.browser.no_media = True
+    result = await env.runner().run(text(utterance))
+    assert not result.ok and result.message == message
+    assert not UNTOUCHED & set(env.browser.calls)
+
+
+async def test_a_failing_volume_change_retries_without_touching_the_page(env: AgentEnv) -> None:
+    env.os.fail_volume = True
+    result = await env.runner().run(text("volume 40"))
+    assert not result.ok
+    assert not UNTOUCHED & set(env.browser.calls)
+
+
+async def test_words_that_are_not_on_the_page_are_reported_without_a_reload(env: AgentEnv) -> None:
+    env.vlm.replies = [json.dumps({"found": False})] * 5
+    result = await env.runner().run(text("click on Season 9"))
+    assert not result.ok and "season 9" in result.message
+    assert not UNTOUCHED & set(env.browser.calls)
