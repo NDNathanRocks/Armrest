@@ -28,6 +28,9 @@ def build_edge_command(edge_path: Path, profile_dir: Path, port: int) -> list[st
         f"--user-data-dir={profile_dir}",
         "--no-first-run",
         "--no-default-browser-check",
+        # Windows tells Edge when another window covers it, and Edge then stops noting which tab is
+        # shown: a tab picked on the phone would open, but the next command would drive the old one.
+        "--disable-features=CalculateNativeWinOcclusion",
     ]
 
 

@@ -139,3 +139,12 @@ async def test_launcher_spawns_edge_with_required_flags(
     assert profile.is_dir()  # profile directory is created on first launch
     kwargs = captured["kwargs"]
     assert isinstance(kwargs, dict) and kwargs["stdin"] == subprocess.DEVNULL
+
+
+def test_a_covered_tv_browser_still_reports_the_tab_it_shows() -> None:
+    """With Edge behind another window, /json/list keeps its old order after a tab switch unless
+    cover detection is off (checked against Edge 159), and EdgeCDP._page() relies on that order."""
+    cmd = build_edge_command(Path("C:/edge/msedge.exe"), Path("C:/tv-profile"), 9222)
+    features = [a for a in cmd if a.startswith("--disable-features=")]
+    assert len(features) == 1  # Chromium reads only the last one given
+    assert "CalculateNativeWinOcclusion" in features[0].split("=", 1)[1].split(",")

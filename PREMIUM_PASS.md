@@ -21,7 +21,7 @@ Branch `premium-pass`. Goal: gates G1-G8. Re-read this file after any context co
 | browser-extension: typecheck, lint, vitest, build | exit 0, 383 passed |
 | npm audit web-remote | exit 1: 1 critical (vite dev server), 1 high, 5 moderate |
 | npm audit browser-extension | exit 0 |
-| pytest -m "e2e or edge" | running when this was written |
+| pytest -m "e2e or edge" | exit 1: 3 failed (all in test_edge_real.py), 67 passed, 3 skipped |
 | Before screenshots | `scripts/capture_screens.py`, 59 files in the session scratchpad `before/` |
 
 ## Issues
@@ -42,6 +42,20 @@ Severity: P0 broken or unsafe, P1 core flow wrong, P2 noticeable defect, P3 poli
 | U4 | P2 | web-remote | Say-or-type bar, a core flow, sits below the touchpad and favourites | dock it in reach | open |
 | U5 | P2 | all surfaces | Indigo glass look is generic and does not match the blue app icon; tokens are copied by hand in 3 places | one token source, own identity | open |
 | U6 | P3 | web-remote InviteSheet | "10 min 00 s" reads oddly | wording | open |
+| E1 | P2 | watchdog.py `build_edge_command` | With another window covering Edge 159, `/json/list` keeps its old order after a tab switch, so the next command drives the old tab. With Edge on top the order is right | `--disable-features=CalculateNativeWinOcclusion`; A/B checked in a real covered window | fixed |
+| T1 | P2 | tests/integration/conftest.py | Machine-wide Edge extensions and Edge's "now syncing" tab stole the foreground from the page under test | `--disable-extensions --disable-sync` in the test browser | fixed |
+| T2 | P2 | tests/edge_support.py `kill_tree` | Edge relaunches itself, so killing the first process leaves the test browser running (14 found after this session's runs) | ask the browser itself to close (`close_browser`) | fixed |
+| A2 | P1 | agent/graph.py | Failures that can never work ("blocked", "unsupported", "no_media", "text_not_found", OS steps) still run recovery: Escape leaves fullscreen, then the TV page reloads | end refusals with their own message; no browser recovery for OS steps | open, from reading |
+| R1 | P1 | cloud_relay_client.py `run` | Any unexpected exception ends the relay task silently: phones cannot reach the PC until restart | guard each message, catch-all with backoff, log dead background tasks | open, from reading |
+| R2 | P2 | service.py, local_api.py `lan_ws` | Phone reconnects before its old socket closes: the old close marks it offline | count sessions per device | open, from reading |
+| R3 | P2 | service.py, os_controller.py, macos | Phone lost mid-drag leaves the mouse button held down | release on disconnect or revoke | open, from reading |
+| S1 | P2 | room.py | Unreadable room.json: endless crash loop with no window | retry, move aside, make a new one | open, from reading |
+| S2 | P2 | main.py, config.py, app_entry.py | Port 8765 in use or a bad config.env value: same silent crash loop | visible explanation | open, from reading |
+| S3 | P2 | local_api.py `POST /api/command` | Skips the licence check | same path as `_dispatch` | open, from reading |
+| S4 | P2 | local_api.py `/ws` | Unpaired sockets have no deadline and no cap | add both | open, from reading |
+| W1 | P2 | web-remote roomConnection.ts | A socket stuck in CONNECTING has no timeout and is ignored on wake or network change | connect timeout | open, from reading |
+| W2 | P3 | web-remote roomConnection.ts | Unpair or TV switch during `storage.save` can bring back the old pairing | generation check | open, from reading |
+| M1 | P3 | local_api.py, main.py, ui_state.py, tray, edge_cdp `_judge`, web-remote font | UI_PAGES lacks Remote and Activity; speech always "ready"; non-atomic save; unhandled tray errors; task not retained; "Inter" named but not loaded | small fixes | open, from reading |
 
 ## Decisions
 - The pending tray and notification work was committed first, on its own (bdc262a), so it stays reviewable.
