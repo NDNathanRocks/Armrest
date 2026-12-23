@@ -160,6 +160,8 @@ export function Favorites({
   };
   const dragStart = (i: number) => (e: React.PointerEvent<HTMLButtonElement>) => {
     if (!e.isPrimary) return;
+    // a touch that dragged or long-pressed may never send its click: a new press starts clean
+    held.current = dropped.current = false;
     clearLift();
     e.currentTarget.setPointerCapture?.(e.pointerId);
     const mouse = e.pointerType === "mouse"; // a mouse never scrolls by dragging: lifted at once

@@ -6,7 +6,7 @@
  */
 import { capabilities } from "../agent/capabilities";
 import { shareableUrl } from "../agent/policy";
-import type { Bookmark, DevicePresence, Envelope, RoomState, TimerInfo } from "../protocol";
+import type { Bookmark, DevicePresence, Envelope, RoomState } from "../protocol";
 import { FROM_PHONES, envelope } from "../protocol";
 import { CrashReporter } from "./crash";
 import { type Env, Executor, type NavAction, type Outcome, type QrAction, type TabInfo } from "./executor";
@@ -20,6 +20,7 @@ import { AgentService, type Role, describeFailure } from "./service";
 import { type Draft, type SharedButton, loadShared, share as shareButtons, shareMessage } from "./sharedButtons";
 import { StateStore } from "./state";
 import { chromeLocal } from "./store";
+import { SleepTimers } from "./timers";
 import { NoPageError, call, callAnyFrame, hasPageAccess, isNewTab, netflixSeek, registerMediaHook, restricted, track, tvTab, watchWindows, windowTabs } from "./tv";
 import type { UiRequest, UiStatus } from "./ui";
 
@@ -38,7 +39,6 @@ let devices: DevicePresence[] = [];
 let knownDevices: Set<string> | null = null;
 let roles: Roles = { of: {}, adopted: false };
 let bookmarks: Bookmark[] = [];
-let timers: TimerInfo[] = [];
 let lastTvTab: number | null = null;
 const ui = new Set<chrome.runtime.Port>();
 
@@ -211,13 +211,12 @@ async function open(url: string, opts: { newTab?: boolean } = {}): Promise<void>
 
 // --------------------------------------------------------------------------- saved pages, timers
 async function loadSaved(): Promise<void> {
-  const got = await chrome.storage.local.get(["bookmarks.v1", "timers.v1", "roles.v1", "roles.adopted.v1", "crash.v1", "sharedButtons.v1"]);
+  const got = await chrome.storage.local.get(["bookmarks.v1", "roles.v1", "roles.adopted.v1", "crash.v1", "sharedButtons.v1"]);
   bookmarks = Array.isArray(got["bookmarks.v1"]) ? got["bookmarks.v1"] : [];
   sharedButtons = loadShared(got["sharedButtons.v1"]);
-  timers = (Array.isArray(got["timers.v1"]) ? (got["timers.v1"] as TimerInfo[]) : []).filter((t) => t.ends_at > Date.now() / 1000);
   roles = { of: (got["roles.v1"] as Record<string, Role> | undefined) ?? {}, adopted: got["roles.adopted.v1"] === true };
   crash.enabled = got["crash.v1"] === true;
-  state.update({ bookmarks, timers, shared_buttons: asState(sharedButtons) });
+  state.update({ bookmarks, shared_buttons: asState(sharedButtons) });
 }
 
 // --------------------------------------------------------------------------- the button gallery
@@ -263,21 +262,16 @@ const bookmarkStore: Env["bookmarks"] = {
   },
 };
 
-async function startTimer(minutes: number, label: string, action: "pause" | "notify"): Promise<void> {
-  const timer: TimerInfo = { timer_id: crypto.randomUUID().slice(0, 12), label, ends_at: Date.now() / 1000 + minutes * 60, action };
-  timers = [...timers, timer];
-  await chrome.storage.local.set({ "timers.v1": timers });
-  await chrome.alarms.create(`timer:${timer.timer_id}`, { when: timer.ends_at * 1000 });
-  state.update({ timers });
-}
-
-async function timerDone(id: string): Promise<void> {
-  const timer = timers.find((t) => t.timer_id === id);
-  timers = timers.filter((t) => t.timer_id !== id);
-  await chrome.storage.local.set({ "timers.v1": timers });
-  state.update({ timers });
-  if (timer?.action === "pause") await call("media", "pause").catch(() => undefined);
-}
+const timers = new SleepTimers({
+  store: chromeLocal,
+  setAlarm: (name, when) => chrome.alarms.create(name, { when }),
+  onChange: (list) => state.update({ timers: list }),
+  pause: () => callAnyFrame((r) => r.ok, "media", "pause"),
+  tell: (message) => {
+    const result = { command_id: crypto.randomUUID(), ok: true, message, tier_used: "none", latency_ms: 0, heard: "", detail: "" };
+    relay.send(envelope("cmd.result", roomId, result));
+  },
+});
 
 // --------------------------------------------------------------------------- the QR page
 const TV_PAGE = () => chrome.runtime.getURL("tv.html");
@@ -322,7 +316,7 @@ const env: Env = {
   key: (name, mods) => input.key(name, mods),
   inputAllowed,
   bookmarks: bookmarkStore,
-  timer: startTimer,
+  timer: (minutes, label, action) => timers.start(minutes, label, action),
   qr,
   refresh: () => setTimeout(() => void poll(), 600),
 };
@@ -465,6 +459,7 @@ function pushStatus(): void {
 }
 
 async function onUi(req: UiRequest): Promise<void> {
+  await loaded; // a page may wake a stopped worker: never save over what is not read back yet
   switch (req.do) {
     case "role":
       await saveRoles({ ...roles, of: { ...roles.of, [req.id]: req.role } });
@@ -524,8 +519,10 @@ async function refreshAgent(): Promise<void> {
   state.update({ agent: capabilities(await inputAllowed()), remote_input: true });
 }
 
+const loaded = loadSaved();
+
 async function start(): Promise<void> {
-  await loadSaved();
+  await loaded;
   await licence.refresh();
   state.update({ license: licence.state() });
   await refreshAgent();
@@ -541,7 +538,7 @@ async function start(): Promise<void> {
 
 chrome.alarms.onAlarm.addListener((alarm) => {
   if (alarm.name === "keepalive") relay.ensure();
-  else if (alarm.name.startsWith("timer:")) void timerDone(alarm.name.slice(6));
+  else if (alarm.name.startsWith("timer:")) void timers.done(alarm.name.slice(6));
 });
 chrome.permissions.onAdded.addListener(() => {
   void registerMediaHook().catch(() => undefined);

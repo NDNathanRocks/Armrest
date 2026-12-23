@@ -261,6 +261,21 @@ describe("favourites", () => {
     expect(screen.queryByRole("dialog", { name: "Choose a favourite" })).toBeNull(); // the drop is not a tap
   });
 
+  it("the first tap after a drag counts, also when the phone sent no click for the drag", () => {
+    const slots = ["mute", "fullscreen", "play_pause", null, null, null, null, null, null, null];
+    render(<Favorites abilities={legacyAbilities("0.4.0")} slots={slots} connected keysAllowed onSend={() => undefined} onChange={() => undefined} />);
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    const first = screen.getByRole("button", { name: "Change Mute" });
+    const touch = { pointerId: 1, isPrimary: true, pointerType: "touch" };
+    fireEvent.pointerDown(first, { ...touch, clientX: 20, clientY: 20 });
+    fireEvent.pointerMove(first, { ...touch, clientX: 80, clientY: 22 });
+    fireEvent.pointerUp(first, { ...touch, clientX: 80, clientY: 22 });
+    fireEvent.pointerDown(first, { ...touch, clientX: 20, clientY: 20 });
+    fireEvent.pointerUp(first, { ...touch, clientX: 20, clientY: 20 });
+    fireEvent.click(first);
+    expect(screen.getByRole("dialog", { name: "Choose a favourite" })).toBeInTheDocument();
+  });
+
   it("a button can also be moved from its sheet: Move earlier / Move later", () => {
     const onChange = vi.fn();
     const slots = ["mute", "fullscreen", null, null, null, null, null, null, null, null];

@@ -59,6 +59,14 @@ Severity: P0 broken or unsafe, P1 core flow wrong, P2 noticeable defect, P3 poli
 | M2 | P3 | tray | Unhandled tray errors | logged, task kept | fixed |
 | M3 | P3 | web-remote font | "Inter" named but not loaded | settle with the token work (U5) | open |
 | M4 | P2 | control/window.py Settings | Scrolling the page over a list or number box silently changed that setting | wheel goes to the page | fixed |
+| X1 | P2 | extension timers | A worker wake-up could run or wipe sleep timers before the saved list was read; late timers still paused the TV; "notify" timers said nothing | `background/timers.ts` | fixed |
+| X2 | P2 | extension input.ts | Two quick touchpad messages attached the debugger twice and could arrive out of order; a phone lost mid-drag left the button down | serialised queue, 20 s release | fixed |
+| X3 | P2 | extension identity.ts | Two pages opened at once on first run could each make a room, so a code stopped working | one shared load | fixed |
+| F1 | P2 | web-remote Favorites.tsx | After moving a favourite, the next tap on one was swallowed | reset at drag start | fixed |
+| H1 | P2 | web-remote dialogs | Invite, Settings and the favourites picker do not keep keyboard focus inside or return it | shared Sheet with focus trap | open |
+| H2 | P2 | web-remote | Targets under 44 px: favourite delete and share badges (28), switches (32), key pages (40), cancel (32) | enlarge hit areas | open |
+| H3 | P2 | web-remote | zinc-500 and zinc-600 text is below 4.5:1 on the canvas | tokens with checked contrast | open |
+| H4 | P3 | web-remote | `window.confirm` in Settings; `ring-dashed` is not a class; mic hold has no keyboard action; toasts close only by tap; activity lacks some fail reasons | with the UI pass | open |
 
 ## Decisions
 - The pending tray and notification work was committed first, on its own (bdc262a), so it stays reviewable.

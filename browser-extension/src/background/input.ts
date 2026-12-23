@@ -14,6 +14,8 @@ import { keyComboAllowed, sanitizeTypedText } from "../agent/policy";
 import { call, tvTab } from "./tv";
 
 export const IDLE_DETACH_MS = 60_000;
+/** A drag this long without a word from the phone is over: it locked, or lost its connection. */
+export const DRAG_SILENCE_MS = 20_000;
 const PROTOCOL = "1.3";
 
 export const INPUT_KEY = "input.v1";
@@ -68,6 +70,13 @@ export function describeKey(name: string, shift: boolean): NamedKey & { text?: s
 const MOD_BITS: Record<string, number> = { alt: 1, ctrl: 2, shift: 8 };
 const modifiers = (mods: readonly string[]): number => mods.reduce((n, m) => n | (MOD_BITS[m] ?? 0), 0);
 
+interface Pointer {
+  dx?: number;
+  dy?: number;
+  scroll?: number;
+  action?: string | null;
+}
+
 /** Chrome's refusals to attach (another extension's frame in the tab, a protected page). */
 const REFUSED = /Cannot access|Cannot attach|different extension|not allowed|Detached while handling/i;
 
@@ -79,13 +88,21 @@ export class PageInput {
   private x = 0;
   private y = 0;
   private dragging = false;
+  private dragSilence: ReturnType<typeof setTimeout> | null = null;
   private listening = false;
+  /** Input runs one at a time, in the order it was sent: two moves must not both attach the
+   * debugger, and a click must land where the moves before it ended. */
+  private line: Promise<unknown> = Promise.resolve();
+  /** A move still waiting its turn: later moves join it, so a slow page never builds a backlog. */
+  private waiting: Pointer | null = null;
 
   private listen(): void {
     if (this.listening || !chrome.debugger) return;
     this.listening = true;
     chrome.debugger.onDetach.addListener((source) => {
-      if (source.tabId === this.attached) this.attached = null; // the person cancelled the bar, or the tab closed
+      if (source.tabId !== this.attached) return;
+      this.attached = null; // the person cancelled the bar, or the tab closed
+      this.dragOver();
     });
   }
 
@@ -129,7 +146,25 @@ export class PageInput {
     await scripted();
   }
 
+  private inTurn<T>(run: () => Promise<T>): Promise<T> {
+    this.waiting = null; // a later move must not jump ahead of this
+    const mine = this.line.then(run);
+    this.line = mine.catch(() => undefined);
+    return mine;
+  }
+
+  private dragOver(): void {
+    this.dragging = false;
+    if (this.dragSilence) clearTimeout(this.dragSilence);
+    this.dragSilence = null;
+  }
+
   async detach(): Promise<void> {
+    if (this.dragging && this.attached !== null) {
+      // never leave the page with the button held down
+      await this.mouse(this.attached, "mouseReleased", { button: "left", clickCount: 1 }).catch(() => undefined);
+    }
+    this.dragOver();
     if (this.idle) clearTimeout(this.idle);
     this.idle = null;
     this.scripted = null;
@@ -146,8 +181,25 @@ export class PageInput {
     return this.send(tabId, "Input.dispatchMouseEvent", { type, x: this.x, y: this.y, ...extra });
   }
 
-  async pointer(p: { dx?: number; dy?: number; scroll?: number; action?: string | null }): Promise<void> {
+  pointer(p: Pointer): Promise<void> {
+    if (!p.action && this.waiting) {
+      this.waiting.dx = (this.waiting.dx ?? 0) + (p.dx ?? 0);
+      this.waiting.dy = (this.waiting.dy ?? 0) + (p.dy ?? 0);
+      this.waiting.scroll = (this.waiting.scroll ?? 0) + (p.scroll ?? 0);
+      return Promise.resolve();
+    }
+    const mine = { ...p };
+    const done = this.inTurn(() => {
+      if (this.waiting === mine) this.waiting = null;
+      return this.point(mine);
+    });
+    if (!p.action) this.waiting = mine;
+    return done;
+  }
+
+  private async point(p: Pointer): Promise<void> {
     const { tabId } = await this.target();
+    if (this.dragging) this.watchDrag();
     if (p.dx || p.dy) {
       const vp = await call("viewport");
       this.x = Math.max(0, Math.min(vp.w - 1, this.x + (p.dx ?? 0)));
@@ -193,10 +245,12 @@ export class PageInput {
         break;
       case "drag_start":
         this.dragging = true;
+        this.watchDrag();
         await this.either(() => this.mouse(tabId, "mousePressed", { button: "left", clickCount: 1 }), async () => undefined);
         break;
       case "drag_end":
-        this.dragging = false;
+        if (!this.dragging) break; // already let go
+        this.dragOver();
         await this.either(
           () => this.mouse(tabId, "mouseReleased", { button: "left", clickCount: 1 }),
           () => call("synthClick", this.x, this.y, "left", 1), // a page script can't drag: a tap where it ended
@@ -207,8 +261,17 @@ export class PageInput {
     }
   }
 
+  private watchDrag(): void {
+    if (this.dragSilence) clearTimeout(this.dragSilence);
+    this.dragSilence = setTimeout(() => void this.pointer({ action: "drag_end" }).catch(() => undefined), DRAG_SILENCE_MS);
+  }
+
   /** One key or chord; refused chords (contracts' pattern, policy) never reach the page. */
-  async key(name: string, mods: readonly string[]): Promise<boolean> {
+  key(name: string, mods: readonly string[]): Promise<boolean> {
+    return this.inTurn(() => this.press(name, mods));
+  }
+
+  private async press(name: string, mods: readonly string[]): Promise<boolean> {
     if (!keyComboAllowed(name, mods)) return false;
     const { tabId } = await this.target();
     const k = describeKey(name, mods.includes("shift"));
@@ -226,7 +289,11 @@ export class PageInput {
     return true;
   }
 
-  async text(raw: string): Promise<void> {
+  text(raw: string): Promise<void> {
+    return this.inTurn(() => this.type(raw));
+  }
+
+  private async type(raw: string): Promise<void> {
     const text = sanitizeTypedText(raw);
     if (!text) return;
     const { tabId } = await this.target();
@@ -240,7 +307,7 @@ export class PageInput {
           },
         );
       }
-      if (i < lines.length - 1) await this.key("enter", []);
+      if (i < lines.length - 1) await this.press("enter", []);
     }
   }
 }
