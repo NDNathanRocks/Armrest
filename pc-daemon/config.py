@@ -136,7 +136,7 @@ class Settings(BaseSettings):
     # auto: Gemini when a key is set (fast, free tier), then Groq (same key as speech), then local
     # Ollama; groq: Groq first; ollama: commands never leave this PC
     router_provider: Literal["auto", "ollama", "gemini", "groq"] = "auto"
-    groq_text_model: str = "llama-3.3-70b-versatile"
+    groq_text_model: str = "openai/gpt-oss-120b"
     ollama_url: str = "http://127.0.0.1:11434"
     ollama_text_model: str = "auto"  # auto: qwen2.5:7b with an NVIDIA GPU, phi4-mini without
     ollama_vlm_model: str = "qwen2.5vl:7b"

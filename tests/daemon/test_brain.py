@@ -40,6 +40,7 @@ async def test_each_failure_has_its_own_kind() -> None:
 def test_every_kind_has_a_message_that_says_what_to_do() -> None:
     assert "Set up AI brain" in brain_message(LLMError("x", "unavailable"))
     assert "Set up AI brain" in brain_message(LLMError("x", "model_missing"))
+    assert "Update Armrest" in brain_message(LLMError("x", "model_retired"))
     assert "too long" in brain_message(LLMError("x", "timeout"))
     assert "Gemini and Groq keys" in brain_message(LLMError("x", "bad_key"))
     assert brain_message(RuntimeError("unknown"))  # never empty

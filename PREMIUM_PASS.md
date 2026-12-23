@@ -63,6 +63,8 @@ Severity: P0 broken or unsafe, P1 core flow wrong, P2 noticeable defect, P3 poli
 | X2 | P2 | extension input.ts | Two quick touchpad messages attached the debugger twice and could arrive out of order; a phone lost mid-drag left the button down | serialised queue, 20 s release | fixed |
 | X3 | P2 | extension identity.ts | Two pages opened at once on first run could each make a room, so a code stopped working | one shared load | fixed |
 | F1 | P2 | web-remote Favorites.tsx | After moving a favourite, the next tap on one was swallowed | reset at drag start | fixed |
+| L1 | P1 | llm/groq.py, llm/gemini.py | The default Groq model was switched off on 2026-08-16, so Groq never answered; gemini-2.5-flash was retired on 2026-12-01 (Google reroutes it for now). Google's 400 for a wrong key was reported as "not set up" | `openai/gpt-oss-120b` and `gemini-3.5-flash-lite` per the official deprecation pages; a retired model in the settings falls back by itself. Not tried against the live services: no key here | fixed |
+| L2 | P2 | docs/PRIVACY.md | The Groq row left out that command text can go to Groq | corrected | fixed |
 | H1 | P2 | web-remote dialogs | Invite, Settings and the favourites picker do not keep keyboard focus inside or return it | shared Sheet with focus trap | open |
 | H2 | P2 | web-remote | Targets under 44 px: favourite delete and share badges (28), switches (32), key pages (40), cancel (32) | enlarge hit areas | open |
 | H3 | P2 | web-remote | zinc-500 and zinc-600 text is below 4.5:1 on the canvas | tokens with checked contrast | open |

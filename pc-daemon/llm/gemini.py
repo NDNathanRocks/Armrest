@@ -1,4 +1,8 @@
-"""Gemini 2.5 Flash (free tier) provider over the REST API, with 429 backoff."""
+"""Gemini Flash-Lite (free tier) provider over the REST API, with 429 backoff.
+
+Flash-Lite is Google's model for high-volume classification, and it answers without thinking
+first, which is what a remote needs. gemini-2.5-flash was retired on 2026-12-01 in its favour.
+"""
 
 from __future__ import annotations
 
@@ -14,11 +18,22 @@ from llm.base import LLMError, LLMReply
 _BASE = "https://generativelanguage.googleapis.com/v1beta/models"
 
 
+DEFAULT_MODEL = "gemini-3.5-flash-lite"
+
+
+def _error_kind(resp: httpx.Response) -> str:
+    if resp.status_code == 400 and "API_KEY_INVALID" in resp.text:
+        return "bad_key"  # Google answers 400, not 401, for a key it does not know
+    return {429: "rate_limited", 401: "bad_key", 403: "bad_key", 404: "model_retired"}.get(
+        resp.status_code, "unavailable"
+    )
+
+
 class GeminiClient:
     def __init__(
         self,
         api_key: str,
-        model: str = "gemini-2.5-flash",
+        model: str = DEFAULT_MODEL,
         *,
         client: httpx.AsyncClient | None = None,
         max_attempts: int = 3,
@@ -34,7 +49,7 @@ class GeminiClient:
         body = {
             "systemInstruction": {"parts": [{"text": system}]},
             "contents": [{"role": "user", "parts": parts}],
-            "generationConfig": {"temperature": 0, "responseMimeType": "application/json"},
+            "generationConfig": {"responseMimeType": "application/json"},
         }
         headers = {"x-goog-api-key": self._api_key}
         url = f"{_BASE}/{self._model}:generateContent"
@@ -47,24 +62,24 @@ class GeminiClient:
                 kind = "timeout" if isinstance(exc, httpx.TimeoutException) else "unavailable"
             else:
                 if resp.status_code == 200:
-                    return self._parse(resp.json())
+                    return self._parse(resp)
                 last = f"HTTP {resp.status_code}"
-                kind = {429: "rate_limited", 401: "bad_key", 403: "bad_key"}.get(
-                    resp.status_code, "unavailable"
-                )
+                kind = _error_kind(resp)
                 if resp.status_code not in (429, 500, 502, 503, 504):
                     break
             await self._sleep(min(1.0 * 2**attempt, 8.0))
         raise LLMError(f"gemini request failed: {last}", kind)
 
-    def _parse(self, data: dict[str, Any]) -> LLMReply:
+    def _parse(self, resp: httpx.Response) -> LLMReply:
         try:
-            text = data["candidates"][0]["content"]["parts"][0]["text"]
-        except (KeyError, IndexError, TypeError) as exc:
+            data: dict[str, Any] = resp.json()
+            parts = data["candidates"][0]["content"]["parts"]
+            text = "".join(p["text"] for p in parts if "text" in p and not p.get("thought"))
+        except (ValueError, KeyError, IndexError, TypeError) as exc:
             raise LLMError("gemini returned no candidate text", "bad_reply") from exc
         usage = data.get("usageMetadata", {})
         return LLMReply(
-            text=str(text),
+            text=text,
             system="gemini",
             model=self._model,
             input_tokens=int(usage.get("promptTokenCount") or 0),
