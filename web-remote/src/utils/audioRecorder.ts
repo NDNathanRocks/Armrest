@@ -57,7 +57,18 @@ export function voiceSupported(): boolean {
   );
 }
 
+/** Loudness of one block of samples (-1..1) as 0..1: quiet speech already moves, shouting fills. */
+export function loudness(samples: Float32Array): number {
+  let sum = 0;
+  for (const s of samples) sum += s * s;
+  const rms = Math.sqrt(sum / Math.max(1, samples.length));
+  return Math.min(1, Math.sqrt(rms) * 1.9);
+}
+
 export class HoldRecorder {
+  private audio: AudioContext | null = null;
+  private meter: AnalyserNode | null = null;
+  private samples = new Float32Array(512);
   private recorder: MediaRecorder | null = null;
   private stream: MediaStream | null = null;
   private parts: Blob[] = [];
@@ -82,7 +93,15 @@ export class HoldRecorder {
     };
     this.startedAt = performance.now();
     this.recorder.start(250);
+    this.listen(this.stream);
     this.autoStop = setTimeout(() => this.onAutoStop?.(this.stop()), MAX_RECORDING_MS);
+  }
+
+  /** How loud the microphone is right now (0..1), or null when the browser cannot tell. */
+  level(): number | null {
+    if (!this.meter) return null;
+    this.meter.getFloatTimeDomainData(this.samples);
+    return loudness(this.samples);
   }
 
   /** Finish and return the chunks. Safe to call twice (the second call gets the same result). */
@@ -116,7 +135,22 @@ export class HoldRecorder {
     this.stopped.catch(() => undefined);
   }
 
+  /** Only for the meter: a phone without Web Audio still records. */
+  private listen(stream: MediaStream): void {
+    try {
+      this.audio = new AudioContext();
+      this.meter = this.audio.createAnalyser();
+      this.meter.fftSize = this.samples.length;
+      this.audio.createMediaStreamSource(stream).connect(this.meter);
+    } catch {
+      this.meter = null;
+    }
+  }
+
   private release(): void {
+    this.meter = null;
+    void this.audio?.close().catch(() => undefined);
+    this.audio = null;
     this.stream?.getTracks().forEach((t) => t.stop());
     this.stream = null;
   }

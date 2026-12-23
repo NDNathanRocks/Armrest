@@ -37,7 +37,7 @@ export function VolumeSlider({ level, muted, disabled, onLevel, onToggleMute }: 
   const icon: IconName = effective <= 0 ? "speakerMute" : effective < 50 ? "speakerLow" : "speakerHigh";
 
   return (
-    <section aria-label="Volume" className="glass flex items-center gap-3 rounded-[28px] p-2.5 pr-4">
+    <section aria-label="Volume" className="card-surface flex items-center gap-3 rounded-card p-2 pr-4">
       <button
         type="button"
         disabled={disabled}
@@ -46,7 +46,7 @@ export function VolumeSlider({ level, muted, disabled, onLevel, onToggleMute }: 
           onToggleMute();
         }}
         aria-label="Mute"
-        className="press flex h-11 w-11 flex-none items-center justify-center rounded-full bg-white/10 text-zinc-100 disabled:opacity-40"
+        className="press keycap h-12 w-12 flex-none"
       >
         <Icon name={icon} />
       </button>
@@ -74,12 +74,12 @@ export function VolumeSlider({ level, muted, disabled, onLevel, onToggleMute }: 
         className="relative h-11 flex-1 cursor-pointer"
       >
         {({ fraction, dragging }) => (
-          <div className={`absolute inset-x-0 top-1/2 -translate-y-1/2 overflow-hidden rounded-full bg-white/10 transition-[height] duration-150 ${dragging ? "h-6" : "h-3"}`}>
-            <div className="absolute inset-y-0 left-0 w-full origin-left rounded-full bg-gradient-to-r from-accent/80 to-accent" style={{ transform: `scaleX(${muted && !held ? 0 : fraction})`, transition: dragging ? "none" : "transform 180ms ease-out" }} />
+          <div className={`absolute inset-x-0 top-1/2 -translate-y-1/2 well overflow-hidden rounded-full transition-[height] duration-150 ${dragging ? "h-7" : "h-4"}`}>
+            <div className="absolute inset-y-0 left-0 w-full origin-left rounded-full bg-accent" style={{ transform: `scaleX(${muted && !held ? 0 : fraction})`, transition: dragging ? "none" : "transform 180ms ease-out" }} />
           </div>
         )}
       </Slider>
-      <output aria-live="off" className="w-12 flex-none text-right text-sm font-semibold tabular-nums text-zinc-200">
+      <output aria-live="off" className="w-12 flex-none text-right text-base font-semibold tabular-nums text-fg">
         {Math.round(effective)}%
       </output>
     </section>

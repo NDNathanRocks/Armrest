@@ -19,18 +19,18 @@ export function HomeScreenGuide({ paired, onDismiss }: { paired: boolean; onDism
     </>,
   ];
   return (
-    <aside className="glass rise rounded-3xl p-5" aria-labelledby="home-guide-title">
+    <aside className="card-surface rise rounded-card p-5" aria-labelledby="home-guide-title">
       <div className="flex items-start justify-between gap-3">
         <h2 id="home-guide-title" className="text-base font-semibold">
           Put {APP_NAME} on your home screen
         </h2>
         {onDismiss && (
-          <button type="button" onClick={onDismiss} aria-label="Hide these steps" className="press -m-2 min-h-11 min-w-11 text-zinc-400">
-            ✕
+          <button type="button" onClick={onDismiss} aria-label="Hide these steps" className="press -m-2 flex size-11 items-center justify-center rounded-key text-muted">
+            <Icon name="close" size={16} />
           </button>
         )}
       </div>
-      <p className="mt-1 text-sm text-zinc-400">
+      <p className="mt-1 text-sm text-muted">
         {paired
           ? "It opens full screen like an app. The home-screen app has its own storage, so it pairs once more by itself."
           : "It opens full screen like an app, and you won't need the TV's QR again."}
@@ -38,7 +38,7 @@ export function HomeScreenGuide({ paired, onDismiss }: { paired: boolean; onDism
       <ol className="mt-4 space-y-3 text-sm">
         {steps.map((step, i) => (
           <li key={i} className="flex gap-3">
-            <span aria-hidden className="grid size-7 shrink-0 place-items-center rounded-full bg-white/10 text-xs font-semibold">
+            <span aria-hidden className="grid size-7 shrink-0 place-items-center rounded-sm bg-key text-sm font-semibold shadow-key">
               {i + 1}
             </span>
             <span className="pt-0.5">{step}</span>

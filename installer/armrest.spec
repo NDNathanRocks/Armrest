@@ -52,6 +52,8 @@ defaults = os.path.join(SPECPATH, "defaults.env")
 if os.path.isfile(defaults):
     datas.append((defaults, "installer"))
 datas.append((BUILD_INFO, "installer"))
+# the window's typeface and tick marks (pc-daemon/look.py)
+datas.append((os.path.join(ROOT, "pc-daemon", "assets"), os.path.join("pc-daemon", "assets")))
 
 # The TV overlay only needs QtWidgets/QtGui/QtCore: leave the big optional Qt modules out.
 excludes = [

@@ -35,6 +35,7 @@ import { useSpeech } from "./hooks/useSpeech";
 import { useViewport } from "./hooks/useViewport";
 import { loadMicMode, saveMicMode, type MicMode } from "./hooks/useVoice";
 import { selectDevices } from "./state/roomReducer";
+import { arrowKeys } from "./utils/arrowKeys";
 import { resolveEndpoint } from "./utils/config";
 import { loadFavorites, saveFavorites, shareArgs, type CustomButton, type Fav, type Grid } from "./utils/favorites";
 import { tap } from "./utils/haptics";
@@ -301,7 +302,7 @@ export default function App() {
   // Slide the new tab in from the side it sits on.
   const tabIndex = TABS.findIndex((t) => t.id === tab);
   const [lastIndex, setLastIndex] = useState(tabIndex);
-  const from = tabIndex >= lastIndex ? "18px" : "-18px";
+  const from = tabIndex >= lastIndex ? "14px" : "-14px";
   const chooseTab = (next: Tab) => {
     setLastIndex(tabIndex);
     setTab(next);
@@ -338,22 +339,30 @@ export default function App() {
     !guest && !hasInput && abilities.kind === "extension" ? (
       <GetTheApp detail={`Move the pointer and type anywhere on the computer, or turn on "Typing and clicks" in the ${APP_NAME} extension on the TV for its browser tab.`} />
     ) : (
-      <p className="glass rounded-2xl p-4 text-sm text-zinc-400">
+      <p className="card-surface rounded-card p-4 text-sm text-muted">
         {guest
           ? "This phone is a guest: the touchpad and keyboard are for the TV owner's phones."
           : `The TV owner turned off the touchpad and keyboard in ${APP_NAME} on the ${abilities.kind === "extension" ? "TV" : "PC"}.`}
       </p>
     );
   const live = paired && view.connection !== "rejected";
+  // House lights (index.css .lamp): waiting low before pairing, off while the TV is out of reach,
+  // up when it answers, and low again while a film plays.
+  const nowPlaying = view.room.now_playing;
+  const lights = !live ? "low" : !connected ? "off" : nowPlaying?.is_playing ? "low" : "up";
   const typing = typeMode.on && live && inputAllowed;
   // Phone on its side: a laptop-like layout, touchpad on the left filling the height.
   const twoColumn = landscape && live && inputAllowed && tab !== "saved";
+  // From a tablet up, a view is two columns; on a phone they follow each other. In both, the first
+  // column is what the TV is doing and how to tell it something.
+  const columns = "grid grid-cols-1 gap-4 md:grid-cols-2 md:items-start md:gap-5";
+  const column = "flex min-w-0 flex-col gap-4 md:gap-5";
   const typeEntry = (
     <button
       type="button"
       disabled={!connected}
       onClick={enterTypeMode}
-      className="glass flex min-h-12 w-full items-center gap-3 rounded-2xl px-4 py-3 text-left text-base text-zinc-400 disabled:opacity-40"
+      className="press-soft card-surface flex min-h-14 w-full items-center gap-3 rounded-card px-4 py-3 text-left text-base text-fg-2 disabled:opacity-40"
     >
       <Icon name="keyboard" size={18} />
       Tap here to type on the TV
@@ -368,10 +377,11 @@ export default function App() {
       className={
         twoColumn
           ? "mx-auto grid w-full max-w-5xl flex-1 grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] gap-4 pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))]"
-          : "mx-auto flex w-full flex-1 max-w-md flex-col gap-4 px-4 pb-[calc(env(safe-area-inset-bottom)+1.5rem)] pt-[calc(env(safe-area-inset-top)+1rem)]"
+          : "mx-auto flex w-full max-w-md flex-1 flex-col gap-4 px-4 md:max-w-3xl md:gap-5 md:px-6 lg:max-w-5xl pb-[calc(env(safe-area-inset-bottom)+1.5rem)] pt-[calc(env(safe-area-inset-top)+1rem)]"
       }
       data-layout={twoColumn ? "landscape" : "portrait"}
     >
+      <div className="lamp" data-lights={lights} aria-hidden />
       {twoColumn && (
         <div className="sticky top-0 flex h-[var(--vvh,100dvh)] min-h-0 flex-col py-3" data-testid="pad-column">
           {pad("fill")}
@@ -380,10 +390,10 @@ export default function App() {
       {/* portrait: "contents", so everything below is laid out by <main> as before */}
       <div className={twoColumn ? "flex min-w-0 flex-col gap-4 pb-3 pt-3" : "contents"}>
       <header className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
-        <h1 className="whitespace-nowrap bg-gradient-to-r from-white to-accent bg-clip-text text-xl font-bold tracking-tight text-transparent">{APP_NAME}</h1>
+        <h1 className="whitespace-nowrap text-xl font-bold tracking-tight">{APP_NAME}</h1>
         <div className="flex items-center gap-2">
           {paired && tvs.length > 1 && (
-            <label className="glass-btn flex min-h-11 items-center rounded-full px-3 text-xs">
+            <label className="keycap flex min-h-11 items-center rounded-key px-3 text-xs">
               <span className="sr-only">TV</span>
               <select
                 value={self?.roomId ?? ""}
@@ -403,10 +413,10 @@ export default function App() {
               type="button"
               onClick={() => setSettingsOpen(true)}
               aria-label={lastIsError ? "Settings (the log has a problem)" : "Settings"}
-              className="press glass-btn relative min-h-11 min-w-11"
+              className="press keycap relative min-h-11 min-w-11"
             >
               <Icon name="gear" size={18} />
-              {lastIsError && <span aria-hidden className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-rose-500" />}
+              {lastIsError && <span aria-hidden className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-bad" />}
             </button>
           ) : (
             // no Settings before pairing: the log stays reachable for a pairing that fails
@@ -414,10 +424,10 @@ export default function App() {
               type="button"
               onClick={() => setLogOpen(true)}
               aria-label={lastIsError ? "Log (there was a problem)" : "Log"}
-              className="press glass-btn relative min-h-11 min-w-11 px-3 text-xs"
+              className="press keycap relative min-h-11 min-w-11 px-3 text-xs"
             >
               Log
-              {lastIsError && <span aria-hidden className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-rose-500" />}
+              {lastIsError && <span aria-hidden className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-bad" />}
             </button>
           )}
           <ConnectionBadge view={view} transport={endpoint.transport} />
@@ -454,7 +464,7 @@ export default function App() {
       )}
 
       {shared && (
-        <aside className="glass rise flex items-center gap-3 rounded-2xl p-3 text-sm" role="status" aria-label="Shared link">
+        <aside className="card-surface rise flex items-center gap-3 rounded-card p-3 text-sm" role="status" aria-label="Shared link">
           <Icon name="link" size={18} />
           <span className="min-w-0 flex-1 truncate">
             {paired ? "Opening on the TV: " : "Pair this phone to open "}
@@ -464,8 +474,8 @@ export default function App() {
       )}
 
       {switchingTo && (
-        <aside className="glass rise flex items-center gap-3 rounded-2xl p-3 text-sm" role="status" aria-label="Switching TV">
-          <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-accent" aria-hidden />
+        <aside className="card-surface rise flex items-center gap-3 rounded-card p-3 text-sm" role="status" aria-label="Switching TV">
+          <span className="h-2.5 w-2.5 breathe rounded-full bg-accent" aria-hidden />
           <span className="min-w-0 flex-1 truncate">Switching to {switchingTo}…</span>
         </aside>
       )}
@@ -473,7 +483,7 @@ export default function App() {
       {live && (
         <>
           {update && update !== dismissedUpdate && (
-            <aside className="glass rise flex items-center gap-3 rounded-2xl p-3 text-sm" aria-label="Update available">
+            <aside className="card-surface rise flex items-center gap-3 rounded-card p-3 text-sm" aria-label="Update available">
               <Icon name="download" size={18} />
               <span className="flex-1">
                 {APP_NAME} <b>{update}</b> is out.{" "}
@@ -481,8 +491,8 @@ export default function App() {
                   Get it
                 </a>
               </span>
-              <button type="button" aria-label="Dismiss update notice" onClick={() => setDismissedUpdate(update)} className="press min-h-11 min-w-11 text-zinc-400">
-                ✕
+              <button type="button" aria-label="Dismiss update notice" onClick={() => setDismissedUpdate(update)} className="press flex size-11 items-center justify-center rounded-key text-muted">
+                <Icon name="close" size={16} />
               </button>
             </aside>
           )}
@@ -490,7 +500,7 @@ export default function App() {
           {licence && (
             // only a 1.0.0+ PC sends `license`, so Buy never reaches a PC that cannot handle it
             <aside
-              className={`glass rise flex items-center gap-3 rounded-2xl p-3 text-sm ${licence.status === "expired" ? "ring-1 ring-rose-400/60" : ""}`}
+              className={`card-surface rise flex items-center gap-3 rounded-card p-3 pl-4 text-sm ${licence.status === "expired" ? "ring-2 ring-bad" : ""}`}
               aria-label="Licence"
               role={licence.status === "expired" ? "alert" : undefined}
             >
@@ -507,17 +517,17 @@ export default function App() {
                 type="button"
                 disabled={!connected}
                 onClick={() => actions.sendButton("buy")}
-                className="press min-h-11 rounded-full bg-accent px-4 font-semibold text-zinc-950"
+                className="press min-h-11 rounded-key bg-accent shadow-key px-4 font-semibold text-ink"
               >
                 Buy
               </button>
             </aside>
           )}
 
-          <nav role="tablist" aria-label="Views" className="glass relative grid grid-cols-3 rounded-full p-1">
+          <nav role="tablist" aria-label="Views" onKeyDown={arrowKeys} className="well relative grid grid-cols-3 rounded-bed p-1 md:mx-auto md:w-full md:max-w-md">
             <span
               aria-hidden
-              className="tab-pill absolute inset-y-1 left-1 w-[calc((100%-0.5rem)/3)] rounded-full bg-white/15 shadow-inner"
+              className="tab-pill absolute inset-y-1 left-1 w-[calc((100%-0.5rem)/3)] rounded-key bg-key shadow-key"
               style={{ transform: `translateX(${tabIndex * 100}%)` }}
             />
             {TABS.map((t) => (
@@ -527,17 +537,20 @@ export default function App() {
                 role="tab"
                 aria-label={t.aria}
                 aria-selected={tab === t.id}
+                aria-controls="view"
+                tabIndex={tab === t.id ? 0 : -1}
                 onClick={() => chooseTab(t.id)}
-                className={`relative min-h-11 rounded-full text-sm font-semibold transition-colors ${tab === t.id ? "text-white" : "text-muted"}`}
+                className={`relative min-h-11 rounded-key text-sm font-semibold transition-colors ${tab === t.id ? "text-fg" : "text-muted"}`}
               >
                 {t.label}
               </button>
             ))}
           </nav>
 
-          <div key={tab} className="view flex flex-col gap-4" style={{ "--from": from } as CSSProperties}>
+          <div key={tab} id="view" role="tabpanel" aria-label={TABS[tabIndex]?.aria} className={`view ${twoColumn ? "flex flex-col gap-4" : columns}`} style={{ "--from": from } as CSSProperties}>
             {tab === "remote" && (
               <>
+              <div className={column}>
                 {view.ask && (
                   <QuestionCard
                     ask={view.ask}
@@ -572,7 +585,7 @@ export default function App() {
                     onToggleMute={() => actions.sendButton("mute")}
                   />
                 ) : (
-                  <div className="glass rise grid grid-cols-3 gap-2 rounded-[28px] p-2" role="group" aria-label="Volume">
+                  <div className="card-surface rise grid grid-cols-3 gap-2 rounded-card p-2" role="group" aria-label="Volume">
                     {(
                       [
                         ["vol_down", "Volume down", "speakerLow"],
@@ -580,29 +593,37 @@ export default function App() {
                         ["vol_up", "Volume up", "speakerHigh"],
                       ] as const
                     ).map(([action, label, icon]) => (
-                      <button key={action} type="button" disabled={!connected} aria-label={label} onClick={() => actions.sendButton(action)} className="press glass-btn min-h-12">
+                      <button key={action} type="button" disabled={!connected} aria-label={label} onClick={() => actions.sendButton(action)} className="press keycap min-h-12">
                         <Icon name={icon} />
                       </button>
                     ))}
                   </div>
                 )}
-                {/* the touchpad sits with the player (landscape: it is already the left column) */}
-                {inputAllowed && !twoColumn && pad("full")}
-                <Favorites rows slots={favorites} connected={connected} keysAllowed={inputAllowed} abilities={abilities} onSend={sendFavorite} onChange={changeGrid("remote")} {...gallery} />
                 {/* while typing, the Type mode field is the only text field (one keyboard target) */}
                 {!typing && <CommandBar disabled={!connected} voice={voice} micMode={micMode} onSend={sendTyped} />}
                 {!view.room.now_playing && <Suggestions disabled={!connected} recents={recents} onSend={sendCommand} />}
                 <TimerList timers={view.room.timers} />
+              </div>
+              <div className={`${column} md:row-span-2 md:h-full`}>
+                {/* landscape on a phone: the touchpad is already the left half of the screen */}
+                {inputAllowed && !twoColumn && pad("full")}
+              </div>
+              <div className={column}>
+                <Favorites rows slots={favorites} connected={connected} keysAllowed={inputAllowed} abilities={abilities} onSend={sendFavorite} onChange={changeGrid("remote")} {...gallery} />
+              </div>
+              <div className="md:col-span-2">
                 <FriendsBar
                   devices={selectDevices(view)}
                   selfId={self?.deviceId ?? null}
                   onInvite={canInvite ? () => setInviteOpen(true) : undefined}
                 />
+              </div>
               </>
             )}
 
             {tab === "saved" && (
               <>
+              <div className={column}>
                 {abilities.has("tab_list") ? (
                   <TabList
                     tabs={view.room.tabs}
@@ -616,7 +637,7 @@ export default function App() {
                     // an older PC can't list its tabs: step through them instead
                     <div className="grid grid-cols-3 gap-2" role="group" aria-label="Tabs on the TV">
                       {([["prev_tab", "Tab left", "tabLeft"], ["new_tab", "New tab", "plus"], ["next_tab", "Tab right", "tabRight"]] as const).map(([action, label, icon]) => (
-                        <button key={action} type="button" disabled={!connected} onClick={() => actions.sendButton(action)} className="press glass-btn min-h-12 gap-2 text-sm font-medium">
+                        <button key={action} type="button" disabled={!connected} onClick={() => actions.sendButton(action)} className="press keycap min-h-12 gap-2 text-sm font-medium">
                           <Icon name={icon} size={18} />
                           {label}
                         </button>
@@ -625,14 +646,17 @@ export default function App() {
                   )
                 )}
                 {view.room.tab && <WatchOnPhone tab={view.room.tab} playing={view.room.now_playing} />}
+              </div>
+              <div className={column}>
                 {canShare && <OpenLink disabled={!connected} onOpen={openLink} />}
                 {hasApps && <AppsRow disabled={!connected} onOpen={sendCommand} />}
                 <BookmarkList items={view.room.bookmarks} disabled={!connected} onCommand={sendCommand} />
+              </div>
               </>
             )}
 
             {tab === "keys" && (
-              <>
+              <div className={`${column} md:col-span-2`}>
                 {inputAllowed ? typeEntry : inputOff}
                 {/* your own buttons: the same choices as the Remote tab's, kept separately */}
                 {(() => {
@@ -652,7 +676,7 @@ export default function App() {
                   );
                   return inputAllowed ? <KeyPad disabled={!connected} onKey={actions.sendKey} mine={mine} /> : mine;
                 })()}
-              </>
+              </div>
             )}
           </div>
         </>
@@ -723,6 +747,7 @@ export default function App() {
           invite={view.invite}
           blocked={view.inviteBlocked}
           deviceCount={selectDevices(view).length}
+          devices={selectDevices(view)}
           guestsByDefault={abilities.has("remove_guests")}
           onRequest={actions.requestInvite}
           onClose={closeInvite}

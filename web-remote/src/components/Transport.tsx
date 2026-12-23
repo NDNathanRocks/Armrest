@@ -7,44 +7,39 @@ interface Props {
   onPress: (action: QuickAction) => void;
 }
 
-interface Side {
-  action: QuickAction;
-  label: string;
-  icon: IconName;
-  size: string;
-}
-
-const LEFT: readonly Side[] = [
-  { action: "seek_back_10", label: "Back 10s", icon: "back10", size: "h-12 w-12" },
-  { action: "prev", label: "Previous", icon: "prev", size: "h-[52px] w-[52px]" },
-];
-const RIGHT: readonly Side[] = [
-  { action: "next", label: "Next", icon: "next", size: "h-[52px] w-[52px]" },
-  { action: "seek_fwd_10", label: "Forward 10s", icon: "fwd10", size: "h-12 w-12" },
+const KEYS: readonly { action: QuickAction; label: string; icon: IconName; size?: number }[] = [
+  { action: "seek_back_10", label: "Back 10s", icon: "back10" },
+  { action: "prev", label: "Previous", icon: "prev" },
+  { action: "play_pause", label: "Play / Pause", icon: "play", size: 32 },
+  { action: "next", label: "Next", icon: "next" },
+  { action: "seek_fwd_10", label: "Forward 10s", icon: "fwd10" },
 ];
 
-/** Skip back, previous, play/pause (the big one), next, skip forward. */
+/** One row of moulded keys, like the middle of a real remote: play is the wide, lit one. */
 export function Transport({ playing, disabled, onPress }: Props) {
-  const side = (b: Side) => (
-    <button key={b.action} type="button" disabled={disabled} onClick={() => onPress(b.action)} aria-label={b.label} className={`press glass-btn ${b.size}`}>
-      <Icon name={b.icon} size={22} />
-    </button>
-  );
   return (
-    <div className="rise flex items-center justify-between px-1" role="group" aria-label="Transport">
-      {LEFT.map(side)}
-      <button
-        type="button"
-        disabled={disabled}
-        onClick={() => onPress("play_pause")}
-        aria-label="Play / Pause"
-        className="press play-glow flex h-[72px] w-[72px] items-center justify-center rounded-full bg-gradient-to-b from-white to-zinc-300 text-ink disabled:opacity-40"
-      >
-        <span key={playing ? "pause" : "play"} className="pop flex">
-          <Icon name={playing ? "pause" : "play"} size={30} />
-        </span>
-      </button>
-      {RIGHT.map(side)}
+    <div className="grid grid-cols-[1fr_1fr_1.7fr_1fr_1fr] gap-2" role="group" aria-label="Transport">
+      {KEYS.map((k) => {
+        const main = k.action === "play_pause";
+        return (
+          <button
+            key={k.action}
+            type="button"
+            disabled={disabled}
+            onClick={() => onPress(k.action)}
+            aria-label={k.label}
+            className={`press keycap h-16 ${main ? "keycap-lit rounded-card" : "first:rounded-l-card last:rounded-r-card"}`}
+          >
+            {main ? (
+              <span key={playing ? "pause" : "play"} className="pop flex">
+                <Icon name={playing ? "pause" : "play"} size={k.size} />
+              </span>
+            ) : (
+              <Icon name={k.icon} size={24} />
+            )}
+          </button>
+        );
+      })}
     </div>
   );
 }

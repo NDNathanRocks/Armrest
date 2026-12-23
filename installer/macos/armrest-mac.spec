@@ -36,6 +36,8 @@ if os.path.isdir(web_dist):
     datas.append((web_dist, os.path.join("web-remote", "dist")))
 datas.append((os.path.join(ROOT, "installer", "defaults.env"), "installer"))
 datas.append((BUILD_INFO, "installer"))
+# the window's typeface and tick marks (pc-daemon/look.py)
+datas.append((os.path.join(ROOT, "pc-daemon", "assets"), os.path.join("pc-daemon", "assets")))
 
 with open(os.path.join(SPECPATH, "Info.plist.in"), "rb") as f:
     info_plist = plistlib.load(f)

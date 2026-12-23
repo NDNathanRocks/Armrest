@@ -165,6 +165,8 @@ describe("FriendsBar", () => {
   it("initials", () => {
     expect(initials("Ann Lee")).toBe("AL");
     expect(initials("bob")).toBe("B");
+    const family = "\u{1F468}\u200D\u{1F469}\u200D\u{1F467}";
+    expect(initials(`${family} Home`)).toBe(`${family}H`); // one emoji, not half of its first code pair
     expect(initials("  ")).toBe("?");
   });
 });

@@ -23,7 +23,9 @@ from PySide6.QtWidgets import (
 
 from brand import APP_NAME, GEMINI_KEY_URL, TAGLINE
 from control import settings_file
-from control.qt_common import STYLE, ControlBackend, app_icon, app_icon_pixmap, qr_pixmap, spawn
+from control.qt_common import STYLE, ControlBackend, app_icon, qr_pixmap, spawn
+from design import GOOD
+from look import load_fonts
 
 
 def _text(text: str, muted: bool = False) -> QLabel:
@@ -43,17 +45,36 @@ def _browser() -> str:
     return "Microsoft Edge"
 
 
+def _page(title: str, subtitle: str) -> tuple[QWizardPage, QVBoxLayout]:
+    """A page with a large title, a line under it, and the layout to fill."""
+    page = QWizardPage()
+    page.setTitle(title)
+    layout = QVBoxLayout(page)
+    layout.setContentsMargins(12, 0, 12, 0)  # in line with the title
+    layout.setSpacing(12)
+    layout.addWidget(_text(subtitle, muted=True))
+    layout.addSpacing(6)
+    return page, layout
+
+
 class WelcomeWizard(QWizard):
     def __init__(self, backend: ControlBackend, on_finished: Callable[[], None]) -> None:
         super().__init__()
         self.backend = backend
         self._on_finished = on_finished
         self.setWindowTitle(f"Welcome to {APP_NAME}")
-        self.setStyleSheet(STYLE)
         self.setWindowIcon(app_icon())
         self.setWizardStyle(QWizard.WizardStyle.ModernStyle)
-        self.setPixmap(QWizard.WizardPixmap.LogoPixmap, app_icon_pixmap(44))
-        self.setWizardStyle(QWizard.WizardStyle.ModernStyle)
+        for which, text in (
+            (QWizard.WizardButton.BackButton, "Back"),
+            (QWizard.WizardButton.NextButton, "Next"),
+            (QWizard.WizardButton.CancelButton, "Set up later"),
+        ):
+            self.setButtonText(which, text)
+        for which in (QWizard.WizardButton.NextButton, QWizard.WizardButton.FinishButton):
+            self.button(which).setProperty("lead", True)  # Qt keeps its own object names
+        load_fonts()
+        self.setStyleSheet(STYLE)
         self.setOption(QWizard.WizardOption.NoBackButtonOnStartPage)
         self.resize(720, 540)
         self._paired_at_start = len(backend.devices())
@@ -72,10 +93,7 @@ class WelcomeWizard(QWizard):
     # ------------------------------------------------------------------ pages
 
     def _welcome(self) -> QWizardPage:
-        page = QWizardPage()
-        page.setTitle(f"Welcome to {APP_NAME}")
-        page.setSubTitle(TAGLINE)
-        layout = QVBoxLayout(page)
+        page, layout = _page(f"Welcome to {APP_NAME}", TAGLINE)
         layout.addWidget(
             _text(
                 f"{APP_NAME} turns any phone into a remote for this PC: voice, buttons, a touchpad "
@@ -103,10 +121,10 @@ class WelcomeWizard(QWizard):
         from macos import login_item
         from macos.permissions import accessibility_trusted
 
-        page = QWizardPage()
-        page.setTitle("Let your phone use this Mac")
-        page.setSubTitle("macOS asks once. You can change it later in System Settings.")
-        layout = QVBoxLayout(page)
+        page, layout = _page(
+            "Let your phone use this Mac",
+            "macOS asks once. You can change it later in System Settings.",
+        )
         layout.addWidget(
             _text(
                 f"To move the pointer, type and press keys from your phone, {APP_NAME} needs the "
@@ -153,10 +171,10 @@ class WelcomeWizard(QWizard):
         return page
 
     def _streaming(self) -> QWizardPage:
-        page = QWizardPage()
-        page.setTitle("Sign in to your streaming sites")
-        page.setSubTitle(f"{APP_NAME} plays things in its own {_browser()} window on the TV.")
-        layout = QVBoxLayout(page)
+        page, layout = _page(
+            "Sign in to your streaming sites",
+            f"{APP_NAME} plays things in its own {_browser()} window on the TV.",
+        )
         layout.addWidget(
             _text(
                 "Open the TV browser and sign in to the sites you watch (YouTube, Netflix, "
@@ -186,10 +204,9 @@ class WelcomeWizard(QWizard):
         return page
 
     def _brain(self) -> QWizardPage:
-        page = QWizardPage()
-        page.setTitle("Understanding what you say")
-        page.setSubTitle("Buttons always work. Free-form commands need an AI.")
-        layout = QVBoxLayout(page)
+        page, layout = _page(
+            "Understanding what you say", "Buttons always work. Free-form commands need an AI."
+        )
         self.brain_group = QButtonGroup(page)
         self.brain_note = _text("", muted=True)
         self.use_gemini = QRadioButton("Use a free Gemini key (fast, works on any PC)")
@@ -229,10 +246,9 @@ class WelcomeWizard(QWizard):
         return page
 
     def _privacy(self) -> QWizardPage:
-        page = QWizardPage()
-        page.setTitle("Your privacy")
-        page.setSubTitle("Both are optional and can be changed later in Settings.")
-        layout = QVBoxLayout(page)
+        page, layout = _page(
+            "Your privacy", "Both are optional and can be changed later in Settings."
+        )
         values = settings_file.current(self.backend.config_path)
         self.crash_reports = QCheckBox(
             "Send anonymous crash reports (only the error, never names or what you watch)"
@@ -247,10 +263,13 @@ class WelcomeWizard(QWizard):
         return page
 
     def _pair(self) -> QWizardPage:
-        page = QWizardPage()
-        page.setTitle("Pair your phone")
-        page.setSubTitle("Scan the code with your phone's camera and open the link.")
-        layout = QHBoxLayout(page)
+        page, outer = _page(
+            "Pair your phone", "Scan the code with your phone's camera and open the link."
+        )
+        layout = QHBoxLayout()
+        layout.setSpacing(24)
+        outer.addLayout(layout)
+        outer.addStretch(1)
         self.qr = QLabel()
         self.qr.setFixedSize(240, 240)
         url = self.backend.pairing_url()
@@ -278,6 +297,7 @@ class WelcomeWizard(QWizard):
         devices = self.backend.devices()
         if len(devices) > self._paired_at_start:
             self.pair_note.setText(f"Paired with {devices[-1].name or 'your phone'}. All set!")
+            self.pair_note.setStyleSheet(f"color: {GOOD}; font-size: 14pt; font-weight: 600;")
             return True
         return False
 

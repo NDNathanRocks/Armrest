@@ -14,8 +14,8 @@ export function Qr({ text, label }: { text: string; label: string }) {
     return d;
   }, [qr]);
   return (
-    <svg viewBox={`0 0 ${qr.size} ${qr.size}`} className="h-full w-full rounded-2xl bg-white" role="img" aria-label={label} shapeRendering="crispEdges">
-      <path d={path} fill="#0b0c10" />
+    <svg viewBox={`0 0 ${qr.size} ${qr.size}`} className="h-full w-full rounded-card bg-[#fff]" role="img" aria-label={label} shapeRendering="crispEdges">
+      <path d={path} fill="#14211c" />
     </svg>
   );
 }

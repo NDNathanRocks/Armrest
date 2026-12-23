@@ -19,19 +19,19 @@ export function QuestionCard({ ask, disabled, listening, onAnswer, onDismiss }: 
   }, [ask.id, ask.expiresAt, onDismiss]);
 
   return (
-    <section aria-label="Question" className="space-y-3 rounded-3xl bg-surface p-4 ring-1 ring-accent/40">
+    <section aria-label="Question" className="space-y-3 card-surface rise rounded-card p-4 ring-2 ring-accent">
       <div className="flex items-start justify-between gap-3">
-        <p className="text-[15px] font-medium text-zinc-100">{ask.question}</p>
+        <p className="text-lg font-semibold text-fg">{ask.question}</p>
         <button
           type="button"
           onClick={onDismiss}
           aria-label="Dismiss question"
-          className="min-h-11 min-w-11 flex-none rounded-full text-sm text-muted active:bg-surface-2"
+          className="min-h-11 min-w-11 flex-none rounded-key text-sm text-muted active:bg-key-2"
         >
           ✕
         </button>
       </div>
-      {listening && <p className="text-xs text-rose-300">Listening for your answer…</p>}
+      {listening && <p className="text-xs text-bad">Listening for your answer…</p>}
       {ask.choices.length > 0 && (
         <ul className="flex flex-wrap gap-2">
           {ask.choices.map((choice) => (
@@ -40,7 +40,7 @@ export function QuestionCard({ ask, disabled, listening, onAnswer, onDismiss }: 
                 type="button"
                 disabled={disabled}
                 onClick={() => onAnswer(choice)}
-                className="min-h-11 rounded-full bg-surface-2 px-4 text-[13px] text-zinc-100 ring-1 ring-line active:brightness-90 disabled:opacity-40"
+                className="press keycap min-h-11 rounded-key px-4 text-sm text-fg disabled:opacity-40"
               >
                 {choice}
               </button>

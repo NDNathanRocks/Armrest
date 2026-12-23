@@ -29,6 +29,7 @@ export interface Speech {
   supported: boolean;
   active: boolean;
   elapsedMs: number;
+  level?(): number | null;
   /** "keyboard" engine: the mic was tapped; the next dictated words are sent automatically. */
   armed: boolean;
   toggle(): void;

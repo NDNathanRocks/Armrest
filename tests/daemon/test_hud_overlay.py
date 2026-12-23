@@ -104,7 +104,7 @@ def test_toasts_and_status_are_painted(qapp: QApplication) -> None:
     assert blank.pixelColor(960, 70).alpha() == 0
     clock[0] += 3.9  # in its last moments it fades away
     assert render(overlay).pixelColor(int(card.right() - 10), int(card.center().y())).alpha() < 200
-    status_pill = shown.pixelColor(60, 37)
+    status_pill = shown.pixelColor(60, 78)
     assert status_pill.alpha() > 150  # the small dark status pill, top-left
 
 
@@ -203,8 +203,8 @@ def test_the_status_pill_fades_away_when_nothing_happens_and_returns_on_activity
     clock = [1000.0]
     vm = HudViewModel(cloud_url=lambda: URL, lan_url=lambda: None, clock=lambda: clock[0])
     overlay = TvOverlay(vm)
-    assert render(overlay).pixelColor(60, 37).alpha() > 150  # shown at first
+    assert render(overlay).pixelColor(60, 78).alpha() > 150  # shown at first
     clock[0] += 60  # a quiet minute: the movie is not covered by a badge
-    assert render(overlay).pixelColor(60, 37).alpha() == 0
+    assert render(overlay).pixelColor(60, 78).alpha() == 0
     vm.touch()
-    assert render(overlay).pixelColor(60, 37).alpha() > 150
+    assert render(overlay).pixelColor(60, 78).alpha() > 150

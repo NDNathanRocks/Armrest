@@ -125,14 +125,14 @@ export function TypeBox({ onKey, onText, disabled, title, hidden, inputRef }: Pr
       className={
         hidden
           ? "absolute left-0 top-0 h-px w-px resize-none overflow-hidden border-0 p-0 text-base opacity-0"
-          : "glass min-h-12 w-full resize-none rounded-2xl px-4 py-3 text-base text-zinc-100 outline-none placeholder:text-zinc-500 focus:ring-2 focus:ring-accent disabled:opacity-40"
+          : "card-surface min-h-12 w-full resize-none rounded-card px-4 py-3 text-base text-fg outline-none placeholder:text-muted focus:ring-2 focus:ring-accent disabled:opacity-40"
       }
     />
   );
   if (!title) return box;
   return (
     <section aria-label={title} className="space-y-2.5">
-      <h2 className="px-1 text-xs font-semibold uppercase tracking-widest text-muted">{title}</h2>
+      <h2 className="px-1 heading">{title}</h2>
       {box}
     </section>
   );

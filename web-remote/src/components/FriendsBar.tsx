@@ -1,10 +1,17 @@
 import type { DevicePresence } from "../protocol";
 import { Icon } from "./Icon";
 
+/** The first thing a reader sees as one letter: an emoji family is one, not half of a code pair. */
+function firstLetter(word: string): string {
+  if (typeof Intl.Segmenter !== "function") return Array.from(word)[0] ?? "";
+  for (const { segment } of new Intl.Segmenter().segment(word)) return segment;
+  return "";
+}
+
 export function initials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
-  const first = parts[0]?.[0] ?? "?";
-  const second = parts.length > 1 ? (parts[parts.length - 1]?.[0] ?? "") : "";
+  const first = firstLetter(parts[0] ?? "?");
+  const second = parts.length > 1 ? firstLetter(parts[parts.length - 1] ?? "") : "";
   return (first + second).toUpperCase();
 }
 
@@ -23,14 +30,14 @@ export function FriendsBar({
   return (
     <section aria-label="Connected friends" className="space-y-2">
       <div className="flex items-center justify-between gap-2">
-        <h2 className="text-xs font-semibold uppercase tracking-wide text-zinc-500">
+        <h2 className="heading">
           Connected · {online.length}
         </h2>
         {onInvite && (
           <button
             type="button"
             onClick={onInvite}
-            className="press glass-btn min-h-11 gap-1.5 px-4 text-sm font-semibold"
+            className="press keycap min-h-11 gap-1.5 px-4 text-sm font-semibold"
           >
             <Icon name="plus" size={16} />
             Invite a friend
@@ -41,17 +48,17 @@ export function FriendsBar({
         {devices.map((d) => (
           <li
             key={d.device_id}
-            className={`flex items-center gap-2 rounded-full py-1 pl-1 pr-3 text-sm ring-1 ${
-              d.online ? "bg-zinc-900 text-zinc-100 ring-zinc-700" : "bg-zinc-950 text-zinc-500 ring-zinc-900"
+            className={`flex max-w-full items-center gap-2 rounded-full py-1 pl-1 pr-3 text-sm ring-1 ${
+              d.online ? "bg-surface text-fg ring-line" : "bg-surface text-muted ring-line"
             }`}
           >
-            <span className="relative flex h-7 w-7 items-center justify-center rounded-full bg-zinc-700 text-xs font-semibold" aria-hidden>
+            <span className="relative flex h-7 w-7 flex-none items-center justify-center rounded-full bg-key-2 text-xs font-semibold" aria-hidden>
               {initials(d.name)}
-              <span className={`absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full ring-2 ring-zinc-900 ${d.online ? "bg-emerald-400" : "bg-zinc-600"}`} />
+              <span className={`absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full ring-2 ring-line ${d.online ? "bg-good" : "bg-muted"}`} />
             </span>
-            <span>
+            <span className="min-w-0 truncate" title={d.name}>
               {d.name}
-              {d.device_id === selfId && <span className="ml-1 text-xs text-zinc-500">(you)</span>}
+              {d.device_id === selfId && <span className="ml-1 text-xs text-muted">(you)</span>}
             </span>
             <span className="sr-only">{d.online ? "online" : "offline"}</span>
           </li>

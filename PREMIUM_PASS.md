@@ -36,12 +36,12 @@ Severity: P0 broken or unsafe, P1 core flow wrong, P2 noticeable defect, P3 poli
 | B4 | P2 | control/qt_common.py `spawn` | A failed action says nothing: "Deleting..." or "Checking this PC..." stays for ever | report failures to the page | fixed |
 | B5 | P2 | autostart.py | Switch shows on when Task Manager has the startup entry disabled | read and clear StartupApproved | fixed |
 | A1 | P2 | control/window.py | Icon-only buttons have no accessible name; buttons show no keyboard focus | names, focus style | fixed |
-| U1 | P2 | hud/tv_overlay.py | Status text is 16 px at 1080p and progress has no backing: unreadable from the sofa and on bright pictures | larger, one backed pill | open |
-| U2 | P2 | control/qt_common.py | Dark strips behind sliders, square mute button, ringed cover art, checkbox without a tick | style fixes | open |
-| U3 | P2 | web-remote | At 768 and 1440 px the remote is one narrow column under empty space | wide layout | open |
-| U4 | P2 | web-remote | Say-or-type bar, a core flow, sits below the touchpad and favourites | dock it in reach | open |
-| U5 | P2 | all surfaces | Indigo glass look is generic and does not match the blue app icon; tokens are copied by hand in 3 places | one token source, own identity | open |
-| U6 | P3 | web-remote InviteSheet | "10 min 00 s" reads oddly | wording | open |
+| U1 | P2 | hud/tv_overlay.py | Status text is 16 px at 1080p and progress has no backing: unreadable from the sofa and on bright pictures | larger, one backed pill | fixed |
+| U2 | P2 | control/qt_common.py | Dark strips behind sliders, square mute button, ringed cover art, checkbox without a tick | style fixes | fixed |
+| U3 | P2 | web-remote | At 768 and 1440 px the remote is one narrow column under empty space | wide layout | fixed |
+| U4 | P2 | web-remote | Say-or-type bar, a core flow, sits below the touchpad and favourites | dock it in reach | fixed |
+| U5 | P2 | all surfaces | Indigo glass look is generic and does not match the blue app icon; tokens are copied by hand in 3 places | one token source, own identity | fixed |
+| U6 | P3 | web-remote InviteSheet | "10 min 00 s" reads oddly | wording | fixed |
 | E1 | P2 | watchdog.py `build_edge_command` | With another window covering Edge 159, `/json/list` keeps its old order after a tab switch, so the next command drives the old tab. With Edge on top the order is right | `--disable-features=CalculateNativeWinOcclusion`; A/B checked in a real covered window | fixed |
 | T1 | P2 | tests/integration/conftest.py | Machine-wide Edge extensions and Edge's "now syncing" tab stole the foreground from the page under test | `--disable-extensions --disable-sync` in the test browser | fixed |
 | T2 | P2 | tests/edge_support.py `kill_tree` | Edge relaunches itself, so killing the first process leaves the test browser running (14 found after this session's runs) | ask the browser itself to close (`close_browser`) | fixed |
@@ -57,7 +57,7 @@ Severity: P0 broken or unsafe, P1 core flow wrong, P2 noticeable defect, P3 poli
 | W2 | P3 | web-remote roomConnection.ts | Unpair or TV switch during `storage.save` can bring back the old pairing | generation check | fixed |
 | M1 | P3 | local_api.py, main.py, ui_state.py, edge_cdp `_judge` | UI_PAGES lacks Remote and Activity; speech always "ready"; non-atomic save; popup task not retained | small fixes | fixed |
 | M2 | P3 | tray | Unhandled tray errors | logged, task kept | fixed |
-| M3 | P3 | web-remote font | "Inter" named but not loaded | settle with the token work (U5) | open |
+| M3 | P3 | web-remote font | "Inter" named but not loaded | settle with the token work (U5) | fixed |
 | M4 | P2 | control/window.py Settings | Scrolling the page over a list or number box silently changed that setting | wheel goes to the page | fixed |
 | X1 | P2 | extension timers | A worker wake-up could run or wipe sleep timers before the saved list was read; late timers still paused the TV; "notify" timers said nothing | `background/timers.ts` | fixed |
 | X2 | P2 | extension input.ts | Two quick touchpad messages attached the debugger twice and could arrive out of order; a phone lost mid-drag left the button down | serialised queue, 20 s release | fixed |
@@ -68,12 +68,25 @@ Severity: P0 broken or unsafe, P1 core flow wrong, P2 noticeable defect, P3 poli
 | P1 | P2 | local_api.py | The LAN server handed its full API description to anyone at `/openapi.json` | turned off | fixed |
 | P2 | P3 | web-remote build tools | 4 moderate advisories in glob and minimatch, build time only | `overrides` for workbox-build | fixed |
 | P3 | P3 | pillow 13.0.0 | GHSA-rr9w-vmjp-9cg9 (moderate): crash in ImageMath. No fixed release exists. Armrest never calls ImageMath | wait for a release | accepted |
-| H1 | P2 | web-remote dialogs | Invite, Settings and the favourites picker do not keep keyboard focus inside or return it | shared Sheet with focus trap | open |
-| H2 | P2 | web-remote | Targets under 44 px: favourite delete and share badges (28), switches (32), key pages (40), cancel (32) | enlarge hit areas | open |
-| H3 | P2 | web-remote | zinc-500 and zinc-600 text is below 4.5:1 on the canvas | tokens with checked contrast | open |
-| H4 | P3 | web-remote | `window.confirm` in Settings; `ring-dashed` is not a class; mic hold has no keyboard action; toasts close only by tap; activity lacks some fail reasons | with the UI pass | open |
+| H1 | P2 | web-remote dialogs | Invite, Settings and the favourites picker do not keep keyboard focus inside or return it | shared Sheet with focus trap | fixed |
+| H2 | P2 | web-remote | Targets under 44 px: favourite delete and share badges (28), switches (32), key pages (40), cancel (32) | enlarge hit areas | fixed |
+| H3 | P2 | web-remote | zinc-500 and zinc-600 text is below 4.5:1 on the canvas | tokens with checked contrast | fixed |
+| H4 | P3 | web-remote | `window.confirm` in Settings; `ring-dashed` is not a class; mic hold has no keyboard action; toasts close only by tap; activity lacks some fail reasons | with the UI pass | fixed |
+| U7 | P2 | control/wizard.py | Setup wizard: small header, no main button, "Cancel" although it saves | large titles, lit Next, "Set up later" | fixed |
+| U8 | P2 | web-remote App.tsx | A long title without spaces made the whole phone page scroll sideways (572 px at 390) | `grid-cols-1`; `tests/e2e/test_worst_case.py` | fixed |
+| U9 | P3 | web-remote FriendsBar | A name starting with an emoji showed a broken character as its initial; very long names ran off | grapheme split, truncate | fixed |
+| V1 | P3 | web-remote CommandBar | The "listening" bars were a fixed animation, the same with a dead microphone | bars follow the real level (`VoiceMeter`) | fixed |
+| A3 | P3 | web-remote tabs and choices | Arrow keys did nothing in the tab bar and radio groups | `utils/arrowKeys.ts` | fixed |
 
 ## Decisions
+- **Design direction, "lamplight":** the app is used on a sofa in a dim room, so the remote is a dark green room with one warm lamp. The lamp's
+  yellow marks the one thing to press (play, send, the live tab) and nothing else; keys look like keys. Typeface: Familjen Grotesk
+  (OFL, shipped with the app). When the TV connects, the lamp turns up: the signature moment. One source, `shared/design/tokens.json`, exported by
+  `scripts/export_tokens.py` to the phone, the extension, the PC window, the TV overlay and the legal pages; it refuses unreadable colour pairs.
+- `window.confirm` became an in-page question; Settings, Invite, Activity and the favourites picker share one Sheet (focus kept inside,
+  Escape, drag down to close).
+- Tests changed because behaviour did: overlay sample points (the status card moved in from the TV's edge), the installer data list (now also the typeface and
+  marks, with a check on file kinds), the phone's order of controls and in-page questions.
 - The pending tray and notification work was committed first, on its own (bdc262a), so it stays reviewable.
 - **Held back on purpose** (official docs checked 2026-12-23): sentry-sdk 3 (its defaults collect more about the user), TypeScript 7
   (typescript-eslint supports below 6.1), PyAV 19 (breaks faster-whisper 1.2 voice decoding), @types/node 26 (we run Node 24). `npm outdated`

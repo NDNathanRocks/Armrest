@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import type { PointerAction } from "../protocol";
+import { arrowKeys } from "../utils/arrowKeys";
 import { TouchpadGesture, type PointerEmit } from "../utils/gestures";
 import { tap } from "../utils/haptics";
 import { Icon } from "./Icon";
@@ -69,6 +70,7 @@ export function TouchPad({ onPointer, disabled, variant = "full", keepFocus, onT
   const gesture = useRef<TouchpadGesture | null>(null);
   const emit = useRef(onPointer);
   const pad = useRef<HTMLDivElement | null>(null);
+  const glowSpot = useRef<HTMLElement | null>(null);
   const [speed, setSpeed] = useState<PadSpeed>(loadPadSpeed);
   // the how-to line goes once the cursor has moved: they know how it works now
   const [hinted, setHinted] = useState(hintDone);
@@ -108,48 +110,48 @@ export function TouchPad({ onPointer, disabled, variant = "full", keepFocus, onT
     tap(8);
     onPointer({ action });
   };
-  const button = "press glass-btn min-h-11 flex-1 gap-1.5 !rounded-2xl text-[13px] font-medium";
+  const button = "press keycap min-h-11 flex-1 gap-1.5 rounded-key text-sm font-medium";
   const strip = variant === "strip";
   const fill = variant === "fill";
-  const padSize = strip ? "" : fill ? "min-h-40 flex-1" : "h-[min(16rem,36vh)] min-h-48";
+  const padSize = strip ? "" : fill ? "min-h-40 flex-1" : "h-[min(16rem,36vh)] min-h-48 md:h-auto md:max-h-[min(40rem,64vh)] md:min-h-80 md:flex-1";
   // the soft glow under the finger: set on the element directly, so moving never re-renders
   const glow = (e: { clientX: number; clientY: number }, on?: boolean) => {
     const el = pad.current;
     if (!el) return;
     const box = el.getBoundingClientRect();
-    el.style.setProperty("--x", `${e.clientX - box.left}px`);
-    el.style.setProperty("--y", `${e.clientY - box.top}px`);
+    if (glowSpot.current) glowSpot.current.style.transform = `translate(${e.clientX - box.left}px, ${e.clientY - box.top}px)`;
     if (on !== undefined) el.dataset.touching = on ? "1" : "";
   };
 
   return (
-    <section aria-label="Touchpad" className={fill ? "flex h-full min-h-0 flex-col gap-2.5" : strip ? "" : "space-y-2.5"}>
+    <section aria-label="Touchpad" className={fill ? "flex h-full min-h-0 flex-col gap-2.5" : strip ? "" : "space-y-2.5 md:flex md:h-full md:flex-col md:gap-2.5 md:space-y-0"}>
       {!strip && (
       <div className="flex flex-wrap items-center justify-end gap-2 px-1">
-        <h2 className="mr-auto text-xs font-semibold uppercase tracking-widest text-muted">Touchpad</h2>
+        <h2 className="mr-auto heading">Touchpad</h2>
         {onType && (
           <button
             type="button"
             disabled={disabled}
             onClick={onType}
             aria-label="Type with the keyboard"
-            className="press glass-btn ml-auto min-h-11 min-w-11"
+            className="press keycap ml-auto min-h-11 min-w-11"
           >
             <Icon name="keyboard" size={18} />
           </button>
         )}
-        <div role="radiogroup" aria-label="Cursor speed" className="glass flex rounded-full p-0.5 text-[11px]">
+        <div role="radiogroup" aria-label="Cursor speed" onKeyDown={arrowKeys} className="well flex rounded-bed p-1 text-sm">
           {(Object.keys(PAD_SPEEDS) as PadSpeed[]).map((s) => (
             <button
               key={s}
               type="button"
               role="radio"
               aria-checked={speed === s}
+              tabIndex={speed === s ? 0 : -1}
               onClick={() => {
                 setSpeed(s);
                 savePadSpeed(s);
               }}
-              className={`min-h-11 min-w-11 rounded-full px-2.5 font-semibold capitalize transition-colors ${speed === s ? "bg-white/15 text-white" : "text-muted"}`}
+              className={`min-h-11 min-w-11 rounded-key px-2.5 font-semibold capitalize transition-colors ${speed === s ? "bg-key text-fg shadow-key" : "text-muted"}`}
             >
               {s}
             </button>
@@ -162,7 +164,7 @@ export function TouchPad({ onPointer, disabled, variant = "full", keepFocus, onT
         role="application"
         aria-label="Touchpad area: drag to move the cursor, tap to click, two fingers to scroll"
         data-testid="touchpad"
-        className={`glass pad-surface relative touch-none select-none overflow-hidden rounded-[28px] ${padSize} ${disabled ? "opacity-40" : ""}`}
+        className={`pad-surface relative touch-none select-none overflow-hidden shadow-key rounded-card ${padSize} ${disabled ? "opacity-40" : ""}`}
         style={strip ? { height: "calc(var(--vvh, 100vh) * 0.35)" } : undefined}
         onPointerDown={(e) => {
           if (keepFocus) {
@@ -189,13 +191,14 @@ export function TouchPad({ onPointer, disabled, variant = "full", keepFocus, onT
         }}
         onContextMenu={(e) => e.preventDefault()}
       >
+        <i ref={glowSpot} className="pad-glow" aria-hidden />
         {!hinted && (
-          <p className="pointer-events-none absolute inset-0 flex items-center justify-center px-6 text-center text-xs leading-relaxed text-zinc-400">
+          <p className="pointer-events-none absolute inset-0 flex items-center justify-center px-6 text-center text-sm leading-relaxed text-fg-2">
             Drag to move · tap to click · two fingers to scroll or right-click · hold then drag to select
           </p>
         )}
         {linkNote && (
-          <p className="pointer-events-none absolute inset-x-0 bottom-2 px-4 text-center text-[11px] text-amber-200/90" role="status">
+          <p className="pointer-events-none absolute inset-x-0 bottom-2 px-4 text-center text-xs text-warn" role="status">
             {linkNote}
           </p>
         )}

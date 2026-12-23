@@ -9,103 +9,127 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from PySide6.QtCore import QRectF, Qt
-from PySide6.QtGui import QColor, QIcon, QImage, QPainter, QPen, QPixmap
+from PySide6.QtGui import QBrush, QColor, QIcon, QImage, QPainter, QPixmap
 
 from activity import Entry
 from contracts import DevicePresence, RoomState
 from control.health import Row
+from design import (
+    ACCENT,
+    ACCENT_DOWN,
+    ACCENT_UP,
+    BAD,
+    CANVAS,
+    FG,
+    FG_2,
+    GOOD,
+    INK,
+    KEY,
+    KEY_2,
+    LINE,
+    MUTED,
+    RADIUS_CARD,
+    RADIUS_KEY,
+    RADIUS_SM,
+    SURFACE,
+    WARN,
+    WELL,
+)
 from hud.qr import qr_matrix
 from licensing import Licence
+from look import FAMILIES, asset
 
 log = logging.getLogger(__name__)
 
-# The phone app's look (web-remote/src/index.css): night canvas, glassy cards, indigo accent.
-BG, NAV, PANEL, LINE, TEXT, MUTED = (
-    "#0b0c10",
-    "#101117",
-    "rgba(255, 255, 255, 0.055)",
-    "rgba(255, 255, 255, 0.09)",
-    "#ecedf3",
-    "#9aa0ae",
-)
-BUTTON, BUTTON_HOVER = "rgba(255, 255, 255, 0.08)", "rgba(255, 255, 255, 0.14)"
-ACCENT, ACCENT_INK, GOOD, WARN, BAD = "#8b9bff", "#0e0f13", "#34d399", "#fbbf24", "#fb7185"
 TONE_COLORS = {"good": GOOD, "warn": WARN, "bad": BAD}
-# The app tile's colours (scripts/make_icons.py)
-TILE_BG, TILE_BODY, TILE_ACCENT, TILE_DOTS = "#0b0d12", "#1e2430", "#0ea5e9", "#e8eaf0"
+# In a style sheet a file is named by an address: forward slashes, whatever the system
+_TICK = asset("tick.png").as_posix()
+_TICK_OFF = asset("tick-off.png").as_posix()
+_FAMILIES = ", ".join(f"'{name}'" for name in FAMILIES)
 
 STYLE = f"""
-QWidget {{ background: {BG}; color: {TEXT}; font-family: 'Segoe UI Variable Text', 'Segoe UI',
-    '-apple-system', 'Helvetica Neue'; font-size: 10.5pt; }}
-QLabel, QCheckBox, QRadioButton, QWidget#plain, QWidget#row {{ background: transparent; }}
-QWidget#side {{ background: {NAV}; border-right: 1px solid {LINE}; }}
+QWidget {{ background: {CANVAS}; color: {FG}; font-family: {_FAMILIES}; font-size: 11pt; }}
+QLabel, QCheckBox, QRadioButton, QSlider, QWidget#plain, QWidget#row {{
+    background: transparent; }}
+QWidget#side {{ background: {WELL}; }}
+QWidget#side QLabel {{ background: transparent; }}
 QListWidget#nav {{ background: transparent; border: none; padding: 4px 10px; outline: 0; }}
-QListWidget#nav::item {{ padding: 9px 12px; border-radius: 10px; margin: 1px 0; color: {MUTED}; }}
-QListWidget#nav::item:hover {{ background: rgba(255, 255, 255, 0.05); color: {TEXT}; }}
-QListWidget#nav::item:selected {{ background: rgba(139, 155, 255, 0.16); color: {TEXT}; }}
-QLabel#brand {{ font-size: 13pt; font-weight: 600; }}
-QLabel#title {{ font-family: 'Segoe UI Variable Display', 'Segoe UI'; font-size: 19pt;
-    font-weight: 600; }}
+QListWidget#nav::item {{ padding: 10px 12px; border-radius: {RADIUS_KEY}px; margin: 1px 0;
+    color: {MUTED}; border: 2px solid transparent; }}
+QListWidget#nav::item:hover {{ background: {SURFACE}; color: {FG}; }}
+QListWidget#nav::item:selected {{ background: {KEY}; color: {FG}; }}
+QListWidget#nav::item:selected:focus {{ border: 2px solid {ACCENT}; }}
+QLabel#brand {{ font-size: 14pt; font-weight: 700; }}
+QLabel#title {{ font-size: 21pt; font-weight: 700; }}
 QLabel#muted, QLabel[muted="true"] {{ color: {MUTED}; }}
-QLabel#section {{ color: {MUTED}; font-size: 8.5pt; font-weight: 600; letter-spacing: 1px;
-                  margin-top: 14px; }}
-QLabel#np-title {{ font-size: 15pt; font-weight: 600; }}
-QLabel#time {{ color: {MUTED}; font-size: 9pt; }}
-QFrame#card {{ background: {PANEL}; border: 1px solid {LINE}; border-radius: 16px; }}
-QFrame#warn {{ background: rgba(251, 191, 36, 0.10); border: 1px solid rgba(251, 191, 36, 0.35);
-    border-radius: 14px; }}
-QPushButton {{ background: {BUTTON}; border: 1px solid {LINE}; border-radius: 10px;
-    padding: 8px 16px; }}
-QPushButton:hover {{ background: {BUTTON_HOVER}; }}
-QPushButton:pressed {{ background: rgba(139, 155, 255, 0.22); }}
-QPushButton:disabled {{ color: {MUTED}; background: rgba(255, 255, 255, 0.03); }}
-QPushButton#primary {{ background: {ACCENT}; color: {ACCENT_INK}; font-weight: 600;
-    border: none; }}
-QPushButton#primary:hover {{ background: #a3b0ff; }}
-QPushButton#danger {{ background: transparent; color: {BAD};
-    border: 1px solid rgba(251, 113, 133, 0.6); }}
-QPushButton#danger:hover {{ background: rgba(251, 113, 133, 0.12); }}
-QPushButton:focus {{ border: 2px solid {TEXT}; }}
-QPushButton#primary:focus, QPushButton#play:focus {{ border: 2px solid {TEXT}; }}
-QCheckBox:focus, QRadioButton:focus {{ color: #ffffff; text-decoration: underline; }}
-QCheckBox::indicator:focus, QRadioButton::indicator:focus {{ border-color: {TEXT}; }}
-QListWidget#nav::item:selected:focus {{ border: 1px solid {ACCENT}; }}
-QSlider:focus {{ border: 1px solid {ACCENT}; border-radius: 6px; }}
-QPushButton#round {{ border-radius: 22px; min-width: 44px; max-width: 44px; min-height: 44px;
-    max-height: 44px; padding: 0; font-size: 13pt; }}
-QPushButton#play {{ background: {ACCENT}; color: {ACCENT_INK}; border: none; border-radius: 28px;
-    min-width: 56px; max-width: 56px; min-height: 56px; max-height: 56px; padding: 0;
-    font-size: 16pt; }}
-QPushButton#play:hover {{ background: #a3b0ff; }}
-QPushButton#chip {{ border-radius: 16px; padding: 6px 14px; }}
-QLineEdit, QComboBox, QDoubleSpinBox {{ background: rgba(255, 255, 255, 0.05);
-    border: 1px solid {LINE}; border-radius: 10px; padding: 7px 10px;
-    selection-background-color: {ACCENT}; selection-color: {ACCENT_INK}; }}
-QLineEdit:focus, QComboBox:focus, QDoubleSpinBox:focus {{ border-color: {ACCENT}; }}
-QComboBox QAbstractItemView {{ background: {NAV}; border: 1px solid {LINE};
-    selection-background-color: rgba(139, 155, 255, 0.25); }}
-QCheckBox, QRadioButton {{ spacing: 10px; }}
-QCheckBox::indicator, QRadioButton::indicator {{ width: 16px; height: 16px;
-    border: 2px solid {MUTED}; background: transparent; }}
-QCheckBox::indicator {{ border-radius: 5px; }}
-QRadioButton::indicator {{ border-radius: 10px; }}
-QCheckBox::indicator:checked, QRadioButton::indicator:checked {{ background: {ACCENT};
+QLabel#section {{ color: {FG_2}; font-weight: 600; margin-top: 14px; }}
+QLabel#np-title {{ font-size: 16pt; font-weight: 600; }}
+QLabel#time {{ color: {MUTED}; font-size: 10pt; }}
+QFrame#card {{ background: {SURFACE}; border: none; border-radius: {RADIUS_CARD}px; }}
+QFrame#warn {{ background: {SURFACE}; border: 2px solid {WARN};
+    border-radius: {RADIUS_CARD}px; }}
+QPushButton {{ background: {KEY}; border: 2px solid {KEY}; border-top-color: {KEY_2};
+    border-radius: {RADIUS_KEY}px; padding: 8px 16px; font-weight: 600; }}
+QPushButton:hover {{ background: {KEY_2}; border-color: {KEY_2}; }}
+QPushButton:pressed {{ background: {WELL}; border-color: {WELL}; }}
+QPushButton:disabled {{ color: {MUTED}; background: {SURFACE}; border-color: {LINE}; }}
+QPushButton#primary, QPushButton[lead="true"], QPushButton#play {{
+    background: {ACCENT}; color: {INK};
     border-color: {ACCENT}; }}
-QSlider::groove:horizontal {{ height: 4px; background: rgba(255, 255, 255, 0.12);
-    border-radius: 2px; }}
-QSlider::sub-page:horizontal {{ background: {ACCENT}; border-radius: 2px; }}
-QSlider::handle:horizontal {{ background: #ffffff; width: 14px; height: 14px; margin: -5px 0;
-    border-radius: 7px; }}
+QPushButton#primary:hover, QPushButton[lead="true"]:hover, QPushButton#play:hover {{
+    background: {ACCENT_UP};
+    border-color: {ACCENT_UP}; }}
+QPushButton#primary:pressed, QPushButton[lead="true"]:pressed,
+QPushButton#play:pressed {{ background: {ACCENT_DOWN};
+    border-color: {ACCENT_DOWN}; }}
+QPushButton#primary:disabled {{ color: {MUTED}; background: {SURFACE}; border-color: {LINE}; }}
+QPushButton#danger {{ color: {BAD}; }}
+QPushButton:focus {{ border: 2px solid {ACCENT}; }}
+QPushButton#primary:focus, QPushButton[lead="true"]:focus, QPushButton#play:focus {{
+    border: 2px solid {FG}; }}
+QPushButton#key {{ min-width: 48px; max-width: 48px; min-height: 44px; max-height: 44px;
+    padding: 0; }}
+QPushButton#play {{ min-width: 92px; max-width: 92px; min-height: 44px; max-height: 44px;
+    padding: 0; }}
+QPushButton#chip {{ padding: 7px 14px; }}
+QLineEdit, QComboBox, QDoubleSpinBox {{ background: {WELL}; border: 2px solid {WELL};
+    border-radius: {RADIUS_KEY}px; padding: 8px 12px;
+    selection-background-color: {ACCENT}; selection-color: {INK}; }}
+QLineEdit:focus, QComboBox:focus, QDoubleSpinBox:focus {{ border-color: {ACCENT}; }}
+QComboBox QAbstractItemView {{ background: {KEY}; border: 1px solid {LINE};
+    selection-background-color: {KEY_2}; selection-color: {FG}; }}
+QCheckBox, QRadioButton {{ spacing: 10px; }}
+QCheckBox::indicator, QRadioButton::indicator {{ width: 18px; height: 18px;
+    border: 2px solid {MUTED}; background: {WELL}; }}
+QCheckBox::indicator {{ border-radius: 6px; }}
+QRadioButton::indicator {{ border-radius: 11px; }}
+QCheckBox::indicator:checked {{ background: {ACCENT}; border-color: {ACCENT};
+    image: url("{_TICK}"); }}
+QCheckBox::indicator:checked:disabled {{ background: {KEY}; border-color: {MUTED};
+    image: url("{_TICK_OFF}"); }}
+QRadioButton::indicator:checked {{ border-color: {ACCENT};
+    background: qradialgradient(cx: 0.5, cy: 0.5, radius: 0.5, fx: 0.5, fy: 0.5,
+        stop: 0 {ACCENT}, stop: 0.55 {ACCENT}, stop: 0.6 {WELL}, stop: 1 {WELL}); }}
+QCheckBox:focus, QRadioButton:focus {{ text-decoration: underline; }}
+QCheckBox::indicator:focus, QRadioButton::indicator:focus {{ border-color: {FG}; }}
+QSlider {{ min-height: 26px; border: 2px solid transparent; border-radius: 13px; }}
+QSlider:focus {{ border-color: {ACCENT}; }}
+QSlider::groove:horizontal {{ height: 8px; background: {WELL}; border-radius: 4px; }}
+QSlider::sub-page:horizontal {{ background: {ACCENT}; border-radius: 4px; }}
+QSlider::handle:horizontal {{ background: {FG}; width: 18px; height: 18px; margin: -5px 0;
+    border-radius: 9px; }}
 QSlider::handle:horizontal:disabled {{ background: {MUTED}; }}
-QSlider::sub-page:horizontal:disabled {{ background: rgba(255, 255, 255, 0.2); }}
-QScrollBar:vertical {{ background: transparent; width: 10px; }}
-QScrollBar::handle:vertical {{ background: rgba(255, 255, 255, 0.14); border-radius: 5px;
-    min-height: 30px; }}
+QSlider::sub-page:horizontal:disabled {{ background: {KEY_2}; }}
+QScrollBar:vertical {{ background: transparent; width: 12px; margin: 2px; }}
+QScrollBar::handle:vertical {{ background: {KEY_2}; border-radius: 4px; min-height: 30px; }}
+QScrollBar::handle:vertical:hover {{ background: {MUTED}; }}
 QScrollBar::add-line, QScrollBar::sub-line {{ height: 0; }}
 QScrollBar::add-page, QScrollBar::sub-page {{ background: transparent; }}
 QScrollArea {{ border: none; }}
-QToolTip {{ background: {NAV}; color: {TEXT}; border: 1px solid {LINE}; padding: 6px; }}
-QWizard, QWizardPage {{ background: {BG}; }}
+QToolTip {{ background: {KEY}; color: {FG}; border: 1px solid {LINE}; padding: 6px; }}
+QFrame#item {{ background: {SURFACE}; border: none; border-radius: {RADIUS_KEY}px; }}
+QWizard, QWizardPage {{ background: {CANVAS}; }}
+QWizard > QWidget > QLabel {{ font-size: 21pt; font-weight: 700; }}
 """
 
 
@@ -184,32 +208,25 @@ def spawn[T](
 
 
 def app_icon_pixmap(size: int = 64) -> QPixmap:
-    """The Armrest tile (the phone app's icon, scripts/make_icons.py): a remote with a lit dot."""
+    """The Armrest tile, as scripts/make_icons.py draws it: a lamp-lit remote on a dark room."""
     pix = QPixmap(size, size)
     pix.fill(Qt.GlobalColor.transparent)
     p = QPainter(pix)
     p.setRenderHint(QPainter.RenderHint.Antialiasing)
     p.setPen(Qt.PenStyle.NoPen)
-    p.setBrush(QColor(TILE_BG))
+    p.setBrush(QColor(CANVAS))
     p.drawRoundedRect(QRectF(0, 0, size, size), size * 0.225, size * 0.225)
     h = size * 0.74
-    w = h * 0.56
-    x0, y0 = (size - w) / 2, (size - h) / 2
-    pen = QPen(QColor(TILE_ACCENT))
-    pen.setWidthF(max(1.5, size / 40))
-    p.setPen(pen)
-    p.setBrush(QColor(TILE_BODY))
-    p.drawRoundedRect(QRectF(x0, y0, w, h), w * 0.28, w * 0.28)
-    p.setPen(Qt.PenStyle.NoPen)
-    p.setBrush(QColor(TILE_ACCENT))
-    cx = size / 2
-    p.drawEllipse(QRectF(cx - w * 0.2, y0 + h * 0.12, w * 0.4, w * 0.4))
-    p.setBrush(QColor(TILE_DOTS))
-    r = w * 0.08
-    for row in range(3):
-        for col in range(2):
-            bx = cx + (col - 0.5) * w * 0.42
-            by = y0 + h * (0.5 + row * 0.15)
+    w = h * 0.54
+    cx, y0 = size / 2, (size - h) / 2
+    p.setBrush(QColor(ACCENT))
+    p.drawRoundedRect(QRectF(cx - w / 2, y0, w, h), w * 0.3, w * 0.3)
+    p.setBrush(QColor(INK))
+    r = w * 0.24
+    p.drawEllipse(QRectF(cx - r, y0 + h * 0.27 - r, 2 * r, 2 * r))
+    r = w * 0.1
+    for by in (y0 + h * 0.62, y0 + h * 0.8):
+        for bx in (cx - w * 0.2, cx + w * 0.2):
             p.drawEllipse(QRectF(bx - r, by - r, 2 * r, 2 * r))
     p.end()
     return pix
@@ -223,6 +240,7 @@ def app_icon() -> QIcon:
 
 
 def qr_pixmap(text: str, size: int = 220) -> QPixmap:
+    """The code on its own white card; the corners round off only the quiet zone."""
     matrix = qr_matrix(text)
     n = len(matrix)
     img = QImage(n, n, QImage.Format.Format_RGB32)
@@ -230,6 +248,15 @@ def qr_pixmap(text: str, size: int = 220) -> QPixmap:
     for y, row in enumerate(matrix):
         for x, cell in enumerate(row):
             img.setPixel(x, y, dark if cell else light)
-    return QPixmap.fromImage(img).scaled(
+    code = img.scaled(
         size, size, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.FastTransformation
     )
+    pix = QPixmap(size, size)
+    pix.fill(Qt.GlobalColor.transparent)
+    p = QPainter(pix)
+    p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(QBrush(code))
+    p.drawRoundedRect(QRectF(0, 0, size, size), RADIUS_SM, RADIUS_SM)
+    p.end()
+    return pix

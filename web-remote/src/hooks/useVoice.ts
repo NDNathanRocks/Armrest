@@ -51,6 +51,8 @@ export interface Voice {
   supported: boolean;
   active: boolean;
   elapsedMs: number;
+  /** How loud the microphone is right now (0..1); null when the browser cannot tell. */
+  level(): number | null;
   /** Tap mode: start, or send if already recording. */
   toggle(): void;
   /** Throw the recording away without sending it. */
@@ -145,7 +147,9 @@ export function useVoice({ mode, disabled, onRecording, onProblem }: Options): V
     if (recorder.current) stop();
   }, [stop]);
 
-  return { supported, active, elapsedMs, toggle, cancel, holdStart, holdEnd };
+  const level = useCallback(() => recorder.current?.level() ?? null, []);
+
+  return { supported, active, elapsedMs, level, toggle, cancel, holdStart, holdEnd };
 }
 
 export function formatElapsed(ms: number): string {

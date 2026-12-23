@@ -337,7 +337,7 @@ describe("the app", () => {
     localStorage.setItem("cj.tab", "touchpad");
     const { sock } = await connected();
     const hint = screen.getByText(/Drag to move/);
-    expect(hint.className).toContain("text-zinc-400");
+    expect(hint.className).toContain("text-fg-2");
     const pad = screen.getByTestId("touchpad");
     fireEvent.pointerDown(pad, { pointerId: 1, clientX: 10, clientY: 10 });
     fireEvent.pointerMove(pad, { pointerId: 1, clientX: 60, clientY: 40 });

@@ -44,6 +44,7 @@ jobs:
         run: |
           python scripts/export_fastpath_cases.py --check
           python scripts/export_site_scripts.py --check
+          python scripts/export_tokens.py --check
       - name: Pytest (daemon + infra, no real hardware or network)
         env:
           QT_QPA_PLATFORM: offscreen

@@ -33,10 +33,10 @@ SolidCompression=yes
 WizardStyle=modern dynamic windows11 hidebevels
 WizardSizePercent=120
 ; the phone's page colours (web-remote/src/index.css --page-bg, light and dark)
-WizardBackColor=#f3f4f8
-WizardBackColorDynamicDark=#101116
-WizardSmallImageBackColor=#f3f4f8
-WizardSmallImageBackColorDynamicDark=#101116
+WizardBackColor=#e9eee6
+WizardBackColorDynamicDark=#0e1815
+WizardSmallImageBackColor=#e9eee6
+WizardSmallImageBackColorDynamicDark=#0e1815
 WizardImageFile=brand\wizard-202.png,brand\wizard-336.png,brand\wizard-430.png
 WizardImageFileDynamicDark=brand\wizard-202.png,brand\wizard-336.png,brand\wizard-430.png
 WizardSmallImageFile=brand\small-58.png,brand\small-97.png,brand\small-124.png

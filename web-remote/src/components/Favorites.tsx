@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { createPortal } from "react-dom";
 import type { Abilities } from "../utils/capabilities";
 import type { Modifier } from "../protocol";
 import type { SharedButton } from "../contracts.gen";
@@ -35,7 +34,7 @@ import {
   type Fav,
 } from "../utils/favorites";
 import { tap } from "../utils/haptics";
-import { useScrollLock } from "../hooks/useScrollLock";
+import { Sheet } from "./Sheet";
 import { Icon } from "./Icon";
 
 interface Props {
@@ -225,7 +224,7 @@ export function Favorites({
   return (
     <section aria-label={title} className="space-y-2.5">
       <div className={`flex items-center px-1 ${quietTitle ? "-mt-1 justify-end" : "justify-between"}`}>
-        <h2 className={quietTitle ? "sr-only" : "text-xs font-semibold uppercase tracking-widest text-muted"}>{title}</h2>
+        <h2 className={quietTitle ? "sr-only" : "heading"}>{title}</h2>
         <button
           type="button"
           onClick={() => {
@@ -234,7 +233,7 @@ export function Favorites({
             endDrag();
           }}
           aria-pressed={editing}
-          className="press flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-full px-3 text-xs font-semibold text-accent"
+          className="press flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-key px-3 text-xs font-semibold text-accent"
         >
           <Icon name={editing ? "check" : "pencil"} size={14} />
           {editing ? "Done" : "Edit"}
@@ -246,7 +245,8 @@ export function Favorites({
       <div ref={grid} className={GRID_COLS}>
         {slots.map((_, i) => {
           const fav = findFav(slots[i] ?? null, custom);
-          const tile = "glass-btn press relative flex aspect-square flex-col items-center justify-center gap-1 rounded-[18px] px-0.5 text-center text-[10.5px] font-medium leading-tight";
+          const shape = "press relative flex aspect-square flex-col gap-1 rounded-bed px-0.5 text-center text-xs font-medium leading-tight";
+          const tile = `keycap ${shape}`;
           if (!fav) {
             return (
               <button
@@ -260,7 +260,7 @@ export function Favorites({
                   setPicking(i);
                 }}
                 aria-label={`Add a favourite to slot ${i + 1}`}
-                className={`${tile} !bg-transparent !shadow-none !text-zinc-500 !border-dashed !border-white/15 ${editing ? "" : "opacity-50"} ${drag?.over === i ? "scale-90 !border-accent !text-accent !opacity-100 transition-[scale]" : ""}`}
+                className={`${shape} keyhole ${drag?.over === i ? "scale-90 border-accent text-accent transition-[scale]" : ""}`}
               >
                 <Icon name="plus" size={18} />
               </button>
@@ -305,7 +305,7 @@ export function Favorites({
                 // animations hold `transform`, so they stop while the button follows the finger
                 ...(lifted ? { animation: "none", transform: `translate(${drag.dx}px, ${drag.dy}px) scale(1.08)`, zIndex: 20 } : {}),
               }}
-              className={`${tile} rise ${editing && !picked ? "jiggle" : ""} ${picked ? "scale-110 !shadow-xl transition-[scale]" : ""} ${lifted ? "!shadow-xl" : ""} ${drag?.over === i ? "scale-90 !ring-2 !ring-accent transition-[scale]" : ""}`}
+              className={`${tile} rise ${editing && !picked ? "jiggle" : ""} ${picked ? "scale-110 shadow-float transition-[scale]" : ""} ${lifted ? "shadow-float" : ""} ${drag?.over === i ? "scale-90 ring-2 ring-accent transition-[scale]" : ""}`}
             >
               {fav.icon ? <Icon name={fav.icon} size={20} /> : <span className="text-sm font-bold">{fav.label}</span>}
               {fav.icon && <span className="line-clamp-2 px-0.5">{fav.label}</span>}
@@ -321,7 +321,7 @@ export function Favorites({
               setPicking(slots.length);
             }}
             aria-label="Add a button"
-            className="glass-btn press relative flex aspect-square flex-col items-center justify-center gap-1 rounded-[18px] !border-dashed !border-accent/50 !bg-transparent !shadow-none px-0.5 text-center text-[10.5px] font-medium leading-tight !text-accent"
+            className="keyhole press relative aspect-square flex-col gap-1 rounded-bed px-0.5 text-center text-xs font-medium leading-tight text-accent"
           >
             <Icon name="plus" size={18} />
             Add
@@ -335,7 +335,7 @@ export function Favorites({
             type="button"
             disabled={slots.length >= ROW * MAX_ROWS}
             onClick={() => onChange(addRow(slots))}
-            className="press glass-btn min-h-11 flex-1 gap-1.5 !rounded-2xl text-sm font-medium !text-accent"
+            className="press keycap min-h-11 flex-1 gap-1.5 rounded-key text-sm font-medium text-accent"
           >
             <Icon name="plus" size={16} /> Add a row
           </button>
@@ -343,7 +343,7 @@ export function Favorites({
             <button
               type="button"
               onClick={() => onChange(removeRow(slots))}
-              className="press glass-btn min-h-11 flex-1 gap-1.5 !rounded-2xl text-sm font-medium !text-muted"
+              className="press keycap min-h-11 flex-1 gap-1.5 rounded-key text-sm font-medium text-muted"
             >
               <Icon name="trash" size={16} /> Remove last row
             </button>
@@ -425,15 +425,7 @@ function Picker({
   onMove?: (step: -1 | 1) => void;
   canMove?: { earlier: boolean; later: boolean };
 }) {
-  useScrollLock();
   const [creating, setCreating] = useState(false);
-  const closeRef = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    closeRef.current?.focus();
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
 
   const choice = (fav: Fav, extra?: ReactNode) => {
     const inUse = used.includes(fav.id);
@@ -444,43 +436,39 @@ function Picker({
           onClick={() => onPick(fav.id)}
           aria-label={fav.label}
           aria-current={fav.id === current || undefined}
-          className={`glass-btn press flex min-h-[4.5rem] w-full flex-col items-center justify-center gap-1 rounded-2xl px-1 text-center text-[11px] leading-tight ${fav.id === current ? "!ring-2 !ring-accent" : ""} ${inUse && fav.id !== current ? "opacity-50" : ""}`}
+          className={`keycap press flex min-h-[4.5rem] w-full flex-col items-center justify-center gap-1 rounded-bed px-1 text-center text-xs leading-tight ${fav.id === current ? "ring-2 ring-accent" : ""} `}
         >
           {fav.icon ? <Icon name={fav.icon} size={20} /> : <span className="text-sm font-bold">{fav.label}</span>}
           {fav.icon && <span className="line-clamp-2">{fav.label}</span>}
+          {inUse && fav.id !== current && <span className="absolute left-2 top-2 size-1.5 rounded-full bg-accent" aria-hidden />}
         </button>
         {extra}
       </div>
     );
   };
 
-  // On the page itself, not inside the grid: an animated ancestor (the tab panel, the Keys
-  // drawer) would otherwise become the "screen" the fixed sheet is placed in, and the sheet
-  // would move with the page and hang off its bottom.
-  return createPortal(
-    <div role="dialog" aria-modal="true" aria-label="Choose a favourite" className="fade fixed inset-0 z-50 flex flex-col justify-end bg-black/60">
-      <button type="button" aria-label="Close" tabIndex={-1} className="flex-1 cursor-default touch-none" onClick={onClose} />
-      <div className="sheet mx-auto max-h-[90%] w-full max-w-md overflow-y-auto overscroll-contain rounded-t-[32px] bg-canvas px-4 pb-[calc(env(safe-area-inset-bottom)+1.25rem)] ring-1 ring-white/10">
-        {/* pinned: Close / Back stay in reach however far the list scrolls */}
-        <header className="sticky top-0 z-10 -mx-4 mb-3 flex items-center gap-2 bg-canvas px-4 pb-2 pt-3">
-          <div className="absolute left-1/2 top-2 h-1 w-10 -translate-x-1/2 rounded-full bg-white/20" aria-hidden />
-          <h2 className="mt-2 flex-1 text-lg font-semibold">{creating ? "New button" : "Choose a button"}</h2>
-          {current && !creating && (
-            <button type="button" onClick={() => onPick(null)} className="press flex min-h-11 items-center gap-1.5 rounded-full px-3 text-sm text-rose-300">
-              <Icon name="trash" size={16} /> Remove
-            </button>
-          )}
-          <button ref={closeRef} type="button" onClick={creating ? () => setCreating(false) : onClose} className="press min-h-11 rounded-full px-3 text-sm text-zinc-300">
-            {creating ? "Back" : "Close"}
+  return (
+    <Sheet
+      label="Choose a favourite"
+      title={creating ? "New button" : "Choose a button"}
+      onClose={onClose}
+      close={creating ? { label: "Back", onClick: () => setCreating(false) } : { label: "Close" }}
+      actions={
+        current &&
+        !creating && (
+          <button type="button" onClick={() => onPick(null)} className="press flex min-h-11 items-center gap-1.5 rounded-key px-3 text-sm font-medium text-bad">
+            <Icon name="trash" size={16} /> Remove
           </button>
-        </header>
+        )
+      }
+    >
         {onMove && !creating && (
           <div className="mb-4 grid grid-cols-2 gap-2" role="group" aria-label="Move this button">
             <button
               type="button"
               disabled={!canMove?.earlier}
               onClick={() => onMove(-1)}
-              className="press glass-btn min-h-11 gap-1.5 !rounded-2xl text-sm font-medium disabled:opacity-40"
+              className="press keycap min-h-11 gap-1.5 rounded-key text-sm font-medium disabled:opacity-40"
             >
               <Icon name="back" size={16} /> Move earlier
             </button>
@@ -488,7 +476,7 @@ function Picker({
               type="button"
               disabled={!canMove?.later}
               onClick={() => onMove(1)}
-              className="press glass-btn min-h-11 gap-1.5 !rounded-2xl text-sm font-medium disabled:opacity-40"
+              className="press keycap min-h-11 gap-1.5 rounded-key text-sm font-medium disabled:opacity-40"
             >
               Move later <Icon name="forward" size={16} />
             </button>
@@ -505,21 +493,21 @@ function Picker({
                   {shared.length > 0 && <Gallery shared={shared} custom={custom} current={current} onPick={onPick} onCreate={onCreate} onUnshare={onUnshare} />}
                   <div className="mb-4">
                     <div className="mb-2 flex min-h-11 items-center justify-between gap-2 px-1">
-                      <h3 className="text-xs font-semibold uppercase tracking-widest text-muted">Your buttons</h3>
+                      <h3 className="heading">Your buttons</h3>
                       {onShare && custom.length > 0 && (
                         <button
                           type="button"
                           disabled={toShare.length === 0}
                           onClick={() => onShare(toShare)}
-                          className="press flex min-h-11 items-center gap-1.5 rounded-full px-3 text-xs font-semibold text-accent disabled:text-muted"
+                          className="press flex min-h-11 items-center gap-1.5 rounded-key px-3 text-xs font-semibold text-accent disabled:text-muted"
                         >
                           <Icon name={toShare.length ? "share" : "check"} size={14} />
                           {toShare.length ? `Share ${toShare.length === custom.length ? "all" : toShare.length} with this TV` : "Shared with this TV"}
                         </button>
                       )}
                     </div>
-                    {!keysAllowed && <p className="mb-2 px-1 text-xs text-zinc-400">Shortcuts press keys on the PC, so they need the touchpad and keys turned on for this phone. Commands always work.</p>}
-                    <div className="grid grid-cols-4 gap-2">
+                    {!keysAllowed && <p className="mb-2 px-1 text-xs text-muted">Shortcuts press keys on the PC, so they need the touchpad and keys turned on for this phone. Commands always work.</p>}
+                    <div className="grid grid-cols-3 gap-3">
                       {custom.map((c) => {
                         const fav = findFav(c.id, custom);
                         if (!fav) return null;
@@ -529,9 +517,11 @@ function Picker({
                             type="button"
                             aria-label={`Delete ${fav.label}`}
                             onClick={() => onDelete(c.id)}
-                            className="press absolute -right-1 -top-1 flex h-7 w-7 items-center justify-center rounded-full bg-zinc-800 text-rose-300 ring-1 ring-white/15"
+                            className="press absolute -right-2.5 -top-2.5 flex size-11 items-center justify-center text-bad"
                           >
-                            <Icon name="close" size={12} />
+                            <span className="grid size-7 place-items-center rounded-full bg-key-2 shadow-key">
+<Icon name="close" size={12} />
+</span>
                           </button>,
                         );
                       })}
@@ -539,7 +529,7 @@ function Picker({
                         <button
                           type="button"
                           onClick={() => setCreating(true)}
-                          className="press flex min-h-[4.5rem] flex-col items-center justify-center gap-1 rounded-2xl px-1 text-center text-[11px] leading-tight text-accent ring-1 ring-dashed ring-accent/50"
+                          className="keyhole press min-h-[4.5rem] flex-col gap-1 rounded-bed px-1 text-center text-xs leading-tight text-accent"
                         >
                           <Icon name="plus" size={20} />
                           New button
@@ -554,15 +544,13 @@ function Picker({
             if (shown.length === 0) return null;
             return (
               <div key={group} className="mb-4">
-                <h3 className="mb-2 px-1 text-xs font-semibold uppercase tracking-widest text-muted">{group}</h3>
+                <h3 className="mb-2 px-1 heading">{group}</h3>
                 <div className="grid grid-cols-4 gap-2">{shown.map((fav) => choice(fav))}</div>
               </div>
             );
           })
         )}
-      </div>
-    </div>,
-    document.body,
+    </Sheet>
   );
 }
 
@@ -585,9 +573,9 @@ function Gallery({
 }) {
   return (
     <section aria-label="From this TV" className="mb-4">
-      <h3 className="mb-1 px-1 text-xs font-semibold uppercase tracking-widest text-muted">From this TV</h3>
-      <p className="mb-2 px-1 text-xs text-zinc-400">Buttons shared on this TV. Tap one to add it to your phone.</p>
-      <div className="grid grid-cols-4 gap-2">
+      <h3 className="mb-1 px-1 heading">From this TV</h3>
+      <p className="mb-2 px-1 text-xs text-muted">Buttons shared on this TV. Tap one to add it to your phone.</p>
+      <div className="grid grid-cols-3 gap-3">
         {shared.map((b) => {
           const mine = custom.find((c) => buttonSignature(c) === buttonSignature(b));
           const what = describeButton(b);
@@ -605,14 +593,14 @@ function Gallery({
                 }}
                 aria-label={`${name}${b.label ? `, ${what}` : ""}${mine ? ", already on your phone" : ", add to your phone"}`}
                 aria-current={here || undefined}
-                className={`glass-btn press flex min-h-[4.5rem] w-full flex-col items-center justify-center gap-0.5 rounded-2xl px-1 text-center text-[11px] leading-tight disabled:opacity-40 ${here ? "!ring-2 !ring-accent" : ""}`}
+                className={`keycap press flex min-h-[4.5rem] w-full flex-col items-center justify-center gap-0.5 rounded-bed px-1 text-center text-xs leading-tight disabled:opacity-40 ${here ? "ring-2 ring-accent" : ""}`}
               >
                 <Icon name={b.kind === "say" ? "chat" : "keyboard"} size={18} />
                 <span className="line-clamp-1 w-full break-all">{name}</span>
-                {b.label && <span className="line-clamp-1 w-full break-all text-[9.5px] text-muted">{what}</span>}
+                {b.label && <span className="line-clamp-1 w-full break-all text-xs text-muted">{what}</span>}
               </button>
               {mine && (
-                <span aria-hidden className="absolute -left-1 -top-1 flex h-5 w-5 items-center justify-center rounded-full bg-accent text-zinc-950">
+                <span aria-hidden className="absolute -left-1 -top-1 flex h-5 w-5 items-center justify-center rounded-full bg-accent text-ink">
                   <Icon name="check" size={11} />
                 </span>
               )}
@@ -621,9 +609,11 @@ function Gallery({
                   type="button"
                   aria-label={`Remove ${name} from this TV`}
                   onClick={() => onUnshare(b.id)}
-                  className="press absolute -right-1 -top-1 flex h-7 w-7 items-center justify-center rounded-full bg-zinc-800 text-rose-300 ring-1 ring-white/15"
+                  className="press absolute -right-2.5 -top-2.5 flex size-11 items-center justify-center text-bad"
                 >
-                  <Icon name="close" size={12} />
+                  <span className="grid size-7 place-items-center rounded-full bg-key-2 shadow-key">
+<Icon name="close" size={12} />
+</span>
                 </button>
               )}
             </div>
@@ -641,7 +631,7 @@ function ShortcutEditor({ onSave }: { onSave: (made: CustomButton) => void }) {
   const [kind, setKind] = useState<"key" | "say">("key");
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-2 gap-1 rounded-2xl p-1 ring-1 ring-white/10" role="group" aria-label="Kind of button">
+      <div className="well grid grid-cols-2 gap-1 rounded-bed p-1" role="group" aria-label="Kind of button">
         {(
           [
             ["key", "Keyboard shortcut"],
@@ -653,7 +643,7 @@ function ShortcutEditor({ onSave }: { onSave: (made: CustomButton) => void }) {
             type="button"
             aria-pressed={kind === id}
             onClick={() => setKind(id)}
-            className={`press min-h-11 rounded-xl text-sm ${kind === id ? "bg-white/15 font-semibold text-white" : "text-muted"}`}
+            className={`press min-h-11 rounded-key text-sm ${kind === id ? "bg-key font-semibold text-fg shadow-key" : "text-muted"}`}
           >
             {label}
           </button>
@@ -676,29 +666,29 @@ function SayEditor({ onSave }: { onSave: (made: CustomButton) => void }) {
         if (text.trim()) onSave(makeCustomSay(label, text));
       }}
     >
-      <p className="text-sm text-zinc-400">Anything you would type or say, e.g. &ldquo;open my bookmark netflix&rdquo; or &ldquo;play lofi on YouTube&rdquo;.</p>
+      <p className="text-sm text-muted">Anything you would type or say, e.g. &ldquo;open my bookmark netflix&rdquo; or &ldquo;play lofi on YouTube&rdquo;.</p>
       <label className="block">
-        <span className="mb-2 block px-1 text-xs font-semibold uppercase tracking-widest text-muted">Command</span>
+        <span className="heading mb-1.5 block px-1">Command</span>
         <input
           value={text}
           onChange={(e) => setText(e.target.value)}
           maxLength={200}
           placeholder="volume 30 and fullscreen"
           autoCapitalize="none"
-          className="glass-btn min-h-12 w-full rounded-2xl px-3 text-base outline-none placeholder:text-zinc-500"
+          className="field w-full text-base"
         />
       </label>
       <label className="block">
-        <span className="mb-2 block px-1 text-xs font-semibold uppercase tracking-widest text-muted">Name (optional)</span>
+        <span className="heading mb-1.5 block px-1">Name (optional)</span>
         <input
           value={label}
           onChange={(e) => setLabel(e.target.value)}
           maxLength={40}
           placeholder="e.g. Movie night"
-          className="glass-btn min-h-12 w-full rounded-2xl px-3 text-base outline-none placeholder:text-zinc-500"
+          className="field w-full text-base"
         />
       </label>
-      <button type="submit" disabled={!text.trim()} className="press min-h-12 w-full rounded-full bg-accent font-semibold text-zinc-950 disabled:opacity-40">
+      <button type="submit" disabled={!text.trim()} className="press min-h-12 w-full rounded-key bg-accent shadow-key font-semibold text-ink disabled:opacity-40">
         Add button
       </button>
     </form>
@@ -722,9 +712,9 @@ function KeyEditor({ onSave }: { onSave: (made: CustomButton) => void }) {
         onSave(makeCustomKey(label, key, mods));
       }}
     >
-      <p className="text-sm text-zinc-400">Pick the keys to press together on the PC, e.g. Ctrl + Shift + T to reopen a closed tab.</p>
+      <p className="text-sm text-muted">Pick the keys to press together on the PC, e.g. Ctrl + Shift + T to reopen a closed tab.</p>
       <fieldset>
-        <legend className="mb-2 px-1 text-xs font-semibold uppercase tracking-widest text-muted">Hold</legend>
+        <legend className="mb-2 px-1 heading">Hold</legend>
         <div className="flex gap-2">
           {(["ctrl", "alt", "shift"] as const).map((m) => (
             <button
@@ -732,7 +722,7 @@ function KeyEditor({ onSave }: { onSave: (made: CustomButton) => void }) {
               type="button"
               aria-pressed={mods.includes(m)}
               onClick={() => toggle(m)}
-              className={`press min-h-11 flex-1 rounded-2xl text-sm font-semibold ring-1 ${mods.includes(m) ? "bg-accent text-zinc-950 ring-accent" : "glass-btn ring-white/10"}`}
+              className={`press min-h-11 flex-1 keycap text-sm font-semibold ${mods.includes(m) ? "keycap-lit" : ""}`}
             >
               {MOD_LABEL[m]}
             </button>
@@ -740,8 +730,8 @@ function KeyEditor({ onSave }: { onSave: (made: CustomButton) => void }) {
         </div>
       </fieldset>
       <label className="block">
-        <span className="mb-2 block px-1 text-xs font-semibold uppercase tracking-widest text-muted">Key</span>
-        <select value={key} onChange={(e) => setKey(e.target.value)} className="glass-btn min-h-12 w-full rounded-2xl px-3 text-base outline-none">
+        <span className="heading mb-1.5 block px-1">Key</span>
+        <select value={key} onChange={(e) => setKey(e.target.value)} className="field w-full text-base">
           <option value="">Choose a key…</option>
           <optgroup label="Letters and numbers">
             {LETTERS.map(([k, name]) => (
@@ -760,25 +750,25 @@ function KeyEditor({ onSave }: { onSave: (made: CustomButton) => void }) {
         </select>
       </label>
       <label className="block">
-        <span className="mb-2 block px-1 text-xs font-semibold uppercase tracking-widest text-muted">Name (optional)</span>
+        <span className="heading mb-1.5 block px-1">Name (optional)</span>
         <input
           value={label}
           onChange={(e) => setLabel(e.target.value)}
           maxLength={40}
           placeholder={key ? comboLabel(key, mods) : "e.g. Reopen tab"}
-          className="glass-btn min-h-12 w-full rounded-2xl px-3 text-base outline-none placeholder:text-zinc-500"
+          className="field w-full text-base"
         />
       </label>
-      <div className="glass flex items-center justify-between rounded-2xl p-3" aria-live="polite">
-        <span className="text-sm text-zinc-400">Presses</span>
+      <div className="card-surface flex items-center justify-between rounded-card p-3" aria-live="polite">
+        <span className="text-sm text-muted">Presses</span>
         <span className="font-mono text-base font-semibold">{key ? comboLabel(key, mods) : "—"}</span>
       </div>
       {blocked && (
-        <p role="alert" className="text-sm text-rose-300">
+        <p role="alert" className="text-sm text-bad">
           {blocked}
         </p>
       )}
-      <button type="submit" disabled={!key || blocked !== null} className="press min-h-12 w-full rounded-full bg-accent font-semibold text-zinc-950 disabled:opacity-40">
+      <button type="submit" disabled={!key || blocked !== null} className="press min-h-12 w-full rounded-key bg-accent shadow-key font-semibold text-ink disabled:opacity-40">
         Add shortcut
       </button>
     </form>

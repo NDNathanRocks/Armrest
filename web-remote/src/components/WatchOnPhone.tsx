@@ -34,13 +34,13 @@ export function WatchOnPhone({ tab, playing }: Props) {
   return (
     <section
       aria-label="Watch on this phone"
-      className="glass rise flex items-center gap-3 rounded-2xl p-3"
+      className="card-surface rise flex items-center gap-3 rounded-card p-3"
     >
-      <span className="flex h-10 w-10 flex-none items-center justify-center rounded-xl bg-accent/15 text-accent" aria-hidden>
+      <span className="flex h-10 w-10 flex-none items-center justify-center rounded-key bg-key text-accent shadow-key" aria-hidden>
         <Icon name="phoneIn" size={20} />
       </span>
       <div className="min-w-0 flex-1">
-        <p className="text-[15px] font-semibold">Watch on this phone</p>
+        <p className="text-base font-semibold">Watch on this phone</p>
         <p className="truncate text-xs text-muted">{tab.title || linkHost(tab.url)}</p>
       </div>
       <button
@@ -55,7 +55,7 @@ export function WatchOnPhone({ tab, playing }: Props) {
             /* no clipboard (an old browser): Open still works */
           }
         }}
-        className="press glass-btn min-h-11 min-w-11 flex-none"
+        className="press keycap min-h-11 min-w-11 flex-none"
       >
         <Icon name={copied ? "check" : "copy"} size={16} />
       </button>
@@ -67,7 +67,7 @@ export function WatchOnPhone({ tab, playing }: Props) {
           const now = linkNow();
           if (now) e.currentTarget.href = now; // read when the link opens: the latest position
         }}
-        className="press flex min-h-11 flex-none items-center rounded-full bg-accent px-4 text-sm font-semibold text-ink"
+        className="press flex min-h-11 flex-none items-center rounded-key bg-accent shadow-key px-4 text-sm font-semibold text-ink"
       >
         Open
       </a>

@@ -12,6 +12,7 @@ docs/PRIVACY.md and docs/TERMS.md are the source; this turns the small Markdown 
 from __future__ import annotations
 
 import html
+import json
 import re
 import sys
 from pathlib import Path
@@ -25,13 +26,23 @@ PAGES = {
     "support.html": ROOT / "docs" / "SUPPORT.md",
 }
 
-STYLE = """
-:root { color-scheme: dark; --bg: #0b0d12; --text: #e8eaf0; --muted: #9aa3b5; --line: #252b38;
-        --accent: #0ea5e9; }
-@media (prefers-color-scheme: light) {
-  :root:not([data-theme="dark"]) { color-scheme: light; --bg: #ffffff; --text: #111318;
-        --muted: #4b5262; --line: #dde1ea; --accent: #0369a1; }
-}
+THEMES = json.loads((ROOT / "shared" / "design" / "tokens.json").read_text(encoding="utf-8"))
+
+
+def _colors(theme: str) -> str:
+    colors = THEMES["themes"][theme]
+    pairs = (("bg", "canvas"), ("text", "fg"), ("muted", "muted"), ("line", "line"))
+    names = " ".join(f"--{name}: {colors[token]};" for name, token in pairs)
+    return f"color-scheme: {theme}; {names} --accent: {colors['accent']};"
+
+
+STYLE = (
+    f"""
+:root {{ {_colors("dark")} }}
+@media (prefers-color-scheme: light) {{
+  :root:not([data-theme="dark"]) {{ {_colors("light")} }}
+}}"""
+    + """
 body { margin: 0; background: var(--bg); color: var(--text);
        font: 16px/1.6 Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
 main { max-width: 46rem; margin: 0 auto; padding: 2rem 16px 4rem; }
@@ -44,6 +55,7 @@ th, td { text-align: left; vertical-align: top; padding: .5rem;
          border-bottom: 1px solid var(--line); }
 nav { font-size: .9rem; color: var(--muted); }
 """
+)
 
 
 def inline(text: str) -> str:

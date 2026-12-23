@@ -164,10 +164,10 @@ export function KeyPad({ onKey, disabled, mine }: Props) {
     }
   };
 
-  const arrow = "press-soft absolute flex items-center justify-center text-zinc-200 disabled:opacity-40 active:text-accent";
-  const corner = "press glass-btn absolute flex h-12 w-12 flex-col !rounded-2xl text-[11px] font-semibold";
-  const cap = "press glass-btn min-h-11 !rounded-xl text-[13px] font-medium";
-  const tile = "glass-btn press flex aspect-square flex-col items-center justify-center gap-1 rounded-[18px] px-0.5 text-center text-[10.5px] font-medium leading-tight";
+  const arrow = "press-soft absolute flex items-center justify-center text-fg disabled:opacity-40 active:text-accent";
+  const corner = "press keycap absolute flex h-12 w-12 flex-col rounded-key text-xs font-semibold";
+  const cap = "press keycap min-h-11 rounded-key text-sm font-medium";
+  const tile = "keycap press flex aspect-square flex-col items-center justify-center gap-1 rounded-bed px-0.5 text-center text-xs font-medium leading-tight";
   const latched = mods.length > 0;
 
   const views: readonly (readonly [Drawer, string])[] = [
@@ -177,11 +177,11 @@ export function KeyPad({ onKey, disabled, mine }: Props) {
   ];
 
   return (
-    <section aria-label="Keyboard" className="space-y-4">
-      <div className="glass rise relative rounded-[32px] px-4 pb-4 pt-5">
+    <section aria-label="Keyboard" className="grid gap-4 md:grid-cols-2 md:items-start">
+      <div className="card-surface rise relative rounded-card px-4 pb-4 pt-5">
         <div className="relative mx-auto aspect-square w-[min(15.5rem,64vw)]">
           {/* the ring: four arrow wedges round a big Enter */}
-          <div className="absolute inset-0 rounded-full bg-surface ring-1 ring-line" aria-hidden />
+          <div className="absolute inset-0 rounded-full bg-key shadow-key" aria-hidden />
           <div role="group" aria-label="Arrow keys" className="absolute inset-0 overflow-hidden rounded-full">
             <Key label="Key up" repeat disabled={disabled} onPress={() => press("up")} className={`${arrow} inset-x-[30%] top-0 h-[30%] rounded-t-full`}>
               <Icon name="up" size={26} />
@@ -200,10 +200,10 @@ export function KeyPad({ onKey, disabled, mine }: Props) {
             label="Key enter"
             disabled={disabled}
             onPress={() => press("enter")}
-            className="press play-glow absolute inset-[30%] flex flex-col items-center justify-center gap-0.5 rounded-full bg-accent text-ink disabled:opacity-40"
+            className="press keycap keycap-lit absolute inset-[30%] flex-col gap-0.5 rounded-full"
           >
             <Icon name="enter" size={22} />
-            <span className="text-[11px] font-bold tracking-wide">Enter</span>
+            <span className="text-xs font-bold tracking-wide">Enter</span>
           </Key>
         </div>
 
@@ -225,13 +225,14 @@ export function KeyPad({ onKey, disabled, mine }: Props) {
 
         <div role="group" aria-label="Page keys" className="mt-4 grid grid-cols-5 gap-1.5">
           {STRIP.map((k) => (
-            <Key key={k.key} label={`Key ${k.key}`} disabled={disabled} onPress={() => press(k.key)} className={`${cap} !min-h-10 text-xs`}>
+            <Key key={k.key} label={`Key ${k.key}`} disabled={disabled} onPress={() => press(k.key)} className={`${cap} text-xs`}>
               {k.label}
             </Key>
           ))}
         </div>
       </div>
 
+      <div className="min-w-0 space-y-4">
       <div className="space-y-2">
         <div role="group" aria-label="Modifiers" className="flex items-center gap-2">
           {MODS.map(({ mod, label }) => (
@@ -241,9 +242,7 @@ export function KeyPad({ onKey, disabled, mine }: Props) {
               disabled={disabled}
               aria-pressed={mods.includes(mod)}
               onClick={() => toggle(mod)}
-              className={`press min-h-11 flex-1 rounded-full text-sm font-semibold ring-1 transition-colors ${
-                mods.includes(mod) ? "bg-accent text-ink ring-accent" : "glass-btn ring-transparent"
-              }`}
+              className={`press keycap min-h-11 flex-1 text-sm font-semibold ${mods.includes(mod) ? "keycap-lit" : ""}`}
             >
               {label}
             </button>
@@ -261,14 +260,14 @@ export function KeyPad({ onKey, disabled, mine }: Props) {
       </div>
 
       <div className="space-y-3">
-        <div role="group" aria-label="Show" className={`glass grid rounded-full p-1 ${views.length === 3 ? "grid-cols-3" : "grid-cols-2"}`}>
+        <div role="group" aria-label="Show" className={`well grid gap-1 rounded-bed p-1 ${views.length === 3 ? "grid-cols-3" : "grid-cols-2"}`}>
           {views.map(([id, label]) => (
             <button
               key={id}
               type="button"
               aria-pressed={view === id}
               onClick={() => choose(id)}
-              className={`min-h-11 rounded-full text-[13px] font-semibold transition-colors ${view === id ? "bg-white/15 text-white" : "text-muted"}`}
+              className={`min-h-11 rounded-key text-sm font-semibold transition-colors ${view === id ? "bg-key text-fg shadow-key" : "text-muted"}`}
             >
               {label}
             </button>
@@ -282,7 +281,7 @@ export function KeyPad({ onKey, disabled, mine }: Props) {
             <div role="group" aria-label="Browser shortcuts" className="space-y-3">
               {(["Page", "Tabs", "View"] as const).map((group) => (
                 <div key={group}>
-                  <h3 className="mb-1.5 px-1 text-[11px] font-semibold uppercase tracking-widest text-muted">{group}</h3>
+                  <h3 className="mb-1.5 px-1 heading">{group}</h3>
                   <div className="grid grid-cols-4 gap-2 min-[360px]:grid-cols-5">
                     {SHORTCUTS.filter((s) => s.group === group).map((s) => (
                       <Key key={s.label} label={s.label} disabled={disabled} onPress={() => press(s.key, s.mods)} className={tile}>
@@ -309,6 +308,7 @@ export function KeyPad({ onKey, disabled, mine }: Props) {
             </div>
           )}
         </div>
+      </div>
       </div>
     </section>
   );

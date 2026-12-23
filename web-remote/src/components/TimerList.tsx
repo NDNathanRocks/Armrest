@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useListMotion } from "../hooks/useListMotion";
 import type { TimerInfo } from "../protocol";
 
 export function remainingLabel(endsAtSeconds: number, nowMs: number): string {
@@ -18,18 +19,20 @@ export function TimerList({ timers, now = Date.now }: { timers: TimerInfo[]; now
     return () => clearInterval(id);
   }, [timers.length, now]);
 
+  const rows = useListMotion<HTMLUListElement>(timers.map((t) => t.timer_id).join());
+
   if (timers.length === 0) return null;
   return (
-    <section aria-label="Active timers" className="space-y-2">
-      <h2 className="text-xs font-semibold uppercase tracking-wide text-zinc-500">Timers</h2>
-      <ul className="space-y-2">
+    <section aria-label="Active timers" className="rise space-y-2">
+      <h2 className="heading">Timers</h2>
+      <ul ref={rows} className="space-y-2">
         {timers.map((t) => (
-          <li key={t.timer_id} className="flex items-center justify-between rounded-xl bg-zinc-900 px-4 py-3 ring-1 ring-zinc-800">
-            <span className="text-sm text-zinc-200">
+          <li key={t.timer_id} className="flex items-center justify-between card-surface rounded-key px-4 py-3">
+            <span className="min-w-0 break-words text-sm text-fg">
               {t.label}
-              {t.action === "pause" && <span className="ml-2 text-xs text-zinc-500">then pause</span>}
+              {t.action === "pause" && <span className="ml-2 text-xs text-muted">then pause</span>}
             </span>
-            <span className="font-mono text-lg tabular-nums text-sky-300">{remainingLabel(t.ends_at, tick)}</span>
+            <span className="flex-none pl-3 text-lg font-semibold tabular-nums text-accent">{remainingLabel(t.ends_at, tick)}</span>
           </li>
         ))}
       </ul>

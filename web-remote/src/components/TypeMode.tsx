@@ -79,7 +79,7 @@ export function TypeMode({ disabled, inputRef, onKey, onText, onPointer, onDone,
       ref={panel}
       role="dialog"
       aria-label="Type mode"
-      className="fixed inset-x-0 z-50 border-t border-line/60 bg-canvas/95 backdrop-blur"
+      className="fixed inset-x-0 z-50 rounded-t-card bg-surface shadow-float"
       style={{ bottom: "var(--kb, 0px)" }}
     >
       <div className="mx-auto max-w-md space-y-2 px-3 pb-2 pt-1.5">
@@ -97,8 +97,8 @@ export function TypeMode({ disabled, inputRef, onKey, onText, onPointer, onDone,
           <span aria-hidden className="mx-auto mb-1 mt-0.5 block h-1 w-10 rounded-full bg-line" />
         </div>
         <p className="flex min-h-6 items-center gap-2 px-1 text-sm" aria-live="polite" data-testid="echo">
-          <span className="text-xs uppercase tracking-widest text-muted">Sent</span>
-          <span className="min-w-0 flex-1 truncate font-mono text-zinc-200">{echo || <span className="text-muted">nothing yet</span>}</span>
+          <span className="text-muted">Sent</span>
+          <span className="min-w-0 flex-1 truncate font-mono text-fg">{echo || <span className="text-muted">nothing yet</span>}</span>
         </p>
         <div className="grid grid-cols-7 gap-1.5" role="toolbar" aria-label="Keys">
           <KeyButton label="Esc" disabled={disabled} onPress={() => sendKey("esc")} refocus={keepFocus} />
@@ -128,7 +128,7 @@ export function TypeMode({ disabled, inputRef, onKey, onText, onPointer, onDone,
             onClick={(e) => {
               if (e.detail === 0) onDone();
             }}
-            className="press col-span-4 min-h-11 rounded-xl bg-accent text-sm font-bold text-ink"
+            className="press col-span-4 min-h-11 rounded-key bg-accent shadow-key text-sm font-bold text-ink"
           >
             Done
           </button>
@@ -200,9 +200,7 @@ function KeyButton({
       }}
       onContextMenu={(e) => e.preventDefault()}
       style={{ touchAction: "none", WebkitUserSelect: "none", userSelect: "none" }}
-      className={`press min-h-11 rounded-xl text-sm font-semibold ring-1 ring-line disabled:opacity-40 ${
-        pressed ? "bg-accent text-ink" : "bg-surface text-zinc-100"
-      }`}
+      className={`press keycap min-h-11 text-sm font-semibold ${pressed ? "keycap-lit" : ""}`}
     >
       {label}
     </button>

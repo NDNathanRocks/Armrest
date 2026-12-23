@@ -30,7 +30,7 @@ export function OpenLink({ disabled, onOpen }: Props) {
   return (
     <form
       aria-label="Open a link on the TV"
-      className="glass rounded-2xl p-3"
+      className="card-surface rounded-card p-3"
       onSubmit={(e) => {
         e.preventDefault();
         open(link);
@@ -52,10 +52,10 @@ export function OpenLink({ disabled, onOpen }: Props) {
           autoCapitalize="none"
           autoCorrect="off"
           enterKeyHint="go"
-          className="min-h-11 min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted"
+          className="min-h-11 min-w-0 flex-1 text-ellipsis bg-transparent text-base outline-none placeholder:text-muted"
         />
         {link ? (
-          <button type="submit" disabled={disabled} className="press min-h-11 rounded-full bg-accent px-4 text-sm font-semibold text-ink disabled:opacity-40">
+          <button type="submit" disabled={disabled} className="press min-h-11 rounded-key bg-accent shadow-key px-4 text-sm font-semibold text-ink disabled:opacity-40">
             Open
           </button>
         ) : (
@@ -70,7 +70,7 @@ export function OpenLink({ disabled, onOpen }: Props) {
                   setProblem("Paste it into the box instead (long-press, then Paste).");
                 }
               }}
-              className="press glass-btn min-h-11 rounded-full px-4 text-sm disabled:opacity-40"
+              className="press keycap min-h-11 rounded-key px-4 text-sm disabled:opacity-40"
             >
               Paste
             </button>
@@ -78,7 +78,7 @@ export function OpenLink({ disabled, onOpen }: Props) {
         )}
       </div>
       {problem && (
-        <p className="mt-1 px-1 text-xs text-amber-300" role="alert">
+        <p className="mt-1 px-1 text-xs text-warn" role="alert">
           {problem}
         </p>
       )}

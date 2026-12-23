@@ -553,7 +553,7 @@ describe("the remote page", () => {
     return sock;
   }
 
-  it("lays out the page: seek, transport, volume, the touchpad, then favourites and the command bar", async () => {
+  it("lays out the page: seek, transport, volume, the command bar, then the touchpad and favourites", async () => {
     await pairedRemote("0.3.0");
     const order = ["Now playing", "Transport", "Volume", "Touchpad", "Favourites"].map((name) => {
       const el = screen.getAllByLabelText(name, { selector: "section, div" })[0]!;
@@ -565,9 +565,11 @@ describe("the remote page", () => {
     expect(screen.getByRole("slider", { name: "Seek" })).toBeInTheDocument();
     expect(screen.getByRole("slider", { name: "Volume" })).toHaveAttribute("aria-valuenow", "42");
     expect(screen.getAllByRole("button", { name: /Add a favourite|Mute|Fullscreen/ }).length).toBeGreaterThan(0);
-    // the command bar sits in the page after the buttons: no dock pinned over the bottom any more
+    // the command bar sits in the page, in reach without scrolling: after the volume, before the
+    // touchpad, and no dock pinned over the bottom
     const bar = screen.getByTestId("command-pill");
-    expect(order[4]!.compareDocumentPosition(bar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(order[2]!.compareDocumentPosition(bar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(bar.compareDocumentPosition(order[3]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.queryByTestId("dock")).not.toBeInTheDocument();
   });
 

@@ -1,0 +1,148 @@
+/* Shared by the phone app and the extension: exported with the tokens. */
+
+::selection {
+  background: var(--color-accent);
+  color: var(--color-ink);
+}
+
+h1,
+h2 {
+  text-wrap: balance;
+}
+
+:focus-visible {
+  outline: 3px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+/*
+ * House lights: the room this remote is used in has one lamp, and it behaves like a cinema's. It is
+ * off until the phone is connected, on while nothing plays, and dims when the film starts. Opacity
+ * only, so the browser fades one finished layer and never repaints it.
+ */
+.lamp {
+  position: fixed;
+  inset: 0 0 auto;
+  height: 30rem;
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(70% 100% at 50% 0, var(--color-lamp), transparent 100%);
+  opacity: 0;
+  transition: opacity var(--t-lamp) ease-out;
+}
+.lamp[data-lights="up"] {
+  opacity: 1;
+}
+.lamp[data-lights="low"] {
+  opacity: 0.35;
+}
+
+@layer components {
+  /* ---- surfaces: solid, moulded, lit from above ---- */
+  .card-surface {
+    background: var(--color-surface);
+    box-shadow: var(--shadow-card);
+  }
+
+  /* A key you can press: it stands proud of the card and goes down under the finger. */
+  .keycap {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: var(--radius-key);
+    color: var(--color-fg);
+    background: var(--color-key);
+    box-shadow: var(--shadow-key);
+  }
+  .keycap:disabled {
+    opacity: 0.45;
+  }
+  /* The one key that carries the lamp's colour. */
+  .keycap-lit {
+    color: var(--color-ink);
+    background: var(--color-accent);
+  }
+  /* An empty place for a key. */
+  .keyhole {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: var(--radius-key);
+    color: var(--color-muted);
+    border: 1.5px dashed var(--color-line);
+  }
+  /* A groove cut into the body: slider tracks and the bed under a set of choices. */
+  .well {
+    background: var(--color-well);
+    box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.18);
+  }
+  /* A place to type. */
+  .field {
+    min-height: 2.75rem;
+    border-radius: var(--radius-key);
+    padding-inline: 0.875rem;
+    color: var(--color-fg);
+    background: var(--color-well);
+    box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.18);
+  }
+  .field::placeholder {
+    color: var(--color-muted);
+    opacity: 1;
+  }
+  .heading {
+    font-size: var(--text-sm);
+    line-height: var(--text-sm--line-height);
+    font-weight: 600;
+    color: var(--color-fg-2);
+  }
+}
+
+
+/* Down at once, back up with a small spring: the key answers the finger, not its release. */
+.press {
+  transition:
+    transform var(--t-quick) var(--ease-key),
+    background-color var(--t-quick) ease-out,
+    filter var(--t-quick) ease-out;
+}
+.press:active:not(:disabled) {
+  transform: translateY(1px) scale(0.96);
+  filter: brightness(0.92);
+  transition-duration: 40ms;
+}
+@media (hover: hover) and (pointer: fine) {
+  .press:hover:not(:disabled):not(:active) {
+    filter: brightness(1.08);
+  }
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+.fade {
+  animation: fade var(--t-quick) ease-out both;
+}
+
+/* Work in progress (connecting, waiting for a code, listening): it breathes. */
+@keyframes breathe {
+  50% {
+    opacity: 0.35;
+  }
+}
+.breathe {
+  animation: breathe 1.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .press {
+    transition-property: opacity, background-color, filter;
+  }
+  .press:active:not(:disabled) {
+    transform: none;
+  }
+  .breathe {
+    animation: none;
+  }
+}

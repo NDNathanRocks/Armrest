@@ -1,4 +1,5 @@
 import type { NowPlaying } from "../protocol";
+import { LAMP, THEME_COLOR } from "./tokens.gen";
 
 /**
  * Lock-screen controls through the Media Session API. A web page only gets the phone's lock-screen
@@ -125,16 +126,19 @@ const LOOKS: readonly { match: RegExp; look: ArtLook }[] = [
   { match: /apple/i, look: { label: "Apple", tint: "#fa2d48" } },
 ];
 
+/** The art's background: the same dark room as the app. */
+const NIGHT = THEME_COLOR.dark;
+
 /** Who is playing (or, with nothing playing, which site the TV shows), as the lock screen's
  * artist line and the cover art's colours. */
 export function lookFor(playing: NowPlaying | null, tvName = "TV", pageUrl?: string | null): ArtLook {
   const name = playing?.app ?? (playing?.source === "ytmusic" ? "YouTube Music" : playing?.source === "youtube" ? "YouTube" : "");
   const known = name ? LOOKS.find((l) => l.match.test(name)) : undefined;
   if (known) return { ...known.look, label: name || known.look.label };
-  if (name) return { label: name, tint: "#5b68f0" };
+  if (name) return { label: name, tint: LAMP };
   const host = siteOf(pageUrl);
   const site = host ? LOOKS.find((l) => l.match.test(host.replace(/\.(com|tv|net|org)$/, "").replace(/^music\./, "youtube music "))) : undefined;
-  return site ? site.look : { label: host || tvName, tint: "#5b68f0" };
+  return site ? site.look : { label: host || tvName, tint: LAMP };
 }
 
 /** "www.netflix.com/watch/1" -> "netflix.com" (no path: nothing of what is watched). */
@@ -343,17 +347,17 @@ export function drawArtwork(look: ArtLook, doc: Document = document): string | n
   const g = canvas.getContext?.("2d");
   if (!g) return null;
   const S = ART_PX;
-  g.fillStyle = "#0b0c10";
+  g.fillStyle = NIGHT;
   g.fillRect(0, 0, S, S);
   const glow = g.createRadialGradient(S * 0.25, S * 0.2, 0, S * 0.25, S * 0.2, S * 0.95);
   glow.addColorStop(0, look.tint);
   glow.addColorStop(0.55, `${look.tint}55`);
-  glow.addColorStop(1, "#0b0c1000");
+  glow.addColorStop(1, `${NIGHT}00`);
   g.fillStyle = glow;
   g.fillRect(0, 0, S, S);
   const shade = g.createLinearGradient(0, S * 0.45, 0, S);
-  shade.addColorStop(0, "#0b0c1000");
-  shade.addColorStop(1, "#0b0c10cc");
+  shade.addColorStop(0, `${NIGHT}00`);
+  shade.addColorStop(1, `${NIGHT}cc`);
   g.fillStyle = shade;
   g.fillRect(0, 0, S, S);
   // the TV: a rounded screen on a short stand, with a play mark

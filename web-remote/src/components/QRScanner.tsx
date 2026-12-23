@@ -50,10 +50,10 @@ export function QRScanner({ connection, hasPairParams, paired, pairing = false, 
   if (connection === "unreachable") {
     // Soft failure: the remote stays on screen (disabled) and we keep retrying in the background.
     return (
-      <section className="rounded-2xl border border-amber-500/40 bg-amber-500/10 p-4 text-center" role="status">
+      <section className="mx-auto w-full max-w-xl rounded-card border border-warn/40 bg-warn/10 p-4 text-center" role="status">
         <h2 className="text-base font-semibold">Can't reach your TV</h2>
-        <p className="mt-1 text-sm text-zinc-300">
-          Check your connection - we'll keep trying. If this keeps happening, scan the QR code on the TV again.
+        <p className="mt-1 text-sm text-fg-2">
+          Check your connection. We'll keep trying. If this keeps happening, scan the QR code on the TV again.
         </p>
       </section>
     );
@@ -61,18 +61,18 @@ export function QRScanner({ connection, hasPairParams, paired, pairing = false, 
   if (paired && connection !== "rejected") return null;
   if (connection === "rejected") {
     return (
-      <section className="rounded-2xl border border-amber-500/40 bg-amber-500/10 p-5 text-center" role="alert">
+      <section className="mx-auto w-full max-w-xl rounded-card border border-warn/40 bg-warn/10 p-5 text-center" role="alert">
         <h2 className="text-lg font-semibold">This phone is no longer paired</h2>
-        <p className="mt-2 text-sm text-zinc-300">Scan the QR code on the TV again, or type the code under it.</p>
+        <p className="mt-2 text-sm text-fg-2">Scan the QR code on the TV again, or type the code under it.</p>
         <PairPanel onScan={onScan} onCode={onCode} busy={pairing} />
       </section>
     );
   }
   if (hasPairParams || pairing) {
     return (
-      <section className="rounded-2xl border border-sky-500/40 bg-sky-500/10 p-5 text-center" role="status">
+      <section className="mx-auto w-full max-w-xl rounded-card border border-accent/40 bg-accent/10 p-5 text-center" role="status">
         <h2 className="text-lg font-semibold">Pairing with your TV…</h2>
-        <p className="mt-2 text-sm text-zinc-300">This only takes a moment.</p>
+        <p className="mt-2 text-sm text-fg-2">This only takes a moment.</p>
       </section>
     );
   }
@@ -87,23 +87,23 @@ function Landing({ onScan, onCode }: Pick<Props, "onScan" | "onCode">) {
     { title: "Scan it, or type the code", text: "With the button below. You only do this once." },
   ];
   return (
-    <section className="glass rise rounded-3xl p-6" aria-labelledby="landing-title">
+    <section className="card-surface rise mx-auto w-full max-w-xl rounded-card p-6" aria-labelledby="landing-title">
       <h2 id="landing-title" className="text-2xl font-bold tracking-tight">
         {TAGLINE}.
       </h2>
-      <p className="mt-2 text-sm text-zinc-300">
+      <p className="mt-2 text-sm text-fg-2">
         Your phone becomes the remote for the PC on your TV: voice, buttons, a touchpad and a keyboard. No accounts and no
         Wi-Fi setup. Friends can scan the same code and get their own remote.
       </p>
       <ol className="mt-5 space-y-3">
         {steps.map((s, i) => (
           <li key={s.title} className="flex gap-3">
-            <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-full bg-accent font-semibold text-zinc-950">
+            <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-sm bg-key text-accent shadow-key font-semibold">
               {i + 1}
             </span>
             <span>
               <span className="block font-semibold">{s.title}</span>
-              <span className="block text-sm text-zinc-400">{s.text}</span>
+              <span className="block text-sm text-muted">{s.text}</span>
             </span>
           </li>
         ))}
@@ -111,11 +111,11 @@ function Landing({ onScan, onCode }: Pick<Props, "onScan" | "onCode">) {
       <PairPanel onScan={onScan} onCode={onCode} />
       <a
         href={GET_URL}
-        className="press glass-btn mt-2 flex min-h-12 items-center justify-center rounded-full font-semibold"
+        className="press keycap mt-2 flex min-h-12 items-center justify-center rounded-key font-semibold"
       >
         Get {APP_NAME} for Windows
       </a>
-      <p className="mt-4 text-center text-xs text-zinc-500">
+      <p className="mt-4 text-center text-xs text-muted">
         <a href={PRIVACY_URL} className="underline underline-offset-2">Privacy</a>
         {" · "}
         <a href={TERMS_URL} className="underline underline-offset-2">Terms</a>

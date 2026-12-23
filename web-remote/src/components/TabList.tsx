@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import type { TabEntry } from "../contracts.gen";
+import { useListMotion } from "../hooks/useListMotion";
 import { Icon } from "./Icon";
 
 interface Props {
@@ -35,9 +36,9 @@ function SiteTile({ url, title }: { url: string; title: string }) {
   return (
     <span
       aria-hidden
-      className="flex size-10 flex-none items-center justify-center rounded-xl text-[15px] font-bold uppercase"
-      // a fixed white: the light themes remap Tailwind's "white" to ink
-      style={host ? { background: `hsl(${hue} 55% 42%)`, color: "#fff" } : { background: "var(--color-surface-2)" }}
+      className="flex size-10 flex-none items-center justify-center rounded-key text-base font-bold uppercase"
+      // one dark shade per hue: white reads on all of them, in every theme
+      style={host ? { background: `hsl(${hue} 42% 32%)`, color: "#fff" } : { background: "var(--color-key-2)" }}
     >
       {host ? label.charAt(0) : <Icon name="plus" size={16} />}
     </span>
@@ -74,19 +75,20 @@ export function TabList({ tabs, disabled, onShow, onClose, onNewTab }: Props) {
   const visible = tabs.filter((t) => !closing.has(t.id));
   const shown = expanded ? visible : visible.slice(0, COLLAPSED_ROWS);
   const hidden = visible.length - shown.length;
+  const rows = useListMotion<HTMLUListElement>(shown.map((t) => t.id).join());
   const activeId = chosen ?? visible.find((t) => t.active)?.id ?? null;
 
   return (
     <section aria-labelledby="tv-tabs-h" className="rise space-y-2">
       <div className="flex items-center justify-between px-1">
-        <h2 id="tv-tabs-h" className="text-xs font-semibold uppercase tracking-widest text-muted">
-          On the TV{visible.length > 0 && <span className="ml-1.5 tabular-nums normal-case tracking-normal">· {visible.length}</span>}
+        <h2 id="tv-tabs-h" className="heading">
+          On the TV{visible.length > 0 && <span className="ml-1.5 tabular-nums ">· {visible.length}</span>}
         </h2>
         <button
           type="button"
           disabled={disabled}
           onClick={onNewTab}
-          className="press flex min-h-11 items-center gap-1.5 rounded-full px-3 text-sm font-semibold text-accent disabled:opacity-40"
+          className="press flex min-h-11 items-center gap-1.5 rounded-key px-3 text-sm font-semibold text-accent disabled:opacity-40"
         >
           <Icon name="plus" size={16} />
           New tab
@@ -94,16 +96,15 @@ export function TabList({ tabs, disabled, onShow, onClose, onNewTab }: Props) {
       </div>
 
       {visible.length === 0 ? (
-        <p className="glass rounded-2xl p-4 text-sm text-muted">No web pages are open on the TV. Open a site below, or tap New tab.</p>
+        <p className="card-surface rounded-card p-4 text-sm text-muted">No web pages are open on the TV. Open a site below, or tap New tab.</p>
       ) : (
-        <ul className="glass divide-y divide-line overflow-hidden rounded-2xl" aria-label="Open tabs">
+        <ul ref={rows} className="card-surface divide-y divide-line overflow-hidden rounded-card" aria-label="Open tabs">
           {shown.map((t) => {
             const active = t.id === activeId;
             const url = t.url ?? "";
             const name = t.title || tabHost(url) || "New tab";
             return (
               <li key={t.id} className={`relative flex items-center ${active ? "bg-accent/10" : ""}`}>
-                {active && <span aria-hidden className="absolute inset-y-2 left-0 w-1 rounded-r-full bg-accent" />}
                 <button
                   type="button"
                   disabled={disabled}
@@ -118,9 +119,9 @@ export function TabList({ tabs, disabled, onShow, onClose, onNewTab }: Props) {
                 >
                   <SiteTile url={url} title={name} />
                   <span className="min-w-0 flex-1">
-                    <span className={`block truncate text-[15px] ${active ? "font-semibold text-white" : "font-medium text-zinc-100"}`}>{name}</span>
+                    <span className={`block truncate text-base ${active ? "font-semibold text-fg" : "font-medium text-fg"}`}>{name}</span>
                     <span className="flex items-center gap-1.5 truncate text-xs text-muted">
-                      {active && <span className="flex-none rounded-full bg-accent px-1.5 py-px text-[10px] font-bold uppercase tracking-wide text-ink">On screen</span>}
+                      {active && <span className="flex-none rounded-full bg-accent px-1.5 py-px text-xs font-semibold text-ink">On screen</span>}
                       <span className="truncate">{tabHost(url) || "Empty tab"}</span>
                     </span>
                   </span>
@@ -133,7 +134,7 @@ export function TabList({ tabs, disabled, onShow, onClose, onNewTab }: Props) {
                     setClosing((now) => new Set(now).add(t.id));
                     onClose(t.id);
                   }}
-                  className="press mr-1.5 flex min-h-11 min-w-11 flex-none items-center justify-center rounded-full text-muted disabled:opacity-40"
+                  className="press mr-1.5 flex min-h-11 min-w-11 flex-none items-center justify-center rounded-key text-muted disabled:opacity-40"
                 >
                   <Icon name="close" size={16} />
                 </button>
@@ -147,7 +148,7 @@ export function TabList({ tabs, disabled, onShow, onClose, onNewTab }: Props) {
           type="button"
           onClick={() => setExpanded((e) => !e)}
           aria-expanded={expanded}
-          className="press flex min-h-11 w-full items-center justify-center gap-1.5 rounded-full text-sm font-medium text-muted"
+          className="press flex min-h-11 w-full items-center justify-center gap-1.5 rounded-key text-sm font-medium text-muted"
         >
           {expanded ? "Show fewer" : `Show all ${visible.length} tabs`}
           <span className={`transition-transform ${expanded ? "rotate-180" : ""}`}>

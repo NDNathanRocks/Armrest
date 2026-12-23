@@ -19,37 +19,45 @@ from PySide6.QtGui import (
 )
 from PySide6.QtWidgets import QWidget
 
+import design
 from brand import APP_NAME
 from hud.qr import qr_matrix
 from hud.viewmodel import HudFrame, HudViewModel, QrCard, ToastItem
+from look import font, load_fonts
 
-TONES = {"good": QColor(52, 211, 153), "warn": QColor(251, 191, 36), "bad": QColor(251, 113, 133)}
-# Toasts: the phone's glassy dark card with a coloured badge (control/qt_common.py colours)
+TONES = {
+    "good": QColor(design.GOOD),
+    "warn": QColor(design.WARN),
+    "bad": QColor(design.BAD),
+}
 TOAST_COLORS = {
-    "ok": QColor(52, 211, 153),
-    "error": QColor(251, 113, 133),
-    "info": QColor(139, 155, 255),
+    "ok": QColor(design.GOOD),
+    "error": QColor(design.BAD),
+    "info": QColor(design.ACCENT),
 }
 # Windows' icon font (check, cross, info); plain symbols where it is missing
 TOAST_GLYPHS = {"ok": ("\ue73e", "\u2713"), "error": ("\ue711", "\u2715"), "info": ("", "i")}
-TOAST_BG = QColor(20, 21, 28, 238)
-TOAST_EDGE = QColor(255, 255, 255, 30)
-TOAST_TEXT = QColor(236, 237, 243)
-TOAST_H = 76
+# Everything stands on this: nearly solid, so it reads over a snow scene as well as a dark one
+CARD_BG = QColor(design.SURFACE)
+CARD_BG.setAlpha(242)
+CARD_EDGE = QColor(design.KEY_2)
+TEXT = QColor(design.FG)
+TEXT_2 = QColor(design.FG_2)
+LAMP = QColor(design.ACCENT)
+TOAST_H = 88
 TOAST_IN_S = 0.22  # fade and slide in
 TOAST_OUT_S = 0.3  # fade out before it expires
-PILL_BG = QColor(11, 13, 18, 205)
+SEMI = QFont.Weight.DemiBold
 WHITE = QColor(255, 255, 255)
-INK = QColor(8, 10, 14)
+INK = QColor(design.CANVAS)
 
 # QR card geometry in px at 1080p (scaled by screen height). Big on purpose: it must scan from the
 # sofa, and it disappears as soon as someone is paired.
 QR_CARD = 420
-QR_MARGIN = 48
+QR_MARGIN = design.TV_MARGIN
 QR_PAD = 24
 QR_CAPTION = 60
-QR_CODE_LINE = 44  # "or type the code K7QM-4XPA" under the caption
-MUTED_INK = QColor(63, 63, 70)
+QR_CODE_LINE = 48  # "or type the code K7QM-4XPA" under the caption
 
 
 class TvOverlay(QWidget):
@@ -79,6 +87,7 @@ class TvOverlay(QWidget):
         self._anim = QTimer(self)
         self._anim.setInterval(16)
         self._anim.timeout.connect(self._animate)
+        load_fonts()
         families = set(QFontDatabase.families())
         self._icons = next(
             (f for f in ("Segoe Fluent Icons", "Segoe MDL2 Assets") if f in families), None
@@ -171,51 +180,47 @@ class TvOverlay(QWidget):
             self._paint_qr(painter, frame.qr, s)
         painter.end()
 
-    def _font(self, px: float, bold: bool = False) -> QFont:
-        font = QFont("Segoe UI")
-        font.setPixelSize(max(8, int(px)))
-        font.setBold(bold)
-        return font
+    def _card(self, p: QPainter, rect: QRectF, radius: float, s: float) -> None:
+        p.setBrush(CARD_BG)
+        p.setPen(QPen(CARD_EDGE, max(1.0, 1.5 * s)))
+        p.drawRoundedRect(rect, radius, radius)
 
     def _paint_status(self, p: QPainter, frame: HudFrame, s: float) -> None:
-        p.setFont(self._font(16 * s, bold=True))
-        metrics = QFontMetrics(p.font())
-        text_w = metrics.horizontalAdvance(frame.status)
-        pad, dot = int(12 * s), int(9 * s)
-        h = int(34 * s)
-        x, y = int(24 * s), int(20 * s)
-        w = pad * 2 + dot + int(8 * s) + text_w
-        p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(PILL_BG)
-        p.drawRoundedRect(QRectF(x, y, w, h), h / 2, h / 2)
-        p.setBrush(TONES[frame.tone])
-        p.drawEllipse(QRectF(x + pad, y + (h - dot) / 2, dot, dot))
-        p.setPen(WHITE)
-        p.drawText(
-            QRect(x + pad + dot + int(8 * s), y, text_w + 4, h),
-            Qt.AlignmentFlag.AlignVCenter,
-            frame.status,
-        )
+        """Top left: how the connection is, and under it what the app is busy with."""
+        head, body = font(design.TV_LABEL * s, SEMI), font(design.TV_LABEL * s)
+        pad, dot, gap = 22 * s, 14 * s, 14 * s
+        line = QFontMetrics(head).height()
+        text_w = QFontMetrics(head).horizontalAdvance(frame.status)
         if frame.progress:
-            p.setFont(self._font(18 * s))
-            p.setPen(QColor(186, 230, 253))
-            p.drawText(x + pad, y + h + int(26 * s), frame.progress)
+            text_w = max(text_w, QFontMetrics(body).horizontalAdvance(frame.progress))
+        text_w = min(text_w, int(self.width() * 0.5))
+        x = y = design.TV_MARGIN * s
+        h = line * (2 if frame.progress else 1) + 2 * 12 * s
+        self._card(p, QRectF(x, y, pad * 2 + dot + gap + text_w, h), design.RADIUS_CARD * s, s)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(TONES[frame.tone])
+        p.drawEllipse(QRectF(x + pad, y + 12 * s + (line - dot) / 2, dot, dot))
+        rows = [(head, TEXT, frame.status)]
+        if frame.progress:
+            rows.append((body, TEXT_2, frame.progress))
+        for i, (face, color, text) in enumerate(rows):
+            p.setFont(face)
+            p.setPen(color)
+            fits = QFontMetrics(face).elidedText(text, Qt.TextElideMode.ElideRight, int(text_w) + 1)
+            row = QRectF(x + pad + dot + gap, y + 12 * s + i * line, text_w + 4, line)
+            p.drawText(row, Qt.AlignmentFlag.AlignVCenter, fits)
 
     def _toast_font(self, s: float) -> QFont:
-        font = QFont("Segoe UI Variable Display")
-        font.setFamilies(["Segoe UI Variable Display", "Segoe UI"])
-        font.setPixelSize(max(8, int(27 * s)))
-        font.setWeight(QFont.Weight.DemiBold)
-        return font
+        return font(design.TV_TEXT * s, SEMI)
 
     def toast_layout(self, toasts: tuple[ToastItem, ...]) -> list[tuple[QRectF, QRectF, str]]:
         """Each toast's card and badge (circle) rects at rest, and the text that fits."""
         s = self._scale()
         metrics = QFontMetrics(self._toast_font(s))
-        h, pad, badge, gap = TOAST_H * s, 18 * s, 44 * s, 16 * s
+        h, pad, badge, gap = TOAST_H * s, 20 * s, 48 * s, 18 * s
         widest = self.width() * 0.6
         out: list[tuple[QRectF, QRectF, str]] = []
-        y = 32 * s
+        y = design.TV_MARGIN * s
         for toast in toasts:
             room = widest - pad * 2 - badge - gap - 10 * s
             text = metrics.elidedText(toast.text, Qt.TextElideMode.ElideRight, int(room))
@@ -227,7 +232,7 @@ class TvOverlay(QWidget):
 
     def _paint_toasts(self, p: QPainter, toasts: tuple[ToastItem, ...], s: float) -> None:
         now = self._vm.now()
-        font = self._toast_font(s)
+        face = self._toast_font(s)
         for toast, (card, badge, text) in zip(toasts, self.toast_layout(toasts), strict=True):
             grow = min(1.0, max(0.0, (now - toast.shown_at) / TOAST_IN_S))
             fade = min(grow, max(0.0, (toast.expires_at - now) / TOAST_OUT_S))
@@ -238,7 +243,7 @@ class TvOverlay(QWidget):
             p.save()
             p.setOpacity(fade)
             p.translate(0, dy)
-            radius = card.height() / 2
+            radius = design.RADIUS_CARD * s
             p.setPen(Qt.PenStyle.NoPen)
             for i in range(6, 0, -1):  # a soft shadow under the card, for any picture behind
                 spread = i * 3 * s
@@ -248,44 +253,50 @@ class TvOverlay(QWidget):
                     radius + spread,
                     radius + spread,
                 )
-            p.setBrush(TOAST_BG)
-            p.setPen(QPen(TOAST_EDGE, max(1.0, 1.2 * s)))
-            p.drawRoundedRect(card, radius, radius)
+            self._card(p, card, radius, s)
             color = TOAST_COLORS[toast.kind]
-            tint = QColor(color)
-            tint.setAlpha(46)
             p.setPen(Qt.PenStyle.NoPen)
-            p.setBrush(tint)
-            p.drawEllipse(badge)
+            p.setBrush(QColor(design.KEY))
+            p.drawRoundedRect(badge, design.RADIUS_KEY * s, design.RADIUS_KEY * s)
             glyph, plain = TOAST_GLYPHS[toast.kind]
             fluent = bool(self._icons and glyph)
-            icon = QFont(self._icons or "") if fluent else self._font(0, bold=True)
-            icon.setPixelSize(max(8, int((22 if fluent else 25) * s)))
+            icon = QFont(self._icons or "") if fluent else font(0, QFont.Weight.Bold)
+            icon.setPixelSize(max(8, int((25 if fluent else 30) * s)))
             p.setFont(icon)
             p.setPen(color)
             p.drawText(badge, Qt.AlignmentFlag.AlignCenter, glyph if fluent else plain)
-            p.setFont(font)
-            p.setPen(TOAST_TEXT)
+            p.setFont(face)
+            p.setPen(TEXT)
             text_rect = QRectF(
-                badge.right() + 16 * s, card.y(), card.right() - badge.right(), card.height()
+                badge.right() + 18 * s, card.y(), card.right() - badge.right(), card.height()
             )
             p.drawText(text_rect, Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft, text)
             p.restore()
 
     def _paint_timers(self, p: QPainter, frame: HudFrame, s: float) -> None:
-        y = int(30 * s)
-        p.setFont(self._font(30 * s, bold=True))
+        """Top right: each timer's name, and its time in the lamp's colour."""
+        name_font, time_font = font(design.TV_LABEL * s), font(design.TV_TEXT * s, SEMI)
+        margin = design.TV_MARGIN * s
+        y, h, pad, gap = margin, 72 * s, 24 * s, 18 * s
         for row in frame.timers:
-            text = f"{row.label}   {row.remaining}"
-            w = QFontMetrics(p.font()).horizontalAdvance(text) + int(48 * s)
-            h = int(56 * s)
-            x = self.width() - int(36 * s) - w
-            p.setPen(Qt.PenStyle.NoPen)
-            p.setBrush(PILL_BG)
-            p.drawRoundedRect(QRectF(x, y, w, h), h / 2, h / 2)
-            p.setPen(QColor(125, 211, 252))
-            p.drawText(QRect(x, y, w, h), Qt.AlignmentFlag.AlignCenter, text)
-            y += h + int(12 * s)
+            time_w = QFontMetrics(time_font).horizontalAdvance(row.remaining) + 4
+            name_w = QFontMetrics(name_font).horizontalAdvance(row.label) + 4
+            w = pad * 2 + name_w + gap + time_w
+            card = QRectF(self.width() - margin - w, y, w, h)
+            self._card(p, card, design.RADIUS_CARD * s, s)
+            p.setFont(name_font)
+            p.setPen(TEXT_2)
+            p.drawText(
+                QRectF(card.x() + pad, y, name_w, h), Qt.AlignmentFlag.AlignVCenter, row.label
+            )
+            p.setFont(time_font)
+            p.setPen(LAMP)
+            p.drawText(
+                QRectF(card.right() - pad - time_w, y, time_w, h),
+                Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight,
+                row.remaining,
+            )
+            y += h + 12 * s
 
     def _paint_qr(self, p: QPainter, card: QrCard, s: float) -> None:
         layout = self.qr_layout()
@@ -295,14 +306,14 @@ class TvOverlay(QWidget):
         card_rect = self._qr_card_rect()
         p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(WHITE)
-        p.drawRoundedRect(card_rect, 24 * s, 24 * s)
+        p.drawRoundedRect(card_rect, design.RADIUS_SHEET * s, design.RADIUS_SHEET * s)
         p.setBrush(INK)
         for r, row in enumerate(self._matrix(card.url)):
             for c, dark in enumerate(row):
                 if dark:
                     p.drawRect(rect.x() + c * module, rect.y() + r * module, module, module)
         p.setPen(INK)
-        p.setFont(self._font(26 * s, bold=True))
+        p.setFont(font(design.TV_CAPTION * s, QFont.Weight.Bold))
         code_h = QR_CODE_LINE * s if card.code else 0.0
         caption = QRect(
             int(card_rect.x()),
@@ -318,6 +329,5 @@ class TvOverlay(QWidget):
                 int(card_rect.width()),
                 int(code_h),
             )
-            p.setPen(MUTED_INK)
-            p.setFont(self._font(24 * s, bold=True))  # read from the sofa, typed on a phone
+            p.setFont(font(design.TV_LABEL * s, SEMI))  # read from the sofa, typed on a phone
             p.drawText(line, Qt.AlignmentFlag.AlignCenter, f"or type the code  {card.code}")

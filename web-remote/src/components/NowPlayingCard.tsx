@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { NowPlaying } from "../protocol";
 import { createThrottle } from "../utils/throttle";
+import { Icon } from "./Icon";
 import { Slider } from "./Slider";
 
 export function formatClock(totalSeconds: number): string {
@@ -27,12 +28,14 @@ interface Props {
 export function NowPlayingCard({ playing, pending, onSeek }: Props) {
   if (!playing) {
     return (
-      <section className="glass rise rounded-[28px] p-6 text-center" aria-label="Now playing">
-        <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-white/5 text-xl" aria-hidden>
-          🛋️
+      <section className="card-surface flex items-center gap-4 rounded-card p-4" aria-label="Now playing">
+        <div className="flex size-14 flex-none items-center justify-center rounded-key bg-key text-accent shadow-key" aria-hidden>
+          <Icon name="lamp" size={28} />
         </div>
-        <p className="text-sm text-muted">Nothing playing</p>
-        {pending && <p className="mt-1 text-xs text-accent">{pending}</p>}
+        <div className="min-w-0 flex-1">
+          <p className="text-lg font-semibold">Nothing playing</p>
+          <p className={`text-sm ${pending ? "text-accent" : "text-muted"}`}>{pending ?? "Say what you want to watch, or type it below."}</p>
+        </div>
       </section>
     );
   }
@@ -74,25 +77,23 @@ function PlayingBody({ playing, pending, onSeek }: { playing: NowPlaying; pendin
   const known = Number.isFinite(duration) && duration > 0;
   const clock = Math.min(known ? duration : Infinity, (playing.position_s ?? 0) + elapsed);
   const now = landed ?? clock;
+  const wideArt = playing.source === "youtube" && !playing.app; // video stills are 16:9, covers are square
   const pct = known ? Math.min(100, (now / duration) * 100) : 0;
 
   return (
-    <section className="glass rise relative overflow-hidden rounded-[28px] p-4" aria-label="Now playing">
-      {playing.thumbnail_url && (
-        <img src={playing.thumbnail_url} alt="" aria-hidden className="pointer-events-none absolute inset-0 h-full w-full scale-150 object-cover opacity-30 blur-3xl" referrerPolicy="no-referrer" />
-      )}
+    <section className="card-surface rise rounded-card p-4" aria-label="Now playing">
       <div className="relative flex gap-3.5">
         {playing.thumbnail_url ? (
-          <img src={playing.thumbnail_url} alt="" className="h-[72px] w-[72px] flex-none rounded-2xl object-cover shadow-lg shadow-black/40" referrerPolicy="no-referrer" />
+          <img src={playing.thumbnail_url} alt="" className={`h-[72px] flex-none rounded-key object-cover shadow-key ${wideArt ? "w-32" : "w-[72px]"}`} referrerPolicy="no-referrer" />
         ) : (
-          <div className="flex h-[72px] w-[72px] flex-none items-center justify-center rounded-2xl bg-white/10 text-2xl" aria-hidden>
-            🎵
+          <div className="flex size-[72px] flex-none items-center justify-center rounded-key bg-key text-accent shadow-key" aria-hidden>
+            <Icon name="note" size={30} />
           </div>
         )}
         <div className="min-w-0 flex-1">
-          <p className="line-clamp-2 text-[15px] font-semibold leading-snug text-white">{playing.title}</p>
-          <p className="mt-1 flex items-center gap-2 text-xs text-zinc-300">
-            <span className={`eq ${isPlaying ? "eq-on" : ""}`} aria-hidden>
+          <p key={playing.title} className="fade line-clamp-2 break-words text-lg font-semibold leading-snug text-fg">{playing.title}</p>
+          <p className="mt-1 flex items-center gap-2 text-sm text-fg-2">
+            <span className={`eq text-accent ${isPlaying ? "eq-on" : ""}`} aria-hidden>
               <i />
               <i />
               <i />
@@ -104,7 +105,7 @@ function PlayingBody({ playing, pending, onSeek }: { playing: NowPlaying; pendin
         </div>
       </div>
 
-      <div className="relative mt-4">
+      <div className={known && onSeek ? "mt-2" : "mt-4"}>
         {known && onSeek ? (
           <Slider
             label="Seek"
@@ -120,20 +121,20 @@ function PlayingBody({ playing, pending, onSeek }: { playing: NowPlaying; pendin
               setLanded(v);
               throttle.flush(v);
             }}
-            className="relative h-8 cursor-pointer"
+            className="relative h-11 cursor-pointer"
           >
             {({ fraction, dragging }) => (
               <>
-                <div className={`absolute inset-x-0 top-1/2 -translate-y-1/2 rounded-full bg-white/15 transition-[height] duration-150 ${dragging ? "h-2.5" : "h-1.5"}`}>
-                  <div className="absolute inset-y-0 left-0 w-full origin-left rounded-full bg-white" style={{ transform: `scaleX(${fraction})`, transition: dragging ? "none" : "transform 1s linear" }} />
+                <div className={`absolute inset-x-0 top-1/2 -translate-y-1/2 well rounded-full transition-[height] duration-150 ${dragging ? "h-2.5" : "h-1.5"}`}>
+                  <div className="absolute inset-y-0 left-0 w-full origin-left rounded-full bg-accent" style={{ transform: `scaleX(${fraction})`, transition: dragging ? "none" : "transform 1s linear" }} />
                 </div>
                 <div
                   aria-hidden
-                  className={`absolute top-1/2 h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white shadow-md shadow-black/50 transition-transform duration-150 ${dragging ? "scale-150" : ""}`}
+                  className={`absolute top-1/2 h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full bg-accent shadow-key transition-transform duration-150 ${dragging ? "scale-150" : ""}`}
                   style={{ left: `${fraction * 100}%` }}
                 />
                 {dragging && (
-                  <div aria-hidden className="pop absolute -top-7 -translate-x-1/2 rounded-lg bg-black/80 px-2 py-0.5 text-xs font-semibold tabular-nums text-[#fff]" style={{ left: `${Math.max(8, Math.min(92, fraction * 100))}%` }}>
+                  <div aria-hidden className="pop absolute -top-7 -translate-x-1/2 rounded-sm bg-key-2 px-2 py-0.5 text-xs font-semibold tabular-nums text-fg shadow-key" style={{ left: `${Math.max(8, Math.min(92, fraction * 100))}%` }}>
                     {formatClock(now)}
                   </div>
                 )}
@@ -141,11 +142,11 @@ function PlayingBody({ playing, pending, onSeek }: { playing: NowPlaying; pendin
             )}
           </Slider>
         ) : (
-          <div className="h-1.5 overflow-hidden rounded-full bg-white/15" role="progressbar" aria-label="Progress" aria-valuenow={Math.round(pct)} aria-valuemin={0} aria-valuemax={100}>
-            <div className="h-full bg-white transition-[width] duration-1000 ease-linear" style={{ width: `${pct}%` }} />
+          <div className="well h-1.5 overflow-hidden rounded-full" role="progressbar" aria-label="Progress" aria-valuenow={Math.round(pct)} aria-valuemin={0} aria-valuemax={100}>
+            <div className="h-full origin-left bg-accent transition-transform duration-1000 ease-linear" style={{ transform: `scaleX(${pct / 100})` }} />
           </div>
         )}
-        <p className="mt-1 flex justify-between text-[11px] tabular-nums text-zinc-300">
+        <p className={`${known && onSeek ? "-mt-1" : "mt-1.5"} flex justify-between text-sm tabular-nums text-fg-2`}>
           <span>{formatClock(now)}</span>
           <span>{known ? `-${formatClock(Math.max(0, duration - now))}` : "--:--"}</span>
         </p>

@@ -11,8 +11,9 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 
-from PySide6.QtCore import QRectF, QSize, Qt, QTimer
+from PySide6.QtCore import QPointF, QRectF, QSize, Qt, QTimer
 from PySide6.QtGui import (
+    QBrush,
     QCloseEvent,
     QColor,
     QFont,
@@ -20,7 +21,9 @@ from PySide6.QtGui import (
     QGuiApplication,
     QIcon,
     QPainter,
+    QPen,
     QPixmap,
+    QRadialGradient,
 )
 from PySide6.QtWidgets import (
     QCheckBox,
@@ -41,13 +44,11 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from brand import APP_NAME, PRIVACY_URL, SUPPORT_URL, TAGLINE, TERMS_URL
+from brand import APP_NAME, PRIVACY_URL, SUPPORT_URL, TERMS_URL
 from contracts import DevicePresence, NowPlaying
 from control import settings_file
 from control.health import Row
 from control.qt_common import (
-    ACCENT,
-    MUTED,
     STYLE,
     TONE_COLORS,
     ControlBackend,
@@ -57,6 +58,8 @@ from control.qt_common import (
     spawn,
 )
 from control.widgets import ChoiceSlider, WheelGuard
+from design import ACCENT, FG, KEY, MUTED, RADIUS_KEY
+from look import font, load_fonts
 
 PAGES = ("Remote", "Status", "Activity", "Phones", "Settings", "Licence", "Help")
 # Windows' own icon font (Segoe Fluent Icons on 11, MDL2 Assets on 10); none elsewhere: text only.
@@ -125,29 +128,35 @@ def app_name(playing: NowPlaying | None, url: str | None = None) -> str:
 
 
 def cover_pixmap(name: str, size: int = 112) -> QPixmap:
-    """The phone's drawn cover art: the app's colour glowing on the night canvas, and its
-    initial."""
-    tint = next((c for word, c in APP_TINTS if word in name.lower()), ACCENT)
+    """The phone's drawn cover art: the app's colour lighting a key from above, and its initial.
+    Nothing on: the lamp."""
+    tint = QColor(next((c for word, c in APP_TINTS if word in name.lower()), ACCENT))
     pix = QPixmap(size, size)
     pix.fill(Qt.GlobalColor.transparent)
     p = QPainter(pix)
     p.setRenderHint(QPainter.RenderHint.Antialiasing)
     p.setPen(Qt.PenStyle.NoPen)
-    p.setBrush(QColor("#14151c"))
-    p.drawRoundedRect(QRectF(0, 0, size, size), 18, 18)
-    glow = QColor(tint)
-    for i in range(8, 0, -1):
-        glow.setAlpha(14 + (8 - i) * 6)
-        p.setBrush(glow)
-        r = size * 0.09 * i
-        p.drawEllipse(QRectF(size / 2 - r, size * 0.42 - r, 2 * r, 2 * r))
-    p.setPen(QColor("#ffffff"))
-    font = QFont("Segoe UI", max(8, size // 4))
-    font.setBold(True)
-    p.setFont(font)
-    p.drawText(
-        QRectF(0, 0, size, size * 0.84), Qt.AlignmentFlag.AlignCenter, (name or "TV")[:1].upper()
-    )
+    light = QRadialGradient(size / 2, 0, size * 1.15)
+    lit = QColor(tint)
+    for stop, alpha in ((0.0, 190 if name else 60), (0.45, 90 if name else 24), (1.0, 0)):
+        lit.setAlpha(alpha)
+        light.setColorAt(stop, lit)
+    for brush in (QBrush(QColor(KEY)), QBrush(light)):
+        p.setBrush(brush)
+        p.drawRoundedRect(QRectF(0, 0, size, size), RADIUS_KEY, RADIUS_KEY)
+    if name:
+        p.setPen(QColor(FG))
+        p.setFont(font(size * 0.42, QFont.Weight.Bold))
+        p.drawText(QRectF(0, 0, size, size), Qt.AlignmentFlag.AlignCenter, name[:1].upper())
+    else:
+        u = size / 24  # the same lamp as the phone's icon, on its 24-unit grid
+        p.translate(size * 0.24, size * 0.24)
+        p.scale(u * 0.52, u * 0.52)
+        p.setBrush(tint)
+        p.drawPolygon([QPointF(8.5, 3), QPointF(15.5, 3), QPointF(19, 11), QPointF(5, 11)])
+        p.setPen(QPen(tint, 1.8, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+        p.drawLine(QPointF(12, 11), QPointF(12, 20))
+        p.drawLine(QPointF(8.5, 20.5), QPointF(15.5, 20.5))
     p.end()
     return pix
 
@@ -204,6 +213,7 @@ class ControlWindow(QWidget):
         self.on_put_away: Callable[[bytes], None] | None = None
         self.setWindowTitle(APP_NAME)
         self.setWindowIcon(app_icon())
+        load_fonts()
         self.setStyleSheet(STYLE)
         self.resize(980, 680)
         self.setMinimumSize(780, 520)
@@ -363,11 +373,11 @@ class ControlWindow(QWidget):
         self._play: QPushButton | None = None
         self._glyph_font = _icon_font()
         for glyph, action, name, tip in (
-            ("prev", "prev", "round", "Previous"),
-            ("seek_back_10", "seek_back_10", "round", "Back 10 seconds"),
+            ("prev", "prev", "key", "Previous"),
+            ("seek_back_10", "seek_back_10", "key", "Back 10 seconds"),
             ("play", "play_pause", "play", "Play / pause"),
-            ("seek_fwd_10", "seek_fwd_10", "round", "Forward 10 seconds"),
-            ("next", "next", "round", "Next"),
+            ("seek_fwd_10", "seek_fwd_10", "key", "Forward 10 seconds"),
+            ("next", "next", "key", "Next"),
         ):
             button = self._glyph_button(glyph, name)
             button.setToolTip(tip)
@@ -386,7 +396,7 @@ class ControlWindow(QWidget):
         row = QHBoxLayout(controls)
         row.setContentsMargins(18, 12, 18, 12)
         row.setSpacing(10)
-        self._mute = self._glyph_button("volume", "chip")
+        self._mute = self._glyph_button("volume", "key")
         self._mute.setToolTip("Mute / unmute")
         self._mute.setAccessibleName("Mute / unmute")
         self._mute.clicked.connect(lambda: self.press("mute"))
@@ -398,7 +408,7 @@ class ControlWindow(QWidget):
         self._volume.chosen.connect(lambda level: self.press("volume_set", {"level": level}))
         row.addWidget(self._volume, 1)
         self._vol_label = _label("50", "time", wrap=False)
-        self._vol_label.setFixedWidth(28)
+        self._vol_label.setFixedWidth(34)
         row.addWidget(self._vol_label)
         for text, action in (
             ("Skip ad", "skip_ad"),
@@ -410,7 +420,7 @@ class ControlWindow(QWidget):
             row.addWidget(chip)
         layout.addWidget(controls)
 
-        layout.addWidget(_label("ASK THE TV", "section"))
+        layout.addWidget(_label("Ask the TV", "section"))
         ask = QFrame()
         ask.setObjectName("card")
         ask_layout = QVBoxLayout(ask)
@@ -432,7 +442,7 @@ class ControlWindow(QWidget):
         ask_layout.addWidget(self._ask_note)
         layout.addWidget(ask)
 
-        layout.addWidget(_label("QUICK", "section"))
+        layout.addWidget(_label("Quick actions", "section"))
         quick = QHBoxLayout()
         quick.setSpacing(8)
         self._show_qr = _button("Show pairing code on TV", "chip")
@@ -460,9 +470,11 @@ class ControlWindow(QWidget):
     def _glyph_button(self, glyph: str, name: str) -> QPushButton:
         button = _button(self._glyph(glyph), name)
         if self._glyph_font:  # the window's style sets a text font: name the icon font here
-            size = 20 if name == "play" else 15
-            shape = "border-radius: 16px; padding: 6px 12px;" if name == "chip" else ""
-            button.setStyleSheet(f"font-family: '{self._glyph_font}'; font-size: {size}px; {shape}")
+            size = 22 if name == "play" else 17
+            button.setStyleSheet(
+                f"QPushButton {{ font-family: '{self._glyph_font}'; font-size: {size}px;"
+                " font-weight: 400; }"
+            )
         return button
 
     def press(self, action: str, args: dict[str, str | int | float | bool] | None = None) -> None:
@@ -596,7 +608,7 @@ class ControlWindow(QWidget):
             )
         for e in entries:
             card = QFrame()
-            card.setObjectName("card")
+            card.setObjectName("item")
             line = QHBoxLayout(card)
             line.setContentsMargins(14, 8, 14, 8)
             tone = "warn" if not e.done else "good" if e.ok else "bad"
@@ -619,7 +631,7 @@ class ControlWindow(QWidget):
     # ------------------------------------------------------------------ status
 
     def _status_page(self) -> QWidget:
-        page, layout = _page("Status", TAGLINE)
+        page, layout = _page("Status", "What works right now, and how to fix what doesn't.")
         self._status_rows: list[Row] | None = None
         self._status_box = QVBoxLayout()
         layout.addLayout(self._status_box)
@@ -643,9 +655,9 @@ class ControlWindow(QWidget):
         _clear(self._status_box)
         for row in rows:
             card = QFrame()
-            card.setObjectName("card")
+            card.setObjectName("item")
             line = QHBoxLayout(card)
-            line.setContentsMargins(14, 10, 14, 10)
+            line.setContentsMargins(16, 10, 12, 10)
             dot = QLabel("●")
             dot.setStyleSheet(f"color: {TONE_COLORS[row.tone]}; font-size: 14pt;")
             line.addWidget(dot)
@@ -706,10 +718,12 @@ class ControlWindow(QWidget):
         )
         self._phones_box = QVBoxLayout()
         layout.addLayout(self._phones_box)
-        layout.addWidget(_label("PAIR A NEW PHONE", "section"))
+        layout.addWidget(_label("Pair a new phone", "section"))
         pair = QFrame()
         pair.setObjectName("card")
         row = QHBoxLayout(pair)
+        row.setContentsMargins(18, 18, 18, 18)
+        row.setSpacing(18)
         self._qr = QLabel()
         self._qr.setFixedSize(220, 220)
         row.addWidget(self._qr)
@@ -794,9 +808,9 @@ class ControlWindow(QWidget):
             self._phones_box.addWidget(_label("No phones paired yet.", "muted"))
         for device in devices:
             card = QFrame()
-            card.setObjectName("card")
+            card.setObjectName("item")
             line = QHBoxLayout(card)
-            line.setContentsMargins(14, 10, 14, 10)
+            line.setContentsMargins(16, 10, 12, 10)
             line.addWidget(_label(device.name or "Phone", wrap=False), 1)
             who = device.name or "Phone"
             seen = _label("", "muted", wrap=False)
@@ -844,7 +858,7 @@ class ControlWindow(QWidget):
         values = settings_file.current(self.backend.config_path)
         self.autostart: QCheckBox | None = None
         if self.backend.autostart() is not None:
-            layout.addWidget(_label("THIS PC", "section"))
+            layout.addWidget(_label("This PC", "section"))
             card = QFrame()
             card.setObjectName("card")
             box = QVBoxLayout(card)
@@ -864,7 +878,7 @@ class ControlWindow(QWidget):
                 continue  # the Store updates Store apps
             if field.section != section:
                 section = field.section
-                layout.addWidget(_label(section.upper(), "section"))
+                layout.addWidget(_label(section, "section"))
                 card = QFrame()
                 card.setObjectName("card")
                 form = QFormLayout(card)
@@ -1104,7 +1118,7 @@ class ControlWindow(QWidget):
             layout.addWidget(button, 0, Qt.AlignmentFlag.AlignLeft)
         self._help_note = _label("", "muted")
         layout.addWidget(self._help_note)
-        layout.addWidget(_label("YOUR DATA", "section"))
+        layout.addWidget(_label("Your data", "section"))
         layout.addWidget(
             _label(
                 "Your settings and paired phones are stored on this PC. The cloud relay only keeps "

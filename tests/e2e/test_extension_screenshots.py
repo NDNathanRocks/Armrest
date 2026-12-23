@@ -22,12 +22,11 @@ SIZE = {"width": 1280, "height": 800}
 def frame_popup(page: Page, popup_url: str) -> None:
     """The toolbar popup, shown as it appears over a browser: on the glow, at the top right."""
     page.set_content(
-        f"""<html><body style="margin:0;background:#0b0c10;height:800px;overflow:hidden;
-        background-image:radial-gradient(60% 40% at 15% -5%,rgba(139,155,255,.25),transparent 70%),
-        radial-gradient(50% 35% at 100% 8%,rgba(236,130,210,.14),transparent 70%)">
-        <div style="position:absolute;left:80px;top:250px;color:#ecedf3;font:600 54px Inter,system-ui">
+        f"""<html><body style="margin:0;background:#0e1815;height:800px;overflow:hidden;
+        background-image:radial-gradient(70% 55% at 50% -12%,rgba(255,198,92,.3),transparent 70%)">
+        <div style="position:absolute;left:80px;top:250px;color:#f4f0e4;font:600 54px Inter,system-ui">
         Your phone is<br>the remote.</div>
-        <div style="position:absolute;left:82px;top:420px;color:#9aa0ae;font:24px Inter,system-ui">
+        <div style="position:absolute;left:82px;top:420px;color:#a9bbb1;font:24px Inter,system-ui">
         Scan once. Play, pause, volume and subtitles<br>from the sofa.</div>
         <iframe src="{popup_url}" style="position:absolute;right:90px;top:70px;width:340px;height:262px;
         border:0;border-radius:16px;box-shadow:0 30px 80px rgba(0,0,0,.6)"></iframe></body></html>"""
@@ -39,15 +38,14 @@ def frame_phone(page: Page, shot: Path) -> None:
     beside what it does: the browser's tabs, from the sofa."""
     data = base64.b64encode(shot.read_bytes()).decode()
     page.set_content(
-        f"""<html><body style="margin:0;background:#0b0c10;height:800px;overflow:hidden;
-        background-image:radial-gradient(60% 40% at 15% -5%,rgba(139,155,255,.25),transparent 70%),
-        radial-gradient(50% 35% at 100% 8%,rgba(236,130,210,.14),transparent 70%)">
-        <div style="position:absolute;left:80px;top:250px;color:#ecedf3;font:600 54px Inter,system-ui">
+        f"""<html><body style="margin:0;background:#0e1815;height:800px;overflow:hidden;
+        background-image:radial-gradient(70% 55% at 50% -12%,rgba(255,198,92,.3),transparent 70%)">
+        <div style="position:absolute;left:80px;top:250px;color:#f4f0e4;font:600 54px Inter,system-ui">
         Every tab,<br>in your hand.</div>
-        <div style="position:absolute;left:82px;top:420px;color:#9aa0ae;font:24px Inter,system-ui">
+        <div style="position:absolute;left:82px;top:420px;color:#a9bbb1;font:24px Inter,system-ui">
         See what's open on the TV. Tap to switch,<br>close one, or start a new tab.</div>
         <img src="data:image/png;base64,{data}" style="position:absolute;right:120px;top:40px;width:330px;
-        border-radius:40px;border:10px solid #1c1d24;box-shadow:0 30px 80px rgba(0,0,0,.6)"></body></html>"""
+        border-radius:40px;border:10px solid #1a2622;box-shadow:0 30px 80px rgba(0,0,0,.6)"></body></html>"""
     )
 
 

@@ -3,6 +3,9 @@ import { formatElapsed, type MicMode } from "../hooks/useVoice";
 import { AUTO_SEND_MS, type Speech } from "../hooks/useSpeech";
 import { MAX_RECORDING_MS } from "../utils/audioRecorder";
 import { Icon } from "./Icon";
+import { VoiceMeter } from "./VoiceMeter";
+
+const UNKNOWN = () => null;
 
 interface Props {
   /** The connection is not up: typing still works, sending and the mic do not. */
@@ -12,15 +15,12 @@ interface Props {
   onSend: (text: string) => boolean;
 }
 
-const BARS = [10, 22, 34, 18, 40, 26, 12, 30, 20, 36, 14, 24, 8];
-
 /**
  * The one place to give a command: type it or say it. It sits in the page like any other card
  * (until 0.8.0 it was a dock pinned over the bottom of the screen, which got in the way), stays
  * one row tall until you talk, and only then grows into a short "listening" panel.
  */
 export function CommandBar({ disabled, voice, micMode, onSend }: Props) {
-  const Dock = Pill;
   const [text, setText] = useState("");
   const input = useRef<HTMLInputElement | null>(null);
   const hold = micMode === "hold" && voice.engine !== "keyboard";
@@ -43,22 +43,18 @@ export function CommandBar({ disabled, voice, micMode, onSend }: Props) {
 
   if (voice.active) {
     return (
-      <Dock>
-        <div className="rounded-3xl bg-surface p-4 ring-1 ring-rose-400/30" role="group" aria-label="Listening">
+      <Pill>
+        <div className="p-3" role="group" aria-label="Listening">
           <div className="flex items-center justify-between">
-            <p className="flex items-center gap-2 text-sm font-semibold text-rose-300">
-              <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-rose-400" aria-hidden />
+            <p className="flex items-center gap-2 text-sm font-semibold text-bad">
+              <span className="h-2.5 w-2.5 breathe rounded-full bg-bad" aria-hidden />
               Listening
             </p>
             <p className="text-xs tabular-nums text-muted">
               {formatElapsed(voice.elapsedMs)} of {formatElapsed(MAX_RECORDING_MS)}
             </p>
           </div>
-          <div className="mt-3 flex h-11 items-center justify-center gap-1" aria-hidden>
-            {BARS.map((h, i) => (
-              <span key={i} className="w-1 animate-pulse rounded-full bg-rose-400" style={{ height: h, animationDelay: `${i * 90}ms` }} />
-            ))}
-          </div>
+          <VoiceMeter level={voice.level ?? UNKNOWN} />
           {hold ? (
             <p className="mt-3 text-center text-sm text-muted">Release to send</p>
           ) : (
@@ -66,7 +62,7 @@ export function CommandBar({ disabled, voice, micMode, onSend }: Props) {
               <button
                 type="button"
                 onClick={voice.cancel}
-                className="min-h-12 rounded-full px-5 text-sm font-medium text-zinc-200 ring-1 ring-line active:bg-surface-2"
+                className="press keycap min-h-12 px-5 text-sm font-medium"
               >
                 Cancel
               </button>
@@ -74,32 +70,32 @@ export function CommandBar({ disabled, voice, micMode, onSend }: Props) {
                 type="button"
                 onClick={voice.toggle}
                 aria-label="Send recording"
-                className="flex min-h-12 flex-1 items-center justify-center gap-2 rounded-full bg-rose-400 text-[15px] font-bold text-ink active:bg-rose-300"
+                className="press keycap keycap-lit min-h-12 flex-1 gap-2 text-base font-bold"
               >
-                <Icon name="stop" size={18} />
+                <Icon name="send" size={18} />
                 Tap to send
               </button>
             </div>
           )}
         </div>
-      </Dock>
+      </Pill>
     );
   }
 
   const hasText = text.trim() !== "";
   return (
-    <Dock>
+    <Pill>
       {voice.armed && (
         <p className="mb-2 flex items-center justify-center gap-2 px-2 text-center text-xs text-accent" role="status">
           {pending ? "Sending when you stop…" : "Tap the mic on your keyboard and speak"}
-          <button type="button" onClick={voice.disarm} className="press min-h-8 rounded-full px-2 text-muted underline underline-offset-2">
+          <button type="button" onClick={voice.disarm} className="press min-h-11 rounded-key px-3 text-muted underline underline-offset-2">
             cancel
           </button>
         </p>
       )}
       {!voice.supported && <p className="mb-2 px-2 text-center text-xs text-muted">Voice needs a secure (https) connection. Type instead.</p>}
       <form
-        className="flex items-center gap-1.5 rounded-full"
+        className="flex items-center gap-1.5"
         onSubmit={(e) => {
           e.preventDefault();
           if (onSend(text)) setText("");
@@ -124,14 +120,14 @@ export function CommandBar({ disabled, voice, micMode, onSend }: Props) {
           aria-label="Type a command"
           enterKeyHint="send"
           autoCapitalize="none"
-          className="h-12 min-w-0 flex-1 rounded-full bg-transparent px-4 text-base text-zinc-100 placeholder:text-muted focus:outline-none"
+          className="h-12 min-w-0 flex-1 rounded-key bg-transparent px-4 text-base text-fg placeholder:text-muted focus:outline-none"
         />
         {hasText ? (
           <button
             type="submit"
             disabled={disabled}
             aria-label="Send"
-            className={`relative flex h-12 w-12 flex-none items-center justify-center rounded-full bg-accent text-ink active:brightness-90 disabled:opacity-40 ${pending ? "countdown" : ""}`}
+            className={`relative flex h-12 w-12 flex-none items-center justify-center rounded-key bg-accent text-ink press disabled:opacity-40 ${pending ? "countdown" : ""}`}
             style={pending ? ({ "--wait": `${AUTO_SEND_MS}ms` } as CSSProperties) : undefined}
             key={pending ? `wait-${text}` : "send"} // restart the ring when the words change
           >
@@ -156,21 +152,32 @@ export function CommandBar({ disabled, voice, micMode, onSend }: Props) {
             onPointerDown={hold ? voice.holdStart : undefined}
             onPointerUp={hold ? voice.holdEnd : undefined}
             onPointerCancel={hold ? voice.holdEnd : undefined}
+            // hold to talk from a keyboard too: Space or Enter down, then up
+            onKeyDown={
+              hold
+                ? (e) => {
+                    if ((e.key !== " " && e.key !== "Enter") || e.repeat) return;
+                    e.preventDefault();
+                    voice.holdStart();
+                  }
+                : undefined
+            }
+            onKeyUp={hold ? (e) => (e.key === " " || e.key === "Enter") && voice.holdEnd() : undefined}
             onContextMenu={(e) => e.preventDefault()}
             style={{ touchAction: "none", WebkitUserSelect: "none", userSelect: "none" }}
-            className={`flex h-12 w-12 flex-none items-center justify-center rounded-full text-ink active:brightness-90 disabled:opacity-40 ${voice.armed ? "bg-rose-400" : "bg-accent"}`}
+            className={`flex h-12 w-12 flex-none items-center justify-center rounded-key text-ink press disabled:opacity-40 ${voice.armed ? "bg-bad" : "bg-accent"}`}
           >
             <Icon name="mic" size={20} />
           </button>
         )}
       </form>
-    </Dock>
+    </Pill>
   );
 }
 
 function Pill({ children }: { children: React.ReactNode }) {
   return (
-    <div className="glass rounded-[28px] p-1.5 focus-within:ring-2 focus-within:ring-accent/60" data-testid="command-pill">
+    <div className="card-surface rounded-card p-1.5 focus-within:ring-2 focus-within:ring-accent" data-testid="command-pill">
       {children}
     </div>
   );

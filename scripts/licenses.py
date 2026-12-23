@@ -137,6 +137,14 @@ def render(py: dict[str, tuple[str, str]], web: dict[str, tuple[str, str]]) -> s
     lines += [f"{n} {v} - {lic}" for n, (v, lic) in py.items()]
     lines += ["", "== Phone app (web) =="]
     lines += [f"{n} {v} - {lic}" for n, (v, lic) in web.items()]
+    ofl = (ROOT / "shared" / "design" / "fonts" / "OFL.txt").read_text(encoding="utf-8")
+    lines += [
+        "",
+        "== Typeface ==",
+        "Familjen Grotesk, in every part of the product",
+        "",
+        ofl.strip(),
+    ]
     lines += [
         "",
         "AI models are not part of this product: they are downloaded on request from their",

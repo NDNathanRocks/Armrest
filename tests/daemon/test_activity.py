@@ -9,8 +9,8 @@ from typing import Any
 
 import pytest
 
-from activity import MAX_ENTRIES, ActivityLog, describe
-from contracts import CmdButton, CmdText, envelope
+from activity import MAX_ENTRIES, REASONS, ActivityLog, describe
+from contracts import FAIL_REASONS, CmdButton, CmdText, envelope
 from event_bus import EventBus
 from service import THIS_PC, CommandService
 from support import AgentEnv
@@ -42,6 +42,10 @@ def test_a_resent_command_is_one_line_and_the_list_is_bounded() -> None:
     assert len(log.entries()) == MAX_ENTRIES
     log.clear()
     assert log.entries() == []
+
+
+def test_every_failure_the_app_can_report_says_why() -> None:
+    assert FAIL_REASONS - {"other"} <= set(REASONS)
 
 
 def test_unknown_buttons_read_as_words() -> None:

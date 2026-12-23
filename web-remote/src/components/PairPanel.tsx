@@ -39,7 +39,7 @@ export function PairPanel({ onScan, onCode, busy = false }: Props) {
         type="button"
         disabled={busy}
         onClick={() => setMode("scan")}
-        className="press flex min-h-12 items-center justify-center gap-2 rounded-full bg-accent font-semibold text-zinc-950 disabled:opacity-50"
+        className="press flex min-h-12 items-center justify-center gap-2 rounded-key bg-accent shadow-key font-semibold text-ink disabled:opacity-50"
       >
         <Icon name="camera" size={20} />
         Scan the code on the TV
@@ -48,7 +48,7 @@ export function PairPanel({ onScan, onCode, busy = false }: Props) {
         type="button"
         disabled={busy}
         onClick={() => setMode("code")}
-        className="press glass-btn min-h-12 rounded-full font-semibold disabled:opacity-50"
+        className="press keycap min-h-12 rounded-key font-semibold disabled:opacity-50"
       >
         Type the code instead
       </button>
@@ -74,7 +74,7 @@ function CodeForm({ busy, onCode, onCancel }: { busy: boolean; onCode: (code: st
       }}
     >
       <label className="grid gap-1 text-sm">
-        <span className="text-zinc-300">The code under the QR on the TV</span>
+        <span className="text-fg-2">The code under the QR on the TV</span>
         <input
           value={text}
           onChange={(e) => setText(formatCodeInput(e.target.value))}
@@ -85,21 +85,21 @@ function CodeForm({ busy, onCode, onCancel }: { busy: boolean; onCode: (code: st
           autoComplete="one-time-code"
           spellCheck={false}
           inputMode="text"
-          className="h-14 rounded-2xl bg-surface px-4 text-center font-mono text-2xl tracking-[0.2em] text-zinc-100 ring-1 ring-line placeholder:text-zinc-600 focus:outline-none focus:ring-2 focus:ring-accent"
+          className="field h-16 text-center text-3xl font-semibold tabular-nums tracking-[0.12em]"
         />
       </label>
-      <p className="text-xs text-zinc-400">
+      <p className="text-xs text-muted">
         No code on the TV? Say <b>"pair a friend"</b> on a paired phone, or open <b>{APP_NAME}</b> on the PC and
         choose Phones. A code works once, for 10 minutes.
       </p>
       <div className="flex gap-2">
-        <button type="button" onClick={onCancel} className="press glass-btn min-h-12 flex-1 rounded-full">
+        <button type="button" onClick={onCancel} className="press keycap min-h-12 flex-1 rounded-key">
           Back
         </button>
         <button
           type="submit"
           disabled={!code || busy}
-          className="press min-h-12 flex-[2] rounded-full bg-accent font-semibold text-zinc-950 disabled:opacity-40"
+          className="press min-h-12 flex-[2] rounded-key bg-accent shadow-key font-semibold text-ink disabled:opacity-40"
         >
           {busy ? "Pairing…" : "Pair"}
         </button>
@@ -226,23 +226,23 @@ function Scanner({
   return (
     <div className="mt-5 grid gap-3">
       {problem ? (
-        <p className="rounded-2xl bg-amber-500/10 p-4 text-sm text-amber-200 ring-1 ring-amber-500/30" role="alert">
+        <p className="rounded-card bg-warn/10 p-4 text-sm text-warn ring-1 ring-warn/30" role="alert">
           {problem}
         </p>
       ) : (
-        <div className="relative overflow-hidden rounded-3xl bg-black ring-1 ring-line">
+        <div className="relative overflow-hidden rounded-card bg-[#000]">
           <video ref={video} muted playsInline aria-label="Camera" className="aspect-square w-full object-cover" />
-          <div aria-hidden className="pointer-events-none absolute inset-[18%] rounded-2xl border-2 border-white/80" />
-          <p className="absolute inset-x-0 bottom-0 bg-black/60 p-2 text-center text-xs text-zinc-200" role="status">
+          <div aria-hidden className="pointer-events-none absolute inset-[18%] rounded-card border-2 border-accent" />
+          <p className="absolute inset-x-0 bottom-0 bg-[#000]/70 p-3 text-center text-sm text-[#fff]" role="status">
             {wrongQr ? "That isn't the TV's pairing code" : "Point the camera at the QR on the TV"}
           </p>
         </div>
       )}
       <div className="flex gap-2">
-        <button type="button" onClick={onCancel} className="press glass-btn min-h-12 flex-1 rounded-full">
+        <button type="button" onClick={onCancel} className="press keycap min-h-12 flex-1 rounded-key">
           Cancel
         </button>
-        <button type="button" onClick={onTypeInstead} className="press glass-btn min-h-12 flex-[2] rounded-full font-semibold">
+        <button type="button" onClick={onTypeInstead} className="press keycap min-h-12 flex-[2] rounded-key font-semibold">
           Type the code instead
         </button>
       </div>

@@ -25,8 +25,8 @@ interface Props {
 
 export function AppsRow({ disabled, onOpen }: Props) {
   return (
-    <section aria-label="Apps" className="rise -mx-4">
-      <ul className="no-scrollbar flex gap-2 overflow-x-auto px-4 pb-1">
+    <section aria-label="Apps" className="rise -mx-4 md:mx-0">
+      <ul className="no-scrollbar flex gap-2 overflow-x-auto px-4 pb-2 md:flex-wrap md:px-0">
         {APPS.map((app) => (
           <li key={app.name} className="shrink-0">
             <button
@@ -34,7 +34,7 @@ export function AppsRow({ disabled, onOpen }: Props) {
               disabled={disabled}
               onClick={() => onOpen(app.command)}
               aria-label={`Open ${app.name}`}
-              className="press glass-btn flex min-h-11 items-center gap-2 rounded-full px-4 text-sm font-semibold"
+              className="press keycap flex min-h-11 items-center gap-2 rounded-key px-4 text-sm font-semibold"
             >
               <span aria-hidden className="size-2.5 rounded-full" style={{ background: app.color }} />
               {app.name}

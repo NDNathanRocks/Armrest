@@ -16,7 +16,7 @@ export default defineConfig({
         // The page itself is not precached: it is fetched fresh every time (cached copy only when
         // offline), so a new release shows at once. A precached page first showed the previous
         // release and only switched once the new service worker took over.
-        globPatterns: ["**/*.{js,css,png,svg,json}"],
+        globPatterns: ["**/*.{js,css,png,svg,json,woff2}"],
         navigateFallback: null,
         cleanupOutdatedCaches: true,
         clientsClaim: true,

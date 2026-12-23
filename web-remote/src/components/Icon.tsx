@@ -2,6 +2,19 @@ import type { ReactNode } from "react";
 
 /** Line icons for the remote, drawn to match the design (one stroke weight, no emoji). */
 const PATHS: Record<string, ReactNode> = {
+  lamp: (
+    <>
+      <path d="M8.5 3h7l3.5 8H5z" fill="currentColor" fillOpacity="0.25" />
+      <path d="M12 11v9M8.5 20.5h7M15.5 11v3" />
+    </>
+  ),
+  note: (
+    <>
+      <path d="M9 17.5V5.5l10-2v12" />
+      <circle cx="6.5" cy="17.5" r="2.5" fill="currentColor" />
+      <circle cx="16.5" cy="15.5" r="2.5" fill="currentColor" />
+    </>
+  ),
   mic: (
     <>
       <rect x="9" y="3" width="6" height="11" rx="3" />

@@ -2,8 +2,17 @@ import { type ReactNode, useEffect, useId, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { browserLabel } from "../agent/capabilities";
 import type { UiStatus } from "../background/ui";
+import { AskFirst } from "./AskFirst";
 import { Qr } from "./Qr";
 import { requestPageAccess, useStatus } from "./useStatus";
+
+function Tick() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M5 12.5l4.5 4.5L19 7.5" />
+    </svg>
+  );
+}
 
 function Switch({ label, checked, onChange, describedBy }: { label: string; checked: boolean; onChange: (on: boolean) => void; describedBy?: string }) {
   return (
@@ -14,36 +23,42 @@ function Switch({ label, checked, onChange, describedBy }: { label: string; chec
       aria-label={label}
       aria-describedby={describedBy}
       onClick={() => onChange(!checked)}
-      className={`relative h-7 w-12 shrink-0 rounded-full transition-colors ${checked ? "bg-accent" : "bg-surface-2"}`}
+      className="relative flex h-11 w-14 shrink-0 items-center"
     >
-      <span aria-hidden className={`absolute left-0 top-1 h-5 w-5 rounded-full bg-white shadow transition-transform ${checked ? "translate-x-6" : "translate-x-1"}`} />
+      <span aria-hidden className={`h-8 w-14 rounded-full transition-colors duration-150 ${checked ? "bg-accent" : "well"}`} />
+      <span
+        aria-hidden
+        className={`absolute left-1 grid size-6 place-items-center rounded-full shadow-key transition-transform duration-200 ease-out ${checked ? "translate-x-6 bg-ink text-accent" : "bg-key text-transparent ring-1 ring-muted"}`}
+      >
+        <Tick />
+      </span>
     </button>
   );
 }
 
 function Step({ n, title, done, children, id }: { n: number; title: string; done?: boolean; children: ReactNode; id: string }) {
   return (
-    <section aria-labelledby={id} className="glass rounded-3xl p-6">
-      <h2 id={id} className="flex items-center gap-3 text-lg font-semibold">
+    <section aria-labelledby={id} className="card-surface rounded-card p-6">
+      <h2 id={id} className="flex items-center gap-3 text-xl font-semibold tracking-tight">
         <span
           aria-hidden
-          className={`grid h-8 w-8 place-items-center rounded-full text-sm font-bold ${done ? "bg-emerald-400 text-ink" : "bg-accent/20 text-accent"}`}
+          className={`grid size-9 place-items-center rounded-sm text-base font-semibold shadow-key ${done ? "bg-key text-good" : "bg-accent text-ink"}`}
         >
-          {done ? "✓" : n}
+          {done ? <Tick /> : n}
         </span>
         {title}
         {done && <span className="sr-only">(done)</span>}
       </h2>
-      <div className="mt-3 space-y-3 text-[15px] leading-relaxed text-zinc-300">{children}</div>
+      <div className="mt-3 space-y-3 text-base leading-relaxed text-fg-2">{children}</div>
     </section>
   );
 }
 
 function Connection({ status }: { status: UiStatus }) {
   const text = !status.relayConfigured ? "Not set up for a relay" : status.relay === "up" ? "Online" : status.relay === "connecting" ? "Connecting…" : "Offline, retrying";
-  const dot = status.relay === "up" ? "bg-emerald-400" : status.relay === "connecting" ? "bg-amber-300 animate-pulse" : "bg-rose-400";
+  const dot = status.relay === "up" ? "bg-good" : status.relay === "connecting" ? "bg-warn breathe" : "bg-bad";
   return (
-    <p role="status" aria-live="polite" className="glass flex items-center gap-2 rounded-full px-3 py-1.5 text-sm">
+    <p role="status" aria-live="polite" className="flex items-center gap-2 text-sm font-medium">
       <span aria-hidden className={`h-2.5 w-2.5 rounded-full ${dot}`} />
       {text}
     </p>
@@ -60,9 +75,9 @@ function Pairing({ status, onShow }: { status: UiStatus; onShow: () => void }) {
       <div className="space-y-3">
         <p>Scan this with your phone&apos;s camera. It opens the Armrest remote and pairs it with this browser. No account needed.</p>
         <p>
-          Can&apos;t scan? Open <b className="text-white">{host}</b> on your phone and type{" "}
+          Can&apos;t scan? Open <b className="text-fg">{host}</b> on your phone and type{" "}
           {status.code ? (
-            <b className="font-mono text-lg tracking-widest text-white" aria-label={`the code ${status.code.split("").join(" ")}`}>
+            <b className="text-xl font-semibold tabular-nums tracking-[0.08em] text-fg" aria-label={`the code ${status.code.split("").join(" ")}`}>
               {status.code}
             </b>
           ) : (
@@ -70,7 +85,7 @@ function Pairing({ status, onShow }: { status: UiStatus; onShow: () => void }) {
           )}
           .
         </p>
-        <button type="button" onClick={onShow} className="min-h-11 rounded-full bg-surface-2 px-5 text-sm font-semibold text-white">
+        <button type="button" onClick={onShow} className="press keycap min-h-11 px-5 text-sm font-semibold">
           Show it full screen on the TV
         </button>
       </div>
@@ -84,8 +99,8 @@ function Phones({ status, send }: { status: UiStatus; send: ReturnType<typeof us
     <ul className="divide-y divide-line">
       {status.devices.map((d) => (
         <li key={d.device_id} className="flex flex-wrap items-center gap-3 py-3">
-          <span aria-hidden className={`h-2.5 w-2.5 rounded-full ${d.online ? "bg-emerald-400" : "bg-zinc-600"}`} />
-          <span className="min-w-0 flex-1 truncate font-medium text-white">
+          <span aria-hidden className={`h-2.5 w-2.5 rounded-full ${d.online ? "bg-good" : "bg-muted"}`} />
+          <span className="min-w-0 flex-1 truncate font-medium text-fg">
             {d.name} <span className="sr-only">{d.online ? "(online)" : "(offline)"}</span>
           </span>
           <label className="flex items-center gap-2 text-sm">
@@ -93,19 +108,20 @@ function Phones({ status, send }: { status: UiStatus; send: ReturnType<typeof us
             <select
               value={d.role ?? "owner"}
               onChange={(e) => send({ do: "role", id: d.device_id, role: e.target.value as "owner" | "guest" })}
-              className="min-h-10 rounded-lg bg-surface-2 px-2 text-white"
+              className="field text-sm"
             >
               <option value="owner">Owner</option>
               <option value="guest">Guest</option>
             </select>
           </label>
-          <button
-            type="button"
-            onClick={() => window.confirm(`Remove ${d.name}? It will need to scan the QR code again.`) && send({ do: "revoke", id: d.device_id })}
-            className="min-h-10 rounded-lg px-3 text-sm text-rose-300 ring-1 ring-line"
-          >
-            Remove
-          </button>
+          <AskFirst
+            label="Remove"
+            name={`Remove ${d.name}`}
+            question={`Remove ${d.name}? It will need to scan the QR code again.`}
+            confirm="Remove"
+            danger
+            onConfirm={() => send({ do: "revoke", id: d.device_id })}
+          />
         </li>
       ))}
     </ul>
@@ -143,18 +159,18 @@ function Licence({ status, send, keyResult }: { status: UiStatus; send: ReturnTy
             value={key}
             onChange={(e) => setKey(e.target.value)}
             placeholder="ARMREST1.…"
-            className="min-h-11 min-w-0 flex-1 rounded-xl bg-surface-2 px-3 font-mono text-sm text-white"
+            className="field min-w-0 flex-1 text-base"
             autoComplete="off"
             spellCheck={false}
           />
-          <button type="submit" className="min-h-11 rounded-xl bg-accent px-4 font-semibold text-ink">
+          <button type="submit" className="press keycap keycap-lit min-h-11 px-4 font-semibold">
             Add key
           </button>
-          <a href={`${status.appUrl}/get.html`} target="_blank" rel="noopener noreferrer" className="min-h-11 content-center rounded-xl px-4 text-accent ring-1 ring-line">
+          <a href={`${status.appUrl}/get.html`} target="_blank" rel="noopener noreferrer" className="press keycap min-h-11 px-4 font-semibold">
             Buy
           </a>
           {keyResult && (
-            <p role="alert" className={keyResult === "ok" ? "w-full text-emerald-300" : "w-full text-rose-300"}>
+            <p role="alert" className={keyResult === "ok" ? "w-full text-good" : "w-full text-bad"}>
               {keyResult === "ok" ? "Key added." : "That key isn't valid. Check it was copied in full."}
             </p>
           )}
@@ -175,10 +191,11 @@ function Setup() {
   const browser = browserLabel();
   return (
     <main className="mx-auto flex max-w-2xl flex-col gap-5 px-5 py-10">
+      <div className="lamp" data-lights={status.relay === "up" ? "up" : "low"} aria-hidden />
       <header className="flex flex-wrap items-center gap-4">
         <img src="icons/icon-128.png" alt="" className="h-14 w-14" />
         <div className="flex-1">
-          <h1 className="bg-gradient-to-r from-white to-accent bg-clip-text text-3xl font-bold tracking-tight text-transparent">Armrest</h1>
+          <h1 className="text-3xl font-bold tracking-tight">Armrest</h1>
           <p className="text-muted">Your phone is the remote for {browser}.</p>
         </div>
         <Connection status={status} />
@@ -190,9 +207,9 @@ function Setup() {
           one of your paired phones asks, and it never collects or sends what&apos;s on the page.
         </p>
         {status.pageAccess ? (
-          <p className="text-emerald-300">Allowed.</p>
+          <p className="text-good">Allowed.</p>
         ) : (
-          <button type="button" onClick={() => void requestPageAccess()} className="min-h-12 rounded-full bg-accent px-6 font-bold text-ink">
+          <button type="button" onClick={() => void requestPageAccess()} className="press keycap keycap-lit min-h-12 px-8 font-semibold">
             Allow
           </button>
         )}
@@ -219,8 +236,8 @@ function Setup() {
         </div>
       </Step>
 
-      <section aria-labelledby="phones-h" className="glass rounded-3xl p-6">
-        <h2 id="phones-h" className="text-lg font-semibold">
+      <section aria-labelledby="phones-h" className="card-surface rounded-card p-6">
+        <h2 id="phones-h" className="text-xl font-semibold tracking-tight">
           Phones
         </h2>
         <p className="mt-1 text-sm text-muted">The first phone is the owner; phones paired after it join as guests: play, pause, volume and search, not the keyboard or settings. A new QR code removes every guest.</p>
@@ -229,34 +246,34 @@ function Setup() {
         </div>
       </section>
 
-      <section aria-labelledby="app-h" className="glass rounded-3xl p-6">
-        <h2 id="app-h" className="text-lg font-semibold">
+      <section aria-labelledby="app-h" className="card-surface rounded-card p-6">
+        <h2 id="app-h" className="text-xl font-semibold tracking-tight">
           Want the whole computer?
         </h2>
-        <p className="mt-2 text-[15px] text-zinc-300">
+        <p className="mt-2 text-base text-fg-2">
           The extension controls this browser. The Armrest app for Windows and Mac also moves the mouse anywhere, sets the computer&apos;s volume,
           controls Spotify and other apps, locks or sleeps the computer, and understands anything you say.
         </p>
-        <a href={`${status.appUrl}/get.html`} target="_blank" rel="noopener noreferrer" className="mt-3 inline-flex min-h-11 items-center rounded-full bg-surface-2 px-5 font-semibold text-white">
+        <a href={`${status.appUrl}/get.html`} target="_blank" rel="noopener noreferrer" className="press keycap mt-3 inline-flex min-h-11 px-5 font-semibold">
           Get the Armrest app
         </a>
       </section>
 
-      <section aria-labelledby="licence-h" className="glass rounded-3xl p-6">
-        <h2 id="licence-h" className="text-lg font-semibold">
+      <section aria-labelledby="licence-h" className="card-surface rounded-card p-6">
+        <h2 id="licence-h" className="text-xl font-semibold tracking-tight">
           Licence
         </h2>
-        <div className="mt-2 text-[15px] text-zinc-300">
+        <div className="mt-2 text-base text-fg-2">
           <Licence status={status} send={send} keyResult={keyResult} />
         </div>
       </section>
 
-      <section aria-labelledby="privacy-h" className="glass rounded-3xl p-6">
-        <h2 id="privacy-h" className="text-lg font-semibold">
+      <section aria-labelledby="privacy-h" className="card-surface rounded-card p-6">
+        <h2 id="privacy-h" className="text-xl font-semibold tracking-tight">
           Privacy
         </h2>
         <div className="mt-3 flex items-start gap-4">
-          <p id={crashNote} className="flex-1 text-[15px] text-zinc-300">
+          <p id={crashNote} className="flex-1 text-base text-fg-2">
             Send crash reports. Off by default. When on, an error report holds the error and where in Armrest&apos;s code it happened, never web
             addresses, what you watch, or anything about you.
           </p>
@@ -269,25 +286,24 @@ function Setup() {
         </p>
       </section>
 
-      <section aria-labelledby="reset-h" className="rounded-3xl p-6 ring-1 ring-line">
-        <h2 id="reset-h" className="text-lg font-semibold">
+      <section aria-labelledby="reset-h" className="rounded-card p-6 ring-1 ring-line">
+        <h2 id="reset-h" className="text-xl font-semibold tracking-tight">
           Start over
         </h2>
         <div className="mt-3 flex flex-wrap gap-3">
-          <button
-            type="button"
-            onClick={() => window.confirm("Make a new QR code? Old QR codes stop working and guest phones are removed. Owners' phones keep working.") && send({ do: "reset-qr" })}
-            className="min-h-11 rounded-xl px-4 text-sm ring-1 ring-line"
-          >
-            New QR code · remove guests
-          </button>
-          <button
-            type="button"
-            onClick={() => window.confirm("Forget this browser? Every phone will need to pair again.") && send({ do: "forget" })}
-            className="min-h-11 rounded-xl px-4 text-sm text-rose-300 ring-1 ring-line"
-          >
-            Forget this browser
-          </button>
+          <AskFirst
+            label="New QR code · remove guests"
+            question="Make a new QR code? Old QR codes stop working and guest phones are removed. Owners' phones keep working."
+            confirm="New QR code"
+            onConfirm={() => send({ do: "reset-qr" })}
+          />
+          <AskFirst
+            label="Forget this browser"
+            question="Forget this browser? Every phone will need to pair again."
+            confirm="Forget"
+            danger
+            onConfirm={() => send({ do: "forget" })}
+          />
         </div>
       </section>
 

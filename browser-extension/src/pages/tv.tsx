@@ -39,34 +39,36 @@ function Tv() {
     seen.current = ids;
   }, [status]);
 
-  if (!status) return null;
+  if (!status) return <p className="breathe grid min-h-screen place-items-center text-3xl text-muted" role="status">Loading…</p>;
   const host = status.appUrl.replace(/^https?:\/\//, "");
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center gap-8 p-8 text-center">
-      <h1 className="text-4xl font-bold tracking-tight">{paired ? `${paired} is paired` : "Scan to use your phone as the remote"}</h1>
+    <main className="flex min-h-screen flex-col items-center justify-center gap-10 p-12 text-center">
+      {/* a phone pairs and the lamp comes on */}
+      <div className="lamp" data-lights={paired ? "up" : "low"} aria-hidden />
+      <h1 key={paired} className="fade text-4xl font-bold tracking-tight">{paired ? `${paired} is paired` : "Scan to use your phone as the remote"}</h1>
       {paired ? (
-        <p role="status" className="text-2xl text-emerald-300">
+        <p role="status" className="text-3xl text-good">
           You&apos;re all set. This screen closes by itself.
         </p>
       ) : (
         <>
-          <div className="h-[min(60vh,60vw)] w-[min(60vh,60vw)]">
+          <div className="h-[min(54vh,54vw)] w-[min(54vh,54vw)]">
             <Qr text={status.pairingUrl} label="Pairing QR code" />
           </div>
-          <p className="text-2xl text-zinc-300" role="status" aria-live="polite">
+          <p className="max-w-5xl text-3xl text-fg-2" role="status" aria-live="polite">
             {status.relay !== "up" ? (
               "Connecting…"
             ) : status.code ? (
               <>
-                Or open <b className="text-white">{host}</b> and type <b className="font-mono tracking-widest text-white">{status.code}</b>
+                Or open <b className="text-fg">{host}</b> and type <b className="tabular-nums tracking-[0.08em] text-fg">{status.code}</b>
               </>
             ) : (
               <>
-                Open your phone&apos;s camera and point it at the code. Or open <b className="text-white">{host}</b>.
+                Open your phone&apos;s camera and point it at the code. Or open <b className="text-fg">{host}</b>.
               </>
             )}
           </p>
-          <p className="text-base text-muted">Press Esc to close.</p>
+          <p className="text-2xl text-muted">Press Esc to close.</p>
         </>
       )}
     </main>

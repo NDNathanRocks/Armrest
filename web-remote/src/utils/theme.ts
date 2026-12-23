@@ -1,47 +1,20 @@
+import { THEME_COLOR, TINTS, type Tint } from "./tokens.gen";
+
+export { THEME_COLOR, TINT_LABEL, TINT_SWATCH, TINTS, type Tint } from "./tokens.gen";
+
 /**
  * Dark, light or a colour (pink, purple...). The choice is this phone's (not the TV's), kept in
  * localStorage; "system" follows the phone's own light/dark setting and changes with it. Dark is the
  * default: the app was dark-only before 0.8.0 and a phone in light mode should not change under its
- * owner after an update. A colour is a light theme in that colour (index.css builds each on top of
- * light; Pink is drawn by hand and the others are generated from it).
+ * owner after an update. A colour is a light theme in that colour. The colours themselves
+ * are in shared/design/tokens.json.
  */
-export const TINTS = ["pink", "purple", "blue", "teal", "green", "orange"] as const;
-export type Tint = (typeof TINTS)[number];
 export type ThemeChoice = "dark" | "light" | "system" | Tint;
 export type Theme = "dark" | "light" | Tint;
 
 const KEY = "cj.theme";
 const TINT_KEY = "cj.tint";
 const LIGHT_QUERY = "(prefers-color-scheme: light)";
-/** The browser bar's colour for each theme (index.html's meta theme-color starts dark). */
-export const THEME_COLOR: Record<Theme, string> = {
-  dark: "#0e0f13",
-  light: "#f3f4f8",
-  pink: "#fdeef4",
-  purple: "#f2f1fe",
-  blue: "#eaf4ff",
-  teal: "#e6f7f4",
-  green: "#ecf6eb",
-  orange: "#feefea",
-};
-/** Each colour's accent, for its swatch in Settings (index.css --color-accent). */
-export const TINT_SWATCH: Record<Tint, string> = {
-  pink: "#db2777",
-  purple: "#9452e9",
-  blue: "#0276fb",
-  teal: "#0e9090",
-  green: "#099745",
-  orange: "#c75801",
-};
-export const TINT_LABEL: Record<Tint, string> = {
-  pink: "Pink",
-  purple: "Purple",
-  blue: "Blue",
-  teal: "Teal",
-  green: "Green",
-  orange: "Orange",
-};
-
 export function isTint(value: unknown): value is Tint {
   return typeof value === "string" && (TINTS as readonly string[]).includes(value);
 }
@@ -86,7 +59,7 @@ export function resolveTheme(choice: ThemeChoice, light = systemLight()): Theme 
   return choice;
 }
 
-/** Put the theme on <html> (index.css reads data-theme, and data-tinted for every colour) and on the browser's bar. */
+/** Put the theme on <html> (the generated tokens read data-theme) and on the browser's bar. */
 export function applyTheme(choice: ThemeChoice, doc: Document = document): Theme {
   const theme = resolveTheme(choice);
   const root = doc.documentElement;

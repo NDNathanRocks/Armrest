@@ -3,6 +3,7 @@
 python scripts/make_icons.py
 python scripts/make_icons.py --msix DIR     # the Windows package tiles (installer/build_msix.ps1)
 python scripts/make_icons.py --extension    # browser-extension/public/icons (committed)
+python scripts/make_icons.py --window       # the PC window's tick marks (committed)
 python scripts/make_icons.py --mac DIR      # the Mac app's .iconset and menu-bar template images
 python scripts/make_icons.py --windows DIR  # the app's .ico and the installer artwork (build.ps1)
 """
@@ -14,36 +15,52 @@ from pathlib import Path
 
 from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
 
-OUT = Path(__file__).resolve().parent.parent / "web-remote" / "public" / "icons"
-BG = (11, 13, 18)
-ACCENT = (14, 165, 233)
-LIGHT = (232, 234, 240)
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "pc-daemon"))
+import design  # noqa: E402 - the colours every surface shares (shared/design/tokens.json)
+
+OUT = ROOT / "web-remote" / "public" / "icons"
+ASSETS = ROOT / "pc-daemon" / "assets"
+
+
+def _rgb(value: str) -> tuple[int, int, int]:
+    return int(value[1:3], 16), int(value[3:5], 16), int(value[5:7], 16)
+
+
+BG, LAMP, INK = _rgb(design.CANVAS), _rgb(design.ACCENT), _rgb(design.INK)
 
 
 def draw(size: int, *, maskable: bool) -> Image.Image:
-    """A sofa-remote glyph: rounded body, a lit screen dot and a row of buttons."""
-    img = Image.new("RGB", (size, size), BG)
+    """A lamp-lit remote on a dark room: one big button and four small ones, plain enough to be
+    told apart at 16 px. The PC app draws the same shape (control/qt_common.app_icon_pixmap)."""
+    big = size * 4
+    img = Image.new("RGB", (big, big), BG)
     d = ImageDraw.Draw(img)
     # maskable icons keep important content inside the central 80% safe zone
-    scale = 0.62 if maskable else 0.74
-    w, h = size * scale * 0.56, size * scale
-    x0, y0 = (size - w) / 2, (size - h) / 2
-    d.rounded_rectangle(
-        [x0, y0, x0 + w, y0 + h],
-        radius=w * 0.28,
-        fill=(30, 36, 48),
-        outline=ACCENT,
-        width=max(2, size // 64),
-    )
-    cx = size / 2
-    d.ellipse([cx - w * 0.2, y0 + h * 0.12, cx + w * 0.2, y0 + h * 0.12 + w * 0.4], fill=ACCENT)
-    for row in range(3):
-        for col in range(2):
-            bx = cx + (col - 0.5) * w * 0.42
-            by = y0 + h * (0.5 + row * 0.15)
-            r = w * 0.08
-            d.ellipse([bx - r, by - r, bx + r, by + r], fill=LIGHT)
-    return img
+    h = big * (0.6 if maskable else 0.74)
+    w = h * 0.54
+    cx, y0 = big / 2, (big - h) / 2
+    d.rounded_rectangle([cx - w / 2, y0, cx + w / 2, y0 + h], radius=w * 0.3, fill=LAMP)
+
+    def dot(x: float, y: float, r: float) -> None:
+        d.ellipse([x - r, y - r, x + r, y + r], fill=INK)
+
+    dot(cx, y0 + h * 0.27, w * 0.24)
+    for by in (y0 + h * 0.62, y0 + h * 0.8):
+        dot(cx - w * 0.2, by, w * 0.1)
+        dot(cx + w * 0.2, by, w * 0.1)
+    return img.resize((size, size), Image.Resampling.LANCZOS)
+
+
+def tick(color: str) -> Image.Image:
+    """The mark in the PC window's checkboxes."""
+    img = Image.new("RGBA", (144, 144), (*_rgb(color), 0))
+    points = [(34, 76), (62, 104), (112, 44)]
+    d = ImageDraw.Draw(img)
+    d.line(points, fill=(*_rgb(color), 255), width=20, joint="curve")
+    for x, y in points:
+        d.ellipse([x - 10, y - 10, x + 10, y + 10], fill=(*_rgb(color), 255))
+    return img.resize((18, 18), Image.Resampling.LANCZOS)
 
 
 # Windows package tiles: file name -> (width, height). Wide tiles centre the square glyph.
@@ -121,43 +138,30 @@ def mac_assets(out: Path) -> None:
     print(f"wrote {iconset} and the menu-bar template images")
 
 
-# The phone app's look (web-remote/src/index.css): night canvas, soft indigo / pink / cyan glows.
-CANVAS = (11, 12, 16)
-GLOWS = (((139, 155, 255), 0.34), ((236, 130, 210), 0.16), ((80, 200, 255), 0.14))
-INK = (236, 237, 243)
-MUTED = (154, 160, 174)
+CANVAS, GLOW = _rgb(design.CANVAS), 0.42
+TEXT, MUTED = _rgb(design.FG), _rgb(design.MUTED)
 # The wizard's side image keeps 164:314; one file per DPI step (Inno Setup picks the closest).
 WIZARD_SIZES = ((202, 386), (336, 643), (430, 824))
 SMALL_SIZES = (58, 97, 124)
 
 
-def _font(size: int, *, bold: bool = False) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
-    for name in ("segoeuib.ttf", "seguisb.ttf") if bold else ("segoeui.ttf",):
-        try:
-            return ImageFont.truetype(name, size)
-        except OSError:
-            continue
-    return ImageFont.load_default()
+def _font(size: int, *, bold: bool = False) -> ImageFont.FreeTypeFont:
+    name = "Bold" if bold else "Regular"
+    return ImageFont.truetype(str(ASSETS / "fonts" / f"FamiljenGrotesk-{name}.ttf"), size)
 
 
 def backdrop(w: int, h: int) -> Image.Image:
-    """The phone's background: three blurred colour glows over the night canvas."""
+    """The phone's background: one lamp above a dark room."""
     img = Image.new("RGB", (w, h), CANVAS)
     glow = Image.new("RGB", (w, h), (0, 0, 0))
-    d = ImageDraw.Draw(glow)
-    spots = ((0.2, 0.08, 0.75), (1.0, 0.6, 0.55), (0.1, 1.0, 0.6))
-    for ((r, g, b), a), (fx, fy, fr) in zip(GLOWS, spots, strict=True):
-        rad = fr * w
-        d.ellipse(
-            [fx * w - rad, fy * h - rad, fx * w + rad, fy * h + rad],
-            fill=(int(r * a), int(g * a), int(b * a)),
-        )
-    glow = glow.filter(ImageFilter.GaussianBlur(w * 0.28))
-    return ImageChops.add(img, glow)
+    ImageDraw.Draw(glow).ellipse(
+        [w * -0.25, h * -0.3, w * 1.25, h * 0.34], fill=tuple(int(c * GLOW) for c in LAMP)
+    )
+    return ImageChops.add(img, glow.filter(ImageFilter.GaussianBlur(w * 0.3)))
 
 
 def wizard_image(w: int, h: int) -> Image.Image:
-    """The Welcome / Finished pages' side panel: the glows, the app's tile, its name and tagline."""
+    """The Welcome / Finished pages' side panel: the lamp, the app's tile, its name and tagline."""
     img = backdrop(w, h).convert("RGBA")
     side = round(w * 0.46)
     icon = tile(side, pad=0.0)
@@ -174,7 +178,7 @@ def wizard_image(w: int, h: int) -> Image.Image:
     d = ImageDraw.Draw(img)
     title, tag = _font(round(w * 0.135), bold=True), _font(round(w * 0.058))
     y = top + side + round(h * 0.05)
-    d.text((w / 2, y), "Armrest", font=title, fill=INK, anchor="mt")
+    d.text((w / 2, y), "Armrest", font=title, fill=TEXT, anchor="mt")
     y += round(w * 0.135 * 1.35)
     for line in ("Your PC,", "within arm's reach"):
         d.text((w / 2, y), line, font=tag, fill=MUTED, anchor="mt")
@@ -205,6 +209,11 @@ def main() -> None:
         return
     if sys.argv[1:2] == ["--mac"]:
         mac_assets(Path(sys.argv[2]))
+        return
+    if sys.argv[1:2] == ["--window"]:
+        tick(design.INK).save(ASSETS / "tick.png")
+        tick(design.MUTED).save(ASSETS / "tick-off.png")
+        print(f"wrote the PC window's marks to {ASSETS}")
         return
     OUT.mkdir(parents=True, exist_ok=True)
     draw(192, maskable=False).save(OUT / "icon-192.png")

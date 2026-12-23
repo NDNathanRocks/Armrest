@@ -25,9 +25,9 @@ export function badgeInfo(view: RoomView, transport: Transport): BadgeInfo {
 }
 
 const TONES = {
-  good: "bg-emerald-500/15 text-emerald-300 ring-emerald-500/40",
-  warn: "bg-amber-500/15 text-amber-300 ring-amber-500/40",
-  bad: "bg-rose-500/15 text-rose-300 ring-rose-500/40",
+  good: "text-fg-2",
+  warn: "text-warn",
+  bad: "text-bad",
 } as const;
 
 export function ConnectionBadge({ view, transport }: { view: RoomView; transport: Transport }) {
@@ -36,9 +36,9 @@ export function ConnectionBadge({ view, transport }: { view: RoomView; transport
     <span
       role="status"
       aria-label={`Connection: ${label}`}
-      className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium ring-1 ${TONES[tone]}`}
+      className={`inline-flex items-center gap-1.5 whitespace-nowrap text-sm font-medium ${TONES[tone]}`}
     >
-      <span className={`h-2 w-2 rounded-full ${tone === "good" ? "bg-emerald-400" : tone === "warn" ? "bg-amber-400 animate-pulse" : "bg-rose-400"}`} />
+      <span className={`h-2 w-2 rounded-full ${tone === "good" ? "bg-good" : tone === "warn" ? "bg-warn breathe" : "bg-bad"}`} />
       {label}
     </span>
   );

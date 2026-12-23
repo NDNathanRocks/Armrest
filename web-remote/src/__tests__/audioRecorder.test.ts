@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CHUNK_RAW_BYTES, blobToChunks, bytesToBase64, pickMimeType } from "../utils/audioRecorder";
+import { CHUNK_RAW_BYTES, blobToChunks, bytesToBase64, loudness, pickMimeType } from "../utils/audioRecorder";
 
 const MAX_B64 = 24 * 1024; // the contract's per-chunk limit (AudioChunkPayload.b64 maxLength)
 
@@ -48,5 +48,16 @@ describe("pickMimeType", () => {
     expect(pickMimeType((m) => m === "audio/mp4")).toBe("audio/mp4");
     expect(pickMimeType((m) => m.startsWith("audio/webm") && !m.includes("opus"))).toBe("audio/webm");
     expect(pickMimeType(() => false)).toBeNull();
+  });
+});
+
+describe("loudness", () => {
+  it("is 0 in silence, grows with the voice and never passes 1", () => {
+    const at = (v: number) => loudness(new Float32Array(512).fill(v));
+    expect(at(0)).toBe(0);
+    expect(at(0.02)).toBeGreaterThan(0.2); // quiet speech already shows
+    expect(at(0.1)).toBeGreaterThan(at(0.02));
+    expect(at(1)).toBe(1);
+    expect(loudness(new Float32Array(0))).toBe(0);
   });
 });
