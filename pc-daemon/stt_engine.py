@@ -225,16 +225,21 @@ class STTEngine:
         self._chain = [t for t in (primary, fallback) if t is not None]
         self._telemetry = telemetry
 
-    async def warm_up(self) -> None:
-        """Preload local models in the background. Never raises: the first command retries."""
+    async def warm_up(self) -> bool:
+        """Preload local models in the background. Never raises: the first command retries.
+        False when no transcriber is usable."""
+        usable = False
         for transcriber in self._chain:
             warm = getattr(transcriber, "warm_up", None)
             if warm is None:
+                usable = True  # a web service: nothing to load
                 continue
             try:
                 await warm()
+                usable = True
             except Exception:
                 log.warning("STT warm-up for %s failed", transcriber.name, exc_info=True)
+        return usable
 
     async def transcribe(
         self, audio: bytes, mime: str, *, audio_ms: int | None = None

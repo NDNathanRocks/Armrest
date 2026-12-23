@@ -88,6 +88,9 @@ STATE_REFRESH_TIMEOUT_S = 8.0
 # While a phone watches: how often to glance at Edge's tab list for a change worth a refresh
 TAB_WATCH_S = 1.5
 # A guest phone away this long is removed (it can pair again from the TV's QR if it is back).
+# A phone that holds the mouse button down and then says nothing (app killed, Wi-Fi gone without a
+# goodbye) lets it go after this long; a drag in progress sends moves many times a second.
+DRAG_SILENCE_S = 20.0
 GUEST_EXPIRE_S = 24 * 3600
 
 
@@ -259,6 +262,10 @@ class CommandService:
         )
         self._stt_slots = asyncio.Semaphore(MAX_CONCURRENT_STT)
         self._devices: dict[str, DevicePresence] = {}
+        self._sockets: dict[str, int] = {}  # open Wi-Fi sockets per phone (two while it reconnects)
+        self._dragging: str | None = None  # the phone holding the left mouse button down
+        self._drag_timer: asyncio.TimerHandle | None = None
+        self._letting_go: asyncio.Task[None] | None = None
         self._cloud_devices: list[DevicePresence] = []
         self.revoked: set[str] = set()
         # Counts what phones do over the Wi-Fi for the owner's stats (set by main; None: off)
@@ -294,6 +301,9 @@ class CommandService:
             self._poller.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await self._poller
+        self._end_drag(self._dragging)
+        if self._letting_go is not None:
+            await asyncio.wait({self._letting_go}, timeout=2.0)
         for key in list(self._audio):
             self._drop_audio(key)
         for task in list(self._bg):
@@ -322,6 +332,7 @@ class CommandService:
         if self.roles.set_role(device_id, role):
             if role == "guest":
                 self.on_access_lost()
+                self._end_drag(device_id)
             self._push_devices()
 
     def revoke_device(self, device_id: str) -> None:
@@ -330,6 +341,7 @@ class CommandService:
         self.roles.forget(device_id)
         self.on_revoke(device_id)
         self.on_access_lost()
+        self._end_drag(device_id)
         self._devices.pop(device_id, None)
         self._cloud_devices = [d for d in self._cloud_devices if d.device_id != device_id]
         self._push_devices()
@@ -338,6 +350,9 @@ class CommandService:
     def set_cloud_devices(self, devices: list[DevicePresence]) -> None:
         """Relay presence is authoritative for cloud-paired phones (it lists every one)."""
         self._cloud_devices = devices
+        for d in devices:
+            if not d.online and not self._sockets.get(d.device_id):
+                self._end_drag(d.device_id)
         fresh = self.roles.strangers(d.device_id for d in devices)
         self.roles.meet(d.device_id for d in devices)
         self._announce(fresh, {d.device_id: d.name for d in devices})
@@ -348,6 +363,7 @@ class CommandService:
         fresh = self.roles.strangers([device_id])
         self.roles.meet([device_id], every_phone=False)
         self._announce(fresh, {device_id: name})
+        self._sockets[device_id] = self._sockets.get(device_id, 0) + 1
         self._devices[device_id] = DevicePresence(
             device_id=device_id, name=name, online=True, last_seen=time.time()
         )
@@ -400,11 +416,50 @@ class CommandService:
         return len(stale)
 
     def device_disconnected(self, device_id: str) -> None:
+        """One of the phone's sockets closed. A phone that changed Wi-Fi opens the new one before
+        the old one is noticed dead, so it is offline only once the last has gone."""
+        left = self._sockets.pop(device_id, 1) - 1
+        if left > 0:
+            self._sockets[device_id] = left
+            return
+        self._end_drag(device_id)
         if device_id in self._devices:
             self._devices[device_id] = self._devices[device_id].model_copy(
                 update={"online": False, "last_seen": time.time()}
             )
             self._push_devices()
+
+    def _track_drag(self, action: str | None, device_id: str) -> None:
+        """Remember who holds the mouse button; every message from them keeps the drag alive."""
+        if action == "drag_start":
+            self._dragging = device_id
+        elif action is not None and self._dragging == device_id:
+            self._dragging = None  # let go, or a click, which ends with the button up as well
+        if self._dragging not in (device_id, None):
+            return
+        if self._drag_timer is not None:
+            self._drag_timer.cancel()
+            self._drag_timer = None
+        if self._dragging is not None:
+            loop = asyncio.get_running_loop()
+            self._drag_timer = loop.call_later(DRAG_SILENCE_S, self._end_drag, device_id)
+
+    def _end_drag(self, device_id: str | None) -> None:
+        """The phone holding the mouse button down is gone: let the button go."""
+        if device_id is None or self._dragging != device_id:
+            return
+        self._dragging = None
+        if self._drag_timer is not None:
+            self._drag_timer.cancel()
+            self._drag_timer = None
+
+        async def let_go() -> None:
+            async with self._input_lock:
+                await self._os.mouse_action("drag_end")
+
+        self._letting_go = asyncio.create_task(let_go(), name="let-go-of-mouse")
+        self._bg.add(self._letting_go)
+        self._letting_go.add_done_callback(self._bg.discard)
 
     def _push_devices(self) -> None:
         lan_ids = {d.device_id for d in self._cloud_devices}
@@ -597,6 +652,7 @@ class CommandService:
         async with self._input_lock:  # keep one phone's gesture in order, never interleaved
             if isinstance(msg, InputPointer):
                 move = msg.payload
+                self._track_drag(move.action, device_id)
                 if move.dx or move.dy:
                     await os_ctl.move_rel(move.dx, move.dy)
                 if move.scroll:

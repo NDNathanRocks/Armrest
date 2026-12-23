@@ -686,6 +686,7 @@ class EdgeCDP:
         # tab's object for a new one, and a stale entry must never be read as the new tab's.
         self._hooked: dict[int, Any] = {}  # tabs that already report their popups to us
         self._judging: set[int] = set()  # popups not yet allowed or closed
+        self._popup_tasks: set[asyncio.Future[None]] = set()
         self._target_ids: dict[int, tuple[Any, str]] = {}  # id(page) -> (page, CDP target id)
         self._lookups: dict[int, _Lookup] = {}  # id(page) -> its lookup while it has not answered
         self._listed_urls: dict[str, str] = {}  # target id -> address, from the last /json/list
@@ -1512,7 +1513,9 @@ class EdgeCDP:
 
     def _judge(self, opener: Any, popup: Any) -> None:
         self._judging.add(id(popup))  # at once, so _page never picks it up in the meantime
-        asyncio.ensure_future(self._on_popup(opener, popup))
+        task = asyncio.ensure_future(self._on_popup(opener, popup))
+        self._popup_tasks.add(task)  # asyncio itself keeps only a weak reference
+        task.add_done_callback(self._popup_tasks.discard)
 
     def _adblock(self) -> bool:
         return self._prefs.adblock if self._prefs is not None else True

@@ -140,7 +140,7 @@ class CloudRelayClient:
         attempt = 0
         while True:
             started = self._clock()
-            reason = "closed"
+            reason, rejected = "closed", False
             try:
                 await self._session()
             except asyncio.CancelledError:
@@ -150,11 +150,16 @@ class CloudRelayClient:
                 code = exc.response.status_code
                 reason = f"handshake rejected ({code})"
                 if code in (401, 403):
+                    rejected = True
                     self._set_status("rejected")  # wrong pc_key / room owned by another PC
                     attempt = max(attempt, 6)  # no point hammering: go straight to the slow cadence
             except (OSError, WebSocketException, TimeoutError) as exc:
                 reason = f"{type(exc).__name__}"
-            if self.status != "rejected":
+            except Exception as exc:
+                # Nothing else restarts this task: whatever went wrong, phones need the link back.
+                reason = f"{type(exc).__name__}"
+                log.exception("cloud relay session failed; reconnecting")
+            if not rejected:
                 self._set_status("down")
             if self._clock() - started >= self._stable_after_s:
                 attempt = 0
@@ -322,7 +327,11 @@ class CloudRelayClient:
                 self._service.set_cloud_devices(msg.payload.devices)
             elif isinstance(msg, PHONE_MESSAGES):
                 self.phones_online = True  # a phone is clearly there, even if presence lags
-                replies = await self._service.handle_envelope(msg, msg.from_)
+                try:
+                    replies = await self._service.handle_envelope(msg, msg.from_)
+                except Exception:  # one bad message must not cost every phone its connection
+                    log.exception("handling %s from a phone failed", msg.type)
+                    continue
                 for reply in replies:
                     await ws.send(dump_message(reply))
             elif isinstance(msg, ErrorMsg):

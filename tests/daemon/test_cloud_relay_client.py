@@ -665,3 +665,51 @@ async def test_an_older_relay_gets_no_reports(
     await until(lambda: relay.types().count("state.sync") >= 2)
     await asyncio.sleep(0.2)
     assert "usage.report" not in relay.types()
+
+
+async def test_a_message_that_breaks_the_service_does_not_cut_phones_off(
+    rig: Rig, relay: FakeRelay, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """One bad message must cost that message, not the PC's link to every phone."""
+    await until(lambda: rig.statuses == ["up"])
+    real, calls = rig.service.handle_envelope, 0
+
+    async def breaks_once(msg: Any, device_id: str) -> list[Any]:
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            raise RuntimeError("disk full")
+        return await real(msg, device_id)
+
+    monkeypatch.setattr(rig.service, "handle_envelope", breaks_once)
+    for i in range(2):
+        payload = {"command_id": f"c{i}", "idempotency_key": f"k{i}", "action": "next"}
+        await relay.push(envelope(CmdButton, rig.store.identity.room_id, payload, from_="dev-9"))
+    await until(lambda: "cmd.result" in relay.types())
+    assert not rig.task.done() and rig.statuses == ["up"]  # not even a reconnect
+
+
+async def test_an_unexpected_error_in_the_session_is_retried(
+    rig: Rig, relay: FakeRelay, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await until(lambda: rig.statuses == ["up"])
+    monkeypatch.setattr(
+        rig.store, "set_room_key", lambda _key: (_ for _ in ()).throw(ValueError("no room"))
+    )
+    monkeypatch.setattr(rig.client, "_heartbeat", None)  # the next session cannot even start
+    await relay.drop_all()
+    await until(lambda: len(rig.sleeps) >= 3)
+    assert not rig.task.done()
+    monkeypatch.undo()
+    await until(lambda: rig.statuses[-1] == "up")
+
+
+async def test_a_rejection_is_not_shown_for_ever_once_the_relay_is_just_unreachable(
+    rig: Rig, relay: FakeRelay
+) -> None:
+    await until(lambda: rig.statuses == ["up"])
+    relay.reject_with = 401
+    await relay.drop_all()
+    await until(lambda: rig.client.status == "rejected")
+    relay.reject_with = 503
+    await until(lambda: rig.client.status == "down")

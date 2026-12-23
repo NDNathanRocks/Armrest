@@ -22,6 +22,7 @@ from pathlib import Path
 from typing import Any
 
 import app_dirs
+import lan_port
 from config import resource_root, user_config_file
 
 MUTEX_NAME = "Local\\ArmrestDaemon"
@@ -154,7 +155,7 @@ def toggle_running_qr(port: int | None = None) -> bool | None:
     if port is None:
         from config import get_settings
 
-        port = get_settings().lan_port
+        port = lan_port.running(get_settings().lan_port)
     req = urllib.request.Request(  # noqa: S310 - fixed http://127.0.0.1 URL
         f"http://127.0.0.1:{port}/api/qr/toggle", method="POST", data=b""
     )
@@ -173,7 +174,7 @@ def open_running_ui(page: str = "Status", port: int | None = None) -> bool:
     if port is None:
         from config import get_settings
 
-        port = get_settings().lan_port
+        port = lan_port.running(get_settings().lan_port)
     query = urllib.parse.urlencode({"page": page})
     req = urllib.request.Request(  # noqa: S310 - fixed http://127.0.0.1 URL
         f"http://127.0.0.1:{port}/api/ui/open?{query}", method="POST", data=b""

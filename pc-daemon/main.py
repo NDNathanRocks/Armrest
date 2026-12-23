@@ -24,6 +24,7 @@ import uvicorn
 
 import crash_reports
 import datafiles
+import lan_port
 import lifecycle
 from agent.graph import AgentDeps, AgentRunner
 from agent.memory import ConversationMemory
@@ -41,7 +42,14 @@ from build_info import (
 from capabilities import desktop_agent
 from cloud_relay_client import CloudRelayClient
 from command_queue import CommandRequest
-from config import Settings, env_value, get_settings, init_dpi_awareness, resource_root
+from config import (
+    Settings,
+    env_value,
+    get_settings,
+    init_dpi_awareness,
+    resource_root,
+    settings_problems,
+)
 from contracts import Bookmark, BrowserState, TimerInfo, VoiceState, new_id
 from control.health import Health
 from event_bus import EventBus
@@ -375,6 +383,20 @@ async def amain(args: argparse.Namespace) -> None:
 
     host = "127.0.0.1" if args.dry_run else settings.lan_host
     port = args.port or settings.lan_port
+    if not args.port and not args.dry_run:
+        port = lan_port.pick(host, port)
+        lan_port.remember(port)
+        if port != settings.lan_port:
+            log.warning("port %d is taken; using %d", settings.lan_port, port)
+            rt.health.notes.append(
+                f"Another program uses port {settings.lan_port}, so phones on this Wi-Fi use "
+                f"port {port} for now."
+            )
+    if not args.dry_run and settings_problems():
+        names = ", ".join(settings_problems())
+        rt.health.notes.append(f"config.env: {names} can't be used, so the usual value is on.")
+    if rt.room_store is not None and rt.room_store.started_over:
+        rt.health.notes.append("Your saved pairing couldn't be read. Pair your phones again.")
     lan_auth = LanAuth(rt.room_store, rt.pair_codes) if rt.room_store is not None else None
     stopping = asyncio.Event()  # Quit: phones' event streams end, so the server stops at once
     if lan_auth is not None:
@@ -424,6 +446,8 @@ async def amain(args: argparse.Namespace) -> None:
         background.append(asyncio.create_task(run_update_check(on_update), name="update-check"))
     if rt.stt is not None:  # load the speech model now, not during your first voice command
         background.append(asyncio.create_task(warm_speech(rt.stt, rt.health), name="stt-warm-up"))
+    else:
+        rt.health.speech = "off"
     if args.hud and rt.room_store is not None:
         background.append(start_hud(rt, settings, host, port))
     if rt.watchdog is not None and not args.no_watchdog:
@@ -460,6 +484,8 @@ async def amain(args: argparse.Namespace) -> None:
         print(
             "Pair a phone:", rt.room_store.identity.pairing_url(qr_base_url(settings.pwa_base_url))
         )
+    for task in background:
+        task.add_done_callback(report_dead_task)
     log.info(
         "daemon up on http://%s:%d (room %s, dry_run=%s)", host, port, rt.room_id, args.dry_run
     )
@@ -467,7 +493,16 @@ async def amain(args: argparse.Namespace) -> None:
         await server.serve()
     finally:
         await shutdown_runtime(rt, background)
+        if not args.dry_run:
+            lan_port.forget()
         log.info("daemon stopped (exit code %d)", lifecycle.exit_code())
+
+
+def report_dead_task(task: asyncio.Task[None]) -> None:
+    """A background job that ended by itself with an error: say so in the log (asyncio would only
+    mention it when the task is thrown away, which for these is never)."""
+    if not task.cancelled() and (exc := task.exception()) is not None:
+        log.error("background task %r stopped", task.get_name(), exc_info=exc)
 
 
 def make_server(app: object, *, host: str, port: int, settings: Settings) -> uvicorn.Server:
@@ -529,9 +564,11 @@ async def delete_cloud_data(rt: Runtime) -> str | None:
 async def warm_speech(stt: STTEngine, health: Health) -> None:
     """Load the speech model now (not during the first voice command); the Status page shows it."""
     health.speech = "loading"
-    await stt.warm_up()  # never raises: a failed load is retried by the first command
-    health.speech = "ready"
-    health.speech_detail = "Ready."
+    if await stt.warm_up():  # never raises: a failed load is retried by the first command
+        health.speech, health.speech_detail = "ready", "Ready."
+    else:
+        health.speech = "failed"
+        health.speech_detail = "Voice commands can't load their speech model. Typing still works."
 
 
 def start_control_center(

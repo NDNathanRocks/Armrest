@@ -1,7 +1,11 @@
 from __future__ import annotations
 
+import json
 from pathlib import Path
+from typing import Any
 from urllib.parse import parse_qs, urlparse
+
+import pytest
 
 from room import RoomStore, sha256_hex
 
@@ -60,3 +64,39 @@ def test_the_keys_come_from_the_pc_not_from_the_install_folder(tmp_path: Path) -
     again = RoomStore(tmp_path / "a" / "room.json").load_or_create()
     other = RoomStore(tmp_path / "b" / "room.json").load_or_create()
     assert again.room_id == first.room_id and other.room_id != first.room_id
+
+
+@pytest.mark.parametrize("damage", ["", "{", "[]", '{"room_id": "x"}', "secrets"])
+def test_a_damaged_room_file_is_set_aside_not_fatal(tmp_path: Path, damage: str) -> None:
+    """It used to end the app at every start, for ever, with no window to say so."""
+    path = tmp_path / "room.json"
+    before = RoomStore(path).load_or_create()
+    if damage == "secrets":  # another Windows account, or a reset password: DPAPI refuses it
+        doc = json.loads(path.read_text(encoding="utf-8"))
+        path.write_text(json.dumps({**doc, "secrets": "AAAA"}), encoding="utf-8")
+    else:
+        path.write_text(damage, encoding="utf-8")
+    store = RoomStore(path, retry_s=0)
+    after = store.load_or_create()
+    assert after.room_id != before.room_id and store.started_over
+    assert RoomStore(path).load_or_create() == after  # the new one is kept
+    (kept,) = tmp_path.glob("room.json.unreadable-*")  # nothing thrown away
+
+
+def test_a_room_file_that_is_only_busy_is_read_on_the_next_try(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = tmp_path / "room.json"
+    before = RoomStore(path).load_or_create()
+    real, tries = Path.read_text, 0
+
+    def busy(self: Path, *args: Any, **kwargs: Any) -> str:
+        nonlocal tries
+        tries += 1
+        if tries < 3:
+            raise PermissionError("in use by a backup")
+        return real(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "read_text", busy)
+    store = RoomStore(path, retry_s=0)
+    assert store.load_or_create() == before and not store.started_over

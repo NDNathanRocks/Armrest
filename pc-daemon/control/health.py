@@ -48,7 +48,7 @@ def rows(
     browser_name: str = "Microsoft Edge",
     accessibility: bool | None = None,  # a Mac's Accessibility permission; None elsewhere
 ) -> list[Row]:
-    out: list[Row] = []
+    out: list[Row] = [Row("Needs a look", "warn", note) for note in health.notes]
     if accessibility is False:
         out.append(
             Row(

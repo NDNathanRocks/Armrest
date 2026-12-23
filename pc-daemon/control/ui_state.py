@@ -9,6 +9,8 @@ import contextlib
 import json
 from pathlib import Path
 
+from datafiles import atomic_write_text
+
 
 class UiState:
     def __init__(self, path: Path) -> None:
@@ -54,8 +56,7 @@ class UiState:
     def _set(self, key: str, value: object) -> None:
         data = self._load()
         data[key] = value
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.path.write_text(json.dumps(data), encoding="utf-8")
+        atomic_write_text(self.path, json.dumps(data))
 
 
 FRESH_ROOM_S = 24 * 3600

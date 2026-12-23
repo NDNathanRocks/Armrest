@@ -10,6 +10,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import logging
 import os
 import secrets
 import sys
@@ -18,6 +19,10 @@ from collections.abc import Iterable
 from dataclasses import dataclass, replace
 from pathlib import Path
 from urllib.parse import urlencode
+
+from cryptography.exceptions import InvalidTag
+
+log = logging.getLogger(__name__)
 
 
 def sha256_hex(value: str) -> str:
@@ -89,9 +94,14 @@ class RoomIdentity:
         return f"{pwa_base_url.rstrip('/')}/?{query}"
 
 
+READ_TRIES = 5
+
+
 class RoomStore:
-    def __init__(self, path: Path) -> None:
+    def __init__(self, path: Path, *, retry_s: float = 0.3) -> None:
         self._path = path
+        self._retry_s = retry_s
+        self.started_over = False  # the saved room could not be read: every phone must pair again
         self._identity: RoomIdentity | None = None
 
     @property
@@ -101,9 +111,8 @@ class RoomStore:
         return self._identity
 
     def load_or_create(self) -> RoomIdentity:
-        if self._path.exists():
-            self._identity = self._read()
-        else:
+        self._identity = self._read_or_set_aside() if self._path.exists() else None
+        if self._identity is None:
             self._identity = RoomIdentity(
                 room_id=secrets.token_urlsafe(9),
                 room_secret=secrets.token_urlsafe(24),
@@ -150,6 +159,31 @@ class RoomStore:
             self._identity = replace(current, revoked=merged)
             self._write(self._identity)
         return self.identity
+
+    def _read_or_set_aside(self) -> RoomIdentity | None:
+        """The saved room, or None after putting a file nobody can read out of the way.
+
+        Stopping there instead ended the app at every start, with no window to explain it. A file
+        another program is using is tried again first, and never set aside: it may be fine."""
+        for attempt in range(1, READ_TRIES + 1):
+            try:
+                return self._read()
+            except (OSError, ValueError, KeyError, TypeError, AttributeError, InvalidTag) as exc:
+                problem = exc
+            if attempt < READ_TRIES:
+                time.sleep(self._retry_s)
+        if isinstance(problem, PermissionError):
+            raise problem
+        aside = self._path.with_name(f"{self._path.name}.unreadable-{int(time.time())}")
+        self._path.replace(aside)
+        self.started_over = True
+        log.error(
+            "room.json could not be read (%s); kept as %s and started a new room: "
+            "phones must pair again",
+            type(problem).__name__,
+            aside.name,
+        )
+        return None
 
     def _read(self) -> RoomIdentity:
         doc = json.loads(self._path.read_text(encoding="utf-8"))

@@ -300,3 +300,64 @@ def test_no_route_leaks_a_dependency_alias_as_a_query_parameter(live_app: object
                     # token: SSE auth; page: which Control Center page to open (a fixed list)
                     allowed = ("token", "page") if path == "/api/ui/open" else ("token",)
                     assert param["name"] in allowed, (path, method, param)
+
+
+# ------------------------------------------------------------------ the HTTP command route
+class _TrialOver:
+    def allows(self) -> bool:
+        return False
+
+    def refusal(self) -> str:
+        return "The free trial has ended."
+
+
+async def test_the_http_command_route_respects_the_licence(live: Live) -> None:
+    live.rt.service.licence = _TrialOver()  # type: ignore[assignment]
+    async with httpx.AsyncClient() as client:
+        r = await client.post(
+            f"{live.http}/api/command",
+            json={"type": "cmd.button", "action": "next", "idempotency_key": "lic"},
+        )
+    assert r.status_code == 402 and "trial" in r.json()["detail"]
+    assert live.rt.service.queue.depth == 0
+
+
+@pytest.mark.parametrize("action", ["volume_set", "open_url", "tab_close", "invite", "buy"])
+async def test_the_http_command_route_refuses_what_it_cannot_carry(live: Live, action: str) -> None:
+    async with httpx.AsyncClient() as client:
+        r = await client.post(
+            f"{live.http}/api/command",
+            json={"type": "cmd.button", "action": action, "idempotency_key": action},
+        )
+    assert r.status_code == 422
+
+
+# ------------------------------------------------------------------ sockets that never pair
+async def test_unpaired_sockets_are_closed_in_time_and_capped(
+    live: Live, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Anyone on the Wi-Fi can open /ws?pair=1: they must not be able to pile sockets up."""
+    monkeypatch.setattr("local_api.PAIR_DEADLINE_S", 0.4)
+    monkeypatch.setattr("local_api.MAX_UNPAIRED_SOCKETS", 2)
+    app = create_app(live.rt.service, live.rt.telemetry, pairing=lambda _secret, _name: None)
+    sock = socket.socket()
+    sock.bind(("127.0.0.1", 0))
+    server = uvicorn.Server(uvicorn.Config(app, log_level="warning"))
+    task = asyncio.create_task(server.serve(sockets=[sock]))
+    async with asyncio.timeout(5):
+        while not server.started:
+            await asyncio.sleep(0.01)
+    url = f"ws://127.0.0.1:{sock.getsockname()[1]}/ws?pair=1"
+    try:
+        async with websockets.connect(url) as a, websockets.connect(url) as b:
+            with pytest.raises(InvalidStatus):
+                async with websockets.connect(url):
+                    pass
+            for ws in (a, b):
+                await asyncio.wait_for(ws.wait_closed(), 3)
+                assert ws.close_code == 4408
+        async with websockets.connect(url) as again:  # their places are free again
+            assert again.close_code is None
+    finally:
+        server.should_exit = True
+        await task

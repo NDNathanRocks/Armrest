@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+import logging
 import os
 import sys
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field, SecretStr, model_validator
+from pydantic import Field, SecretStr, ValidationError, model_validator
 from pydantic_settings import (
     BaseSettings,
     DotEnvSettingsSource,
@@ -18,6 +19,8 @@ from pydantic_settings import (
 )
 
 from app_dirs import local_dir, remap_legacy, roaming_dir
+
+log = logging.getLogger(__name__)
 
 ENV_PREFIX = "ARMREST_"
 # Settings from before the rename (0.5.0). Always read, so no config.env ever has to be rewritten;
@@ -186,9 +189,36 @@ class Settings(BaseSettings):
         return f"http://127.0.0.1:{self.cdp_port}"
 
 
+def load_settings(files: tuple[Path, ...]) -> tuple[Settings, list[str]]:
+    """The settings, and the names of any whose value is not usable. Those take their default: a
+    typing mistake in config.env must not stop the app from starting."""
+    try:
+        return Settings(_env_file=files), []  # type: ignore[call-arg]
+    except ValidationError as exc:
+        wrong = {str(e["loc"][0]) for e in exc.errors() if e["loc"]}
+        fields = Settings.model_fields
+        known = {name for name in fields if name in {w.lower() for w in wrong}}
+        if not known:
+            raise
+        defaults = {name: fields[name].get_default(call_default_factory=True) for name in known}
+        problems = [f"{ENV_PREFIX}{name.upper()}" for name in sorted(known)]
+        for name in problems:
+            log.warning("%s has a value that cannot be used; using the default", name)
+        return Settings(_env_file=files, **defaults), problems  # type: ignore[call-arg]
+
+
 @lru_cache
+def _loaded() -> tuple[Settings, list[str]]:
+    return load_settings(_env_files())
+
+
 def get_settings() -> Settings:
-    return Settings(_env_file=_env_files())  # type: ignore[call-arg]
+    return _loaded()[0]
+
+
+def settings_problems() -> list[str]:
+    """Settings in config.env that could not be used (the Status page names them)."""
+    return _loaded()[1]
 
 
 def init_dpi_awareness() -> bool:

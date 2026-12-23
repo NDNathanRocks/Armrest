@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from config import Settings, init_dpi_awareness
+from config import Settings, init_dpi_awareness, load_settings
 
 
 def test_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -91,3 +91,19 @@ def test_test_daemons_never_reach_the_live_relay(
         if "RELAY" in key:
             monkeypatch.setenv(key, value)
     assert not Settings(_env_file=config).relay_ws_url  # type: ignore[call-arg]
+
+
+def test_a_wrong_value_in_the_settings_file_falls_back_instead_of_stopping_the_app(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    for key in ("CJ_LAN_PORT", "ARMREST_LAN_PORT", "CJ_STT_DEVICE", "ARMREST_STT_DEVICE"):
+        monkeypatch.delenv(key, raising=False)
+    file = tmp_path / "config.env"
+    file.write_text(
+        "ARMREST_LAN_PORT=abc\nARMREST_STT_DEVICE=tpu\nARMREST_SUBTITLE_LANG=fr\n", "utf-8"
+    )
+    settings, problems = load_settings((file,))
+    assert settings.lan_port == 8765 and settings.stt_device == "auto"
+    assert settings.subtitle_lang == "fr"  # everything else still counts
+    assert sorted(problems) == ["ARMREST_LAN_PORT", "ARMREST_STT_DEVICE"]
+    assert load_settings((tmp_path / "none.env",))[1] == []

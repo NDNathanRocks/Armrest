@@ -29,7 +29,7 @@ Severity: P0 broken or unsafe, P1 core flow wrong, P2 noticeable defect, P3 poli
 
 | ID | Sev | Where | Problem | Fix | Status |
 |---|---|---|---|---|---|
-| D1 | P1 | web-remote/package-lock.json | npm audit: critical and high advisories in dev tools | update | open |
+| D1 | P1 | web-remote/package-lock.json | npm audit: critical and high advisories in dev tools | update | fixed |
 | B1 | P2 | control/window.py | Volume and seek sliders only send on mouse drag release: arrow keys and clicks on the track do nothing | send on any user change | open |
 | B2 | P2 | control/window.py | A refused button's message is overwritten within 1 s by the last command's outcome | keep the newest message | open |
 | B3 | P2 | control/window.py | Status and Phones rebuild every 5 s: keyboard focus and half-finished clicks are lost | rebuild only on change | open |
@@ -45,17 +45,18 @@ Severity: P0 broken or unsafe, P1 core flow wrong, P2 noticeable defect, P3 poli
 | E1 | P2 | watchdog.py `build_edge_command` | With another window covering Edge 159, `/json/list` keeps its old order after a tab switch, so the next command drives the old tab. With Edge on top the order is right | `--disable-features=CalculateNativeWinOcclusion`; A/B checked in a real covered window | fixed |
 | T1 | P2 | tests/integration/conftest.py | Machine-wide Edge extensions and Edge's "now syncing" tab stole the foreground from the page under test | `--disable-extensions --disable-sync` in the test browser | fixed |
 | T2 | P2 | tests/edge_support.py `kill_tree` | Edge relaunches itself, so killing the first process leaves the test browser running (14 found after this session's runs) | ask the browser itself to close (`close_browser`) | fixed |
-| A2 | P1 | agent/graph.py | Failures that can never work ("blocked", "unsupported", "no_media", "text_not_found", OS steps) still run recovery: Escape leaves fullscreen, then the TV page reloads | end refusals with their own message; no browser recovery for OS steps | open, from reading |
-| R1 | P1 | cloud_relay_client.py `run` | Any unexpected exception ends the relay task silently: phones cannot reach the PC until restart | guard each message, catch-all with backoff, log dead background tasks | open, from reading |
-| R2 | P2 | service.py, local_api.py `lan_ws` | Phone reconnects before its old socket closes: the old close marks it offline | count sessions per device | open, from reading |
-| R3 | P2 | service.py, os_controller.py, macos | Phone lost mid-drag leaves the mouse button held down | release on disconnect or revoke | open, from reading |
-| S1 | P2 | room.py | Unreadable room.json: endless crash loop with no window | retry, move aside, make a new one | open, from reading |
-| S2 | P2 | main.py, config.py, app_entry.py | Port 8765 in use or a bad config.env value: same silent crash loop | visible explanation | open, from reading |
-| S3 | P2 | local_api.py `POST /api/command` | Skips the licence check | same path as `_dispatch` | open, from reading |
-| S4 | P2 | local_api.py `/ws` | Unpaired sockets have no deadline and no cap | add both | open, from reading |
+| A2 | P1 | agent/graph.py | Failures that can never work ("blocked", "unsupported", "no_media", "text_not_found", OS steps) still run recovery: Escape leaves fullscreen, then the TV page reloads | end refusals with their own message; no browser recovery for OS steps | fixed |
+| R1 | P1 | cloud_relay_client.py `run` | Any unexpected exception ends the relay task silently: phones cannot reach the PC until restart | guard each message, catch-all with backoff, log dead background tasks | fixed |
+| R2 | P2 | service.py, local_api.py `lan_ws` | Phone reconnects before its old socket closes: the old close marks it offline | count sessions per device | fixed |
+| R3 | P2 | service.py, os_controller.py, macos | Phone lost mid-drag leaves the mouse button held down | release on disconnect or revoke | fixed |
+| S1 | P2 | room.py | Unreadable room.json: endless crash loop with no window | retry, move aside, make a new one | fixed |
+| S2 | P2 | main.py, config.py, app_entry.py | Port 8765 in use or a bad config.env value: same silent crash loop | visible explanation | fixed |
+| S3 | P2 | local_api.py `POST /api/command` | Skips the licence check | same path as `_dispatch` | fixed |
+| S4 | P2 | local_api.py `/ws` | Unpaired sockets have no deadline and no cap | add both | fixed |
 | W1 | P2 | web-remote roomConnection.ts | A socket stuck in CONNECTING has no timeout and is ignored on wake or network change | connect timeout | open, from reading |
 | W2 | P3 | web-remote roomConnection.ts | Unpair or TV switch during `storage.save` can bring back the old pairing | generation check | open, from reading |
-| M1 | P3 | local_api.py, main.py, ui_state.py, tray, edge_cdp `_judge`, web-remote font | UI_PAGES lacks Remote and Activity; speech always "ready"; non-atomic save; unhandled tray errors; task not retained; "Inter" named but not loaded | small fixes | open, from reading |
+| M1 | P3 | local_api.py, main.py, ui_state.py, edge_cdp `_judge` | UI_PAGES lacks Remote and Activity; speech always "ready"; non-atomic save; popup task not retained | small fixes | fixed |
+| M2 | P3 | tray, web-remote font | Unhandled tray errors; "Inter" named but not loaded | small fixes | open |
 
 ## Decisions
 - The pending tray and notification work was committed first, on its own (bdc262a), so it stays reviewable.

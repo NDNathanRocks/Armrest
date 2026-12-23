@@ -10,6 +10,8 @@ import contextlib
 import json
 import logging
 import re
+import time
+from collections import Counter
 from collections.abc import AsyncIterator, Awaitable, Callable
 from pathlib import Path
 from typing import Annotated, Literal
@@ -22,6 +24,7 @@ from pydantic import BaseModel, Field, ValidationError
 
 from command_queue import CommandRequest
 from contracts import (
+    CmdButtonPayload,
     ErrorMsg,
     ErrorPayload,
     PairDenied,
@@ -56,6 +59,12 @@ PairingFn = Callable[[str, str], PairGrantedPayload | None]
 # "Delete my cloud data": None when done, else the reason it could not be.
 DeleteCloudFn = Callable[[], Awaitable[str | None]]
 MAX_PAIR_FAILURES = 5
+# Anyone on the Wi-Fi can open a socket to pair. A phone sends its code at once, so one that has
+# not paired in this time is closed, and one address may only have a few waiting.
+PAIR_DEADLINE_S = 60.0
+MAX_UNPAIRED_SOCKETS = 8
+# Buttons whose answer needs the phone's own socket: not offered over plain HTTP.
+SOCKET_ONLY_ACTIONS = frozenset({"invite", "buy"})
 
 
 class ApiCommandBody(BaseModel):
@@ -99,7 +108,7 @@ def _revokes(event: BusEvent, device_id: str) -> bool:
         return False
 
 
-UI_PAGES = frozenset({"Status", "Phones", "Settings", "Licence", "Help"})
+UI_PAGES = frozenset({"Remote", "Status", "Activity", "Phones", "Settings", "Licence", "Help"})
 
 
 async def _next_event(
@@ -217,6 +226,8 @@ def create_app(
 
     @app.post("/api/command", status_code=202)
     async def command(body: ApiCommandBody, device: DeviceId) -> dict[str, object]:
+        if service.licence is not None and not service.licence.allows():
+            raise HTTPException(402, service.licence.refusal())
         command_id = body.command_id or new_id()
         if body.type == "cmd.text":
             if not body.text:
@@ -231,6 +242,14 @@ def create_app(
         else:
             if body.action is None:
                 raise HTTPException(422, "action is required for cmd.button")
+            try:  # the sliders, tabs and links carry a value, which this flat body cannot
+                CmdButtonPayload(
+                    command_id=command_id, idempotency_key=body.idempotency_key, action=body.action
+                )
+            except ValidationError:
+                raise HTTPException(422, f"{body.action} needs the WebSocket") from None
+            if body.action in SOCKET_ONLY_ACTIONS:
+                raise HTTPException(422, f"{body.action} needs the WebSocket")
             req = CommandRequest(
                 command_id=command_id,
                 idempotency_key=body.idempotency_key,
@@ -275,6 +294,8 @@ def create_app(
 
         return StreamingResponse(stream(), media_type="text/event-stream", headers=SSE_HEADERS)
 
+    unpaired: Counter[str] = Counter()  # address -> sockets still waiting to pair
+
     @app.websocket("/ws")
     async def lan_ws(ws: WebSocket) -> None:
         host = ws.client.host if ws.client else None
@@ -289,7 +310,20 @@ def create_app(
             except HTTPException:
                 await ws.close(code=4401)
                 return
-        await ws.accept()
+        waiting = device_id is None  # counts against its address until it pairs or closes
+        address = host or "?"
+        if waiting:
+            if unpaired[address] >= MAX_UNPAIRED_SOCKETS:
+                await ws.close(code=4429)
+                return
+            unpaired[address] += 1
+        try:
+            await ws.accept()
+        except BaseException:
+            if waiting:
+                unpaired[address] -= 1
+            raise
+        deadline = time.monotonic() + PAIR_DEADLINE_S
         name = ws.query_params.get("name", "LAN phone")[:64]
         pump_task: asyncio.Task[None] | None = None
         failures = 0
@@ -320,7 +354,16 @@ def create_app(
             start_session(device_id)
         try:
             while True:
-                raw = await ws.receive_text()
+                if device_id is None:
+                    try:
+                        raw = await asyncio.wait_for(
+                            ws.receive_text(), max(0.0, deadline - time.monotonic())
+                        )
+                    except TimeoutError:
+                        await ws.close(code=4408)
+                        return
+                else:
+                    raw = await ws.receive_text()
                 try:
                     msg = parse_message(raw)
                 except ValidationError:
@@ -349,6 +392,8 @@ def create_app(
                             return
                         continue
                     device_id, name = granted.device_id, msg.payload.device_name
+                    waiting = False
+                    unpaired[address] -= 1
                     ok = envelope(PairGranted, service.room_id, granted, reply_to=msg.id)
                     await ws.send_text(dump_message(ok))
                     start_session(device_id)
@@ -363,6 +408,8 @@ def create_app(
         except WebSocketDisconnect:
             pass
         finally:
+            if waiting:
+                unpaired[address] -= 1
             if pump_task is not None:
                 pump_task.cancel()
                 with contextlib.suppress(asyncio.CancelledError, Exception):
