@@ -394,7 +394,9 @@ async def amain(args: argparse.Namespace) -> None:
             )
     if not args.dry_run and settings_problems():
         names = ", ".join(settings_problems())
-        rt.health.notes.append(f"config.env: {names} can't be used, so the usual value is on.")
+        rt.health.notes.append(
+            f"config.env: {names} has a value that can't be used. Please fix it."
+        )
     if rt.room_store is not None and rt.room_store.started_over:
         rt.health.notes.append("Your saved pairing couldn't be read. Pair your phones again.")
     lan_auth = LanAuth(rt.room_store, rt.pair_codes) if rt.room_store is not None else None

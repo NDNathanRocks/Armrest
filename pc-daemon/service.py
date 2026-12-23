@@ -87,10 +87,10 @@ AUDIO_GRACE_S = 4.0  # how long a recording may still be missing parts after aud
 STATE_REFRESH_TIMEOUT_S = 8.0
 # While a phone watches: how often to glance at Edge's tab list for a change worth a refresh
 TAB_WATCH_S = 1.5
-# A guest phone away this long is removed (it can pair again from the TV's QR if it is back).
 # A phone that holds the mouse button down and then says nothing (app killed, Wi-Fi gone without a
 # goodbye) lets it go after this long; a drag in progress sends moves many times a second.
 DRAG_SILENCE_S = 20.0
+# A guest phone away this long is removed (it can pair again from the TV's QR if it is back).
 GUEST_EXPIRE_S = 24 * 3600
 
 

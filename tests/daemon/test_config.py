@@ -107,3 +107,19 @@ def test_a_wrong_value_in_the_settings_file_falls_back_instead_of_stopping_the_a
     assert settings.subtitle_lang == "fr"  # everything else still counts
     assert sorted(problems) == ["ARMREST_LAN_PORT", "ARMREST_STT_DEVICE"]
     assert load_settings((tmp_path / "none.env",))[1] == []
+
+
+def test_a_mistyped_privacy_choice_takes_the_careful_side(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    names = ("REMOTE_INPUT", "SHARE_USAGE", "UPDATE_CHECK", "CRASH_REPORTS", "ROUTER_PROVIDER")
+    for name in names:
+        monkeypatch.delenv(f"CJ_{name}", raising=False)
+        monkeypatch.delenv(f"ARMREST_{name}", raising=False)
+    file = tmp_path / "config.env"
+    file.write_text("".join(f"ARMREST_{name}=flase\n" for name in names), "utf-8")
+    settings, problems = load_settings((file,))
+    assert not settings.remote_input and not settings.share_usage
+    assert not settings.update_check and not settings.crash_reports
+    assert settings.router_provider == "ollama"  # commands stay on this PC
+    assert problems == sorted(f"ARMREST_{name}" for name in names)

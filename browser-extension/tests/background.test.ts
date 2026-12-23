@@ -32,6 +32,15 @@ describe("sleep timers", () => {
     expect(r.pause).toHaveBeenCalledTimes(1);
   });
 
+  it("sets its alarms again after a restart, which may have lost them", async () => {
+    const store = new MemoryStore();
+    const r = rig(store);
+    await r.make().start(30, "30 minutes", "pause");
+    const [first] = r.alarms.splice(0);
+    await r.make().done("another");
+    expect(r.alarms).toEqual([first]);
+  });
+
   it("a timer that ran out while the computer was off is dropped", async () => {
     const store = new MemoryStore();
     const r = rig(store);

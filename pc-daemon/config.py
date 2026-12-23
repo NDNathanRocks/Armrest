@@ -7,7 +7,7 @@ import os
 import sys
 from functools import lru_cache
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import Field, SecretStr, ValidationError, model_validator
 from pydantic_settings import (
@@ -189,9 +189,21 @@ class Settings(BaseSettings):
         return f"http://127.0.0.1:{self.cdp_port}"
 
 
+# A choice about privacy or control that was mistyped: take the careful side, not the default.
+# Someone who wrote "flase" meant to turn it off.
+CAREFUL: dict[str, Any] = {
+    "remote_input": False,
+    "update_check": False,
+    "share_usage": False,
+    "crash_reports": False,
+    "router_provider": "ollama",  # commands stay on this PC
+}
+
+
 def load_settings(files: tuple[Path, ...]) -> tuple[Settings, list[str]]:
-    """The settings, and the names of any whose value is not usable. Those take their default: a
-    typing mistake in config.env must not stop the app from starting."""
+    """The settings, and the names of any whose value is not usable. Those take their default
+    (or the careful side, see CAREFUL): a typing mistake in config.env must not stop the app from
+    starting."""
     try:
         return Settings(_env_file=files), []  # type: ignore[call-arg]
     except ValidationError as exc:
@@ -200,10 +212,13 @@ def load_settings(files: tuple[Path, ...]) -> tuple[Settings, list[str]]:
         known = {name for name in fields if name in {w.lower() for w in wrong}}
         if not known:
             raise
-        defaults = {name: fields[name].get_default(call_default_factory=True) for name in known}
+        defaults = {
+            name: CAREFUL.get(name, fields[name].get_default(call_default_factory=True))
+            for name in known
+        }
         problems = [f"{ENV_PREFIX}{name.upper()}" for name in sorted(known)]
         for name in problems:
-            log.warning("%s has a value that cannot be used; using the default", name)
+            log.warning("%s has a value that cannot be used; using a safe one", name)
         return Settings(_env_file=files, **defaults), problems  # type: ignore[call-arg]
 
 

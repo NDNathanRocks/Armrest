@@ -70,6 +70,8 @@ class Sse:
         async with asyncio.timeout(timeout):
             while True:
                 f = await self.frame(timeout)
+                if "comment" in f:  # a keepalive: how many arrive depends on the PC's speed
+                    continue
                 seen.append(f)
                 if f.get("event") == event:
                     return seen
