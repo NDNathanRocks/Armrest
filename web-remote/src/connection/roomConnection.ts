@@ -68,6 +68,12 @@ export const CODE_FAILED = "That code didn't work. Check it, or ask the TV for a
 // After repeated handshake failures keep trying, but gently: 15 s is quick enough to feel
 // recovered once an outage ends, cheap enough that a revoked token costs almost nothing.
 const SLOW_RETRY_MS = 15_000;
+/** A socket that has not opened by now is given up: after a switch from Wi-Fi to mobile data the
+ * browser can leave it "connecting" for minutes. */
+export const CONNECT_TIMEOUT_MS = 10_000;
+/** Opening the app does not disturb a connect younger than this. */
+const FRESH_CONNECT_MS = 3_000;
+const NO_ANSWER = "Couldn't reach the TV. Check your connection and try the code again.";
 
 export class RoomConnection {
   private mode: Mode = { kind: "none" };
@@ -77,6 +83,8 @@ export class RoomConnection {
   private handshakeFailures = 0;
   private opened = false;
   private lastMessageAt = 0;
+  private connectStartedAt = 0;
+  private connectTimer: ReturnType<typeof setTimeout> | null = null;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private heartbeatTimer: ReturnType<typeof setInterval> | null = null;
   /** ping id -> when it went out, to time the round trip when the pong names it (reply_to). */
@@ -149,6 +157,7 @@ export class RoomConnection {
   private connect(): void {
     if (this.mode.kind === "none") return;
     this.clearTimers();
+    this.detachSocket(1000); // one socket at a time: scanning another TV leaves the first
     const { endpoint, deviceName } = this.opts;
     const mode = this.mode;
     const url =
@@ -167,10 +176,19 @@ export class RoomConnection {
     }
     this.socket = sock;
     this.opened = false;
+    this.connectStartedAt = this.now();
     const gen = this.generation;
     const live = () => this.socket === sock && gen === this.generation;
+    this.connectTimer = setTimeout(() => {
+      this.connectTimer = null;
+      if (!live() || this.opened) return;
+      this.detachSocket(4000);
+      if (this.mode.kind === "code") this.codeFailed(NO_ANSWER);
+      else this.handleClosed();
+    }, CONNECT_TIMEOUT_MS);
     sock.onopen = () => {
       if (!live()) return;
+      this.clearConnectTimer();
       this.opened = true;
       this.lastMessageAt = this.now();
       this.opts.dispatch({ type: "connection", connection: "online", at: this.now() });
@@ -215,7 +233,9 @@ export class RoomConnection {
         expiresAt: msg.payload.expires_at,
         deviceName: this.opts.deviceName,
       };
+      const gen = this.generation;
       await this.opts.storage.save(pairing);
+      if (gen !== this.generation) return; // removed, or another TV picked, while it was saved
       const firstPairing = this.mode.kind === "pair" || this.mode.kind === "code";
       this.mode = { kind: "token", pairing };
       this.opts.onPaired?.(pairing);
@@ -247,6 +267,7 @@ export class RoomConnection {
   }
 
   private handleClosed(): void {
+    this.clearConnectTimer();
     this.stopHeartbeat();
     this.socket = null;
     if (this.mode.kind === "none") return;
@@ -320,11 +341,15 @@ export class RoomConnection {
     } else if (sock.readyState === WS_OPEN) {
       if (this.now() - this.lastMessageAt > 10_000) this.forceReconnect();
       else this.send("state.sync", {});
+    } else if (this.now() - this.connectStartedAt > FRESH_CONNECT_MS) {
+      this.forceReconnect(); // stuck connecting, perhaps on a network that is gone
     }
   }
 
   onOnline(): void {
-    this.onVisible();
+    // a socket begun on the old network will not open on the new one
+    if (this.mode.kind !== "none" && this.socket?.readyState === WS_CONNECTING) this.forceReconnect();
+    else this.onVisible();
   }
 
   requestSync(): void {
@@ -446,11 +471,11 @@ export class RoomConnection {
   // ------------------------------------------------------------------ helpers
 
   /** A typed code did not work: say so, and go back to the TV this phone already had, if any. */
-  private codeFailed(): void {
+  private codeFailed(text: string = CODE_FAILED): void {
     this.mode = { kind: "none" };
     this.clearTimers();
     this.detachSocket(1000);
-    this.opts.dispatch({ type: "toast", toast: { id: uuid(), kind: "error", text: CODE_FAILED, mine: true } });
+    this.opts.dispatch({ type: "toast", toast: { id: uuid(), kind: "error", text, mine: true } });
     void this.start(null); // a saved pairing reconnects; with none the app shows the pairing page
   }
 
@@ -472,8 +497,14 @@ export class RoomConnection {
     this.reconnectTimer = null;
   }
 
+  private clearConnectTimer(): void {
+    if (this.connectTimer !== null) clearTimeout(this.connectTimer);
+    this.connectTimer = null;
+  }
+
   private clearTimers(): void {
     this.clearReconnect();
+    this.clearConnectTimer();
     this.stopHeartbeat();
   }
 }

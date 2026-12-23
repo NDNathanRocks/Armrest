@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { RoomConnection, type PairParams } from "../connection/roomConnection";
+import { CONNECT_TIMEOUT_MS, RoomConnection, type PairParams } from "../connection/roomConnection";
 import { initialView, roomReducer, type RoomAction } from "../state/roomReducer";
 import { resolveEndpoint } from "../utils/config";
 import type { Pairing, PairingStorage } from "../utils/storage";
@@ -287,9 +287,10 @@ describe("liveness", () => {
     await r.conn.start(null);
     const dead = FakeSocket.last;
     dead.open();
-    r.advance(75_000);
+    for (let i = 0; i < 3; i++) r.advance(25_000);
     expect(dead.closedWith).toBe(4000);
     expect(FakeSocket.instances).toHaveLength(2);
+    FakeSocket.last.open(); // one that never opens is given up after CONNECT_TIMEOUT_MS
     dead.drop(); // a late close event from the dead socket must not disturb the new one
     r.advance(60_000);
     expect(FakeSocket.instances).toHaveLength(2);
@@ -448,5 +449,65 @@ describe("normalizeCode", () => {
     expect(normalizeCode(" k7qm-4xpa ")).toBe("K7QM4XPA");
     expect(normalizeCode("K7QM4XP")).toBeNull(); // too short
     expect(normalizeCode("K7QM4XP0")).toBeNull(); // 0 is never used (it looks like O)
+  });
+});
+
+describe("a network that changes under the phone", () => {
+  it("gives up on a socket that never opens and tries again", async () => {
+    // Wi-Fi to mobile data mid-connect: the browser may say nothing for minutes
+    const r = setup();
+    await r.conn.start(null);
+    expect(FakeSocket.instances).toHaveLength(1);
+    r.advance(CONNECT_TIMEOUT_MS);
+    expect(FakeSocket.instances[0]?.closedWith).not.toBeNull();
+    expect(connections(r)).toEqual(["connecting", "offline"]);
+    r.advance(1000);
+    expect(FakeSocket.instances).toHaveLength(2);
+    FakeSocket.last.open();
+    r.advance(CONNECT_TIMEOUT_MS * 2);
+    expect(FakeSocket.instances).toHaveLength(2); // open in time: left alone
+  });
+
+  it("reconnects at once when the network comes back while a socket is still connecting", async () => {
+    const r = setup();
+    await r.conn.start(null);
+    r.conn.onOnline();
+    expect(FakeSocket.instances).toHaveLength(2);
+  });
+
+  it("does not restart a connect that has only just begun when the app is opened", async () => {
+    const r = setup();
+    await r.conn.start(null);
+    r.conn.onVisible();
+    expect(FakeSocket.instances).toHaveLength(1);
+    r.advance(4000);
+    r.conn.onVisible();
+    expect(FakeSocket.instances).toHaveLength(2);
+  });
+
+  it("scanning another TV closes the first TV's socket", async () => {
+    const r = setup();
+    await r.conn.start(null);
+    const first = FakeSocket.last;
+    first.open();
+    await r.conn.start({ roomId: "room-other", secret: "qr-secret-value-654321" });
+    expect(first.closedWith).not.toBeNull();
+  });
+
+  it("unpairing while a new token is being saved stays unpaired", async () => {
+    const r = setup();
+    await r.conn.start(params);
+    const sock = FakeSocket.last;
+    sock.open();
+    let finish: () => void = () => undefined;
+    r.storage.save.mockImplementationOnce(() => new Promise<void>((done) => (finish = done)));
+    sock.receive(incoming("pair.granted", { device_id: "dev-9", device_token: "t", expires_at: 2_000_000_000 }));
+    await flush();
+    await r.conn.unpair();
+    finish();
+    await flush();
+    expect(r.paired).toHaveLength(0);
+    r.conn.onVisible();
+    expect(FakeSocket.last).toBe(sock); // no reconnect to the TV just removed
   });
 });
