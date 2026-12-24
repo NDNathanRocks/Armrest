@@ -53,7 +53,7 @@ export function QRScanner({ connection, hasPairParams, paired, pairing = false, 
       <section className="mx-auto w-full max-w-xl rounded-card border border-warn/40 bg-warn/10 p-4 text-center" role="status">
         <h2 className="text-base font-semibold">Can't reach your TV</h2>
         <p className="mt-1 text-sm text-fg-2">
-          Check your connection. We'll keep trying. If this keeps happening, scan the QR code on the TV again.
+          Check your connection. We'll keep trying. If this phone was removed from the TV, scan the QR code there again.
         </p>
       </section>
     );

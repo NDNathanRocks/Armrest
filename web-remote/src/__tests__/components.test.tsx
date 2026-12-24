@@ -162,6 +162,24 @@ describe("FriendsBar", () => {
     expect(screen.getByText("offline", { selector: ".sr-only" })).toBeInTheDocument();
   });
 
+  it("an owner taps a friend to change what that phone may do", () => {
+    const onRole = vi.fn();
+    render(<FriendsBar devices={[devices[0]!, { ...devices[1]!, role: "guest" }]} selfId="a" onRole={onRole} />);
+    expect(screen.queryByRole("button", { name: /Ann Lee/ })).toBeNull(); // never yourself
+    fireEvent.click(screen.getByRole("button", { name: /Bob/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("group", { name: "Bob" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Bob/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Make owner" }));
+    expect(onRole.mock.calls).toEqual([["b", "owner"]]);
+    expect(screen.queryByRole("group", { name: "Bob" })).toBeNull();
+  });
+
+  it("a guest, or a phone on an older PC, sees names only", () => {
+    render(<FriendsBar devices={devices} selfId="a" />);
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
   it("initials", () => {
     expect(initials("Ann Lee")).toBe("AL");
     expect(initials("bob")).toBe("B");

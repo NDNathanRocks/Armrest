@@ -1,7 +1,7 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
 
 /** A button that asks before it acts, in its own place on the page (never a browser pop-up). */
-export function AskFirst({ label, name, question, confirm, onConfirm, danger }: { label: ReactNode; name?: string; question: string; confirm: string; onConfirm: () => void; danger?: boolean }) {
+export function AskFirst({ label, name, question, confirm, onConfirm, danger, disabled }: { label: ReactNode; name?: string; question: string; confirm: string; onConfirm: () => void; danger?: boolean; disabled?: boolean }) {
   const [asking, setAsking] = useState(false);
   const start = useRef<HTMLButtonElement>(null);
   const back = useRef<HTMLButtonElement>(null);
@@ -14,7 +14,7 @@ export function AskFirst({ label, name, question, confirm, onConfirm, danger }: 
   }, [asking]);
   if (!asking) {
     return (
-      <button ref={start} type="button" aria-label={name} onClick={() => setAsking(true)} className={`press keycap min-h-11 px-4 text-sm font-semibold ${danger ? "text-bad" : ""}`}>
+      <button ref={start} type="button" aria-label={name} disabled={disabled} onClick={() => setAsking(true)} className={`press keycap min-h-11 px-4 text-sm font-semibold ${danger ? "text-bad" : ""}`}>
         {label}
       </button>
     );
@@ -28,6 +28,7 @@ export function AskFirst({ label, name, question, confirm, onConfirm, danger }: 
         </button>
         <button
           type="button"
+          disabled={disabled}
           onClick={() => {
             setAsking(false);
             onConfirm();

@@ -96,6 +96,7 @@ SERVICE_ONLY = (
     "tab_close",
     "buttons_share",
     "button_unshare",
+    "set_role",
 )
 
 

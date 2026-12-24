@@ -3,9 +3,10 @@ import { Icon } from "./Icon";
 
 /**
  * iPhone Safari only: how to get the remote onto the home screen. Safari and the home-screen app
- * keep separate storage, so the app pairs once more by itself (scan or code) after it is added.
+ * keep separate storage, so the app pairs once more by itself (scan or code) after it is added,
+ * and the TV takes it for a new phone: a guest, until this one (the owner) says otherwise.
  */
-export function HomeScreenGuide({ paired, onDismiss }: { paired: boolean; onDismiss?: () => void }) {
+export function HomeScreenGuide({ paired, owner = false, onDismiss }: { paired: boolean; owner?: boolean; onDismiss?: () => void }) {
   const steps = [
     <>
       Tap <b>Share</b> <span className="inline-block align-middle"><Icon name="share" size={16} /></span> at the bottom of
@@ -17,6 +18,13 @@ export function HomeScreenGuide({ paired, onDismiss }: { paired: boolean; onDism
     <>
       Open <b>{APP_NAME}</b> from your home screen and tap <b>Scan the code on the TV</b> once.
     </>,
+    ...(owner
+      ? [
+          <>
+            It joins as a guest. Come back to this page, tap its name under <b>Connected</b>, and choose <b>Make owner</b>.
+          </>,
+        ]
+      : []),
   ];
   return (
     <aside className="card-surface rise rounded-card p-5" aria-labelledby="home-guide-title">
@@ -32,7 +40,7 @@ export function HomeScreenGuide({ paired, onDismiss }: { paired: boolean; onDism
       </div>
       <p className="mt-1 text-sm text-muted">
         {paired
-          ? "It opens full screen like an app. The home-screen app has its own storage, so it pairs once more by itself."
+          ? "It opens full screen like an app. The iPhone keeps it apart from Safari, so it pairs once more."
           : "It opens full screen like an app, and you won't need the TV's QR again."}
       </p>
       <ol className="mt-4 space-y-3 text-sm">

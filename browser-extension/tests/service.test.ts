@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type Env, Executor, matchText, pickItem } from "../src/background/executor";
-import { KEEPALIVE_MS, RelayConnection, backoffDelay } from "../src/background/relay";
-import { AgentService, type ServiceDeps, describeFailure } from "../src/background/service";
+import { KEEPALIVE_MS, RelayConnection, backoffDelay, fitFrame } from "../src/background/relay";
+import { AgentService, COMMAND_LIMIT_MS, type ServiceDeps, describeFailure } from "../src/background/service";
+import { splitRemoved } from "../src/background/roles";
+import { savePage } from "../src/background/savedPages";
 import { type Envelope, envelope } from "../src/protocol";
 
 // ----------------------------------------------------------------------------- the relay client
@@ -108,6 +110,7 @@ function deps(over: Partial<ServiceDeps> = {}) {
     roomId: () => "r1",
     executor: { run } as unknown as Executor,
     role: (id) => (id === "guest" ? "guest" : "owner"),
+    setRole: vi.fn(async () => undefined),
     licence: { allows: () => true, refusal: () => "Trial ended" },
     buy: async () => "The Armrest website is open on the TV.",
     inviteCode: async () => ["K7QM4XPA", 540],
@@ -304,5 +307,70 @@ describe("running plans in the browser", () => {
     expect(matchText(items, "season")?.index).toBe(1);
     expect(pickItem(items, { episode: 4 })?.index).toBe(2);
     expect(pickItem(items, { result: 2 })?.index).toBe(4);
+  });
+});
+
+describe("an owner's phone manages the others", () => {
+  const phones = ["dev-1", "home", "guest"].map((id) => ({ device_id: id, name: id, online: true, last_seen: 1 }));
+
+  it("makes another phone an owner, never itself, and never for a guest", async () => {
+    const { d } = deps({ onlineDevices: () => phones });
+    const s = new AgentService(d);
+    const [done] = await s.handle(button("set_role", { device_id: "home", role: "owner" }), "dev-1");
+    expect(done!.payload).toMatchObject({ ok: true, message: "home is now an owner" });
+    expect(d.setRole).toHaveBeenCalledWith("home", "owner");
+    expect((await s.handle(button("set_role", { device_id: "dev-1", role: "guest" }), "dev-1"))[0]!.payload).toMatchObject({ ok: false });
+    expect((await s.handle(button("set_role", { device_id: "guest", role: "owner" }), "guest"))[0]!.payload).toMatchObject({ code: "guest" });
+    expect((await s.handle(button("set_role", { device_id: "home", role: "king" }), "dev-1"))[0]!.payload).toMatchObject({ code: "bad_message" });
+    expect(d.setRole).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("a phone removed while the relay was out of reach", () => {
+  it("is not listed again, and the relay is told again", () => {
+    const [here, gone] = ["here", "gone"].map((id) => ({ device_id: id, name: id, online: true, last_seen: 1 }));
+    expect(splitRemoved([here!, gone!], ["gone", "long-ago"])).toEqual({ list: [here], again: ["gone"] });
+  });
+});
+
+describe("a page that never answers", () => {
+  afterEach(() => vi.useRealTimers());
+
+  it("does not hold up the commands after it", async () => {
+    vi.useFakeTimers();
+    const run = vi.fn<() => Promise<{ ok: boolean; message: string }>>();
+    run.mockReturnValueOnce(new Promise(() => undefined)).mockResolvedValue({ ok: true, message: "Paused" });
+    const { d, published } = deps({ executor: { run } as unknown as Executor });
+    const s = new AgentService(d);
+    await s.handle(button("next"), "dev-1");
+    await s.handle(button("play_pause"), "dev-1");
+    await vi.advanceTimersByTimeAsync(COMMAND_LIMIT_MS + 10);
+    expect(published.map((m) => (m.payload as { ok: boolean }).ok)).toEqual([false, true]);
+  });
+});
+
+describe("room state fits one relay frame", () => {
+  it("drops the oldest saved pages and the furthest tabs, and nothing else", () => {
+    const bookmarks = Array.from({ length: 100 }, (_, i) => ({ id: `p${i}`, title: "\u00e9".repeat(120), url: `https://x.example/${"a".repeat(1900)}` }));
+    const tabs = Array.from({ length: 25 }, (_, i) => ({ id: `t${i}`, title: "T".repeat(120), url: "u".repeat(300) }));
+    const msg = envelope("state.snapshot", "r1", { rev: 1, volume: 33, bookmarks, tabs });
+    const data = fitFrame(msg)!;
+    expect(new TextEncoder().encode(data).length).toBeLessThanOrEqual(30 * 1024);
+    const left = (JSON.parse(data) as { payload: { volume: number; bookmarks: { id: string }[]; tabs: { id: string }[] } }).payload;
+    expect(left.volume).toBe(33);
+    expect(left.bookmarks.at(-1)!.id).toBe("p99");
+    expect(left.tabs[0]!.id).toBe("t0");
+    expect(bookmarks).toHaveLength(100);
+    expect(fitFrame(envelope("cmd.result", "r1", { message: "x".repeat(40_000) }))).toBeNull();
+  });
+
+  it("saving a page says why it can't", () => {
+    let list = savePage([], { title: "Cats", url: "https://cats.example/" }, "a");
+    expect(list).toEqual([{ id: "a", title: "Cats", url: "https://cats.example/" }]);
+    expect(() => savePage(list, { title: "x", url: `https://a.example/${"a".repeat(2000)}` }, "b")).toThrow("too long");
+    expect(() => {
+      for (let i = 0; i < 100; i++) list = savePage(list, { title: "x", url: `https://a.example/${i}/${"a".repeat(1500)}` }, `c${i}`);
+    }).toThrow("Remove one first");
+    expect(list.length).toBeLessThan(15);
   });
 });

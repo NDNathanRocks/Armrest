@@ -83,6 +83,8 @@ export class RoomConnection {
   private handshakeFailures = 0;
   private opened = false;
   private lastMessageAt = 0;
+  /** The room whose state is on screen. */
+  private shown = "";
   private connectStartedAt = 0;
   private connectTimer: ReturnType<typeof setTimeout> | null = null;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
@@ -105,8 +107,11 @@ export class RoomConnection {
     this.clearTimers();
     const saved = params ? null : await this.opts.storage.load();
     if (gen !== this.generation) return; // stopped (or restarted by StrictMode) while loading
-    if (params) this.mode = { kind: "pair", roomId: params.roomId, secret: params.secret };
-    else if (saved) {
+    if (params) {
+      this.show(params.roomId);
+      this.mode = { kind: "pair", roomId: params.roomId, secret: params.secret };
+    } else if (saved) {
+      this.show(saved.roomId);
       this.mode = { kind: "token", pairing: saved };
       this.opts.onRestored?.(saved);
     }
@@ -116,6 +121,12 @@ export class RoomConnection {
       return;
     }
     this.connect();
+  }
+
+  /** Another TV: what the last one was playing must not stay up until this one answers. */
+  private show(roomId: string): void {
+    if (this.shown && this.shown !== roomId) this.opts.dispatch({ type: "reset" });
+    this.shown = roomId;
   }
 
   stop(): void {
@@ -236,6 +247,10 @@ export class RoomConnection {
       const gen = this.generation;
       await this.opts.storage.save(pairing);
       if (gen !== this.generation) return; // removed, or another TV picked, while it was saved
+      if (this.shown && this.shown !== roomId) {
+        this.show(roomId);
+        this.opts.dispatch({ type: "connection", connection: "online", at: this.now() });
+      } else this.shown = roomId;
       const firstPairing = this.mode.kind === "pair" || this.mode.kind === "code";
       this.mode = { kind: "token", pairing };
       this.opts.onPaired?.(pairing);

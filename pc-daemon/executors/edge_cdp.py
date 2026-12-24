@@ -487,6 +487,27 @@ async def _close_quietly(page: Any) -> None:
         await page.close()
 
 
+async def step_history(page: Any, by: int) -> bool:
+    """Go ``by`` pages through the tab's own history; False when there is none that way.
+
+    Not Playwright's go_back(): it waits for a load that never comes when Edge brings the page
+    back whole from memory, so a Back that worked took 8 s and was reported as failed."""
+    session = await page.context.new_cdp_session(page)
+    try:
+        history = await session.send("Page.getNavigationHistory")
+        at = history["currentIndex"] + by
+        if not 0 <= at < len(history["entries"]):
+            return False
+        entry = history["entries"][at]
+        await session.send("Page.navigateToHistoryEntry", {"entryId": entry["id"]})
+    finally:
+        with contextlib.suppress(Exception):
+            await session.detach()
+    with contextlib.suppress(Exception):  # it may redirect: wherever it lands, it has moved
+        await page.wait_for_url(entry["url"], wait_until="commit", timeout=5000)
+    return True
+
+
 def blocks_navigation(start_url: str, target_url: str) -> bool:
     """True when loading target_url would move the tab to a different website."""
     target = urlparse(target_url)
@@ -961,8 +982,10 @@ class EdgeCDP:
             if hijacks or blocks_navigation(start, page.url):
                 hijacks.append(page.url)
                 try:
-                    await page.go_back(wait_until="domcontentloaded", timeout=8000)
+                    undone = await step_history(page, -1)
                 except Exception:
+                    undone = False
+                if not undone:
                     await page.goto(start, wait_until="domcontentloaded", timeout=8000)
 
     async def _guard(
@@ -1449,10 +1472,8 @@ class EdgeCDP:
 
         async def run(page: Any) -> ActionResult:
             if action in ("back", "forward"):
-                async with self._hold_origin(page) as hijacked:
-                    go = page.go_back if action == "back" else page.go_forward
-                    moved = await go(wait_until="domcontentloaded", timeout=8000)
-                if moved is None and not hijacked:
+                # not held to the site it starts on: the last page is often on another one
+                if not await step_history(page, -1 if action == "back" else 1):
                     return ActionResult(
                         False, "dom", f"There is no page to go {action} to.", "no_history"
                     )

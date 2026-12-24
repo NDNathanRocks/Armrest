@@ -46,7 +46,7 @@ from agent.state import (
     StepOutcome,
     VerifyResult,
 )
-from bookmarks import BookmarkStore
+from bookmarks import BookmarkStore, CannotSave
 from browser_prefs import BrowserPrefs
 from command_queue import CommandRequest
 from contracts import AskPrompt, CmdResultPayload, FailReason, Suggestion, fail_reason
@@ -66,7 +66,7 @@ from llm.base import LLMError, TextLLM, brain_message
 from media_sessions import AppCommand, MediaApps
 from remote_input import key_combo_allowed
 from telemetry import AttrValue, Span, Telemetry, new_trace_id
-from timers import TimerService
+from timers import MAX_TIMER_MIN, TimerService
 from voice import VoiceService, pref_message
 from voice.replies import written_message
 
@@ -531,8 +531,8 @@ def build_graph(deps: AgentDeps) -> Any:
             snap = await deps.browser.snapshot()
             try:
                 store.add(sanitize_untrusted(snap.title, 120), snap.url)
-            except ValueError:
-                return ActionResult(False, "os", "I can only save web pages", "unsupported")
+            except CannotSave as why:
+                return ActionResult(False, "os", str(why), "unsupported")
             return ActionResult(True, "os")
         if a.get("current"):
             url = (await deps.browser.snapshot()).url
@@ -675,9 +675,10 @@ def build_graph(deps: AgentDeps) -> Any:
         if op == "timer_start":
             if deps.timers is None:
                 return ActionResult(False, "os", "timers unavailable")
-            deps.timers.start(
-                float(a["minutes"]), str(a.get("label", "timer")), str(a.get("action", "notify"))
-            )
+            minutes = float(a["minutes"])
+            if not 0 < minutes <= MAX_TIMER_MIN:
+                return ActionResult(False, "os", "Timers can run for up to 24 hours", "unsupported")
+            deps.timers.start(minutes, str(a.get("label", "timer")), str(a.get("action", "notify")))
             return ActionResult(True, "os")
         if op == "choose":
             return await choose_best(str(a.get("goal", "")).strip())

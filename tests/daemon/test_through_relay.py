@@ -13,6 +13,7 @@ from urllib.parse import urlencode
 
 import pytest
 from websockets.asyncio.client import ClientConnection, connect
+from websockets.exceptions import ConnectionClosed
 
 from cloud_relay_client import CloudRelayClient
 from contracts import new_id
@@ -76,6 +77,8 @@ async def desktop_agent(
         url=relay.url, store=store, service=service, bus=bus, pair_codes=codes, ping_interval_s=3600
     )
     service.invite_code = lambda: codes.invite(need_relay=True)
+    service.on_revoke = lambda device_id: store.add_revoked([device_id])
+    service.reconnect_for_test = client.reconnect  # type: ignore[attr-defined]
     task = asyncio.create_task(client.run())
     async with asyncio.timeout(5):
         while not service.relay_unicast:  # registered the room; hello answered with relay.info
@@ -166,3 +169,27 @@ async def test_an_agent_without_headers_logs_in_with_subprotocols(
         forwarded = await receive(agent, "cmd.button")
         assert forwarded["from"].startswith("dev-")
         await phone.close()
+
+
+async def test_a_removed_guest_is_cut_off_even_when_the_link_drops_at_once(
+    relay: LocalRelay, env: AgentEnv, tmp_path: Path
+) -> None:
+    """ "New QR code, remove guests" removes them and reconnects straight away: the relay must
+    still hear it, or the guest's socket and its 180-day token would go on working."""
+    async with desktop_agent(relay, env, tmp_path) as service:
+        ident = RoomStore(tmp_path / "room.json").load_or_create()
+        owner, _ = await pair_phone(relay, ident.room_id, ident.room_secret, "Owner")
+        guest, guest_id = await pair_phone(relay, ident.room_id, ident.room_secret, "Guest")
+        await receive(guest, "state.snapshot")
+        async with asyncio.timeout(5):
+            while len(service.state.state.devices) < 2:
+                await asyncio.sleep(0.02)
+        service.set_role(guest_id, "guest")
+        assert service.remove_guests() == 1
+        await service.reconnect_for_test()  # type: ignore[attr-defined]
+        with pytest.raises(ConnectionClosed):
+            async with asyncio.timeout(10):
+                while True:
+                    await guest.recv()
+        assert [d.name for d in service.state.state.devices] == ["Owner"]
+        await owner.close()

@@ -5,6 +5,9 @@ PC's user (or an owner, on the Control Center) makes it an owner: a QR code seen
 code a friend was shown, must not hand out the touchpad and keyboard, which reach the whole
 desktop. Phones paired before this rule existed stay owners (they all were).
 
+An owner can also change a phone's role from their own phone ("set_role"): an iPhone's home-screen
+app pairs as a new phone, and its owner should not need the PC to make it theirs.
+
 Guests get media, volume, favourites and voice commands; not the touchpad or keyboard, the QR
 reset, the PC's voice and browser settings, or deleting saved pages. The PC enforces this (the
 relay never needs to know). Stored in %APPDATA%\\Armrest\\roles.json.
@@ -27,6 +30,9 @@ class RoleStore:
         self._path = path
         self._guests: set[str] = set()
         self._owners: set[str] = set()
+        # Phones paired over this Wi-Fi: name and when last seen. The relay lists its own phones;
+        # these are known only here, and must stay listed (and removable) after a restart.
+        self._wifi: dict[str, tuple[str, float]] = {}
         # True until the PC first hears which phones are paired. A roles.json from before owners
         # were recorded (or none at all) means every phone paired so far was an owner.
         self._adopting = True
@@ -34,11 +40,21 @@ class RoleStore:
             try:
                 data = json.loads(path.read_text(encoding="utf-8"))
                 self._guests = {d for d in data.get("guests", []) if isinstance(d, str)}
+                self._wifi = {
+                    str(d): (str(name), float(seen))
+                    for d, (name, seen) in data.get("wifi", {}).items()
+                }
                 if isinstance(data.get("owners"), list):
                     self._owners = {d for d in data["owners"] if isinstance(d, str)}
                     self._adopting = False
-            except (OSError, ValueError, AttributeError):
+            except (OSError, ValueError, AttributeError, TypeError):
                 self._guests, self._owners, self._adopting = set(), set(), True
+                self._wifi = {}
+
+    def start_over(self) -> None:
+        """A brand-new room: no phone is paired, and the first one to pair is the owner."""
+        self._guests, self._owners, self._wifi, self._adopting = set(), set(), {}, False
+        self._save()
 
     def role(self, device_id: str) -> Role:
         if device_id in self._guests:
@@ -58,6 +74,19 @@ class RoleStore:
     @property
     def guests(self) -> frozenset[str]:
         return frozenset(self._guests)
+
+    @property
+    def everyone(self) -> frozenset[str]:
+        """Every phone with a recorded role, connected this session or not."""
+        return frozenset(self._guests | self._owners | set(self._wifi))
+
+    @property
+    def wifi_phones(self) -> dict[str, tuple[str, float]]:
+        return dict(self._wifi)
+
+    def saw_on_wifi(self, device_id: str, name: str, when: float) -> None:
+        self._wifi[device_id] = (name, when)
+        self._save()
 
     def meet(self, device_ids: Iterable[str], *, every_phone: bool = True) -> bool:
         """Phones the PC has heard of. A new phone is a guest once the PC has an owner.
@@ -95,7 +124,8 @@ class RoleStore:
 
     def forget(self, device_id: str) -> None:
         """A removed phone keeps no role behind (if it ever pairs again, it is new)."""
-        if device_id in self._guests or device_id in self._owners:
+        if device_id in self.everyone:
+            self._wifi.pop(device_id, None)
             self._guests.discard(device_id)
             self._owners.discard(device_id)
             self._save()
@@ -103,7 +133,7 @@ class RoleStore:
     def _save(self) -> None:
         if self._path is None:
             return
-        data: dict[str, list[str]] = {"guests": sorted(self._guests)}
+        data: dict[str, object] = {"guests": sorted(self._guests), "wifi": self._wifi}
         if not self._adopting:  # until then the phones paired so far are owners, unrecorded
             data["owners"] = sorted(self._owners)
         atomic_write_text(self._path, json.dumps(data))

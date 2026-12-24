@@ -97,6 +97,16 @@ describe("connecting", () => {
 });
 
 describe("pairing", () => {
+  it("another TV clears the first one's screen; pairing the same TV again does not", async () => {
+    const r = setup();
+    await r.conn.start(null);
+    const resets = () => r.actions.filter((a) => a.type === "reset").length;
+    await r.conn.start({ ...params, roomId: "room-abcdef123" });
+    expect(resets()).toBe(0);
+    await r.conn.start({ ...params, roomId: "room-other4567" });
+    expect(resets()).toBe(1);
+  });
+
   it("scanning the QR pairs, stores the token, then connects with the token afterwards", async () => {
     const r = setup(null);
     await r.conn.start(params);

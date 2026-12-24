@@ -102,6 +102,7 @@ class RoomStore:
         self._path = path
         self._retry_s = retry_s
         self.started_over = False  # the saved room could not be read: every phone must pair again
+        self.created = False  # this run made the room: no phone was ever paired to it
         self._identity: RoomIdentity | None = None
 
     @property
@@ -120,6 +121,7 @@ class RoomStore:
                 created_at=time.time(),
             )
             self._write(self._identity)
+            self.created = True
         return self._identity
 
     def start_over(self) -> RoomIdentity:

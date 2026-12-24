@@ -777,7 +777,7 @@ def plan_button(
         raise ValueError("buy is handled by the service (licensing), never by the agent")
     if action == "invite":
         raise ValueError("invite is handled by the service (pairing codes), never by the agent")
-    if action in ("tab_activate", "tab_close", "buttons_share", "button_unshare"):
+    if action in ("tab_activate", "tab_close", "buttons_share", "button_unshare", "set_role"):
         raise ValueError(f"{action} is handled by the service, never by the agent")
     if action == "open_url":
         url = str((args or {}).get("url", ""))

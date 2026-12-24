@@ -341,7 +341,7 @@ export default function App() {
     ) : (
       <p className="card-surface rounded-card p-4 text-sm text-muted">
         {guest
-          ? "This phone is a guest: the touchpad and keyboard are for the TV owner's phones."
+          ? "This phone is a guest: the touchpad and keyboard are for the TV owner's phones. If it is yours, make it an owner from your other phone, or on the PC's Phones page."
           : `The TV owner turned off the touchpad and keyboard in ${APP_NAME} on the ${abilities.kind === "extension" ? "TV" : "PC"}.`}
       </p>
     );
@@ -446,6 +446,7 @@ export default function App() {
       {showGuide && (
         <HomeScreenGuide
           paired={paired}
+          owner={!guest && abilities.has("phone_roles")}
           onDismiss={() => {
             dismissGuide();
             setShowGuide(false);
@@ -617,6 +618,7 @@ export default function App() {
                   devices={selectDevices(view)}
                   selfId={self?.deviceId ?? null}
                   onInvite={canInvite ? () => setInviteOpen(true) : undefined}
+                  onRole={abilities.has("phone_roles") && !guest ? (id, role) => void actions.sendButton("set_role", { device_id: id, role }) : undefined}
                 />
               </div>
               </>

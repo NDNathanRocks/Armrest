@@ -9,16 +9,22 @@ from pathlib import Path
 import pytest
 
 from agent.policy import GUEST_REFUSAL, guest_refusal
+from config import Settings
 from contracts import (
+    CmdButton,
+    CmdButtonPayload,
     DevicePresence,
     ErrorMsg,
     InputPointer,
     InputPointerPayload,
+    Message,
     envelope,
+    new_id,
 )
 from event_bus import EventBus
+from main import build_runtime
 from roles import RoleStore
-from service import CommandService
+from service import THIS_PC, CommandService
 from support import AgentEnv
 from timers import TimerService
 
@@ -231,3 +237,86 @@ def test_a_failing_new_phone_notice_does_not_break_pairing(env: AgentEnv, tmp_pa
     service.on_new_phone = broken
     service.set_cloud_devices([phone("mine"), phone("new")])
     assert {d.device_id for d in service.state.state.devices} == {"mine", "new"}
+
+
+def test_the_pc_itself_is_never_a_guest(env: AgentEnv, tmp_path: Path) -> None:
+    service = service_for(env, tmp_path)
+    service.set_cloud_devices([phone("mine")])
+    service.set_cloud_devices([phone("mine"), phone("friend")])
+    assert service.is_guest("friend") and not service.is_guest("mine")
+    assert not service.is_guest(THIS_PC) and not service.is_guest("local")
+
+
+async def test_a_command_typed_at_the_pc_may_do_what_an_owner_may(tmp_path: Path) -> None:
+    rt = build_runtime(Settings(_env_file=None), dry_run=True)  # type: ignore[call-arg]
+    service = rt.service
+    service.roles = RoleStore(tmp_path / "roles.json")
+    service.set_cloud_devices([])
+    service.set_cloud_devices([phone("mine")])
+    await service.start()
+    try:
+        await service.local_command(text="lock the pc")
+        async with asyncio.timeout(10):
+            while not (service.activity.entries() and service.activity.entries()[0].done):
+                await asyncio.sleep(0.02)
+        entry = service.activity.entries()[0]
+        assert entry.ok and entry.outcome != GUEST_REFUSAL
+    finally:
+        await service.stop()
+
+
+def test_wifi_phones_are_known_and_removable_after_a_restart(env: AgentEnv, tmp_path: Path) -> None:
+    before = service_for(env, tmp_path)
+    before.set_cloud_devices([])
+    before.device_connected("lan-old", "Old phone")
+    before.device_connected("lan-mine", "Mine")
+    before.set_role("lan-mine", "owner")
+    after = service_for(env, tmp_path)
+    revoked: list[str] = []
+    after.on_revoke = revoked.append
+    after.device_connected("lan-mine", "Mine")
+    assert {(d.name, d.online) for d in after.state.state.devices} == {
+        ("Old phone", False),
+        ("Mine", True),
+    }
+    assert after.remove_other_phones("lan-mine") == 1 and revoked == ["lan-old"]
+    assert [d.name for d in after.state.state.devices] == ["Mine"]
+    assert RoleStore(tmp_path / "roles.json").everyone == {"lan-mine"}
+
+
+def test_in_a_new_room_only_the_first_phone_is_an_owner(env: AgentEnv, tmp_path: Path) -> None:
+    """Without the relay's list of paired phones too (Wi-Fi only)."""
+    service = service_for(env, tmp_path)
+    service.roles.set_role("someone", "owner")  # from the room before
+    service.roles.start_over()
+    told: list[tuple[str, str]] = []
+    service.on_new_phone = lambda name, role: told.append((name, role))
+    for i in (1, 2, 3):
+        service.device_connected(f"lan-{i}", f"Phone {i}")
+    assert told == [("Phone 1", "owner"), ("Phone 2", "guest"), ("Phone 3", "guest")]
+    assert RoleStore(tmp_path / "roles.json").role("lan-1") == "owner"
+
+
+async def test_an_owner_can_make_another_phone_an_owner(env: AgentEnv, tmp_path: Path) -> None:
+    """An iPhone's home-screen app pairs as a new phone, a guest: its owner says it is theirs."""
+    service = service_for(env, tmp_path)
+    service.set_cloud_devices([phone("safari")])
+    service.set_cloud_devices([phone("safari"), phone("home"), phone("friend")])
+
+    async def ask(sender: str, device_id: str, role: str) -> list[Message]:
+        args: dict[str, str | int | float | bool] = {"device_id": device_id, "role": role}
+        button = CmdButtonPayload(
+            command_id=new_id(), idempotency_key=new_id(), action="set_role", args=args
+        )
+        return await service.handle_envelope(envelope(CmdButton, "r1", button), sender)
+
+    refused = await ask("friend", "friend", "owner")
+    assert isinstance(refused[0], ErrorMsg) and service.is_guest("friend")
+    assert await ask("safari", "home", "owner") == []
+    assert not service.is_guest("home") and service.is_guest("friend")
+    await ask("safari", "safari", "guest")  # never itself
+    assert not service.is_guest("safari")
+    with pytest.raises(ValueError):
+        CmdButtonPayload(
+            command_id="c", idempotency_key="k", action="set_role", args={"device_id": "x"}
+        )

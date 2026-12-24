@@ -18,12 +18,23 @@ from contracts import Bookmark
 log = logging.getLogger(__name__)
 
 MAX_BOOKMARKS = 100
+# Every phone gets the list, inside one relay frame shared with the tabs and shared buttons.
+MAX_TOTAL_BYTES = 16 * 1024
+MAX_URL = 2000
 _WORDS = re.compile(r"[a-z0-9]+")
 _FILLER = {"the", "my", "page", "bookmark", "saved", "one", "a"}
 
 
+class CannotSave(ValueError):
+    """Why a page was not saved, in words for the person who asked."""
+
+
 def _tokens(text: str) -> set[str]:
     return set(_WORDS.findall(text.lower()))
+
+
+def _size(item: Bookmark) -> int:
+    return len(item.model_dump_json().encode("utf-8")) + 1
 
 
 class BookmarkStore:
@@ -41,18 +52,34 @@ class BookmarkStore:
     def items(self) -> list[Bookmark]:
         return [*self._items]
 
+    def shown(self) -> list[Bookmark]:
+        """What the phones list: the newest that fit. A longer list from an older version is kept
+        whole on the PC, where every page still opens by name."""
+        left, fits = MAX_TOTAL_BYTES, list[Bookmark]()
+        for item in reversed(self._items):
+            left -= _size(item)
+            if left < 0:
+                break
+            fits.append(item)
+        return fits[::-1]
+
     def add(self, title: str, url: str) -> tuple[Bookmark, bool]:
         """Save a page; returns (bookmark, created). Saving the same URL again just renames it."""
         if urlparse(url).scheme not in ("http", "https"):
-            raise ValueError("only web pages can be saved")
+            raise CannotSave("I can only save web pages")
         name = " ".join(title.split())[:120] or urlparse(url).hostname or "Saved page"
         for i, old in enumerate(self._items):
             if old.url == url:
                 self._items[i] = old.model_copy(update={"title": name})
                 self._changed()
                 return self._items[i], False
-        item = Bookmark(id=secrets.token_hex(3), title=name, url=url[:2000])
-        self._items = [*self._items, item][-MAX_BOOKMARKS:]
+        if len(url) > MAX_URL:  # cut short, it would open something else
+            raise CannotSave("That page's address is too long to save")
+        item = Bookmark(id=secrets.token_hex(3), title=name, url=url)
+        items = [*self._items, item][-MAX_BOOKMARKS:]
+        if sum(map(_size, items)) > MAX_TOTAL_BYTES:
+            raise CannotSave("There's no room for another saved page. Remove one first")
+        self._items = items
         self._changed()
         return item, True
 
@@ -85,7 +112,7 @@ class BookmarkStore:
 
     def _changed(self) -> None:
         self._save()
-        self._on_change(self.items())
+        self._on_change(self.shown())
 
     def _load(self) -> list[Bookmark]:
         if self._path is not None:

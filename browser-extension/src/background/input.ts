@@ -12,6 +12,7 @@
  */
 import { keyComboAllowed, sanitizeTypedText } from "../agent/policy";
 import { call, tvTab } from "./tv";
+import { within } from "./within";
 
 export const IDLE_DETACH_MS = 60_000;
 /** A drag this long without a word from the phone is over: it locked, or lost its connection. */
@@ -20,18 +21,6 @@ export const DRAG_SILENCE_MS = 20_000;
  * so it cannot hold up every later key and move, perhaps in another tab. */
 export const STEP_LIMIT_MS = 3_000;
 const PROTOCOL = "1.3";
-
-async function within<T>(ms: number, run: () => Promise<T>): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const late = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error("page_busy")), ms);
-  });
-  try {
-    return await Promise.race([run(), late]);
-  } finally {
-    clearTimeout(timer);
-  }
-}
 
 export const INPUT_KEY = "input.v1";
 

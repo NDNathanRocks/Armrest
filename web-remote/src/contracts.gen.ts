@@ -104,7 +104,8 @@ export type Action =
   | "tab_activate"
   | "tab_close"
   | "buttons_share"
-  | "button_unshare";
+  | "button_unshare"
+  | "set_role";
 export type CommandId = string;
 export type IdempotencyKey = string;
 export type ReplyTo3 = string | null;
@@ -314,6 +315,7 @@ export type Capabilities = (
   | "remove_guests"
   | "tab_list"
   | "shared_buttons"
+  | "phone_roles"
   | "bookmarks"
   | "timers"
   | "adblock"

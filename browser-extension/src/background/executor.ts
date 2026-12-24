@@ -11,6 +11,7 @@ import languages from "../agent/languages.gen.json";
 import type { Item } from "../site/snippets.gen.js";
 import type { Lib, LibCall, LibResult } from "../site/lib";
 import type { Bookmark } from "../protocol";
+import { CannotSave } from "./savedPages";
 
 export interface TabInfo {
   id: number;
@@ -343,8 +344,13 @@ export class Executor {
     if (action === "add") {
       const tab = await this.env.tab();
       if (!tab || !/^https?:/.test(tab.url)) return fail("There's no page to save here.");
-      const b = await this.env.bookmarks.add({ title: tab.title || hostOf(tab.url), url: tab.url });
-      return done(`Saved ${b.title}`);
+      try {
+        const b = await this.env.bookmarks.add({ title: tab.title || hostOf(tab.url), url: tab.url });
+        return done(`Saved ${b.title}`);
+      } catch (err) {
+        if (err instanceof CannotSave) return fail(err.message);
+        throw err;
+      }
     }
     let hit: Bookmark | undefined;
     if (a["current"]) {

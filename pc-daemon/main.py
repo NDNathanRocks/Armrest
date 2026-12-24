@@ -317,6 +317,8 @@ def build_runtime(settings: Settings, *, dry_run: bool) -> Runtime:
     service_ref.append(service)
     if not dry_run:
         service.roles = RoleStore(settings.room_file.parent / "roles.json")
+        if room_store is not None and room_store.created:
+            service.roles.start_over()  # nothing was paired to this room before
         service.use_shared_buttons(
             SharedButtonStore(settings.room_file.parent / "shared_buttons.json")
         )
@@ -325,8 +327,8 @@ def build_runtime(settings: Settings, *, dry_run: bool) -> Runtime:
             enabled=settings.share_usage,
             version=__version__,
         )
-    deps.is_guest = lambda device_id: service.roles.role(device_id) == "guest"
-    service.state.update(voice=deps.voice.state, browser=prefs.state, bookmarks=bookmarks.items())
+    deps.is_guest = service.is_guest
+    service.state.update(voice=deps.voice.state, browser=prefs.state, bookmarks=bookmarks.shown())
     return Runtime(service, telemetry, watchdog, room_id, room_store, bus, deps, stt)
 
 
@@ -557,6 +559,7 @@ async def delete_cloud_data(rt: Runtime) -> str | None:
         if not await rt.cloud.delete_room():
             return "The cloud did not confirm. Nothing was deleted; try again later."
     rt.room_store.start_over()
+    rt.service.roles.start_over()  # a new room: the first phone to pair is its owner
     log.warning("cloud data deleted; restarting with a new room (phones must pair again)")
     # answer the request first, then restart with the new identity
     asyncio.get_running_loop().call_later(0.5, lifecycle.request_exit, lifecycle.EXIT_RESTART)

@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 
 from control.health import Health, rows
+from macos import os_controller
 from macos.browsers import browser_name, find_browser
 from macos.keychain import MAGIC, KeychainBox
 from macos.keys import (
@@ -240,3 +241,24 @@ async def test_waking_up_replaces_the_relay_connection() -> None:
     task.cancel()
     await asyncio.gather(task, return_exceptions=True)
     assert woke == [True]
+
+
+async def test_going_to_sleep_leaves_a_pending_shutdown_cancellable(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(os_controller, "SLEEP_AFTER_S", 0.0)
+    ran: list[list[str]] = []
+    monkeypatch.setattr(os_controller.subprocess, "Popen", lambda args, **_: ran.append(args))
+    mac = MacOS(run=lambda args: done())
+    assert (await mac.power("shutdown")).ok and (await mac.power("sleep")).ok
+    await asyncio.sleep(0.05)
+    assert ran == [["pmset", "sleepnow"]]
+    assert (await mac.power("cancel_shutdown")).ok
+
+
+def test_typed_emoji_are_counted_as_macos_counts_them() -> None:
+    text = "hi \U0001f600 ok" + "\U0001f44d" * 12
+    chunks = list(os_controller.utf16_chunks(text, 20))
+    assert "".join(chunks) == text
+    assert all(os_controller.utf16_len(c) <= 20 for c in chunks)
+    assert os_controller.utf16_len("hi \U0001f600 ok") == 8

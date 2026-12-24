@@ -4,7 +4,9 @@ import asyncio
 
 import pytest
 
+from command_queue import CommandRequest
 from contracts import TimerInfo
+from support import make_env
 from timers import TimerService
 
 
@@ -62,3 +64,18 @@ async def test_failing_callback_does_not_crash() -> None:
     svc.start(0.0005, "x")
     await asyncio.sleep(0.1)
     assert svc.list() == []
+
+
+async def test_a_timer_over_a_day_is_refused_in_words() -> None:
+    env = make_env()
+    env.deps.timers = TimerService(lambda info: asyncio.sleep(0))
+    result = await env.runner().run(
+        CommandRequest(
+            command_id="c",
+            idempotency_key="k",
+            device_id="d",
+            kind="text",
+            text="set a timer for 30 hours",
+        )
+    )
+    assert not result.ok and "24 hours" in result.message and "ValueError" not in result.message

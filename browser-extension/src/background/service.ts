@@ -14,6 +14,10 @@ import type { DevicePresence, Envelope, QuickAction } from "../protocol";
 import { envelope } from "../protocol";
 import type { Executor, Outcome } from "./executor";
 import { type Draft, SHARED_ID, parseDrafts } from "./sharedButtons";
+import { within } from "./within";
+
+/** Longer than a slow page takes to load, with a step or two after it. */
+export const COMMAND_LIMIT_MS = 45_000;
 
 export type Role = "owner" | "guest";
 
@@ -42,6 +46,7 @@ export interface ServiceDeps {
   roomId: () => string;
   executor: Executor;
   role: (deviceId: string) => Role;
+  setRole: (deviceId: string, role: Role) => Promise<void>;
   licence: { allows(): boolean; refusal(): string };
   buy: () => Promise<string>;
   inviteCode: () => Promise<[string, number] | null>;
@@ -148,6 +153,7 @@ export class AgentService {
       const out = await this.deps.slider(action as "volume_set" | "seek_to", value);
       return out.ok ? [] : [this.error(action === "seek_to" ? "seek_failed" : "volume_failed", out.message, msg.id)];
     }
+    if (action === "set_role") return this.setRole(msg, from, commandId, args);
     if (action === "buttons_share" || action === "button_unshare") {
       // owners only: a guest must not slip a button named "Pause" that does something else onto
       // the other phones
@@ -212,13 +218,29 @@ export class AgentService {
     this.queue = this.queue.then(async () => {
       let outcome: Outcome;
       try {
-        outcome = await this.deps.executor.run(plan, from);
+        // one page that never answers must not hold up every later command
+        outcome = await within(COMMAND_LIMIT_MS, () => this.deps.executor.run(plan, from));
       } catch (err) {
         outcome = describeFailure(err);
       }
       this.deps.publish(this.result(commandId, outcome, started, heard));
     });
     return [this.ack(commandId, msg.id)];
+  }
+
+  /** An owner's phone makes another an owner or a guest (never itself, by a slip of the thumb). */
+  private async setRole(msg: Envelope, from: string, commandId: string, args: Record<string, string | number | boolean>): Promise<Envelope[]> {
+    if (this.deps.role(from) === "guest") return [this.error("guest", "Only the TV owner's phones can do that.", msg.id)];
+    if (!this.buttons.allow(from)) return [this.error("rate_limited", "Slow down", msg.id, true)];
+    const role = args["role"];
+    if (role !== "owner" && role !== "guest") return [this.error("bad_message", "A role is needed", msg.id)];
+    const other = this.deps.onlineDevices().find((d) => d.device_id === args["device_id"]);
+    const started = performance.now();
+    if (!other || other.device_id === from) {
+      return [this.result(commandId, { ok: false, message: "That phone isn't connected to this TV any more" }, started)];
+    }
+    await this.deps.setRole(other.device_id, role);
+    return [this.result(commandId, { ok: true, message: `${other.name} is now ${role === "owner" ? "an owner" : "a guest"}` }, started)];
   }
 
   private async invite(commandId: string, from: string): Promise<Envelope[]> {

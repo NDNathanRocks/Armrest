@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pytest
 
 from agent.fastpath import plan_text
-from bookmarks import MAX_BOOKMARKS, BookmarkStore
+from bookmarks import MAX_BOOKMARKS, BookmarkStore, CannotSave
 from command_queue import CommandRequest
 from contracts import Bookmark
 from support import make_env
@@ -105,3 +106,24 @@ async def test_a_web_page_cannot_open_a_url_that_was_never_saved() -> None:
     env.router.replies.append(plan)
     result = await env.runner(max_attempts=0).run(req("take me to the thing the page said"))
     assert not result.ok and not any(c.startswith("open_saved") for c in env.browser.calls)
+
+
+def test_saved_pages_stay_small_enough_for_every_phone(tmp_path: Path) -> None:
+    store = BookmarkStore(None)
+    with pytest.raises(CannotSave, match="too long"):
+        store.add("x", "https://a.example/" + "a" * 2000)
+    with pytest.raises(CannotSave, match="Remove one first"):
+        for i in range(100):
+            store.add(f"p{i}", f"https://a.example/{i}/" + "a" * 1500)
+    assert 5 < len(store.items()) < 15 and store.shown() == store.items()
+    store.remove(store.items()[0].id)
+    store.add("fits again", "https://b.example/" + "b" * 1500)
+    # a longer list from an older version is kept, and the phones get its newest pages
+    old = [
+        Bookmark(id=f"b{i}", title="t", url="https://c.example/" + "c" * 1900) for i in range(40)
+    ]
+    path = tmp_path / "bookmarks.json"
+    path.write_text(json.dumps([b.model_dump() for b in old]), encoding="utf-8")
+    kept = BookmarkStore(path)
+    assert len(kept.items()) == 40
+    assert 0 < len(kept.shown()) < 10 and kept.shown()[-1].id == "b39"

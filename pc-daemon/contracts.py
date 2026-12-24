@@ -65,6 +65,9 @@ QuickAction = Literal[
     # button_unshare args: button_id. Applied at once, never queued.
     "buttons_share",
     "button_unshare",
+    # PC 1.0.0+ (capability "phone_roles"), owners only: make another phone an owner or a guest.
+    # args: device_id (RoomState.devices), role. Applied at once, never queued.
+    "set_role",
 ]
 
 PointerAction = Literal[
@@ -247,6 +250,7 @@ Capability = Literal[
     "remove_guests",  # a new QR code also cuts off guest phones; "remove every other phone"
     "tab_list",  # RoomState.tabs and the tab_activate / tab_close buttons
     "shared_buttons",  # RoomState.shared_buttons and the buttons_share / button_unshare buttons
+    "phone_roles",  # the set_role button: an owner's phone makes another an owner or a guest
     "bookmarks",
     "timers",
     "adblock",
@@ -361,6 +365,16 @@ class CmdButtonPayload(_Model):
                 or not re.match(SHARED_BUTTON_ID_PATTERN, button_id)
             ):
                 raise ValueError("button_unshare needs only button_id")
+            return self
+        if self.action == "set_role":
+            device_id = self.args.get("device_id")
+            if (
+                set(self.args) != {"device_id", "role"}
+                or self.args["role"] not in ("owner", "guest")
+                or not isinstance(device_id, str)
+                or not 0 < len(device_id) <= 64
+            ):
+                raise ValueError("set_role needs only device_id and role (owner or guest)")
             return self
         if self.action in ("tab_activate", "tab_close"):
             tab_id = self.args.get("tab_id")

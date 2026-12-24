@@ -15,16 +15,26 @@ from websockets.asyncio.server import ServerConnection, serve
 from websockets.exceptions import ConnectionClosed
 from websockets.http11 import Request, Response
 
-from cloud_relay_client import CloudRelayClient, Status, backoff_delay
+from cloud_relay_client import (
+    MAX_FRAME_BYTES,
+    CloudRelayClient,
+    Status,
+    backoff_delay,
+    fit_frame,
+)
 from contracts import (
     CmdButton,
     CmdText,
+    DevicePresence,
     ErrorMsg,
     PairCodeOk,
     Presence,
+    PresencePayload,
     RelayInfo,
     RoomDeleted,
     RoomKey,
+    RoomState,
+    StateSnapshot,
     StateSync,
     dump_message,
     envelope,
@@ -713,3 +723,35 @@ async def test_a_rejection_is_not_shown_for_ever_once_the_relay_is_just_unreacha
     await until(lambda: rig.client.status == "rejected")
     relay.reject_with = 503
     await until(lambda: rig.client.status == "down")
+
+
+async def test_a_removal_the_relay_missed_is_said_again(rig: Rig, relay: FakeRelay) -> None:
+    await until(lambda: "state.snapshot" in relay.types())
+    rig.service.revoked.add("gone")
+    relay.received.clear()
+    devices = [
+        DevicePresence(device_id=i, name=i, online=True, last_seen=1.0) for i in ("gone", "here")
+    ]
+    presence = PresencePayload(devices=devices, pc_online=True)
+    await relay.push(envelope(Presence, rig.store.identity.room_id, presence))
+    await until(lambda: "device.revoke" in relay.types())
+    sent = [m["payload"] for m in relay.received if m["type"] == "device.revoke"]
+    assert sent == [{"device_id": "gone"}]
+    assert [d.device_id for d in rig.service.state.state.devices] == ["here"]
+
+
+def test_room_state_is_trimmed_to_one_relay_frame() -> None:
+    pages = [
+        {"id": f"p{i}", "title": "\u00e9" * 120, "url": "https://x.example/" + "a" * 1900}
+        for i in range(100)
+    ]
+    tabs = [{"id": f"t{i}", "title": "T" * 120, "url": "u" * 300} for i in range(25)]
+    state = RoomState.model_validate({"bookmarks": pages, "tabs": tabs, "volume": 33})
+    data = fit_frame(dump_message(envelope(StateSnapshot, "r1", state)))
+    assert len(data.encode()) <= MAX_FRAME_BYTES
+    left = json.loads(data)["payload"]
+    assert left["volume"] == 33
+    assert left["bookmarks"][-1]["id"] == "p99" and left["tabs"][0]["id"] == "t0"
+    parse_message(data)  # still a valid message
+    small = dump_message(envelope(StateSnapshot, "r1", RoomState()))
+    assert fit_frame(small) is small

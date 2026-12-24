@@ -18,7 +18,7 @@ from collections.abc import Iterator
 import pytest
 
 from edge_support import free_port
-from executors.edge_cdp import ALLOWLISTED_JS, EdgeCDP
+from executors.edge_cdp import ALLOWLISTED_JS, EdgeCDP, blocks_navigation
 
 pytestmark = pytest.mark.edge
 
@@ -226,6 +226,21 @@ async def test_eval_allowlist_rejects_unknown_scripts_without_executing(cdp: Edg
     res = await cdp.eval_allowlisted("alert(1)")
     assert not res.ok and "allowlisted" in (res.error or "")
     assert set(ALLOWLISTED_JS) >= {"play", "pause", "skip_ad", "request_fullscreen", "next", "prev"}
+
+
+async def test_back_and_forward_cross_sites_one_page_at_a_time(cdp: EdgeCDP, site: str) -> None:
+    """The guard against pages that redirect the TV must not undo the user's own Back."""
+    first, second = site + "music", site.replace("127.0.0.1", "localhost") + "session"
+    third = site + "buttons"
+    assert blocks_navigation(third, second)  # two sites, as far as the guard is concerned
+    for url in (first, second, third):
+        assert (await cdp.open_saved(url)).ok
+    for action, lands_on in (("back", second), ("back", first), ("forward", second)):
+        assert (await cdp.browser_action(action)).ok
+        assert (await cdp.snapshot()).url == lands_on
+    assert (await cdp.browser_action("forward")).ok
+    nowhere = await cdp.browser_action("forward")
+    assert not nowhere.ok and nowhere.fallback_reason == "no_history"
 
 
 async def test_navigation_policy_is_enforced_by_the_real_executor(cdp: EdgeCDP) -> None:

@@ -89,6 +89,20 @@ Severity: P0 broken or unsafe, P1 core flow wrong, P2 noticeable defect, P3 poli
 | U10 | P3 | NowPlayingCard, roomReducer | Offline, the card still said "Playing" and counted on; the log said "dom tier" | "Last seen playing", stands still; plain words | fixed |
 | M5 | P3 | sliders, index.css | Slider tracks animated height, the seek thumb jumped each second, the volume bar's end was squashed | clip-path and transform | fixed |
 | T9 | P3 | test_local_api_sse.py | Failed on a busy PC: a keepalive could land between events | keepalives skipped when collecting events | fixed |
+| F1 | P2 | cloud_relay_client.py, service.py, extension index.ts | "New QR, remove guests" (and any removal while offline) could be lost: the relay never heard, the guest kept seeing the room | the PC says it again until the relay's list agrees; removed phones are never listed | fixed |
+| F2 | P2 | roles, HomeScreenGuide, FriendsBar | Following our own iPhone home-screen steps made the owner a guest, removed after a day | an owner makes another phone an owner from their own phone; the guide says so | fixed |
+| F3 | P2 | service.py, main.py | Commands typed at the PC were refused as a guest's | the PC itself is never a guest | fixed |
+| F4 | P2 | edge_cdp.py | Back across sites skipped a page, Forward did nothing; Back to a page Edge kept in memory took 8 s and "failed" | Edge's own history, outside the redirect guard | fixed |
+| F5 | P2 | service.py, roles.py | "Remove every other phone" missed Wi-Fi phones not seen since a restart, which were not listed either | Wi-Fi phones are remembered, listed and removed | fixed |
+| F6 | P2 | bookmarks.py, cloud_relay_client.py, extension relay.ts | Many long saved pages made the room state too big for the relay, which drops the connection | size limit that says why; state trimmed to one frame | fixed |
+| F7 | P2 | main.py, roles.py | After "delete my cloud data" the old owners were still on file, so the first phone to pair was a guest (found while fixing F2); Wi-Fi only, every phone was an owner | a new room starts with no roles | fixed |
+| F8 | P3 | useVoice.ts | Letting go while the phone asked for the microphone: "not available", then it recorded by itself | nothing is recorded, says to hold | fixed |
+| F9 | P3 | roomConnection.ts | Pairing another TV showed the old TV's state until the new one answered | cleared at once | fixed |
+| F10 | P3 | extension service.ts, setup.tsx | One hung page blocked later commands; "Forget this browser" offline left the room at the relay | 45 s limit; needs the relay | fixed |
+| F11 | P3 | graph.py, macos/os_controller.py | "Timer for 30 hours" showed a raw error; Mac: emoji lost the last letter, sleep made a pending shutdown uncancellable | fixed, tested off a Mac | fixed |
+| F12 | P3 | web-remote QRScanner.tsx | A removed phone only read "Can't reach your TV" | the message names removal (the relay does not say which it is) | fixed |
+| F13 | P3 | main.py | Vision clicks look at the main screen only; wrong when the TV is a second screen | needs a second display to build and test safely | open |
+| F14 | P3 | infra presence.py | A room with over 100 removals sends the PC only the first 100 | needs a relay deploy, which is out of scope here | open |
 
 ## Decisions
 - **Design direction, "lamplight":** the app is used on a sofa in a dim room, so the remote is a dark green room with one warm lamp. The lamp's
@@ -111,4 +125,4 @@ Severity: P0 broken or unsafe, P1 core flow wrong, P2 noticeable defect, P3 poli
 - **Secret scan:** 14 patterns over all 1,856 objects in git history, no hits (gitleaks is not installed).
 
 ## Features added (max 3)
-None yet.
+1. **Owners manage phones from their phone** (tap a friend under "Connected"). Needed for F2: every iPhone that uses the home-screen app pairs twice, and the fix must not send its owner to the PC. Old PCs do not list `phone_roles`, so the phone shows names only there.

@@ -7,6 +7,7 @@ receives the room key, and pushes a fresh state snapshot so phones resync instan
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import random
 import time
@@ -24,6 +25,7 @@ from contracts import (
     AudioEnd,
     CmdButton,
     CmdText,
+    DeviceRevoke,
     ErrorMsg,
     InputKey,
     InputPointer,
@@ -69,6 +71,33 @@ PHONE_MESSAGES = (
 )
 # PC -> relay messages the relay itself acts on: sent even when no phone is online.
 RELAY_CONTROL_TYPES = frozenset({"device.revoke", "room.delete"})
+# The lists a phone can do without the end of, and the end it misses least: the oldest saved
+# pages, the tabs furthest from the one on screen, the last shared buttons.
+TRIMMABLE = {"bookmarks": 0, "tabs": -1, "shared_buttons": -1}
+
+
+def fit_frame(data: str) -> str:
+    """Room state small enough for one relay frame. An oversize frame makes the relay drop the
+    whole connection, so many long saved pages would cut off every phone away from home."""
+    if len(data.encode("utf-8")) <= MAX_FRAME_BYTES:
+        return data
+    msg = json.loads(data)
+    if msg["type"] not in ("state.snapshot", "state.patch"):
+        return data
+
+    def size(value: object) -> int:
+        return len(json.dumps(value, ensure_ascii=False).encode("utf-8"))
+
+    lists = {k: v for k in TRIMMABLE if isinstance(v := msg["payload"].get(k), list) and v}
+    sizes = {k: size(v) for k, v in lists.items()}
+    over = size(msg) - MAX_FRAME_BYTES
+    while over > 0 and any(lists.values()):
+        longest = max(sizes, key=lambda k: sizes[k])
+        gone = size(lists[longest].pop(TRIMMABLE[longest])) + 1
+        sizes[longest] -= gone
+        over -= gone
+    log.warning("room state trimmed to fit the relay")
+    return json.dumps(msg, ensure_ascii=False, separators=(",", ":"))
 
 
 def backoff_delay(
@@ -257,7 +286,7 @@ class CloudRelayClient:
         task.add_done_callback(lambda t: t.exception() if not t.cancelled() else None)
 
     async def _send_snapshot(self, ws: ClientConnection) -> None:
-        await ws.send(dump_message(self._service.state.snapshot_message()))
+        await ws.send(fit_frame(dump_message(self._service.state.snapshot_message())))
 
     async def _heartbeat(self, ws: ClientConnection, room_id: str) -> None:
         while True:  # API Gateway drops connections idle for 10 minutes
@@ -287,12 +316,13 @@ class CloudRelayClient:
                     # Nobody would receive it, and the relay is paid per message. A phone that
                     # connects asks for the full state (state.sync) anyway.
                     continue
-                if len(event.data.encode("utf-8")) > MAX_FRAME_BYTES:
+                data = fit_frame(event.data)
+                if len(data.encode("utf-8")) > MAX_FRAME_BYTES:
                     log.warning(
                         "dropping oversize %s event (%d bytes)", event.type, len(event.data)
                     )
                     continue
-                await ws.send(event.data)
+                await ws.send(data)
 
     async def _receive(self, ws: ClientConnection) -> None:
         async for raw in ws:
@@ -324,6 +354,13 @@ class CloudRelayClient:
                     self._store.add_revoked(msg.payload.revoked)  # keep LAN auth in step
                     for device_id in msg.payload.revoked:
                         self._service.revoked.add(device_id)
+                for device_id in sorted(ids & self._service.revoked):
+                    # removed while the link was down (or just before it dropped): the relay never
+                    # heard, and would keep the phone connected. Until its list agrees, say it again
+                    gone = envelope(
+                        DeviceRevoke, self._store.identity.room_id, {"device_id": device_id}
+                    )
+                    await ws.send(dump_message(gone))
                 self._service.set_cloud_devices(msg.payload.devices)
             elif isinstance(msg, PHONE_MESSAGES):
                 self.phones_online = True  # a phone is clearly there, even if presence lags
@@ -333,6 +370,6 @@ class CloudRelayClient:
                     log.exception("handling %s from a phone failed", msg.type)
                     continue
                 for reply in replies:
-                    await ws.send(dump_message(reply))
+                    await ws.send(fit_frame(dump_message(reply)))
             elif isinstance(msg, ErrorMsg):
                 log.warning("relay error: %s %s", msg.payload.code, msg.payload.message)

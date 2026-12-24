@@ -15,7 +15,8 @@ import { PageInput, inputAllowed, setInputAllowed } from "./input";
 import { LicenceManager } from "./licence";
 import { PairCodes } from "./pairCodes";
 import { RelayConnection } from "./relay";
-import { type Roles, meet, roleOf, toRemove } from "./roles";
+import { type Roles, meet, roleOf, splitRemoved, toRemove } from "./roles";
+import { savePage } from "./savedPages";
 import { AgentService, type Role, describeFailure } from "./service";
 import { type Draft, type SharedButton, loadShared, share as shareButtons, shareMessage } from "./sharedButtons";
 import { StateStore } from "./state";
@@ -69,7 +70,7 @@ async function onRelayMessage(msg: Envelope): Promise<void> {
     const p = msg.payload as Record<string, unknown>;
     switch (msg.type) {
       case "presence":
-        return onPresence(p["devices"] as DevicePresence[], (p["revoked"] as string[] | undefined) ?? []);
+        return onPresence(p["devices"] as DevicePresence[], (p["revoked"] as string[] | undefined) ?? [], (await identity.load()).revoked);
       case "pair.code.ok":
         codes.confirm(String(p["code_hash"]));
         return;
@@ -98,7 +99,11 @@ async function onRelayMessage(msg: Envelope): Promise<void> {
   }
 }
 
-function onPresence(list: DevicePresence[], revoked: string[]): void {
+function onPresence(everyone: DevicePresence[], revoked: string[], removed: string[]): void {
+  // removed while offline (or just before the connection dropped): the relay never heard, and
+  // would keep that phone connected. Until its list agrees, say it again
+  const { list, again } = splitRemoved(everyone, removed);
+  for (const id of again) relay.send(envelope("device.revoke", roomId, { device_id: id }));
   const ids = new Set(list.map((d) => d.device_id));
   if (knownDevices && [...ids].some((i) => !knownDevices!.has(i))) void codes.rotate(); // a phone just paired: that code is used up
   knownDevices = ids;
@@ -118,6 +123,12 @@ function publishDevices(): void {
 async function saveRoles(next: Roles): Promise<void> {
   roles = next;
   await chrome.storage.local.set({ "roles.v1": next.of, "roles.adopted.v1": next.adopted });
+}
+
+async function setRole(id: string, role: Role): Promise<void> {
+  await saveRoles({ ...roles, of: { ...roles.of, [id]: role } });
+  if (role === "guest") await codes.rotate(); // a code it may have seen stops working
+  publishDevices();
 }
 
 /** Cut a phone off: the relay refuses it from now on, and it must scan a new QR to come back. */
@@ -250,11 +261,10 @@ const bookmarkStore: Env["bookmarks"] = {
   async add(b) {
     const existing = bookmarks.find((x) => x.url === b.url);
     if (existing) return existing;
-    const made: Bookmark = { id: crypto.randomUUID().slice(0, 12), title: b.title.slice(0, 120), url: b.url.slice(0, 2000) };
-    bookmarks = [...bookmarks, made].slice(-100);
+    bookmarks = savePage(bookmarks, b, crypto.randomUUID().slice(0, 12));
     await chrome.storage.local.set({ "bookmarks.v1": bookmarks });
     state.update({ bookmarks });
-    return made;
+    return bookmarks.at(-1)!;
   },
   async remove(id) {
     bookmarks = bookmarks.filter((b) => b.id !== id);
@@ -327,6 +337,7 @@ const service = new AgentService({
   roomId: () => roomId,
   executor,
   role: (id) => roleOf(roles, id),
+  setRole,
   licence,
   buy: async () => {
     await open(BUY_URL, { newTab: true });
@@ -463,9 +474,7 @@ async function onUi(req: UiRequest): Promise<void> {
   await loaded; // a page may wake a stopped worker: never save over what is not read back yet
   switch (req.do) {
     case "role":
-      await saveRoles({ ...roles, of: { ...roles.of, [req.id]: req.role } });
-      if (req.role === "guest") await codes.rotate(); // a code it may have seen stops working
-      publishDevices();
+      await setRole(req.id, req.role);
       break;
     case "revoke":
       await revokeDevice(req.id);
@@ -476,7 +485,8 @@ async function onUi(req: UiRequest): Promise<void> {
       await qr("reset");
       break;
     case "forget":
-      relay.send(envelope("room.delete", roomId, {})); // the relay forgets the room and its phones
+      // the relay forgets the room and its phones first; offline, it would keep them for ever
+      if (RELAY_URL && !relay.send(envelope("room.delete", roomId, {}))) break;
       await identity.reset();
       await saveRoles({ of: {}, adopted: true }); // a new room: the next phone to pair is the owner
       devices = [];

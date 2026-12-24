@@ -14,6 +14,9 @@ log = logging.getLogger(__name__)
 TimerCallback = Callable[[TimerInfo], Awaitable[None]]
 
 
+MAX_TIMER_MIN = 24 * 60
+
+
 class TimerService:
     def __init__(self, on_fire: TimerCallback, on_change: Callable[[], None] | None = None) -> None:
         self._on_fire = on_fire
@@ -22,7 +25,7 @@ class TimerService:
         self._tasks: dict[str, asyncio.Task[None]] = {}
 
     def start(self, minutes: float, label: str, action: str = "notify") -> TimerInfo:
-        if not 0 < minutes <= 24 * 60:
+        if not 0 < minutes <= MAX_TIMER_MIN:
             raise ValueError("timer must be between 0 and 24 hours")
         info = TimerInfo(
             timer_id=new_id(), label=label, ends_at=time.time() + minutes * 60, action=action

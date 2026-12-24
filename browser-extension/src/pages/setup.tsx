@@ -302,9 +302,13 @@ function Setup() {
             question="Forget this browser? Every phone will need to pair again."
             confirm="Forget"
             danger
+            disabled={status.relayConfigured && status.relay !== "up"}
             onConfirm={() => send({ do: "forget" })}
           />
         </div>
+        {status.relayConfigured && status.relay !== "up" && (
+          <p className="mt-3 text-sm text-muted">Forgetting this browser needs the internet, so the relay can forget your phones too.</p>
+        )}
       </section>
 
       <footer className="pb-6 text-center text-xs text-muted">Armrest {status.version}</footer>

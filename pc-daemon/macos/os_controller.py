@@ -19,7 +19,7 @@ import logging
 import os
 import subprocess
 import sys
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
 
 from agent.policy import key_allowed
 from executors.base import SHUTDOWN_DELAY_S, ActionResult, MediaKey, PowerAction
@@ -63,6 +63,23 @@ def parse_volume(out: str) -> tuple[int, bool]:
     parts = [p.strip() for p in out.strip().split(",")]
     level = int(parts[0]) if parts and parts[0].isdigit() else 0
     return level, len(parts) > 1 and parts[1] == "true"
+
+
+def utf16_len(text: str) -> int:
+    """macOS counts text in UTF-16 units, where an emoji is two; Python counts it as one."""
+    return len(text.encode("utf-16-le")) // 2
+
+
+def utf16_chunks(text: str, size: int) -> Iterator[str]:
+    """``text`` in pieces of at most ``size`` UTF-16 units, never splitting a character."""
+    chunk = ""
+    for ch in text:
+        if utf16_len(chunk) + utf16_len(ch) > size:
+            yield chunk
+            chunk = ""
+        chunk += ch
+    if chunk:
+        yield chunk
 
 
 class MacOS:
@@ -252,11 +269,10 @@ class MacOS:
             for line_no, line in enumerate(text.split("\n")):
                 if line_no:
                     self._key(0x24, 0)  # Return
-                for i in range(0, len(line), 20):  # macOS takes up to 20 UTF-16 units per event
-                    chunk = line[i : i + 20]
+                for chunk in utf16_chunks(line, 20):  # macOS takes up to 20 units per event
                     for down in (True, False):
                         event = Quartz.CGEventCreateKeyboardEvent(None, 0, down)
-                        Quartz.CGEventKeyboardSetUnicodeString(event, len(chunk), chunk)
+                        Quartz.CGEventKeyboardSetUnicodeString(event, utf16_len(chunk), chunk)
                         Quartz.CGEventPost(Quartz.kCGHIDEventTap, event)
             return ActionResult(True, "os")
 
@@ -281,7 +297,7 @@ class MacOS:
             return await self._run(self._input(lock))
         loop = asyncio.get_running_loop()
         if action == "sleep":
-            loop.call_later(SLEEP_AFTER_S, lambda: self._spawn(["pmset", "sleepnow"]))
+            loop.call_later(SLEEP_AFTER_S, self._spawn, ["pmset", "sleepnow"])
             return ActionResult(True, "os")
         if action == "cancel_shutdown":
             if self._shutdown is None:
@@ -292,14 +308,14 @@ class MacOS:
             self._shutdown = None
             return ActionResult(True, "os")
         if self._shutdown is None:
-            script = 'tell application "System Events" to shut down'
-            self._shutdown = loop.call_later(
-                SHUTDOWN_DELAY_S, lambda: self._spawn(["osascript", "-e", script])
-            )
+            self._shutdown = loop.call_later(SHUTDOWN_DELAY_S, self._shut_down)
         return ActionResult(True, "os")
 
+    def _shut_down(self) -> None:
+        self._shutdown = None  # from here on it cannot be cancelled
+        self._spawn(["osascript", "-e", 'tell application "System Events" to shut down'])
+
     def _spawn(self, args: list[str]) -> None:
-        self._shutdown = None
         with contextlib.suppress(OSError):
             subprocess.Popen(
                 args, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL

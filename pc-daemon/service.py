@@ -210,6 +210,9 @@ class _AudioBuffer:
 
 # The PC's own Control Center window, when it sends commands like a phone (the owner, at the PC).
 THIS_PC = "this-pc"
+# Commands from this computer itself: the window above, and its own programs on the loopback
+# address (local_api). Phones cannot claim these ids: theirs come from the relay or lan_auth.
+AT_THE_PC = frozenset({THIS_PC, "local"})
 
 
 class CommandService:
@@ -327,6 +330,9 @@ class CommandService:
 
     # ------------------------------------------------------------------ devices
 
+    def is_guest(self, device_id: str) -> bool:
+        return device_id not in AT_THE_PC and self.roles.role(device_id) == "guest"
+
     def set_role(self, device_id: str, role: Role) -> None:
         """Make a phone an owner or a guest (Control Center); every phone sees it at once."""
         if self.roles.set_role(device_id, role):
@@ -349,6 +355,8 @@ class CommandService:
 
     def set_cloud_devices(self, devices: list[DevicePresence]) -> None:
         """Relay presence is authoritative for cloud-paired phones (it lists every one)."""
+        # A removal the relay has not carried out yet (cloud_relay_client sends it again): gone here
+        devices = [d for d in devices if d.device_id not in self.revoked]
         self._cloud_devices = devices
         for d in devices:
             if not d.online and not self._sockets.get(d.device_id):
@@ -364,10 +372,16 @@ class CommandService:
         self.roles.meet([device_id], every_phone=False)
         self._announce(fresh, {device_id: name})
         self._sockets[device_id] = self._sockets.get(device_id, 0) + 1
+        now = time.time()
         self._devices[device_id] = DevicePresence(
-            device_id=device_id, name=name, online=True, last_seen=time.time()
+            device_id=device_id, name=name, online=True, last_seen=now
         )
+        self._remember_wifi(device_id, name, now)
         self._push_devices()
+
+    def _remember_wifi(self, device_id: str, name: str, now: float) -> None:
+        if device_id.startswith("lan-") and device_id not in self.revoked:
+            self.roles.saw_on_wifi(device_id, name, now)
 
     def _announce(self, fresh: list[str], names: dict[str, str]) -> None:
         for device_id in fresh:
@@ -378,8 +392,13 @@ class CommandService:
 
     def _known_devices(self) -> list[DevicePresence]:
         cloud = {d.device_id for d in self._cloud_devices}
-        lan = (d for d in self._devices.values() if d.device_id not in cloud)
-        return [*self._cloud_devices, *lan]
+        lan = [d for d in self._devices.values() if d.device_id not in cloud]
+        away = [  # paired over this Wi-Fi, not seen since the app started
+            DevicePresence(device_id=i, name=name, online=False, last_seen=seen)
+            for i, (name, seen) in self.roles.wifi_phones.items()
+            if i not in self._devices and i not in self.revoked
+        ]
+        return [*self._cloud_devices, *lan, *away]
 
     def remove_guests(self) -> int:
         """Cut off every guest phone (after friends leave). Owners' phones keep working."""
@@ -393,7 +412,7 @@ class CommandService:
 
     def remove_other_phones(self, keep: str) -> int:
         """Cut off every phone but ``keep`` (the owner's phone asking): a clean slate."""
-        ids = {d.device_id for d in self._known_devices()} | self.roles.guests
+        ids = {d.device_id for d in self._known_devices()} | self.roles.everyone
         ids.discard(keep)
         for device_id in sorted(ids):
             self.revoke_device(device_id)
@@ -424,9 +443,11 @@ class CommandService:
             return
         self._end_drag(device_id)
         if device_id in self._devices:
+            now = time.time()
             self._devices[device_id] = self._devices[device_id].model_copy(
-                update={"online": False, "last_seen": time.time()}
+                update={"online": False, "last_seen": now}
             )
+            self._remember_wifi(device_id, self._devices[device_id].name, now)
             self._push_devices()
 
     def _track_drag(self, action: str | None, device_id: str) -> None:
@@ -462,13 +483,9 @@ class CommandService:
         self._letting_go.add_done_callback(self._bg.discard)
 
     def _push_devices(self) -> None:
-        lan_ids = {d.device_id for d in self._cloud_devices}
         merged = [
             d.model_copy(update={"role": self.roles.role(d.device_id)})
-            for d in (
-                *self._cloud_devices,
-                *(d for d in self._devices.values() if d.device_id not in lan_ids),
-            )
+            for d in self._known_devices()
         ]
         was_watched = self.phones_online
         self.state.update(devices=merged)
@@ -512,6 +529,8 @@ class CommandService:
                 return await self._handle_slider(button.action, button.args, device_id)
             if button.action in ("buttons_share", "button_unshare"):
                 return self._handle_shared(button.command_id, button.action, button.args, device_id)
+            if button.action == "set_role":
+                return self._handle_role(button.command_id, button.args, device_id)
             if button.action in ("tab_activate", "tab_close"):
                 return await self._handle_tab(
                     button.command_id, button.action, str(button.args["tab_id"]), device_id
@@ -567,7 +586,7 @@ class CommandService:
         """Share buttons with every phone of this TV, or take one back. Owners only: a guest must
         not be able to slip a button named "Pause" that does something else onto the others'
         phones. Every phone sees the new gallery through the room state."""
-        if self.roles.role(device_id) == "guest":
+        if self.is_guest(device_id):
             return [self._error("guest", "Only the TV owner's phones can share buttons.")]
         if not self._limiter.allow(device_id):
             return [self._error("rate_limited", "Slow down", retryable=True)]
@@ -588,6 +607,31 @@ class CommandService:
         else:
             message = f"Shared {added} button{'s' if added != 1 else ''} with every phone here"
         self._publish_result(command_id, added > 0 or known > 0, message)
+        return []
+
+    def _handle_role(
+        self, command_id: str, args: dict[str, str | int | float | bool], device_id: str
+    ) -> list[Message]:
+        """An owner's phone makes another phone an owner or a guest. Not itself: the last owner
+        could otherwise lock everyone out by a slip of the thumb."""
+        if self.is_guest(device_id):
+            return [self._error("guest", "Only the TV owner's phones can do that.")]
+        if not self._limiter.allow(device_id):
+            return [self._error("rate_limited", "Slow down", retryable=True)]
+        other = next(
+            (d for d in self._known_devices() if d.device_id == args["device_id"]),
+            None,
+        )
+        if other is None or other.device_id == device_id:
+            self._publish_result(
+                command_id, False, "That phone isn't connected to this TV any more"
+            )
+            return []
+        role: Role = "owner" if args["role"] == "owner" else "guest"
+        self.set_role(other.device_id, role)
+        self._publish_result(
+            command_id, True, f"{other.name} is now {'an owner' if role == 'owner' else 'a guest'}"
+        )
         return []
 
     async def _handle_tab(
@@ -644,7 +688,7 @@ class CommandService:
         """Touchpad / keyboard: applied immediately (never queued behind the agent)."""
         if not self.remote_input_enabled:
             return [self._error("input_disabled", "Remote input is turned off on this PC")]
-        if self.roles.role(device_id) == "guest":
+        if self.is_guest(device_id):
             return [self._error("guest", "Guests can't use the touchpad or keyboard.")]
         if not self._input_limiter.allow(device_id):
             return [self._error("rate_limited", "Slow down", retryable=True)]
@@ -879,7 +923,7 @@ class CommandService:
         Through the relay every reply reaches all of this TV's phones, which already could read
         the same code off the TV; only the phone that asked shows it.
         """
-        if self.roles.role(device_id) == "guest":
+        if self.is_guest(device_id):
             return [self._error("guest", "Only the TV owner's phones can invite someone.")]
         if not self._limiter.allow(device_id):
             return [self._error("rate_limited", "Slow down", retryable=True)]
@@ -887,9 +931,7 @@ class CommandService:
         # TV's code anyway; a guest must not, or it could pair again as an owner. So through such
         # a relay no code goes out while a guest is connected. A 0.8.0+ relay delivers the reply
         # to the asker only ("to"), and on the LAN a reply only ever reaches its asker.
-        guest_online = any(
-            d.online and self.roles.role(d.device_id) == "guest" for d in self._cloud_devices
-        )
+        guest_online = any(d.online and self.is_guest(d.device_id) for d in self._cloud_devices)
         if guest_online and not self.relay_unicast:
             return [
                 self._error(
