@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 
 pytestmark = pytest.mark.e2e
 DIST = Path(__file__).resolve().parents[2] / "web-remote" / "dist"
@@ -158,7 +158,7 @@ def test_the_worst_data_neither_widens_the_page_nor_shrinks_a_button(
             page.add_init_script(f"({SOCKET})({json.dumps(room(role))})")
             page.goto(site)
             page.get_by_role("tab", name="Browse").wait_for()
-            assert page.get_by_role("tab").count() == len(tabs)
+            expect(page.get_by_role("tab")).to_have_count(len(tabs))  # once the TV has answered
             for tab in tabs:
                 page.get_by_role("tab", name=tab).click()
                 page.wait_for_timeout(400)
