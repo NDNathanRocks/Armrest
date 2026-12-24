@@ -8,7 +8,7 @@ import { Sheet } from "./Sheet";
 
 interface Props {
   invite: InviteView | null;
-  /** The PC refused (a guest phone is connected): say why and stop asking. */
+  /** No code can come (the PC refused, or this phone is offline): say why and stop asking. */
   blocked?: string | null;
   /** Ask the PC for its code (again): on open, on expiry, and after a friend used it. */
   onRequest: () => void;
@@ -18,6 +18,8 @@ interface Props {
   devices?: readonly DevicePresence[];
   /** The PC makes newly paired phones guests (it lists "remove_guests"). */
   guestsByDefault?: boolean;
+  /** This phone can make a guest an owner (the TV lists "phone_roles"). */
+  rolesHere?: boolean;
   onClose: () => void;
 }
 
@@ -41,7 +43,7 @@ export function inviteLink(code: string, origin: string = window.location.origin
  * it from across the sofa, or send it as a link. The code works once and for a few minutes; when
  * a friend pairs, or it runs out, a fresh one is fetched and shown.
  */
-export function InviteSheet({ invite, blocked = null, onRequest, deviceCount, devices, guestsByDefault = false, onClose }: Props) {
+export function InviteSheet({ invite, blocked = null, onRequest, deviceCount, devices, guestsByDefault = false, rolesHere = false, onClose }: Props) {
   // refs: App passes new functions on every render, and asking must happen once per reason
   const ask = useRef(onRequest);
   useEffect(() => {
@@ -155,7 +157,7 @@ export function InviteSheet({ invite, blocked = null, onRequest, deviceCount, de
         </button>
         <p className="mt-3 px-1 text-xs text-muted">
           {guestsByDefault
-            ? `A friend who joins is a guest: playback, volume and voice, no touchpad or keyboard. To give them the full remote, untick Guest in ${APP_NAME} on the PC. A new QR code in Settings removes every guest.`
+            ? `A friend who joins is a guest: playback, volume and voice, no touchpad or keyboard. To give them the full remote, ${rolesHere ? "tap their name under Connected" : `untick Guest in ${APP_NAME} on the PC`}. A new QR code in Settings removes every guest.`
             : `A friend who joins gets the full remote, touchpad included. To limit them to playback, volume and voice, make them a guest in ${APP_NAME} on the PC.`}{" "}
           Anyone who sees this code in time can join, so only show it to people you trust.
         </p>

@@ -748,10 +748,11 @@ export default function App() {
       {inviteOpen && live && (
         <InviteSheet
           invite={view.invite}
-          blocked={view.inviteBlocked}
+          blocked={connected ? view.inviteBlocked : "This phone lost its connection to the TV. The code comes back when it does."}
           deviceCount={selectDevices(view).length}
           devices={selectDevices(view)}
           guestsByDefault={abilities.has("remove_guests")}
+          rolesHere={abilities.has("phone_roles")}
           onRequest={actions.requestInvite}
           onClose={closeInvite}
         />
