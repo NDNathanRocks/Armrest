@@ -45,6 +45,7 @@ CAPABILITIES = [
     "tv_qr",
     "invite",
     "remove_guests",
+    "phone_roles",
     "shared_buttons",
     "bookmarks",
     "timers",
@@ -80,7 +81,13 @@ def room() -> dict[str, Any]:
             for i in range(40)
         ],
         "devices": [
-            {"device_id": f"dev-{i}", "name": NAMES[i % 5], "online": i % 3 != 0, "last_seen": 1}
+            {
+                "device_id": f"dev-{i}",
+                "name": NAMES[i % 5],
+                "online": i % 3 != 0,
+                "last_seen": 1,
+                "role": "guest" if i % 2 else "owner",
+            }
             for i in range(20)
         ],
         "timers": [

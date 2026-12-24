@@ -129,8 +129,11 @@ function PlayingBody({ playing, pending, onSeek, stale }: { playing: NowPlaying;
             {({ fraction, dragging }) => (
               <>
                 <Track fraction={fraction} dragging={dragging} height={10} rest={2} glide="1s linear" />
-                <div aria-hidden className="pointer-events-none absolute inset-0" style={{ transform: `translateX(${fraction * 100}%)`, transition: dragging ? "none" : "transform 1s linear" }}>
-                  <div className={`absolute left-0 top-1/2 h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full bg-accent shadow-key transition-transform duration-150 ${dragging ? "scale-150" : ""}`} />
+                {/* the moving layer is as wide as the bar: cut off just past its end, or the page grows wider */}
+                <div aria-hidden className="pointer-events-none absolute inset-y-0 -inset-x-4 overflow-x-clip">
+                  <div className="absolute inset-x-4 inset-y-0" style={{ transform: `translateX(${fraction * 100}%)`, transition: dragging ? "none" : "transform 1s linear" }}>
+                    <div className={`absolute left-0 top-1/2 h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full bg-accent shadow-key transition-transform duration-150 ${dragging ? "scale-150" : ""}`} />
+                  </div>
                 </div>
                 {dragging && (
                   <div aria-hidden className="pop absolute -top-7 -translate-x-1/2 rounded-sm bg-key-2 px-2 py-0.5 text-xs font-semibold tabular-nums text-fg shadow-key" style={{ left: `${Math.max(8, Math.min(92, fraction * 100))}%` }}>
