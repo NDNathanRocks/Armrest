@@ -205,6 +205,17 @@ Severity: P0 broken or unsafe, P1 core flow wrong, P2 noticeable defect, P3 poli
 | Y26 | P3 | window.py, wizard.py | PC window: transport order unlike the phone's, bare volume number, "New QR code, remove guests" beside a harmless button; setup said "Scan the code" after pairing, and "Set up later" was as loud as Next | same order, percent, apart and red, "You're all set", quiet; unticking Guest says what it gives; test | fixed |
 | Y27 | P3 | tv_overlay.py, viewmodel.py, service.py | TV: small, cramped address to type; ragged messages; nothing when a slider moved | larger, one width, one line that follows the slider; tests | fixed |
 | Y28 | P3 | setup.tsx (extension) | Switches that are off could hardly be seen; "started debugging" sounded alarming | a clear outline; says what it is | fixed |
+| Z1 | P2 | window.py, wizard.py | (Sixth review) The PC window read page titles, typed commands and phone names as HTML: a page could make it open an address on someone's server | plain text everywhere, questions too; test | fixed |
+| Z2 | P2 | roomReducer.ts, InviteSheet.tsx | After a friend joined, the invite sheet kept showing the used code until it ran out | an answer without a code clears it, and the sheet asks again; test | fixed |
+| Z3 | P2 | App.tsx, service.py, edge_cdp.py, extension index.ts | "Undo" after closing a tab (new in Y19) opened the shortened address: a search came back empty | `tab_reopen`: the PC or extension keeps the whole address and brings the tab back, behind a capability; tests in real browsers | fixed |
+| Z4 | P3 | Slider.tsx | A very fast flick could leave the bar stuck | the drag no longer waits for a redraw; test | fixed |
+| Z5 | P3 | settings_file.py, window.py | Settings written by hand as "1" or "yes" were turned off by saving another one; Discard failed on a bad number | read as the app reads them; test | fixed |
+| Z6 | P3 | command_queue.py, service.ts | "Stop everything" let waiting commands run afterwards | they are answered "Stopped"; tests on both | fixed |
+| Z7 | P3 | roomConnection.ts | Timers could be off after switching to a TV with another clock; some reconnects left "Sending" up for 45 s | measured per TV; given up when the connection is replaced; tests | fixed |
+| Z8 | P3 | extension index.ts | A trial was only checked when the extension started | with every keepalive | fixed |
+| Z9 | P3 | os_controller.py, controller.py, spend_guard.py | Turning the screen off could wait for a window that hangs; "Thinking" could stay on the TV; the spending-cap email gave advice that does not work | a limit; cleared; says to raise the cap (needs a relay deploy) | fixed |
+| Z10 | P3 | connect.py, disconnect.py | Rare relay rows: a broadcast during connect can cost one extra reconnect, and a phone can look online for a while | heals by itself; to be done with the next relay deploy | open |
+| Z11 | P3 | FriendsBar.tsx, SiteTile.tsx | (Found by the accessibility scan) White initials on some yellow-greens were below AA; a tile's letter became part of the button's name | one lightness for all hues; drawn by CSS; test | fixed |
 
 ## Decisions
 - **Design direction, "lamplight":** the app is used on a sofa in a dim room, so the remote is a dark green room with one warm lamp. The lamp's

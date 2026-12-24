@@ -120,6 +120,7 @@ QUICK_ACTIONS = frozenset(
         "invite",
         "tab_activate",
         "tab_close",
+        "tab_reopen",
         "buttons_share",
         "button_unshare",
         "set_role",

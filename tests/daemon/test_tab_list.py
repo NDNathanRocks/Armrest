@@ -34,6 +34,11 @@ class Tabs:
         self.tabs = found + [t for t in self.tabs if t["id"] != tab_id]
         return ActionResult(True, "dom")
 
+    async def open_tab(self, url: str) -> ActionResult:
+        self.calls.append(f"open:{url}")
+        self.tabs = [{"id": "T9", "url": url, "title": "Back"}, *self.tabs]
+        return ActionResult(True, "dom")
+
     async def close_tab_by_id(self, tab_id: str) -> ActionResult:
         self.calls.append(f"close:{tab_id}")
         self.tabs = [t for t in self.tabs if t["id"] != tab_id]
@@ -45,7 +50,7 @@ def tab(i: int, url: str, title: str = "") -> dict[str, str]:
 
 
 def service_with(env: AgentEnv, tabs: Tabs) -> tuple[CommandService, list[Any]]:
-    for name in ("tab_list", "activate_tab", "close_tab_by_id"):
+    for name in ("tab_list", "activate_tab", "close_tab_by_id", "open_tab"):
         setattr(env.browser, name, getattr(tabs, name))
     bus = EventBus()
     service = CommandService(
@@ -126,3 +131,19 @@ def test_a_tab_button_carries_only_a_plain_tab_id() -> None:
         CmdButtonPayload(
             command_id="c", idempotency_key="k", action="tab_close", args={"tab_id": "../x"}
         )
+
+
+async def test_undo_brings_back_the_whole_address_which_phones_never_saw(env: AgentEnv) -> None:
+    results = "https://www.google.com/search?q=red+running+shoes#top"
+    tabs = Tabs([tab(1, results), tab(2, "https://b.example/")])
+    service, published = service_with(env, tabs)
+    await service.refresh_state()
+    assert service.state.state.tabs[0].url == "https://www.google.com/search"
+    await service.handle_envelope(button("tab_close", "T1"), "d1")
+    await service.handle_envelope(button("tab_reopen", "T1"), "d1")
+    assert tabs.calls == ["close:T1", f"open:{results}"]
+    assert [t.id for t in service.state.state.tabs] == ["T9", "T2"]
+    await service.handle_envelope(button("tab_reopen", "T1"), "d1")  # once is enough
+    last = [m for m in published if isinstance(m, CmdResult)][-1].payload
+    assert not last.ok and last.message == "That tab can't be brought back."
+    assert len(tabs.calls) == 2

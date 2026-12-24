@@ -428,7 +428,8 @@ def test_the_phone_lists_the_tv_tabs_and_switches_and_closes_them(
             ident = identity(ctx)
             room = ident["roomId"]
             first = ctx.pages[0] if ctx.pages else ctx.new_page()
-            first.goto(site)
+            whole = site + "?q=red+shoes#top"  # the phones only ever see .../watch
+            first.goto(whole)
             second = ctx.new_page()
             second.goto(site + "?second")
             second.bring_to_front()
@@ -452,17 +453,23 @@ def test_the_phone_lists_the_tv_tabs_and_switches_and_closes_them(
                 await tabs_until(lambda t: t[0]["id"] == other and t[0]["active"])
                 cmd = {"command_id": "t2", "idempotency_key": "tk2", "action": "tab_close"}
                 await phone.send(frame("cmd.button", {**cmd, "args": {"tab_id": other}}, room))
-                await tabs_until(lambda t: all(x["id"] != other for x in t))
+                left = await tabs_until(lambda t: all(x["id"] != other for x in t))
+                cmd = {"command_id": "t3", "idempotency_key": "tk3", "action": "tab_reopen"}
+                await phone.send(frame("cmd.button", {**cmd, "args": {"tab_id": other}}, room))
+                await tabs_until(lambda t: len(t) == len(left) + 1 and t[0]["active"])
                 await phone.close()
 
             run_async(phone_side())
-            for _ in range(50):  # the browser closed it; Playwright hears of it a moment later
-                if len([pg for pg in ctx.pages if pg.url.startswith(site)]) == 1:
+
+            def open_pages() -> list[str]:
+                return sorted(pg.url for pg in ctx.pages if pg.url.startswith(site))
+
+            for _ in range(50):  # the browser did it; Playwright hears of it a moment later
+                if open_pages() == sorted([whole, site + "?second"]) and first.is_closed():
                     break
-                second.wait_for_timeout(100) if not second.is_closed() else first.wait_for_timeout(
-                    100
-                )
-            assert len([pg for pg in ctx.pages if pg.url.startswith(site)]) == 1
+                second.wait_for_timeout(100)
+            assert first.is_closed()  # closed, and back with its whole address in a new tab
+            assert open_pages() == sorted([whole, site + "?second"])
         finally:
             ctx.close()
 

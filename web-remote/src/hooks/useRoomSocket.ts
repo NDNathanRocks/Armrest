@@ -26,7 +26,7 @@ export interface RoomSocketOptions {
 }
 
 export interface RoomActions {
-  sendButton(action: QuickAction, args?: Record<string, string | number | boolean>, undoUrl?: string): boolean;
+  sendButton(action: QuickAction, args?: Record<string, string | number | boolean>, undoTab?: string): boolean;
   /** Ask the PC for a pairing code to show a friend (answer: view.invite). */
   requestInvite(): boolean;
   closeInvite(): void;
@@ -107,7 +107,7 @@ export function useRoomSocket(options: RoomSocketOptions): { view: RoomView; act
 
   const actions = useMemo<RoomActions>(
     () => ({
-      sendButton: (a, args, undoUrl) => connection.current?.sendButton(a, args, undoUrl) ?? false,
+      sendButton: (a, args, undoTab) => connection.current?.sendButton(a, args, undoTab) ?? false,
       requestInvite: () => connection.current?.requestInvite() ?? false,
       closeInvite: () => dispatch({ type: "invite_closed" }),
       pairWith: (params) => void connection.current?.start(params),

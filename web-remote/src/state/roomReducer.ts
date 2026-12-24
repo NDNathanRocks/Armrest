@@ -63,7 +63,7 @@ export interface Toast {
   /** This needs the desktop app (the TV runs the browser extension): link to where to get it. */
   getApp?: boolean;
   /** A tab this phone just closed: "Undo" opens its page again. */
-  undoUrl?: string;
+  undoTab?: string;
   /** A pairing code or QR that did not work: a phone without a TV reads this in the form itself. */
   code?: boolean;
 }
@@ -136,7 +136,7 @@ export interface RoomView {
 export type RoomAction =
   | { type: "connection"; connection: Connection; at?: number }
   | { type: "clear_log" }
-  | { type: "sent"; messageId: string; commandId?: string; label?: string; at?: number; text?: string; undoUrl?: string }
+  | { type: "sent"; messageId: string; commandId?: string; label?: string; at?: number; text?: string; undoTab?: string }
   | { type: "expire"; now: number; maxAgeMs: number }
   /** The connection died before anything sent since then was heard: those commands are gone. */
   | { type: "lost"; since: number; now: number }
@@ -289,7 +289,7 @@ function giveUp(view: RoomView, ids: string[], now: number, why: { id: string; s
 }
 
 /** A plain "Paused" makes way for the next one; a problem or a question stays until read. */
-const passing = (t: Toast): boolean => t.kind !== "error" && !t.suggest && !t.getApp && !t.undoUrl;
+const passing = (t: Toast): boolean => t.kind !== "error" && !t.suggest && !t.getApp && !t.undoTab;
 
 function pushToast(toasts: Toast[], toast: Toast): Toast[] {
   const next = toast.text.trim() ? toast : { ...toast, text: toast.kind === "error" ? "That didn't work" : "Done" };
@@ -368,7 +368,7 @@ export function roomReducer(view: RoomView, action: RoomAction): RoomView {
       const textOf = Object.fromEntries(Object.entries(view.textOf).filter(([id]) => id in pending));
       if (action.commandId && action.text) textOf[action.commandId] = action.text;
       const undoOf = Object.fromEntries(Object.entries(view.undoOf).filter(([id]) => id in pending));
-      if (action.commandId && action.undoUrl) undoOf[action.commandId] = action.undoUrl;
+      if (action.commandId && action.undoTab) undoOf[action.commandId] = action.undoTab;
       return { ...view, sent, commandOf, textOf, undoOf, pending, pendingAt };
     }
     case "expire": {
@@ -442,8 +442,9 @@ function reduceMessage(view: RoomView, msg: Incoming): RoomView {
         if (invite && view.inviteAsked !== null) {
           return { ...settled, inviteAsked: null, invite: { code: invite.code, expiresS: invite.expires_s, id: msg.id } };
         }
-        // not ready yet (ok false, no invite): the sheet asks again in a moment
-        return command_id === view.inviteAsked ? { ...settled, inviteAsked: null } : settled;
+        // not ready yet (ok false, no invite): the code on screen has just been used up, and the
+        // sheet asks again in a moment
+        return command_id === view.inviteAsked ? { ...settled, inviteAsked: null, invite: null } : settled;
       }
       const pending = omit(view.pending, command_id);
       const pendingAt = omit(view.pendingAt, command_id);
@@ -471,7 +472,7 @@ function reduceMessage(view: RoomView, msg: Incoming): RoomView {
           // only the phone that asked is offered the follow-up, not its friends
           ...(mine && suggest ? { suggest: { label: suggest.label, text: suggest.text } } : {}),
           ...(mine && !ok && detail === "needs_app" ? { getApp: true } : {}),
-          ...(ok && view.undoOf[command_id] ? { undoUrl: view.undoOf[command_id] } : {}),
+          ...(ok && view.undoOf[command_id] ? { undoTab: view.undoOf[command_id] } : {}),
         }),
       };
       if (!mine) return next;

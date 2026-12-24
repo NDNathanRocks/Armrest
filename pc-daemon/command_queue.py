@@ -62,6 +62,12 @@ Handler = Callable[[CommandRequest], Awaitable[CmdResultPayload]]
 ResultListener = Callable[[CommandRequest, CmdResultPayload], Awaitable[None] | None]
 
 
+def _stopped(req: CommandRequest) -> CmdResultPayload:
+    return CmdResultPayload(
+        command_id=req.command_id, ok=False, message=STOPPED, reason="cancelled"
+    )
+
+
 class CommandQueue:
     def __init__(
         self,
@@ -84,6 +90,7 @@ class CommandQueue:
         )
         self._seq = 0
         self._pending: set[tuple[int, int]] = set()
+        self._dropped: set[tuple[int, int]] = set()  # waiting when Stop came: answered, never run
         # key -> (first_seen, result or None while in flight)
         self._seen: OrderedDict[str, tuple[float, CmdResultPayload | None]] = OrderedDict()
         self._current: CommandRequest | None = None
@@ -137,6 +144,8 @@ class CommandQueue:
 
         self._seen[self._scoped(req)] = (self._clock(), None)
         self._trim()
+        if prio == Priority.EMERGENCY:
+            self._dropped |= self._pending  # "Stop everything" means what still waits, too
         self._pending.add(key)
         self._queue.put_nowait((key[0], key[1], req))
 
@@ -160,6 +169,12 @@ class CommandQueue:
         while True:
             prio, seq, req = await self._queue.get()
             self._pending.discard((prio, seq))
+            if (prio, seq) in self._dropped:
+                self._dropped.discard((prio, seq))
+                stopped = _stopped(req)
+                self._seen[self._scoped(req)] = (self._clock(), stopped)
+                await self._notify(req, stopped)
+                continue
             self._current = req
             started = self._clock()
             try:
@@ -169,9 +184,7 @@ class CommandQueue:
                 except asyncio.CancelledError:
                     if self._worker_cancelled():
                         raise
-                    result = CmdResultPayload(
-                        command_id=req.command_id, ok=False, message=STOPPED, reason="cancelled"
-                    )
+                    result = _stopped(req)
                 except Exception:  # handler bugs must never kill the worker
                     log.exception("command handler failed: %s", req.command_id)
                     result = CmdResultPayload(

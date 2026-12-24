@@ -6,8 +6,9 @@ connect and router functions, so nothing more is billed (open sockets accrue onl
 connection-minutes, a fraction of a cent). The owner is emailed. When a new month starts the count
 is back under the cap and the next run switches the relay on again.
 
-Phones keep working on the home Wi-Fi (LAN mode) while the relay is off. A `sam deploy` also
-resets the throttle, so redeploying is the manual "switch it back on now".
+Phones keep working on the home Wi-Fi (LAN mode) while the relay is off. To switch it back on
+sooner, deploy with a higher MonthlyMessageCap: the next hourly run sees the count under the cap.
+(A plain redeploy is not enough: CloudFormation leaves alone what it believes unchanged.)
 """
 
 from __future__ import annotations
@@ -112,7 +113,8 @@ def run(
                     f"The relay handled {used:,} messages this month, past the cap of {cap:,}. "
                     "It is off until the 1st of next month (UTC) so it cannot cost more. "
                     "Phones still work on the home Wi-Fi. "
-                    "Run `sam deploy` in infra/ to switch it back on sooner."
+                    "To switch it back on sooner, deploy infra/ with a higher MonthlyMessageCap: "
+                    "it is on again within the hour."
                 ),
             )
     elif used < cap and off:

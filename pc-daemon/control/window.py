@@ -144,11 +144,21 @@ def cover_pixmap(name: str, size: int = 112) -> QPixmap:
 
 def _label(text: str, name: str | None = None, *, wrap: bool = True) -> QLabel:
     label = QLabel(text)
+    label.setTextFormat(Qt.TextFormat.PlainText)  # a page's title or a guest's words are no HTML
     label.setWordWrap(wrap)
     label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
     if name:
         label.setObjectName(name)
     return label
+
+
+def _confirm(parent: QWidget, title: str, text: str) -> bool:
+    """A yes/no question. Its words may hold a phone's name, so they are never read as HTML."""
+    box = QMessageBox(QMessageBox.Icon.Question, title, text, parent=parent)
+    box.setTextFormat(Qt.TextFormat.PlainText)
+    box.setStandardButtons(QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No)
+    box.setDefaultButton(QMessageBox.StandardButton.No)
+    return box.exec() == QMessageBox.StandardButton.Yes
 
 
 def _button(text: str, name: str | None = None) -> QPushButton:
@@ -739,15 +749,13 @@ class ControlWindow(QWidget):
         return page
 
     def new_qr(self, *, confirm: bool = True) -> None:
-        if confirm:
-            answer = QMessageBox.question(
-                self,
-                "New QR code",
-                "Make a new QR code? Old codes stop pairing and guests' phones are cut off. "
-                "Your own phones keep working.",
-            )
-            if answer != QMessageBox.StandardButton.Yes:
-                return
+        if confirm and not _confirm(
+            self,
+            "New QR code",
+            "Make a new QR code? Old codes stop pairing and guests' phones are cut off. "
+            "Your own phones keep working.",
+        ):
+            return
         self._phones_note.setText("")
         spawn(
             self.backend.new_qr(),
@@ -831,15 +839,13 @@ class ControlWindow(QWidget):
         )
 
     def remove_phone(self, device_id: str, name: str, *, confirm: bool = True) -> None:
-        if confirm:
-            answer = QMessageBox.question(
-                self,
-                "Remove phone",
-                f"Remove {name or 'this phone'}? It stops working at once and must scan the "
-                "QR code again to come back.",
-            )
-            if answer != QMessageBox.StandardButton.Yes:
-                return
+        if confirm and not _confirm(
+            self,
+            "Remove phone",
+            f"Remove {name or 'this phone'}? It stops working at once and must scan the "
+            "QR code again to come back.",
+        ):
+            return
         self.backend.revoke(device_id)
         self.show_phones()
 
@@ -938,7 +944,7 @@ class ControlWindow(QWidget):
             elif isinstance(widget, QComboBox):
                 widget.setCurrentIndex(max(0, widget.findData(value)))
             elif isinstance(widget, QDoubleSpinBox):
-                widget.setValue(float(value or 0))
+                widget.setValue(number(value, settings_file.BY_NAME[name].default))
             elif isinstance(widget, QLineEdit):
                 widget.setText(value)
         for label in self.errors.values():
@@ -1200,15 +1206,13 @@ class ControlWindow(QWidget):
             self.backend.open_url(path.as_uri())
 
     def delete_cloud(self, *, confirm: bool = True) -> None:
-        if confirm:
-            answer = QMessageBox.question(
-                self,
-                "Delete cloud data",
-                "Delete this TV's room and its phones from the cloud relay? Every phone has to "
-                "scan a new QR code afterwards. Settings on this PC are kept.",
-            )
-            if answer != QMessageBox.StandardButton.Yes:
-                return
+        if confirm and not _confirm(
+            self,
+            "Delete cloud data",
+            "Delete this TV's room and its phones from the cloud relay? Every phone has to "
+            "scan a new QR code afterwards. Settings on this PC are kept.",
+        ):
+            return
         self._help_note.setText("Deleting...")
 
         def done(problem: str | None) -> None:

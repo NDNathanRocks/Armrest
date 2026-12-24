@@ -2,7 +2,8 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Speech } from "../hooks/useSpeech";
 import { CommandBar } from "../components/CommandBar";
-import { FriendsBar, phoneNames } from "../components/FriendsBar";
+import { AppsRow } from "../components/AppsRow";
+import { FriendsBar, phoneColour, phoneNames } from "../components/FriendsBar";
 import { PairPanel } from "../components/PairPanel";
 import { Slider } from "../components/Slider";
 import { TimerList } from "../components/TimerList";
@@ -52,6 +53,31 @@ describe("a slider under a scrolling thumb", () => {
   });
 });
 
+it("a flick whose moves and end arrive in one go still ends the drag", () => {
+  const onCommit = vi.fn();
+  render(<Slider label="Volume" value={30} max={100} onChange={vi.fn()} onCommit={onCommit} />);
+  const bar = screen.getByRole("slider");
+  bar.getBoundingClientRect = () => ({ left: 0, width: 200 }) as DOMRect;
+  act(() => {
+    // one batch: React draws nothing in between
+    for (const [type, x] of [["pointerdown", 60], ["pointermove", 90], ["pointermove", 120], ["pointerup", 140]] as const) {
+      bar.dispatchEvent(Object.assign(new MouseEvent(type, { bubbles: true, clientX: x, clientY: 50 }), { pointerId: 1, pointerType: "touch" }));
+    }
+  });
+  expect(onCommit).toHaveBeenCalledExactlyOnceWith(70);
+  expect(bar).not.toHaveAttribute("data-dragging");
+});
+
+it("a used invite code leaves the screen when the next one is not ready yet", () => {
+  const code = (id: string) => incoming("cmd.result", { command_id: id, ok: true, message: "", invite: { code: "K7QM4XPA", expires_s: 600 } });
+  let v = roomReducer(initialView, { type: "invite_asked", commandId: "i1" });
+  v = roomReducer(v, { type: "msg", msg: code("i1") });
+  expect(v.invite?.code).toBe("K7QM4XPA");
+  v = roomReducer(v, { type: "invite_asked", commandId: "i2" }); // a friend has just joined with it
+  v = roomReducer(v, { type: "msg", msg: incoming("cmd.result", { command_id: "i2", ok: false, message: "Getting a code, one moment..." }) });
+  expect(v).toMatchObject({ invite: null, inviteAsked: null, toasts: [] });
+});
+
 it("a pairing code with 0, 1, I or O says why it cannot be right", () => {
   const onCode = vi.fn();
   render(<PairPanel onScan={vi.fn()} onCode={onCode} />);
@@ -84,6 +110,12 @@ it("two phones of the same make are told apart, the same way on every phone", ()
   render(<FriendsBar devices={devices} selfId="a" onRole={vi.fn()} />);
   expect(screen.getByRole("button", { name: /iPhone 2 Guest/ })).toBeInTheDocument();
   expect(screen.getByText("Owner")).toBeInTheDocument();
+  for (const id of ["a", "b", "phone-77"]) expect(phoneColour(id)).toMatch(/^oklch\(0\.45 0\.09 /); // white reads on every hue
+});
+
+it("the letter on a site's tile is a drawing, not part of the button's words", () => {
+  render(<AppsRow disabled={false} onOpen={vi.fn()} />);
+  expect(screen.getByRole("button", { name: "Open YouTube" })).toHaveTextContent(/^YouTube$/);
 });
 
 describe("what the TV could not do", () => {
@@ -109,14 +141,14 @@ describe("what the TV could not do", () => {
 });
 
 it("a closed tab can be had back, and only by the phone that closed it", () => {
-  const sent = roomReducer(initialView, { type: "sent", messageId: "m1", commandId: "c1", at: 1, undoUrl: "https://example.com/a" });
+  const sent = roomReducer(initialView, { type: "sent", messageId: "m1", commandId: "c1", at: 1, undoTab: "T1" });
   const closed = incoming("cmd.result", { command_id: "c1", ok: true, message: "Closed Example" });
   const mine = roomReducer(sent, { type: "msg", msg: closed });
-  expect(roomReducer(initialView, { type: "msg", msg: closed }).toasts[0]?.undoUrl).toBeUndefined();
+  expect(roomReducer(initialView, { type: "msg", msg: closed }).toasts[0]?.undoTab).toBeUndefined();
   const onUndo = vi.fn();
   render(<Toasts toasts={mine.toasts} onDismiss={vi.fn()} onUndo={onUndo} />);
   fireEvent.click(screen.getByRole("button", { name: "Undo" }));
-  expect(onUndo).toHaveBeenCalledWith("https://example.com/a");
+  expect(onUndo).toHaveBeenCalledWith("T1");
 });
 
 it("a refused code no longer shows once the phone is paired", () => {

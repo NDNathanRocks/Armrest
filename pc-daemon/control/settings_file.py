@@ -183,7 +183,18 @@ def read_values(path: Path) -> dict[str, str]:
 def current(path: Path) -> dict[str, str]:
     """Every offered setting with its value, or its default when the file does not set it."""
     found = read_values(path)
-    return {f.name: found.get(f.name, f.default) for f in FIELDS}
+    return {f.name: _as_saved_here(f, found.get(f.name, f.default)) for f in FIELDS}
+
+
+def _as_saved_here(field: Field, value: str) -> str:
+    """On and off as this window writes them: by hand "1", "yes" and "On" mean the same to the app,
+    and saving another setting must not turn them off."""
+    if field.kind != "bool":
+        return value
+    word = value.strip().lower()
+    if word in ("true", "1", "yes", "on", "t", "y"):
+        return "true"
+    return "false" if word in ("false", "0", "no", "off", "f", "n") else field.default
 
 
 def validate(name: str, value: str) -> str | None:
@@ -222,8 +233,8 @@ def save(path: Path, changes: Mapping[str, str]) -> list[str]:
         lines = read_user_text(path).splitlines()
     except FileNotFoundError:
         lines = []
-    before = read_values(path)
-    changed = [n for n, v in changes.items() if before.get(n, BY_NAME[n].default) != v.strip()]
+    before = current(path)
+    changed = [n for n, v in changes.items() if before[n] != v.strip()]
     if not changed:
         return []
     out: list[str] = []

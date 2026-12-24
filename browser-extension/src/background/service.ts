@@ -64,7 +64,7 @@ export interface ServiceDeps {
   };
   slider: (action: "volume_set" | "seek_to", value: number) => Promise<Outcome>;
   /** The phone's tab list: show or close one of the TV window's tabs. */
-  tab: (action: "tab_activate" | "tab_close", id: number) => Promise<Outcome>;
+  tab: (action: "tab_activate" | "tab_close" | "tab_reopen", id: number) => Promise<Outcome>;
   /** The TV's button gallery (owners add and remove; every phone sees it in the room state). */
   shared: {
     share(drafts: Draft[], from: string): Promise<Outcome>;
@@ -80,12 +80,16 @@ export interface ServiceDeps {
 const PHONE_ID = /^[A-Za-z0-9_-]{1,64}$/;
 const SLIDERS = new Set(["volume_set", "seek_to"]);
 
+const STOPPED: Outcome = { ok: false, message: "Stopped" };
+
 export class AgentService {
   private readonly buttons = new TokenBucket(4, 12);
   private readonly sliders = new TokenBucket(12, 30);
   private readonly pointer = new TokenBucket(60, 150);
   private queue: Promise<void> = Promise.resolve();
   /** The command at work now, for Stop to end. */
+  /** Counts "Stop everything": what was waiting at the time is dropped, not done afterwards. */
+  private stops = 0;
   private running: AbortController | null = null;
   private shopOpened = -Infinity;
   /** phone -> its keys and text, and the clock that runs while an earlier one is missing */
@@ -193,7 +197,7 @@ export class AgentService {
       this.deps.publish(this.result(commandId, out, started));
       return [];
     }
-    if (action === "tab_activate" || action === "tab_close") {
+    if (action === "tab_activate" || action === "tab_close" || action === "tab_reopen") {
       if (!this.sliders.allow(from)) return [this.error("rate_limited", "Slow down", msg.id, true)];
       const id = String(args["tab_id"] ?? "");
       if (!/^\d{1,12}$/.test(id)) return [this.error("bad_message", "A tab id is needed", msg.id)];
@@ -236,7 +240,12 @@ export class AgentService {
       if (why) return [this.error("guest", why, msg.id)];
     }
     const started = performance.now();
+    const round = this.stops;
     const run = async () => {
+      if (!urgent && round !== this.stops) {
+        this.deps.publish(this.result(commandId, STOPPED, started, heard)); // Stop came while it waited
+        return;
+      }
       const stop = new AbortController();
       if (!urgent) this.running = stop;
       let outcome: Outcome;
@@ -252,6 +261,7 @@ export class AgentService {
       this.deps.publish(this.result(commandId, outcome, started, heard));
     };
     if (urgent) {
+      this.stops++;
       this.running?.abort();
       void run();
     } else {

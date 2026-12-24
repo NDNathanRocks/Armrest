@@ -995,3 +995,24 @@ def test_a_file_windows_will_not_write_is_said_and_the_diagnostics_still_copied(
     window.save_diagnostics()
     assert "copied" in window._help_note.text()
     assert QGuiApplication.clipboard().text() == window.backend.diagnostics()
+
+
+def test_words_from_a_page_or_a_guest_are_never_read_as_html(qapp, tmp_path: Path) -> None:  # type: ignore[no-untyped-def]
+    """A title like <img src="//host/x"> would make Qt open that address (and sign in to it)."""
+    from PySide6.QtCore import Qt
+
+    from control.window import _label
+    from control.wizard import _text
+
+    for label in (_label("<img src='//host/x'>"), _text("<b>phone</b>")):
+        assert label.textFormat() == Qt.TextFormat.PlainText
+
+
+def test_settings_written_by_hand_as_yes_or_1_stay_on(tmp_path: Path) -> None:
+    from control import settings_file
+
+    path = tmp_path / "config.env"
+    path.write_text("ARMREST_REMOTE_INPUT=1\nARMREST_CRASH_REPORTS=Yes\n", encoding="utf-8")
+    shown = settings_file.current(path)
+    assert shown["ARMREST_REMOTE_INPUT"] == shown["ARMREST_CRASH_REPORTS"] == "true"
+    assert settings_file.save(path, shown) == []  # nothing was changed, so nothing is written

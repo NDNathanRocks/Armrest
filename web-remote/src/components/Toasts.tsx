@@ -16,15 +16,15 @@ interface ItemProps {
   toast: Toast;
   onDismiss: (id: string) => void;
   onSuggest?: (text: string) => void;
-  onUndo?: (url: string) => void;
+  onUndo?: (tabId: string) => void;
 }
 
 /** It only confirms: nothing to press, so it shows at the top, clear of the keys in use. */
-const glance = (t: Toast): boolean => t.kind !== "error" && !t.suggest && !t.getApp && !t.undoUrl;
+const glance = (t: Toast): boolean => t.kind !== "error" && !t.suggest && !t.getApp && !t.undoTab;
 
 function ToastItem({ toast, onDismiss, onSuggest, onUndo }: ItemProps) {
-  const short = toast.kind === "ok" && !toast.undoUrl && toast.text.length < 40;
-  const ms = toast.suggest || toast.getApp ? SUGGEST_TOAST_MS : toast.undoUrl ? UNDO_TOAST_MS : short ? GLANCE_MS : TOAST_MS;
+  const short = toast.kind === "ok" && !toast.undoTab && toast.text.length < 40;
+  const ms = toast.suggest || toast.getApp ? SUGGEST_TOAST_MS : toast.undoTab ? UNDO_TOAST_MS : short ? GLANCE_MS : TOAST_MS;
   useEffect(() => {
     const id = setTimeout(() => onDismiss(toast.id), ms);
     return () => clearTimeout(id);
@@ -82,15 +82,15 @@ function ToastItem({ toast, onDismiss, onSuggest, onUndo }: ItemProps) {
       </li>
     );
   }
-  if (toast.undoUrl) {
-    const url = toast.undoUrl;
+  if (toast.undoTab) {
+    const tabId = toast.undoTab;
     return (
       <li className="toast pointer-events-auto mx-auto flex max-w-full items-center gap-1 rounded-bed bg-key-2 pl-5 pr-1 text-sm font-semibold text-fg shadow-float">
         <span className="min-w-0 truncate py-3">{toast.text}</span>
         <button
           type="button"
           onClick={() => {
-            onUndo?.(url);
+            onUndo?.(tabId);
             onDismiss(toast.id);
           }}
           className="press min-h-11 flex-none rounded-key px-4 text-accent"
@@ -126,8 +126,8 @@ export function Toasts({
   raised?: boolean;
   onDismiss: (id: string) => void;
   onSuggest?: (text: string) => void;
-  /** Open the page of a tab that was closed again. */
-  onUndo?: (url: string) => void;
+  /** Bring back a tab that was closed. */
+  onUndo?: (tabId: string) => void;
 }) {
   return (
     <div role="status" aria-live="polite">

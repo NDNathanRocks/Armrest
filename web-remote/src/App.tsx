@@ -250,10 +250,10 @@ export default function App() {
     else if (send.kind === "key") actions.sendKey(send.key, send.mods);
     else actions.sendText(send.text);
   };
-  /** "Undo" after closing a tab: its page again, in a tab of its own. */
-  const reopenTab = (url: string) => {
+  /** "Undo" after closing a tab. The TV kept its whole address; the one in the list is shortened. */
+  const reopenTab = (tabId: string) => {
     tap();
-    if (actions.sendButton("new_tab")) actions.sendButton("open_url", { url });
+    actions.sendButton("tab_reopen", { tab_id: tabId });
   };
   const changeGrid = (grid: Grid) => (next: (string | null)[]) => {
     if (grid === "remote") setOwnFavorites(true);
@@ -704,7 +704,7 @@ export default function App() {
                     onShow={(id) => actions.sendButton("tab_activate", { tab_id: id })}
                     onClose={(id) => {
                       const url = view.room.tabs.find((t) => t.id === id)?.url;
-                      actions.sendButton("tab_close", { tab_id: id }, canShare && url && /^https?:/.test(url) ? url : undefined);
+                      actions.sendButton("tab_close", { tab_id: id }, url && abilities.has("tab_reopen") ? id : undefined);
                     }}
                     onNewTab={() => actions.sendButton("new_tab")}
                   />

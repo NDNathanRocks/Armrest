@@ -238,6 +238,14 @@ SLEEP_TIMER = "timer"  # main.py: what a timer that ran out presses
 SHOP_AGAIN_S = 10.0
 
 
+TAB_ACTIONS = {
+    "tab_activate": "activate_tab",
+    "tab_close": "close_tab_by_id",
+    "tab_reopen": "open_tab",
+}
+CLOSED_TABS_KEPT = 10
+
+
 def clock_text(seconds: float) -> str:
     """1543 -> "25:43"."""
     hours, rest = divmod(max(0, int(seconds)), 3600)
@@ -295,6 +303,7 @@ class CommandService:
         self._input_lock = asyncio.Lock()
         self.remote_input_enabled = remote_input
         self.licence: LicenceGate | None = None  # set by main; None = always licensed (tests)
+        self._closed_tabs: dict[str, str] = {}  # tab id -> address, for "Undo"; never saved
         self.roles = RoleStore(None)  # owner/guest phones; main gives it a file
         self.shared_buttons = SharedButtonStore(None)  # the TV's gallery; main gives it a file
         self.use_shared_buttons(self.shared_buttons)
@@ -591,7 +600,7 @@ class CommandService:
                 return self._handle_shared(button.command_id, button.action, button.args, device_id)
             if button.action == "set_role":
                 return self._handle_role(button.command_id, button.args, device_id)
-            if button.action in ("tab_activate", "tab_close"):
+            if button.action in ("tab_activate", "tab_close", "tab_reopen"):
                 return await self._handle_tab(
                     button.command_id, button.action, str(button.args["tab_id"]), device_id
                 )
@@ -703,23 +712,43 @@ class CommandService:
         while a page is busy), then send the new list straight away."""
         if not self._slider_limiter.allow(device_id):
             return [self._error("rate_limited", "Slow down", retryable=True)]
-        name = "activate_tab" if action == "tab_activate" else "close_tab_by_id"
+        name = TAB_ACTIONS[action]
         run = getattr(self._browser, name, None)
         if run is None:
             return [self._error("unsupported", "This TV can't list its tabs.")]
         tab = next((t for t in self.state.state.tabs if t.id == tab_id), None)
-        said = f"{'Showing' if action == 'tab_activate' else 'Closed'} {tab_name(tab)}"
+        target, said = tab_id, f"Showing {tab_name(tab)}"
+        closing = ""
+        if action == "tab_close":
+            closing, said = await self._full_address(tab_id), f"Closed {tab_name(tab)}"
+        elif action == "tab_reopen":
+            target, said = self._closed_tabs.pop(tab_id, ""), "The tab is back"
+            if not target:
+                self._publish_result(command_id, False, "That tab can't be brought back.")
+                return []
         try:
-            result = await asyncio.wait_for(run(tab_id), 5.0)
+            result = await asyncio.wait_for(run(target), 5.0)
         except Exception:
             log.warning("%s failed", name, exc_info=True)
             result = ActionResult(False, "dom", "The browser isn't answering.", "no_browser")
+        if result.ok and closing:
+            self._closed_tabs[tab_id] = closing
+            while len(self._closed_tabs) > CLOSED_TABS_KEPT:
+                self._closed_tabs.pop(next(iter(self._closed_tabs)))
         self._publish_result(command_id, result.ok, said if result.ok else (result.error or ""))
         tabs = await self._open_tabs()
         if tabs is not None:
             self.state.update(tabs=tabs)
         self._poll_wake.set()  # the new page's title, playing state and address
         return []
+
+    async def _full_address(self, tab_id: str) -> str:
+        """A web tab's whole address, kept on this PC only: the phones' list has it shortened."""
+        with contextlib.suppress(Exception):
+            listed = await asyncio.wait_for(self._browser.tab_list(), 2.0)  # type: ignore[attr-defined]
+            url = next((t["url"] for t in listed or [] if t["id"] == tab_id), "")
+            return url if url.startswith(("https://", "http://")) else ""
+        return ""
 
     async def _handle_slider(
         self, action: str, args: dict[str, str | int | float | bool], device_id: str

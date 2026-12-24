@@ -104,6 +104,9 @@ class HudViewModel:
         """A phone did something: bring the status pill back for another while."""
         self._active_at = self._clock()
 
+    def forget_progress(self) -> None:
+        self._progress.clear()
+
     def request_qr(self, seconds: float | None = None) -> None:
         """Show the pairing QR for a while (e.g. a friend asked to join)."""
         self._suppressed = False

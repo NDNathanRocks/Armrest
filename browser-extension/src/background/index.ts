@@ -414,12 +414,32 @@ async function publishTabs(): Promise<void> {
   });
 }
 
-async function tabAction(action: "tab_activate" | "tab_close", id: number): Promise<Outcome> {
+/** Tabs a phone closed a moment ago, for "Undo". The address stays here: phones see a shortened one. */
+const closedTabs = new Map<number, string>();
+const CLOSED_TABS_KEPT = 10;
+
+async function reopenTab(id: number): Promise<Outcome> {
+  const url = closedTabs.get(id);
+  if (!url) return { ok: false, message: "That tab can't be brought back.", detail: "no_tab" };
+  closedTabs.delete(id);
+  const shown = await tvTab();
+  await chrome.tabs.create({ url, active: true, ...(shown ? { windowId: shown.windowId } : {}) });
+  await publishTabs();
+  if (polling) void poll();
+  return { ok: true, message: "The tab is back" };
+}
+
+async function tabAction(action: "tab_activate" | "tab_close" | "tab_reopen", id: number): Promise<Outcome> {
+  if (action === "tab_reopen") return reopenTab(id);
   const tab = await chrome.tabs.get(id).catch(() => null);
   const shown = await tvTab();
   if (!tab || (shown && tab.windowId !== shown.windowId)) return { ok: false, message: "That tab is no longer open.", detail: "no_tab" };
-  if (action === "tab_close") await chrome.tabs.remove(id);
-  else {
+  if (action === "tab_close") {
+    await chrome.tabs.remove(id);
+    if (tab.url && /^https?:/.test(tab.url)) closedTabs.set(id, tab.url);
+    const oldest = closedTabs.keys().next().value;
+    if (closedTabs.size > CLOSED_TABS_KEPT && oldest !== undefined) closedTabs.delete(oldest);
+  } else {
     await chrome.tabs.update(id, { active: true });
     await chrome.windows.update(tab.windowId, { focused: true }).catch(() => undefined);
   }
@@ -566,7 +586,11 @@ async function start(): Promise<void> {
 }
 
 chrome.alarms.onAlarm.addListener((alarm) => {
-  if (alarm.name === "keepalive") relay.ensure();
+  if (alarm.name === "keepalive") {
+    relay.ensure();
+    // a trial can run out while this worker stays alive for days
+    void loaded.then(() => licence.refresh()).then(() => state.update({ license: licence.state() }));
+  }
   else if (alarm.name.startsWith("timer:")) void timers.done(alarm.name.slice(6));
 });
 chrome.permissions.onAdded.addListener(() => {

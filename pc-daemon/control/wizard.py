@@ -34,6 +34,7 @@ log = logging.getLogger(__name__)
 
 def _text(text: str, muted: bool = False) -> QLabel:
     label = QLabel(text)
+    label.setTextFormat(Qt.TextFormat.PlainText)  # a phone's name is no HTML
     label.setWordWrap(True)
     if muted:
         label.setObjectName("muted")

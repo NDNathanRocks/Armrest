@@ -371,6 +371,21 @@ describe("what the fifth review found", () => {
     expect(published.map((m) => (m.payload as { message: string }).message).sort()).toEqual(["Paused", "Stopped"]);
   });
 
+  it("Stop also drops what was waiting its turn", async () => {
+    let finish = () => undefined as void;
+    const run = vi.fn(() => new Promise<{ ok: boolean; message: string }>((done) => (finish = () => done({ ok: true, message: "ran" }))));
+    const { d, published } = deps({ executor: { run } as unknown as Executor });
+    const s = new AgentService(d);
+    await s.handle(text("play lofi on youtube"), "dev-1");
+    await s.handle(text("open netflix"), "dev-1");
+    await vi.waitFor(() => expect(run).toHaveBeenCalledTimes(1));
+    await s.handle(button("panic"), "dev-1");
+    finish();
+    await vi.waitFor(() => expect(published).toHaveLength(3));
+    expect(run).toHaveBeenCalledTimes(2); // the first command and Stop itself
+    expect(published.map((m) => (m.payload as { message: string }).message).sort()).toEqual(["Stopped", "Stopped", "ran"]);
+  });
+
   it("nothing starts playing after Stop", async () => {
     const { planText } = await import("../src/agent/fastpath");
     const stop = new AbortController();

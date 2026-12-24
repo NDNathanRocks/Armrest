@@ -116,7 +116,9 @@ def phone(out: Path) -> None:
                 page.get_by_role("tab", name="Remote").click()
                 page.get_by_role("button", name="Settings").click()
                 shot(page, f"{label}-settings")
-                attempt("log", lambda pg=page: pg.get_by_role("button", name="Log").first.click())
+                attempt(
+                    "log", lambda pg=page: pg.get_by_role("button", name="Activity").first.click()
+                )
                 shot(page, f"{label}-log")
                 page.context.close()
 

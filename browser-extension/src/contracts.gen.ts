@@ -105,6 +105,7 @@ export type Action =
   | "tab_close"
   | "buttons_share"
   | "button_unshare"
+  | "tab_reopen"
   | "timer_cancel"
   | "set_role";
 export type CommandId = string;
@@ -320,6 +321,7 @@ export type Capabilities = (
   | "invite"
   | "remove_guests"
   | "tab_list"
+  | "tab_reopen"
   | "shared_buttons"
   | "phone_roles"
   | "bookmarks"

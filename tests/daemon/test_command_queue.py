@@ -186,6 +186,33 @@ async def test_emergency_does_not_cancel_control_command() -> None:
     assert results == ["cmd-ctl:ok", "cmd-panic:ok"]
 
 
+async def test_stop_drops_what_was_waiting_its_turn() -> None:
+    rec = Recorder()
+    rec.gate = asyncio.Event()
+    results: list[str] = []
+    q = CommandQueue(
+        rec.handle, on_result=lambda _r, res: results.append(f"{res.command_id}:{res.message}")
+    )
+    await q.start()
+    try:
+        q.submit(make("a"))
+        await asyncio.sleep(0.01)
+        q.submit(make("b"))
+        q.submit(make("c", kind="button", action="play_pause"))
+        q.submit(make("panic", kind="button", action="panic"))
+        q.submit(make("d"))  # asked for after Stop: this one counts
+        rec.gate.set()
+        await asyncio.sleep(0.05)
+    finally:
+        await q.stop()
+    assert [r for r in results if r.endswith(":Stopped")] == [
+        "cmd-a:Stopped",
+        "cmd-c:Stopped",
+        "cmd-b:Stopped",
+    ]
+    assert any(r.startswith("cmd-d:") and not r.endswith("Stopped") for r in results)
+
+
 async def test_handler_exception_does_not_kill_worker() -> None:
     calls: list[str] = []
 

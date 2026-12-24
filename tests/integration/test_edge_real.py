@@ -335,3 +335,9 @@ async def test_the_phones_tab_list_shows_and_closes_real_tabs(cdp: EdgeCDP, site
     assert second.is_closed() and await cdp._page() is first  # noqa: SLF001
     gone = await cdp.activate_tab(music_id)
     assert not gone.ok and gone.fallback_reason == "no_tab"
+    whole = site + "music?q=red+shoes&x=%C3%A9#top"  # undo: the page is back, on screen, and driven
+    assert (await cdp.open_tab(whole)).ok
+    await asyncio_sleep(0.5)
+    back = await cdp.tab_list()
+    assert back is not None and back[0]["url"] == whole
+    assert (await cdp._page()).url == whole  # noqa: SLF001

@@ -65,6 +65,9 @@ QuickAction = Literal[
     # button_unshare args: button_id. Applied at once, never queued.
     "buttons_share",
     "button_unshare",
+    # PC 1.0.0+ (capability "tab_reopen"): the page of a tab a phone closed a moment ago, in a new
+    # tab; args: tab_id. The PC kept its full address: phones only see a shortened one.
+    "tab_reopen",
     # PC 1.0.0+ (capability "timer_cancel"), args: timer_id (RoomState.timers).
     "timer_cancel",
     # PC 1.0.0+ (capability "phone_roles"), owners only: make another phone an owner or a guest.
@@ -252,6 +255,7 @@ Capability = Literal[
     "invite",  # hand the remote to a friend
     "remove_guests",  # a new QR code also cuts off guest phones; "remove every other phone"
     "tab_list",  # RoomState.tabs and the tab_activate / tab_close buttons
+    "tab_reopen",  # the tab_reopen button: undo closing a tab
     "shared_buttons",  # RoomState.shared_buttons and the buttons_share / button_unshare buttons
     "phone_roles",  # the set_role button: an owner's phone makes another an owner or a guest
     "bookmarks",
@@ -389,7 +393,7 @@ class CmdButtonPayload(_Model):
             ):
                 raise ValueError("timer_cancel needs only timer_id")
             return self
-        if self.action in ("tab_activate", "tab_close"):
+        if self.action in ("tab_activate", "tab_close", "tab_reopen"):
             tab_id = self.args.get("tab_id")
             if (
                 set(self.args) != {"tab_id"}

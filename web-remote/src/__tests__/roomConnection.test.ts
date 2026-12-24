@@ -695,6 +695,25 @@ describe("a phone that loses its network", () => {
     expect(lost(r)).toHaveLength(0);
   });
 
+  it("what went into a connection that is replaced is given up, not left on Sending", async () => {
+    const r = await online();
+    r.advance(9_000);
+    r.conn.sendButton("play_pause");
+    r.advance(1_500);
+    r.conn.onVisible(); // back in the app after ten quiet seconds: it connects afresh
+    expect(lost(r)).toHaveLength(1);
+  });
+
+  it("another TV is measured against its own clock", async () => {
+    const r = await online();
+    FakeSocket.last.receive({ ...incoming("state.patch", { rev: 2 }), ts: 1_000_000 / 1000 + 3600 }); // that PC runs an hour fast
+    r.storage.saved = { ...saved, roomId: "room-other4567" };
+    await r.conn.restart();
+    FakeSocket.last.open();
+    FakeSocket.last.receive({ ...incoming("state.snapshot", { rev: 1 }), ts: 1_000_000 / 1000 - 90 });
+    expect(r.actions.filter((a) => a.type === "clock").at(-1)).toMatchObject({ aheadMs: 90_000 });
+  });
+
   it("learns how far its own clock is ahead of the TV's", async () => {
     const r = await online();
     const at = (ts: number) => ({ ...incoming("state.patch", { rev: 2 }), ts });

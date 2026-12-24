@@ -21,6 +21,7 @@ export const EXTENSION_CAPABILITIES: Capability[] = [
   "invite",
   "remove_guests",
   "tab_list",
+  "tab_reopen",
   "shared_buttons",
   "phone_roles",
   "bookmarks",

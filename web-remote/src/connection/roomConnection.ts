@@ -151,8 +151,14 @@ export class RoomConnection {
 
   /** Another TV: what the last one was playing must not stay up until this one answers. */
   private show(roomId: string): void {
+    if (this.shown !== roomId) this.forgetClock(); // another PC, another clock
     if (this.shown && this.shown !== roomId) this.opts.dispatch({ type: "reset" });
     this.shown = roomId;
+  }
+
+  private forgetClock(): void {
+    this.clockAhead = Infinity;
+    this.clockTold = 0;
   }
 
   stop(): void {
@@ -165,6 +171,7 @@ export class RoomConnection {
   async restart(): Promise<void> {
     this.stop();
     this.pings.clear();
+    this.forgetClock();
     this.opts.dispatch({ type: "reset" });
     await this.start(null);
   }
@@ -419,7 +426,6 @@ export class RoomConnection {
       this.ping(); // the TV may be slow, but the way there answers at once
       this.watchTimer = setTimeout(() => {
         this.watchTimer = null;
-        this.giveUpUnheard();
         this.forceReconnect();
       }, this.opts.endpoint.transport === "lan" ? LAN_PONG_WITHIN_MS : PONG_WITHIN_MS);
     }, HEARD_WITHIN_MS);
@@ -444,6 +450,7 @@ export class RoomConnection {
   }
 
   private forceReconnect(): void {
+    this.giveUpUnheard(); // what went into the old connection will not be answered in the new one
     this.attempts = 0;
     this.detachSocket(4000);
     this.stopHeartbeat();
@@ -518,13 +525,13 @@ export class RoomConnection {
     return false;
   }
 
-  /** ``undoUrl``: the page of a tab this closes, offered back once it is gone. */
-  sendButton(action: QuickAction, args: Record<string, string | number | boolean> = {}, undoUrl?: string): boolean {
+  /** ``undoTab``: the id of a tab this closes, offered back once it is gone. */
+  sendButton(action: QuickAction, args: Record<string, string | number | boolean> = {}, undoTab?: string): boolean {
     const commandId = uuid();
     const id = this.send("cmd.button", { command_id: commandId, idempotency_key: uuid(), action, args });
     if (!id) return this.notConnected();
     this.watch();
-    this.opts.dispatch({ type: "sent", messageId: id, commandId, label: "Sending...", at: this.now(), ...(undoUrl ? { undoUrl } : {}) });
+    this.opts.dispatch({ type: "sent", messageId: id, commandId, label: "Sending...", at: this.now(), ...(undoTab ? { undoTab } : {}) });
     return true;
   }
 

@@ -33,6 +33,7 @@
               "invite",
               "remove_guests",
               "tab_list",
+              "tab_reopen",
               "shared_buttons",
               "phone_roles",
               "bookmarks",
@@ -782,6 +783,7 @@
             "tab_close",
             "buttons_share",
             "button_unshare",
+            "tab_reopen",
             "timer_cancel",
             "set_role"
           ],

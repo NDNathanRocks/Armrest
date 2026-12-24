@@ -36,6 +36,7 @@ HWND_BROADCAST = 0xFFFF
 WM_SYSCOMMAND = 0x0112
 SC_MONITORPOWER = 0xF170
 MONITOR_OFF = 2
+SMTO_ABORTIFHUNG = 0x0002
 
 MOUSEEVENTF_MOVE = 0x0001
 MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP = 0x0002, 0x0004
@@ -285,8 +286,15 @@ class WindowsOS:
 
     async def sleep_display(self) -> ActionResult:
         def off() -> ActionResult:
-            ctypes.windll.user32.SendMessageW(
-                HWND_BROADCAST, WM_SYSCOMMAND, SC_MONITORPOWER, MONITOR_OFF
+            # with a limit: SendMessage would wait for ever for one window that hangs
+            ctypes.windll.user32.SendMessageTimeoutW(
+                HWND_BROADCAST,
+                WM_SYSCOMMAND,
+                SC_MONITORPOWER,
+                MONITOR_OFF,
+                SMTO_ABORTIFHUNG,
+                500,
+                None,
             )
             return ActionResult(True, "os")
 

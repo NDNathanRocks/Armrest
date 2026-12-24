@@ -77,7 +77,7 @@ RELAY_CONTROL_TYPES = frozenset({"device.revoke", "room.delete"})
 # for one of an emoji's halves. One that grew must not end the connection for everyone.
 MAX_INCOMING = 256 * 1024
 # Buttons answered only once the browser did
-SLOW_BUTTONS = frozenset({"seek_to", "tab_activate", "tab_close"})
+SLOW_BUTTONS = frozenset({"seek_to", "tab_activate", "tab_close", "tab_reopen"})
 # The lists a phone can do without the end of, and the end it misses least: the oldest saved
 # pages, the tabs furthest from the one on screen, the last shared buttons.
 TRIMMABLE = {"bookmarks": 0, "tabs": -1, "shared_buttons": -1}

@@ -783,7 +783,10 @@ def plan_button(
         raise ValueError("buy is handled by the service (licensing), never by the agent")
     if action == "invite":
         raise ValueError("invite is handled by the service (pairing codes), never by the agent")
-    if action in ("tab_activate", "tab_close", "buttons_share", "button_unshare", "set_role"):
+    if action in (
+        *("tab_activate", "tab_close", "tab_reopen"),
+        *("buttons_share", "button_unshare", "set_role"),
+    ):
         raise ValueError(f"{action} is handled by the service, never by the agent")
     if action == "timer_cancel":
         timer_id = str((args or {}).get("timer_id", ""))

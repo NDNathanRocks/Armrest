@@ -13,7 +13,7 @@ import re
 from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any
-from urllib.parse import quote_plus, urlparse
+from urllib.parse import quote, quote_plus, urlparse
 
 import httpx
 
@@ -846,6 +846,17 @@ class EdgeCDP:
 
     async def close_tab_by_id(self, tab_id: str) -> ActionResult:
         return await self._tab_endpoint("close", tab_id)
+
+    async def open_tab(self, url: str) -> ActionResult:
+        """A page in a tab of its own, on screen (undo closing one)."""
+        if await self._listed_tabs() is None or self._http is None:
+            return ActionResult(False, "dom", "The browser isn't answering.", "no_browser")
+        try:
+            resp = await self._http.put(f"{self._cdp_url}/json/new?{quote(url, safe='')}")
+            made = str(resp.json()["id"])
+        except Exception:
+            return ActionResult(False, "dom", "The browser isn't answering.", "no_browser")
+        return await self._tab_endpoint("activate", made)
 
     async def _tab_endpoint(self, what: str, tab_id: str) -> ActionResult:
         tabs = await self._listed_tabs()

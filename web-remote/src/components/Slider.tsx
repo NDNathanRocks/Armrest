@@ -34,7 +34,13 @@ const SLOP_PX = 6;
  */
 export function Slider({ label, value, max, step = 1, disabled, valueText, onChange, onCommit, className = "", children }: Props) {
   const track = useRef<HTMLDivElement>(null);
-  const [drag, setDrag] = useState<number | null>(null);
+  const [drag, setShown] = useState<number | null>(null);
+  /** The same, at once: a flick's moves and its end can all arrive before React has drawn any. */
+  const dragging = useRef(false);
+  const setDrag = (v: number | null) => {
+    dragging.current = v !== null;
+    setShown(v);
+  };
   /** Where a finger came down that has not yet shown what it wants. */
   const landed = useRef<{ x: number; y: number } | null>(null);
   const shown = drag ?? value;
@@ -53,7 +59,7 @@ export function Slider({ label, value, max, step = 1, disabled, valueText, onCha
   const release = (e: PointerEvent) => {
     const tapped = landed.current !== null;
     landed.current = null;
-    if (drag === null && !tapped) return;
+    if (!dragging.current && !tapped) return;
     const v = fromPointer(e);
     setDrag(null);
     onCommit(v);
@@ -103,7 +109,7 @@ export function Slider({ label, value, max, step = 1, disabled, valueText, onCha
           landed.current = null;
           if (along > across) return; // on its way past
           e.currentTarget.setPointerCapture?.(e.pointerId);
-        } else if (drag === null) return;
+        } else if (!dragging.current) return;
         move(e);
       }}
       onPointerUp={release}

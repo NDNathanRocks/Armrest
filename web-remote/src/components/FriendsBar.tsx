@@ -32,11 +32,11 @@ export function phoneNames(devices: readonly DevicePresence[]): Map<string, stri
   return names;
 }
 
-/** Each phone's own colour, dark enough for white letters in every theme. */
+/** Each phone's own colour. One lightness for every hue (oklch), so white letters read on all. */
 export function phoneColour(deviceId: string): string {
   let hash = 0;
   for (const ch of deviceId) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
-  return `hsl(${(hash * 137) % 360} 48% 34%)`;
+  return `oklch(0.45 0.09 ${(hash * 137) % 360})`;
 }
 
 /** Phones that are not here now, before "Show more". */
