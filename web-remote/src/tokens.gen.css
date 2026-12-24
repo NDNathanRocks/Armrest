@@ -50,15 +50,17 @@
   --radius-card: 22px;
   --radius-sheet: 28px;
   --radius-full: 9999px;
-  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-sheet: cubic-bezier(0.32, 0.72, 0, 1);
   --ease-key: cubic-bezier(0.3, 1.5, 0.5, 1);
 }
 
 :root {
   color-scheme: dark;
-  --t-press: 90ms;
+  --t-press: 40ms;
   --t-quick: 160ms;
   --t-move: 260ms;
+  --t-sheet: 340ms;
   --t-lamp: 1200ms;
 }
 
@@ -356,7 +358,7 @@ h2 {
 .press:active:not(:disabled) {
   transform: translateY(1px) scale(0.96);
   filter: brightness(0.92);
-  transition-duration: 40ms;
+  transition-duration: var(--t-press);
 }
 @media (hover: hover) and (pointer: fine) {
   .press:hover:not(:disabled):not(:active) {

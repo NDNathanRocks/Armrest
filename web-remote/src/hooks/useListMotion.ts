@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, type RefObject } from "react";
+import { EASE_OUT } from "../utils/tokens.gen";
 
 /**
  * When a list changes, its rows glide to their new places and new ones fade in, instead of the
@@ -21,11 +22,10 @@ export function useListMotion<T extends HTMLElement>(signature: string): RefObje
     places.current = now;
     if (!before || typeof el.animate !== "function") return; // first show: the page's own entrance
     const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const curve = "cubic-bezier(0.23, 1, 0.32, 1)";
     for (const row of rows) {
       const was = before.get(row);
       if (was === undefined) {
-        row.animate(still ? [{ opacity: 0 }, {}] : [{ opacity: 0, transform: "scale(0.97)" }, {}], { duration: 220, easing: curve });
+        row.animate(still ? [{ opacity: 0 }, {}] : [{ opacity: 0, transform: "scale(0.97)" }, {}], { duration: 220, easing: EASE_OUT });
         continue;
       }
       if (still) continue;
@@ -34,7 +34,7 @@ export function useListMotion<T extends HTMLElement>(signature: string): RefObje
       const from = was + drawn - row.offsetTop;
       if (Math.abs(from) < 1) continue;
       row.getAnimations().forEach((a) => a.id === "glide" && a.cancel());
-      row.animate([{ transform: `translateY(${from}px)` }, { transform: "none" }], { duration: 220, easing: curve, id: "glide" });
+      row.animate([{ transform: `translateY(${from}px)` }, { transform: "none" }], { duration: 220, easing: EASE_OUT, id: "glide" });
     }
   }, [signature]);
 

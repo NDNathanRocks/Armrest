@@ -108,7 +108,7 @@ h2 {
 .press:active:not(:disabled) {
   transform: translateY(1px) scale(0.96);
   filter: brightness(0.92);
-  transition-duration: 40ms;
+  transition-duration: var(--t-press);
 }
 @media (hover: hover) and (pointer: fine) {
   .press:hover:not(:disabled):not(:active) {

@@ -3,6 +3,7 @@ import { createThrottle } from "../utils/throttle";
 import { tap } from "../utils/haptics";
 import { Icon, type IconName } from "./Icon";
 import { Slider } from "./Slider";
+import { Track } from "./Track";
 
 interface Props {
   level: number;
@@ -73,11 +74,7 @@ export function VolumeSlider({ level, muted, disabled, onLevel, onToggleMute }: 
         }}
         className="relative h-11 flex-1 cursor-pointer"
       >
-        {({ fraction, dragging }) => (
-          <div className="track well absolute inset-x-0 top-1/2 h-7 -translate-y-1/2" style={{ clipPath: `inset(${dragging ? 0 : 6}px 0 round 14px)` }}>
-            <div className="absolute inset-0 rounded-full bg-accent" style={{ transform: `translateX(${((muted && !held ? 0 : fraction) - 1) * 100}%)`, transition: dragging ? "none" : "transform 180ms ease-out" }} />
-          </div>
-        )}
+        {({ fraction, dragging }) => <Track fraction={muted && !held ? 0 : fraction} dragging={dragging} height={28} rest={6} glide="180ms ease-out" />}
       </Slider>
       <output aria-live="off" className="w-12 flex-none text-right text-base font-semibold tabular-nums text-fg">
         {Math.round(effective)}%

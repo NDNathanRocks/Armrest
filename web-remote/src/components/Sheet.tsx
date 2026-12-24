@@ -1,6 +1,7 @@
 import { useEffect, useRef, type PointerEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useScrollLock } from "../hooks/useScrollLock";
+import { EASE_SHEET } from "../utils/tokens.gen";
 
 interface Props {
   /** The dialog's name for screen readers. */
@@ -21,7 +22,6 @@ const FOCUSABLE = 'a[href],button:not([disabled]),input:not([disabled]),select:n
 const CLOSE_SHARE = 0.4;
 const CLOSE_SPEED = 0.5;
 const DRAG_SLOP = 6;
-const CURVE = "cubic-bezier(0.32, 0.72, 0, 1)";
 
 /** Open sheets, the newest last: only that one answers Escape and Tab. */
 const open: symbol[] = [];
@@ -70,7 +70,7 @@ export function Sheet({ label, title, onClose, close, actions, tall, children }:
     if (root.current) root.current.style.pointerEvents = "none";
     scrim.current?.animate([{ opacity: getComputedStyle(scrim.current).opacity }, { opacity: 0 }], { duration: ms, easing: "ease-out", fill: "forwards" });
     const away = quiet ? { opacity: 0 } : wide() ? { opacity: 0, transform: "scale(0.98)" } : { transform: `translateY(${height}px)` };
-    panel.animate([{}, away], { duration: ms, easing: CURVE, fill: "forwards" }).finished.then(done, done);
+    panel.animate([{}, away], { duration: ms, easing: EASE_SHEET, fill: "forwards" }).finished.then(done, done);
   });
 
   useEffect(() => {

@@ -138,6 +138,9 @@ def ts(tokens: dict[str, Any]) -> str:
         f"{record({k: v['canvas'] for k, v in every.items()})}}};\n"
         "/** The lamp's own light, whatever the theme. */\n"
         f'export const LAMP = "{every["dark"]["accent"]}";\n'
+        "/** The motion curves, for animations started from code. */\n"
+        f'export const EASE_OUT = "{tokens["motion"]["ease-out"]}";\n'
+        f'export const EASE_SHEET = "{tokens["motion"]["ease-sheet"]}";\n'
         "/** Each colour's accent, for its swatch in Settings. */\n"
         "export const TINT_SWATCH: Record<Tint, string> = {\n"
         f"{record({k: v['accent'] for k, v in tints.items()})}}};\n"

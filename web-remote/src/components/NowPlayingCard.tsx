@@ -3,6 +3,7 @@ import type { NowPlaying } from "../protocol";
 import { createThrottle } from "../utils/throttle";
 import { Icon } from "./Icon";
 import { Slider } from "./Slider";
+import { Track } from "./Track";
 
 export function formatClock(totalSeconds: number): string {
   const s = Math.max(0, Math.floor(totalSeconds));
@@ -127,9 +128,7 @@ function PlayingBody({ playing, pending, onSeek, stale }: { playing: NowPlaying;
           >
             {({ fraction, dragging }) => (
               <>
-                <div className="track well absolute inset-x-0 top-1/2 h-2.5 -translate-y-1/2" style={{ clipPath: `inset(${dragging ? 0 : 2}px 0 round 5px)` }}>
-                  <div className="absolute inset-0 rounded-full bg-accent" style={{ transform: `translateX(${(fraction - 1) * 100}%)`, transition: dragging ? "none" : "transform 1s linear" }} />
-                </div>
+                <Track fraction={fraction} dragging={dragging} height={10} rest={2} glide="1s linear" />
                 <div aria-hidden className="pointer-events-none absolute inset-0" style={{ transform: `translateX(${fraction * 100}%)`, transition: dragging ? "none" : "transform 1s linear" }}>
                   <div className={`absolute left-0 top-1/2 h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full bg-accent shadow-key transition-transform duration-150 ${dragging ? "scale-150" : ""}`} />
                 </div>

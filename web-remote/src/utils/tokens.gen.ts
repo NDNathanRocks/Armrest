@@ -14,6 +14,9 @@ export const THEME_COLOR: Record<"dark" | "light" | Tint, string> = {
 };
 /** The lamp's own light, whatever the theme. */
 export const LAMP = "#ffc65c";
+/** The motion curves, for animations started from code. */
+export const EASE_OUT = "cubic-bezier(0.23, 1, 0.32, 1)";
+export const EASE_SHEET = "cubic-bezier(0.32, 0.72, 0, 1)";
 /** Each colour's accent, for its swatch in Settings. */
 export const TINT_SWATCH: Record<Tint, string> = {
   pink: "#c81e68",
