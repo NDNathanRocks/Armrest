@@ -18,6 +18,8 @@ devices can do. Tick each on the release candidate; note the phone/OS versions u
 | A friend's phone as a guest: media works; touchpad, keys, invite and "show QR" are refused with a message | ☐ | ☐ |
 | Browse tab: the TV's tabs are listed (on-screen one first); tapping one shows it on the TV, ✕ closes it, New tab opens one | ☐ | ☐ |
 | A second phone pairs as a guest by itself; Settings > TV screen > New QR code · remove guests cuts it off, yours keeps working | ☐ | ☐ |
+| On its side: play and volume are on the first screen; the touchpad fills the left | ☐ | ☐ |
+| Set two timers, cancel one with its cross and the other by voice: both leave the TV and every phone | ☐ | ☐ |
 
 ## Windows app
 

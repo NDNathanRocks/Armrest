@@ -46,7 +46,8 @@ Brave. A step-by-step guide for each, including the portable zip and the extensi
    a separate Edge profile just for the TV, so your everyday browsing stays separate.
 3. **Scan the QR code** on the TV with your phone's camera and open the link. You're paired.
 4. **Try it:** tap the mic and say *"play some jazz on YouTube"*, or use the buttons.
-5. **Invite friends:** say *"pair a friend"* and the QR code comes back for them to scan.
+5. **Invite friends:** say *"pair a friend"* and the QR code comes back for them to scan. They join as
+   guests: playback, volume and voice.
 
 ## What you can do
 
@@ -54,7 +55,8 @@ Brave. A step-by-step guide for each, including the portable zip and the extensi
 - **Now playing** with a seek bar: drag to jump anywhere in the video or song.
 - **Play controls:** previous, play/pause, next, back and forward 10 seconds.
 - **Volume slider** that works like the iPhone's: drag anywhere on the bar and see the exact percentage.
-- **Favourites:** eight buttons that are yours. Choose from fullscreen, exit fullscreen, subtitles, skip ad, duplicate
+- **Always in reach:** scroll as far as you like, the tabs stay at the top and a slim playback bar at the bottom.
+- **Favourites:** ten buttons that are yours. Choose from fullscreen, exit fullscreen, subtitles, skip ad, duplicate
   tab, playback speed, screen off and more. You can also **make your own buttons**: a keyboard shortcut such as
   *Ctrl+Shift+T* "Reopen tab", or a saved command such as "volume 30 and fullscreen". Long-press any favourite to
   rearrange them. The **Keys** tab has a second grid, *My buttons*, that grows as you add to it.
@@ -74,7 +76,7 @@ after you stop. Or type in the same bar. A few examples:
 | "skip intro" · "next episode" · "play episode 5" | Clicks it on the page you're watching |
 | "new tab" · "duplicate this tab" · "go back" · "close this tab" | Browser tabs and pages |
 | "what's the weather today?" | Opens a web search on the TV |
-| "set a sleep timer for 30 minutes" | Pauses the video when the time is up |
+| "set a sleep timer for 30 minutes" | Pauses the video when the time is up. "Cancel the timer", or the cross beside it, stops it |
 
 Common commands are understood instantly on your PC. Anything else goes to an optional AI helper that looks at
 what's on the screen. The **[full list of commands](docs/COMMANDS.md)** has everything.

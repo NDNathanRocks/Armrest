@@ -1,0 +1,34 @@
+# Armrest: the next release
+
+Draft: rename the file and give it a number when releasing. Below 1.0.0 the app stays the free preview; 1.0.0 starts
+the trial and licences.
+
+## One look, everywhere
+
+- The phone, the PC window, the setup, the TV and the browser extension share one design: a dark room lit by one warm
+  lamp. The lamp's yellow is always the thing to press.
+- **Nothing scrolls away.** The tabs stay at the top of the phone, and a slim bar keeps play and volume at hand.
+- With the phone on its side, everything you need fits on the first screen, on small phones too.
+- Messages say what happened: "Paused", "Volume 40%", "Forward 10 seconds".
+
+## New
+
+- **Cancel a timer** with the cross beside it, or say "cancel the timer".
+- **Friends join as guests** with playback, volume and voice. An owner taps a friend's name under *Connected* to make
+  them an owner. When someone joins, your phone says so.
+- The PC tells you once when it is ready and when a phone has paired, starts with Windows if you like, and warns about
+  unsaved settings.
+- The TV's pairing card shows the address to open and the code in large letters, for phones without a camera.
+
+## Better
+
+- A pairing code that is refused stays in its field, with the reason, so you can put it right.
+- A command that could not be sent goes back into its field with "Try again".
+- When the TV cannot be reached, the phone shows what it played last, and ways to go on.
+- Reconnecting, typing over a slow connection, and many phones at once are more reliable.
+- Every control works with a keyboard, a screen reader and voice control.
+
+## Upgrading
+
+Install over your current version: settings, paired phones and the TV's browser profile are kept. Phones you already
+use stay owners. Older phones and PCs keep working together; new buttons show only where the PC knows them.

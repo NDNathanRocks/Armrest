@@ -176,6 +176,7 @@ Severity: P0 broken or unsafe, P1 core flow wrong, P2 noticeable defect, P3 poli
 | X19 | P3 | NowPlayingCard.tsx, App.tsx | On a small phone on its side, play was below the first screen | a compact card under 420 px of height; e2e | fixed |
 | X20 | P3 | executors/fakes.py | The practice run played films without a length, so nobody saw the seek bar there | a 42-minute film with a running clock; test | fixed |
 | X21 | P2 | TabList.tsx, SettingsSheet.tsx | WCAG 2.5.3: the spoken names of a TV tab and of "Activity log" left out words shown on them, so voice control missed them | the visible words are the name; axe: 0 findings on 6 screens in 8 themes | fixed |
+| X22 | P3 | README.md, docs | The docs said eight favourites and did not know cancelling timers; no notes for what comes after 0.9.0 | corrected; `docs/RELEASE_NOTES_NEXT.md` drafted | fixed |
 
 ## Decisions
 - **Design direction, "lamplight":** the app is used on a sofa in a dim room, so the remote is a dark green room with one warm lamp. The lamp's
@@ -202,6 +203,8 @@ Severity: P0 broken or unsafe, P1 core flow wrong, P2 noticeable defect, P3 poli
 - **Fourth full review (G2):** one P2 (W1) and the P3s W2-W18, all fixed. **First G8 scoring: failed** (6 to 7.5 of 10, 27 remarks); X1-X15 answer them.
   Declined: asking each friend for a name on joining. The relay keeps the name given at pairing, and a form before the remote costs more than it gives.
 - The anonymous usage counts know the new "timer cancelled" button only after the relay is deployed; the button itself does not need the relay.
+- **The version stays 0.9.0.** 0.9.0 was cut on 2026-12-13, so a release of this branch needs a new number, and 1.0.0 would start the trial and
+  licences. That is a business decision, left to the owner.
 
 ## Features added (max 3)
 1. **Owners manage phones from their phone** (tap a friend under "Connected"). Needed for F2: every iPhone that uses the home-screen app pairs twice, and the fix must not send its owner to the PC. Old PCs do not list `phone_roles`, so the phone shows names only there.
