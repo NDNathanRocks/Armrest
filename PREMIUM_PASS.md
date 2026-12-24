@@ -77,18 +77,18 @@ Severity: P0 broken or unsafe, P1 core flow wrong, P2 noticeable defect, P3 poli
 | U9 | P3 | web-remote FriendsBar | A name starting with an emoji showed a broken character as its initial; very long names ran off | grapheme split, truncate | fixed |
 | V1 | P3 | web-remote CommandBar | The "listening" bars were a fixed animation, the same with a dead microphone | bars follow the real level (`VoiceMeter`) | fixed |
 | A3 | P3 | web-remote tabs and choices | Arrow keys did nothing in the tab bar and radio groups | `utils/arrowKeys.ts` | fixed |
-| D1 | P3 | config.py | A mistyped privacy or control setting fell back to its default, which is "on" | careful side: off, commands stay local | fixed |
-| D2 | P3 | extension timers.ts | Chrome may drop alarms on a restart; the timer then never paused | alarms set again on load | fixed |
-| R1 | P1 | web-remote CommandBar.tsx | Hold to talk: the mic button left the page once recording began, so the release was missed and it recorded for 15 s | button stays under the finger; pointer capture | fixed |
-| R2 | P2 | extension input.ts | One page that never answered blocked every later key and move | 3 s limit per step | fixed |
-| R3 | P2 | extension timers.ts | "Time's up" was lost when the alarm woke an unconnected worker; it said "paused" when nothing was | kept until connected; honest wording | fixed |
-| R4 | P2 | llm/gemini.py, groq.py | An empty answer counted as a success, so no other model was tried | `bad_reply` | fixed |
-| R5 | P2 | extension input.ts | A phone lost in mid-drag could click the page 20 s later | release only | fixed |
-| R6 | P2 | installer/msix | Store package opened port 8765 only, not the fallback ports | 8765-8774, tested | fixed |
-| R7 | P2 | service.py, extension input.ts | Resting a finger for 20 s in a drag dropped the item | phone says "still holding" every 5 s | fixed |
+| D3 | P3 | config.py | A mistyped privacy or control setting fell back to its default, which is "on" | careful side: off, commands stay local | fixed |
+| D4 | P3 | extension timers.ts | Chrome may drop alarms on a restart; the timer then never paused | alarms set again on load | fixed |
+| C1 | P1 | web-remote CommandBar.tsx | Hold to talk: the mic button left the page once recording began, so the release was missed and it recorded for 15 s | button stays under the finger; pointer capture | fixed |
+| C2 | P2 | extension input.ts | One page that never answered blocked every later key and move | 3 s limit per step | fixed |
+| C3 | P2 | extension timers.ts | "Time's up" was lost when the alarm woke an unconnected worker; it said "paused" when nothing was | kept until connected; honest wording | fixed |
+| C4 | P2 | llm/gemini.py, groq.py | An empty answer counted as a success, so no other model was tried | `bad_reply` | fixed |
+| C5 | P2 | extension input.ts | A phone lost in mid-drag could click the page 20 s later | release only | fixed |
+| C6 | P2 | installer/msix | Store package opened port 8765 only, not the fallback ports | 8765-8774, tested | fixed |
+| C7 | P2 | service.py, extension input.ts | Resting a finger for 20 s in a drag dropped the item | phone says "still holding" every 5 s | fixed |
 | U10 | P3 | NowPlayingCard, roomReducer | Offline, the card still said "Playing" and counted on; the log said "dom tier" | "Last seen playing", stands still; plain words | fixed |
 | M5 | P3 | sliders, index.css | Slider tracks animated height, the seek thumb jumped each second, the volume bar's end was squashed | clip-path and transform | fixed |
-| T1 | P3 | test_local_api_sse.py | Failed on a busy PC: a keepalive could land between events | keepalives skipped when collecting events | fixed |
+| T9 | P3 | test_local_api_sse.py | Failed on a busy PC: a keepalive could land between events | keepalives skipped when collecting events | fixed |
 
 ## Decisions
 - **Design direction, "lamplight":** the app is used on a sofa in a dim room, so the remote is a dark green room with one warm lamp. The lamp's
@@ -97,7 +97,7 @@ Severity: P0 broken or unsafe, P1 core flow wrong, P2 noticeable defect, P3 poli
   `scripts/export_tokens.py` to the phone, the extension, the PC window, the TV overlay and the legal pages; it refuses unreadable colour pairs.
 - `window.confirm` became an in-page question; Settings, Invite, Activity and the favourites picker share one Sheet (focus kept inside,
   Escape, drag down to close).
-- **Reviews:** differential-review found nothing above low (D1, D2). /code-review (high) found R1-R7, all confirmed in the code and fixed with tests.
+- **Reviews:** differential-review found nothing above low (D3, D4). /code-review (high) found C1-C7, all confirmed in the code and fixed with tests.
 - **Measured on this PC** (baseline bdc262a / now): startup median 2.79 / 1.91 s, memory 117.9 / 117.4 MB, idle CPU 1.57 / 1.54 % of one core
   (6 paired runs of 75 s). Lighthouse phone app, mobile and desktop: 100 performance, 100 accessibility. axe: 0 findings on 6 screens in 8 themes.
 - Tests changed because behaviour did: overlay sample points (the status card moved in from the TV's edge), the installer data list (now also the typeface and

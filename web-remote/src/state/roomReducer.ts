@@ -195,10 +195,10 @@ function withLog(view: RoomView, entry: LogEntry): RoomView {
 
 const CONNECTION_TEXT: Record<Connection, string> = {
   idle: "Not paired",
-  connecting: "Connecting to the relay...",
+  connecting: "Connecting…",
   online: "Connected",
-  offline: "Connection lost - retrying",
-  unreachable: "Cannot reach the relay (retrying slowly)",
+  offline: "Connection lost, trying again",
+  unreachable: "Can't reach the TV, still trying",
   rejected: "Pairing was refused",
 };
 
@@ -322,7 +322,7 @@ export function roomReducer(view: RoomView, action: RoomAction): RoomView {
           at: action.now,
           level: "error",
           text: "No answer from the PC",
-          detail: "The command was sent but no result came back. The PC may be asleep, the daemon stopped, or the relay dropped it.",
+          detail: "The command was sent but no result came back. The PC may be asleep, or Armrest closed.",
         },
       );
     }

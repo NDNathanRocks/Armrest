@@ -20,7 +20,7 @@ describe("debug log (reducer)", () => {
       { type: "connection", connection: "connecting", at: 2000 },
       { type: "connection", connection: "online", at: 3000 },
     );
-    expect(v.log.map((e) => e.text)).toEqual(["Connecting to the relay...", "Connected"]);
+    expect(v.log.map((e) => e.text)).toEqual(["Connecting…", "Connected"]);
   });
 
   it("a failed command logs what was heard and why it failed", () => {
