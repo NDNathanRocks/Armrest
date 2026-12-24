@@ -75,7 +75,7 @@ Severity: P0 broken or unsafe, P1 core flow wrong, P2 noticeable defect, P3 poli
 | U7 | P2 | control/wizard.py | Setup wizard: small header, no main button, "Cancel" although it saves | large titles, lit Next, "Set up later" | fixed |
 | U8 | P2 | web-remote App.tsx | A long title without spaces made the whole phone page scroll sideways (572 px at 390) | `grid-cols-1`; `tests/e2e/test_worst_case.py` | fixed |
 | U9 | P3 | web-remote FriendsBar | A name starting with an emoji showed a broken character as its initial; very long names ran off | grapheme split, truncate | fixed |
-| V1 | P3 | web-remote CommandBar | The "listening" bars were a fixed animation, the same with a dead microphone | bars follow the real level (`VoiceMeter`) | fixed |
+| V0 | P3 | web-remote CommandBar | The "listening" bars were a fixed animation, the same with a dead microphone | bars follow the real level (`VoiceMeter`) | fixed |
 | A3 | P3 | web-remote tabs and choices | Arrow keys did nothing in the tab bar and radio groups | `utils/arrowKeys.ts` | fixed |
 | D3 | P3 | config.py | A mistyped privacy or control setting fell back to its default, which is "on" | careful side: off, commands stay local | fixed |
 | D4 | P3 | extension timers.ts | Chrome may drop alarms on a restart; the timer then never paused | alarms set again on load | fixed |
