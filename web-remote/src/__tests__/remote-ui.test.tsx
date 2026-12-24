@@ -180,7 +180,7 @@ describe("favourites", () => {
     expect(loadFavorites()).toHaveLength(SLOTS + ROW); // an added empty row is kept
     // saved by 0.7.0 (eight fixed slots): topped up to two rows of five from the new defaults
     localStorage.setItem("cj.favorites.v1", JSON.stringify(["mute", "fullscreen", null, null, null, null, null, "seek_fwd_10"]));
-    expect(loadFavorites()).toEqual(["mute", "fullscreen", null, null, null, null, null, "seek_fwd_10", "seek_back_10", null]);
+    expect(loadFavorites()).toEqual(["mute", "fullscreen", null, null, null, null, null, "seek_fwd_10", "reload", "next_tab"]);
   });
 
   it("Edit offers Add a row and Remove last row on the Remote grid", () => {
@@ -309,14 +309,14 @@ describe("favourites", () => {
     const onSend = vi.fn();
     const onChange = vi.fn();
     render(<Favorites abilities={legacyAbilities("0.4.0")} slots={[...DEFAULT_FAVORITES]} connected keysAllowed onSend={onSend} onChange={onChange} />);
-    fireEvent.click(screen.getByRole("button", { name: "Mute" }));
-    expect(onSend).toHaveBeenCalledWith(expect.objectContaining({ id: "mute" }));
+    fireEvent.click(screen.getByRole("button", { name: "Close tab" }));
+    expect(onSend).toHaveBeenCalledWith(expect.objectContaining({ id: "close_tab" }));
 
     fireEvent.click(screen.getByRole("button", { name: "Edit" }));
-    fireEvent.click(screen.getByRole("button", { name: "Change Mute" }));
+    fireEvent.click(screen.getByRole("button", { name: "Change Close tab" }));
     expect(onSend).toHaveBeenCalledTimes(1); // editing does not press anything
-    fireEvent.click(screen.getByRole("button", { name: "Reload" }));
-    expect(onChange).toHaveBeenCalledWith(["fullscreen", "subtitles", "reload", "skip_ad", "back", "new_tab", "panic", "sleep_display", "seek_back_10", "seek_fwd_10"]);
+    fireEvent.click(screen.getByRole("button", { name: "Duplicate tab" }));
+    expect(onChange).toHaveBeenCalledWith(["fullscreen", "subtitles", "duplicate_tab", "skip_ad", "back", "new_tab", "panic", "sleep_display", "reload", "next_tab"]);
   });
 
   it("an empty slot offers the picker, and Remove empties a slot", () => {
@@ -405,7 +405,7 @@ describe("favourites", () => {
     saveFavorites([...twelve, null, null], "keys");
     expect(loadFavorites("keys")).toEqual(twelve); // trailing empties are not kept
     expect(loadFavorites("remote")).toHaveLength(SLOTS); // the Remote grid never grows
-    expect(append(twelve, "new_tab")).toEqual([...twelve, "new_tab"]);
+    expect(append(twelve, "panic")).toEqual([...twelve, "panic"]);
     expect(append(twelve, "mute")).toEqual([...DEFAULT_KEY_FAVORITES, null, "next", "prev", "key_f1", "mute"]); // moved, not doubled
     expect(dropSlot(twelve, 0)).toEqual(twelve.slice(1));
     expect(dropSlot(DEFAULT_KEY_FAVORITES, 0)[0]).toBeNull(); // at eight, a slot is emptied instead
@@ -585,8 +585,9 @@ describe("the remote page", () => {
     expect(sent().at(-1)).toBe("pc_lock"); // nothing yet
     fireEvent.click(screen.getByRole("button", { name: "Shut down" }));
     expect(sent().at(-1)).toBe("pc_shutdown");
-    fireEvent.click(screen.getByRole("button", { name: "Cancel a shutdown" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Cancel the shutdown · \d+ s left$/ })); // now the one that matters
     expect(sent().at(-1)).toBe("pc_cancel_shutdown");
+    expect(screen.getByRole("button", { name: "Cancel a shutdown" })).toBeInTheDocument(); // back to the quiet one
   });
 
   it("an older PC gets no power buttons and no link box", async () => {
@@ -611,8 +612,8 @@ describe("the remote page", () => {
     fireEvent.click(screen.getByRole("tab", { name: "Keys & shortcuts" }));
     const grid = screen.getByRole("region", { name: "My buttons" });
     expect(grid.querySelectorAll("button[aria-label]").length).toBeGreaterThanOrEqual(10);
-    fireEvent.click(screen.getByRole("button", { name: "Escape" }));
-    expect(sock.sent.at(-1)).toMatchObject({ type: "input.key", payload: { key: "esc" } });
+    fireEvent.click(screen.getByRole("button", { name: "Full screen (F11)" }));
+    expect(sock.sent.at(-1)).toMatchObject({ type: "input.key", payload: { key: "f11" } });
   });
 
   it("says which app is playing when it is not the TV browser", async () => {

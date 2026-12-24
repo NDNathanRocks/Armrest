@@ -13,6 +13,7 @@ export const TOO_LATE_S = 300;
 export interface TimerDeps {
   store: KeyValueStore;
   setAlarm: (name: string, when: number) => Promise<void> | void;
+  clearAlarm: (name: string) => Promise<void> | void;
   onChange: (timers: TimerInfo[]) => void;
   /** False when there was nothing to pause; throws when the page could not be reached. */
   pause: () => Promise<boolean>;
@@ -62,6 +63,19 @@ export class SleepTimers {
       await this.save([...this.list, timer]);
       await this.deps.setAlarm(alarmName(timer), timer.ends_at * 1000);
     });
+  }
+
+  /** Stop one timer (or all of them) before it ends; false when there is none. */
+  async cancel(id?: string): Promise<boolean> {
+    let found = false;
+    await this.change(async () => {
+      const gone = this.list.filter((t) => !id || t.timer_id === id);
+      if (!gone.length) return;
+      found = true;
+      await this.save(this.list.filter((t) => !gone.includes(t)));
+      for (const t of gone) await this.deps.clearAlarm(alarmName(t));
+    });
+    return found;
   }
 
   /** Its alarm went off. */

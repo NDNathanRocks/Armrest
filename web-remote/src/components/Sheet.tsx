@@ -33,6 +33,26 @@ function wide(): boolean {
   return typeof window.matchMedia === "function" && window.matchMedia("(min-width: 48rem)").matches;
 }
 
+/** A lifeless copy of the open sheet, exactly as it is drawn now, on the page in its place. */
+function pictureOf(root: HTMLElement, scrim: HTMLElement | null, panel: HTMLElement) {
+  const picture = root.cloneNode(true) as HTMLElement;
+  picture.inert = true;
+  picture.ariaHidden = "true";
+  picture.style.pointerEvents = "none";
+  for (const name of ["role", "aria-modal", "aria-label"]) picture.removeAttribute(name);
+  const [shade, copy] = [...picture.children] as HTMLElement[];
+  const from = getComputedStyle(panel);
+  Object.assign(copy!.style, { transition: "none", transform: from.transform, opacity: from.opacity });
+  if (scrim && shade) Object.assign(shade.style, { transition: "none", opacity: getComputedStyle(scrim).opacity });
+  for (const el of picture.querySelectorAll("[id],[data-testid]")) {
+    el.removeAttribute("id");
+    el.removeAttribute("data-testid");
+  }
+  document.body.append(picture);
+  copy!.lastElementChild!.scrollTop = panel.lastElementChild!.scrollTop;
+  return { picture, scrim: shade, panel: copy! };
+}
+
 /**
  * Every sheet in the app. On a phone it rises from the bottom and its header can be dragged down to
  * close it; on a wide screen it is a dialog in the middle. Focus moves in, stays in while it is
@@ -55,22 +75,27 @@ export function Sheet({ label, title, onClose, close, actions, tall, children }:
     latest.current = onClose;
   });
 
-  /** Slide away, then tell the parent. Taps pass through to the remote as soon as it starts. */
+  /**
+   * The sheet is gone for the app at once: a picture of it slides away. So a tap during those
+   * 220 ms works like any other, also on the button that opens this same sheet again.
+   */
   const leave = useRef((speed = 0) => {
     if (leaving.current) return;
     leaving.current = true;
     const panel = sheet.current;
     const done = () => latest.current();
-    if (!panel || typeof panel.animate !== "function") return done();
+    if (!root.current || !panel || typeof panel.animate !== "function") return done();
     const quiet = calm();
     const height = panel.offsetHeight;
     const at = new DOMMatrix(getComputedStyle(panel).transform).m42;
     // a flick keeps its speed: the rest of the way at that pace, within reason
     const ms = quiet ? 120 : speed > 0 ? Math.max(120, Math.min(240, (height - at) / speed)) : 220;
-    if (root.current) root.current.style.pointerEvents = "none";
-    scrim.current?.animate([{ opacity: getComputedStyle(scrim.current).opacity }, { opacity: 0 }], { duration: ms, easing: "ease-out", fill: "forwards" });
+    const { picture, scrim: shade, panel: copy } = pictureOf(root.current, scrim.current, panel);
     const away = quiet ? { opacity: 0 } : wide() ? { opacity: 0, transform: "scale(0.98)" } : { transform: `translateY(${height}px)` };
-    panel.animate([{}, away], { duration: ms, easing: EASE_SHEET, fill: "forwards" }).finished.then(done, done);
+    shade?.animate({ opacity: 0 }, { duration: ms, easing: "ease-out", fill: "forwards" });
+    const gone = () => picture.remove();
+    copy.animate(away, { duration: ms, easing: EASE_SHEET, fill: "forwards" }).finished.then(gone, gone);
+    done();
   });
 
   useEffect(() => {
@@ -189,7 +214,7 @@ export function Sheet({ label, title, onClose, close, actions, tall, children }:
             {close?.label ?? "Done"}
           </button>
         </header>
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-[calc(env(safe-area-inset-bottom)+1.25rem)] pt-2">{children}</div>
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-[calc(env(safe-area-inset-bottom)+1.5rem)] pt-2 sheet-body">{children}</div>
       </div>
     </div>,
     document.body,

@@ -16,7 +16,9 @@ interface Props {
   deviceCount: number;
   /** The phones in the room, so the one that just joined can be greeted by name. */
   devices?: readonly DevicePresence[];
-  /** The PC makes newly paired phones guests (it lists "remove_guests"). */
+  /** A new QR code cuts guests off (the TV lists "remove_guests"). */
+  canRemoveGuests?: boolean;
+  /** The PC makes newly paired phones guests. */
   guestsByDefault?: boolean;
   /** This phone can make a guest an owner (the TV lists "phone_roles"). */
   rolesHere?: boolean;
@@ -43,7 +45,7 @@ export function inviteLink(code: string, origin: string = window.location.origin
  * it from across the sofa, or send it as a link. The code works once and for a few minutes; when
  * a friend pairs, or it runs out, a fresh one is fetched and shown.
  */
-export function InviteSheet({ invite, blocked = null, onRequest, deviceCount, devices, guestsByDefault = false, rolesHere = false, onClose }: Props) {
+export function InviteSheet({ invite, blocked = null, onRequest, deviceCount, devices, canRemoveGuests = false, guestsByDefault = false, rolesHere = false, onClose }: Props) {
   // refs: App passes new functions on every render, and asking must happen once per reason
   const ask = useRef(onRequest);
   useEffect(() => {
@@ -155,9 +157,9 @@ export function InviteSheet({ invite, blocked = null, onRequest, deviceCount, de
           <Icon name="share" size={18} />
           {copied ? "Link copied" : "Share link"}
         </button>
-        <p className="mt-3 px-1 text-xs text-muted">
+        <p className="mt-3 text-xs text-muted">
           {guestsByDefault
-            ? `A friend who joins is a guest: playback, volume and voice, no touchpad or keyboard. To give them the full remote, ${rolesHere ? "tap their name under Connected" : `untick Guest in ${APP_NAME} on the PC`}. A new QR code in Settings removes every guest.`
+            ? `A friend who joins is a guest: playback, volume and voice, no touchpad or keyboard. To give them the full remote, ${rolesHere ? "tap their name under Connected" : `untick Guest in ${APP_NAME} on the PC`}.${canRemoveGuests ? " A new QR code in Settings removes every guest." : ""}`
             : `A friend who joins gets the full remote, touchpad included. To limit them to playback, volume and voice, make them a guest in ${APP_NAME} on the PC.`}{" "}
           Anyone who sees this code in time can join, so only show it to people you trust.
         </p>

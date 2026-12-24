@@ -105,6 +105,7 @@ export type Action =
   | "tab_close"
   | "buttons_share"
   | "button_unshare"
+  | "timer_cancel"
   | "set_role";
 export type CommandId = string;
 export type IdempotencyKey = string;
@@ -323,6 +324,7 @@ export type Capabilities = (
   | "phone_roles"
   | "bookmarks"
   | "timers"
+  | "timer_cancel"
   | "adblock"
   | "panic"
 )[];

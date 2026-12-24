@@ -140,6 +140,7 @@ PHONES = {
     "390x844 (iPhone 14)": {"width": 390, "height": 844},
     "430x932 (iPhone Pro Max)": {"width": 430, "height": 932},
     "844x390 (landscape)": {"width": 844, "height": 390},
+    "568x320 (small, landscape)": {"width": 568, "height": 320},
 }
 
 

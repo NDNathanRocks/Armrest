@@ -43,6 +43,8 @@ export interface RoomActions {
   unpair(): Promise<void>;
   /** The saved pairing changed (another TV picked): reconnect to it without reloading the page. */
   reconnect(): Promise<void>;
+  /** Try to reach the TV now. */
+  retry(): void;
   dismiss(toastId: string): void;
   dismissAsk(): void;
   notify(text: string): void;
@@ -119,6 +121,7 @@ export function useRoomSocket(options: RoomSocketOptions): { view: RoomView; act
       reconnect: async () => {
         await connection.current?.restart();
       },
+      retry: () => connection.current?.retry(),
       dismiss: (id) => dispatch({ type: "dismiss", id }),
       dismissAsk: () => dispatch({ type: "dismiss_ask" }),
       notify: (text) => dispatch({ type: "toast", toast: { id: uuid(), kind: "info", text, mine: true } }),

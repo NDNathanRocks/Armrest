@@ -6,7 +6,7 @@ interface Props {
 
 /** Things worth trying, shown while nothing is playing. A tap sends it like any typed command. */
 const IDEAS = [
-  "Open a new tab and play lofi beats on YouTube Music",
+  "Play lofi on YouTube Music",
   "Search for The Big Bang Theory",
   "Turn on subtitles",
   "Go fullscreen",

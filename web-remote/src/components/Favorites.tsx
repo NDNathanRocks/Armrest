@@ -83,6 +83,9 @@ interface Drag {
   lifted: boolean;
 }
 
+/** Grids that already made their entrance since the app opened. */
+const shownBefore = new Set<string>();
+
 /** The grid's columns: five buttons a row, four on a very narrow phone. */
 export const GRID_COLS = "grid grid-cols-4 gap-2 min-[360px]:grid-cols-5";
 
@@ -114,6 +117,8 @@ export function Favorites({
   const [custom, setCustom] = useState<CustomButton[]>(loadCustomKeys);
   const hold = useRef<ReturnType<typeof setTimeout> | null>(null);
   const held = useRef(false);
+  const [entering] = useState(() => !shownBefore.has(title)); // the first time only: later it is just there
+  useEffect(() => void shownBefore.add(title), [title]);
   const tiles = useRef<(HTMLButtonElement | null)[]>([]);
   const [drag, setDrag] = useState<Drag | null>(null);
   const dropped = useRef(false); // the click that ends a drag must not open the picker
@@ -223,7 +228,7 @@ export function Favorites({
 
   return (
     <section aria-label={title} className="space-y-2.5">
-      <div className={`flex items-center px-1 ${quietTitle ? "-mt-1 justify-end" : "justify-between"}`}>
+      <div className={`flex items-center ${quietTitle ? "-mt-1 justify-end" : "justify-between"}`}>
         <h2 className={quietTitle ? "sr-only" : "heading"}>{title}</h2>
         <button
           type="button"
@@ -233,14 +238,14 @@ export function Favorites({
             endDrag();
           }}
           aria-pressed={editing}
-          className="press flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-key px-3 text-xs font-semibold text-accent"
+          className="press -mr-3 flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-key px-3 text-sm font-semibold text-accent"
         >
           <Icon name={editing ? "check" : "pencil"} size={14} />
           {editing ? "Done" : "Edit"}
         </button>
       </div>
 
-      {editing && <p className="-mt-1 px-1 text-xs text-muted">Hold a button, then drag it onto another to swap them. Tap one to change or move it.</p>}
+      {editing && <p className="-mt-1 text-xs text-muted">Hold a button, then drag it onto another to swap them. Tap one to change or move it.</p>}
 
       <div ref={grid} className={GRID_COLS}>
         {slots.map((_, i) => {
@@ -305,7 +310,7 @@ export function Favorites({
                 // animations hold `transform`, so they stop while the button follows the finger
                 ...(lifted ? { animation: "none", transform: `translate(${drag.dx}px, ${drag.dy}px) scale(1.08)`, zIndex: 20 } : {}),
               }}
-              className={`${tile} rise ${editing && !picked ? "jiggle" : ""} ${picked ? "scale-110 shadow-float transition-[scale]" : ""} ${lifted ? "shadow-float" : ""} ${drag?.over === i ? "scale-90 ring-2 ring-accent transition-[scale]" : ""}`}
+              className={`${tile} ${entering ? "rise" : ""} ${editing && !picked ? "jiggle" : ""} ${picked ? "scale-110 shadow-float transition-[scale]" : ""} ${lifted ? "shadow-float" : ""} ${drag?.over === i ? "scale-90 ring-2 ring-accent transition-[scale]" : ""}`}
             >
               {fav.icon ? <Icon name={fav.icon} size={20} /> : <span className="text-sm font-bold">{fav.label}</span>}
               {fav.icon && <span className="line-clamp-2 px-0.5">{fav.label}</span>}

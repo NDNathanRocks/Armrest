@@ -123,6 +123,7 @@ QUICK_ACTIONS = frozenset(
         "buttons_share",
         "button_unshare",
         "set_role",
+        "timer_cancel",
     }
 )
 # PC -> every phone in the room (or one phone, with "to")

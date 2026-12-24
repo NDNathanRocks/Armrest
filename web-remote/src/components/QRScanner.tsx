@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { APP_NAME, GET_URL, PRIVACY_URL, TAGLINE, TERMS_URL } from "../brand";
 import { normalizeCode, type PairParams } from "../connection/roomConnection";
 import type { Connection } from "../state/roomReducer";
@@ -39,6 +40,8 @@ interface Props {
   pairing?: boolean;
   onScan: (params: PairParams) => void;
   onCode: (code: string) => void;
+  /** Try to reach the TV now instead of waiting for the next try. */
+  onRetry?: () => void;
 }
 
 /**
@@ -46,16 +49,41 @@ interface Props {
  * the URL), or the app scans it itself / takes the typed code: the only ways into an iPhone
  * home-screen app, which never sees a pairing made in Safari.
  */
-export function QRScanner({ connection, hasPairParams, paired, pairing = false, onScan, onCode }: Props) {
+export function QRScanner({ connection, hasPairParams, paired, pairing = false, onScan, onCode: sendCode, onRetry }: Props) {
+  const [tried, setTried] = useState<string | null>(null); // the last typed code: back in the field if refused
+  const [repair, setRepair] = useState(false);
+  const onCode = (code: string) => {
+    setTried(code);
+    sendCode(code);
+  };
   if (connection === "unreachable") {
     // Soft failure: the remote stays on screen (disabled) and we keep retrying in the background.
     return (
-      <section className="mx-auto w-full max-w-xl rounded-card border border-warn/40 bg-warn/10 p-4 text-center" role="status">
-        <h2 className="text-base font-semibold">Can't reach your TV</h2>
-        <p className="mt-1 text-sm text-fg-2">
-          Check your connection. We'll keep trying. If this phone was removed from the TV, scan the QR code there again.
-        </p>
-      </section>
+      // over the page, not in it: the controls stay where the thumb knows them
+      <aside className="rise fixed inset-x-0 bottom-0 z-40 mx-auto max-h-[90dvh] max-w-md overflow-y-auto px-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)]">
+        <div className="rounded-card bg-key-2 p-4 shadow-float">
+          <div role="status">
+            <h2 className="text-base font-semibold">Can't reach your TV</h2>
+            <p className="mt-1 text-sm text-fg-2">
+              Is the PC awake, and this phone online? We'll keep trying. If this phone was removed from the TV, pair it again.
+            </p>
+          </div>
+          {repair ? (
+            <PairPanel onScan={onScan} onCode={onCode} busy={pairing} />
+          ) : (
+            <div className="mt-3 flex gap-2">
+              <button type="button" onClick={() => setRepair(true)} className="press keycap min-h-11 flex-1 text-sm font-medium">
+                Pair again
+              </button>
+              {onRetry && (
+                <button type="button" onClick={onRetry} className="press keycap keycap-lit min-h-11 flex-[2] text-sm font-semibold">
+                  Try now
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      </aside>
     );
   }
   if (paired && connection !== "rejected") return null;
@@ -64,7 +92,7 @@ export function QRScanner({ connection, hasPairParams, paired, pairing = false, 
       <section className="mx-auto w-full max-w-xl rounded-card border border-warn/40 bg-warn/10 p-5 text-center" role="alert">
         <h2 className="text-lg font-semibold">This phone is no longer paired</h2>
         <p className="mt-2 text-sm text-fg-2">Scan the QR code on the TV again, or type the code under it.</p>
-        <PairPanel onScan={onScan} onCode={onCode} busy={pairing} />
+        <PairPanel onScan={onScan} onCode={onCode} busy={pairing} refused={tried} />
       </section>
     );
   }
@@ -76,11 +104,12 @@ export function QRScanner({ connection, hasPairParams, paired, pairing = false, 
       </section>
     );
   }
-  return <Landing onScan={onScan} onCode={onCode} />;
+  return <Landing onScan={onScan} onCode={onCode} refused={tried} />;
 }
 
 /** A visitor with no pairing and no QR link: say what this is and how to start. */
-function Landing({ onScan, onCode }: Pick<Props, "onScan" | "onCode">) {
+function Landing({ onScan, onCode, refused }: Pick<Props, "onScan" | "onCode"> & { refused: string | null }) {
+  const [typing, setTyping] = useState(refused !== null); // then the form is all that matters
   const steps = [
     { title: `Get ${APP_NAME} on the PC`, text: "The Windows PC that is plugged into your TV." },
     { title: "Open it", text: "A QR code and a short code appear on the TV." },
@@ -89,11 +118,13 @@ function Landing({ onScan, onCode }: Pick<Props, "onScan" | "onCode">) {
   return (
     <section className="card-surface rise mx-auto w-full max-w-xl rounded-card p-6" aria-labelledby="landing-title">
       <h2 id="landing-title" className="text-2xl font-bold tracking-tight">
-        {TAGLINE}.
+        {typing ? "Type the code from the TV" : `${TAGLINE}.`}
       </h2>
+      {!typing && (
+      <>
       <p className="mt-2 text-sm text-fg-2">
         Your phone becomes the remote for the PC on your TV: voice, buttons, a touchpad and a keyboard. No accounts and no
-        Wi-Fi setup. Friends can scan the same code and get their own remote.
+        Wi-Fi setup. Friends can scan the same code to join in.
       </p>
       <ol className="mt-5 space-y-3">
         {steps.map((s, i) => (
@@ -108,13 +139,14 @@ function Landing({ onScan, onCode }: Pick<Props, "onScan" | "onCode">) {
           </li>
         ))}
       </ol>
-      <PairPanel onScan={onScan} onCode={onCode} />
-      <a
-        href={GET_URL}
-        className="press keycap mt-2 flex min-h-12 items-center justify-center rounded-key font-semibold"
-      >
-        Get {APP_NAME} for Windows
-      </a>
+      </>
+      )}
+      <PairPanel onScan={onScan} onCode={onCode} refused={refused} onTyping={setTyping} />
+      {!typing && (
+        <a href={GET_URL} className="press keycap mt-2 flex min-h-12 items-center justify-center rounded-key font-semibold">
+          Get {APP_NAME} for Windows
+        </a>
+      )}
       <p className="mt-4 text-center text-xs text-muted">
         <a href={PRIVACY_URL} className="underline underline-offset-2">Privacy</a>
         {" · "}

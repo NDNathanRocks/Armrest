@@ -136,6 +136,11 @@ PHRASES: dict[str, dict[str, tuple[str, ...]]] = {
         "friendly": ("skipped", "there you go"),
         "brief": ("skipped",),
     },
+    "timer_off": {
+        "jarvis": ("timer cancelled", "the timer is off"),
+        "friendly": ("timer's off", "no more timer"),
+        "brief": ("timer cancelled",),
+    },
     "timer": {
         "jarvis": ("timer set", "I'll keep an eye on the time"),
         "friendly": ("timer's set", "I'll let you know"),
@@ -247,6 +252,8 @@ def _clause(step: ActionStep, plan: IntentPlan) -> Clause | None:
         return Clause("seek")
     if op == "timer_start":
         return Clause("timer")
+    if op == "timer_cancel":
+        return Clause("timer_off")
     if op == "sleep_display":
         return Clause("screen_off")
     if op == "show_qr":

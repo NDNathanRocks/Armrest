@@ -20,7 +20,7 @@ function host(url: string): string {
 export function BookmarkList({ items, disabled, onCommand }: Props) {
   return (
     <section aria-labelledby="saved-h" className="space-y-2">
-      <div className="flex items-center justify-between px-1">
+      <div className="flex items-center justify-between">
         <h2 id="saved-h" className="heading">
           Saved pages
         </h2>
@@ -28,7 +28,7 @@ export function BookmarkList({ items, disabled, onCommand }: Props) {
           type="button"
           disabled={disabled}
           onClick={() => onCommand("save this page")}
-          className="press flex min-h-11 items-center gap-1.5 rounded-key px-3 text-sm font-semibold text-accent disabled:opacity-40"
+          className="press -mr-3 flex min-h-11 items-center gap-1.5 rounded-key px-3 text-sm font-semibold text-accent disabled:opacity-40"
         >
           <Icon name="heart" size={16} />
           Save the TV&apos;s page

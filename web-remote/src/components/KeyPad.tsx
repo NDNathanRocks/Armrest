@@ -177,9 +177,11 @@ export function KeyPad({ onKey, disabled, mine }: Props) {
   ];
 
   return (
-    <section aria-label="Keyboard" className="grid gap-4 md:grid-cols-2 md:items-start">
+    <section aria-label="Keyboard" className="@container">
+      {/* side by side only where this column has the room (not next to the touchpad on a phone) */}
+      <div className="grid grid-cols-1 gap-4 @xl:grid-cols-2 @xl:items-start">
       <div className="card-surface rise relative rounded-card px-4 pb-4 pt-5">
-        <div className="relative mx-auto aspect-square w-[min(15.5rem,64vw)]">
+        <div className="relative mx-auto aspect-square w-[min(15.5rem,76%)]">
           {/* the ring: four arrow wedges round a big Enter */}
           <div className="absolute inset-0 rounded-full bg-key shadow-key" aria-hidden />
           <div role="group" aria-label="Arrow keys" className="absolute inset-0 overflow-hidden rounded-full">
@@ -308,6 +310,7 @@ export function KeyPad({ onKey, disabled, mine }: Props) {
             </div>
           )}
         </div>
+      </div>
       </div>
       </div>
     </section>

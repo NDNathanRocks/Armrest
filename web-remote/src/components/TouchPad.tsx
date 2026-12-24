@@ -110,7 +110,7 @@ export function TouchPad({ onPointer, disabled, variant = "full", keepFocus, onT
     tap(8);
     onPointer({ action });
   };
-  const button = "press keycap min-h-11 flex-1 gap-1.5 rounded-key text-sm font-medium";
+  const button = "press keycap min-h-11 min-w-0 flex-1 gap-1.5 rounded-key px-1 text-sm font-medium leading-tight @max-xs:text-xs @max-xs:[&_svg]:hidden";
   const strip = variant === "strip";
   const fill = variant === "fill";
   const padSize = strip ? "" : fill ? "min-h-40 flex-1" : "h-[min(16rem,36vh)] min-h-48 md:h-auto md:max-h-[min(40rem,64vh)] md:min-h-80 md:flex-1";
@@ -124,10 +124,10 @@ export function TouchPad({ onPointer, disabled, variant = "full", keepFocus, onT
   };
 
   return (
-    <section aria-label="Touchpad" className={fill ? "flex h-full min-h-0 flex-col gap-2.5" : strip ? "" : "space-y-2.5 md:flex md:h-full md:flex-col md:gap-2.5 md:space-y-0"}>
+    <section aria-label="Touchpad" className={fill ? "@container flex h-full min-h-0 flex-col gap-2.5" : strip ? "" : "space-y-2.5 md:flex md:h-full md:flex-col md:gap-2.5 md:space-y-0"}>
       {!strip && (
-      <div className="flex flex-wrap items-center justify-end gap-2 px-1">
-        <h2 className="mr-auto heading">Touchpad</h2>
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        <h2 className="mr-auto heading @max-sm:sr-only">Touchpad</h2>
         {onType && (
           <button
             type="button"

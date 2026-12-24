@@ -39,6 +39,8 @@ export interface Env {
     remove(id: string): Promise<void>;
   };
   timer(minutes: number, label: string, action: "pause" | "notify"): Promise<void>;
+  /** Stop one timer, or all of them without an id. False when there was none. */
+  cancelTimer(id?: string): Promise<boolean>;
   /** "reset" also cuts off guest phones; "clear" every phone but ``asker``. */
   qr(action: QrAction, asker?: string): Promise<void>;
   /** Re-read the page soon (now playing, volume) after a command. */
@@ -162,6 +164,11 @@ export class Executor {
         return (await this.env.nav("close_tab")) ? done("Closed the tab") : fail("There's no tab to close.");
       case "bookmark":
         return this.bookmark(a);
+      case "timer_cancel": {
+        const id = String(a["timer_id"] ?? "");
+        if (await this.env.cancelTimer(id || undefined)) return done("Timer cancelled");
+        return fail(id ? "That timer is already over." : "There is no timer to cancel.");
+      }
       case "timer_start": {
         const minutes = Number(a["minutes"]);
         await this.env.timer(minutes, String(a["label"]), a["action"] === "pause" ? "pause" : "notify");

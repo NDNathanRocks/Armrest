@@ -37,6 +37,7 @@
               "phone_roles",
               "bookmarks",
               "timers",
+              "timer_cancel",
               "adblock",
               "panic"
             ],
@@ -781,6 +782,7 @@
             "tab_close",
             "buttons_share",
             "button_unshare",
+            "timer_cancel",
             "set_role"
           ],
           "title": "Action",

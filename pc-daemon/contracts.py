@@ -65,6 +65,8 @@ QuickAction = Literal[
     # button_unshare args: button_id. Applied at once, never queued.
     "buttons_share",
     "button_unshare",
+    # PC 1.0.0+ (capability "timer_cancel"), args: timer_id (RoomState.timers).
+    "timer_cancel",
     # PC 1.0.0+ (capability "phone_roles"), owners only: make another phone an owner or a guest.
     # args: device_id (RoomState.devices), role. Applied at once, never queued.
     "set_role",
@@ -254,6 +256,7 @@ Capability = Literal[
     "phone_roles",  # the set_role button: an owner's phone makes another an owner or a guest
     "bookmarks",
     "timers",
+    "timer_cancel",  # the timer_cancel button: stop a timer before it ends
     "adblock",
     "panic",
 ]
@@ -376,6 +379,15 @@ class CmdButtonPayload(_Model):
                 or not 0 < len(device_id) <= 64
             ):
                 raise ValueError("set_role needs only device_id and role (owner or guest)")
+            return self
+        if self.action == "timer_cancel":
+            timer_id = self.args.get("timer_id")
+            if (
+                set(self.args) != {"timer_id"}
+                or not isinstance(timer_id, str)
+                or not 0 < len(timer_id) <= 64
+            ):
+                raise ValueError("timer_cancel needs only timer_id")
             return self
         if self.action in ("tab_activate", "tab_close"):
             tab_id = self.args.get("tab_id")

@@ -418,6 +418,12 @@ export class RoomConnection {
     else this.onVisible();
   }
 
+  /** "Try now": at once, not when the next wait is over. */
+  retry(): void {
+    if (this.mode.kind === "none" || this.socket?.readyState === WS_OPEN) return;
+    this.forceReconnect();
+  }
+
   requestSync(): void {
     this.send("state.sync", {});
   }
@@ -485,7 +491,7 @@ export class RoomConnection {
     const commandId = uuid();
     const id = this.send("cmd.text", { command_id: commandId, idempotency_key: uuid(), text: trimmed });
     if (!id) return this.notConnected();
-    this.opts.dispatch({ type: "sent", messageId: id, commandId, label: "Sending...", at: this.now() });
+    this.opts.dispatch({ type: "sent", messageId: id, commandId, label: "Sending...", at: this.now(), text: trimmed });
     return true;
   }
 

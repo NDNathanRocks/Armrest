@@ -80,15 +80,15 @@ export function TabList({ tabs, disabled, onShow, onClose, onNewTab }: Props) {
 
   return (
     <section aria-labelledby="tv-tabs-h" className="rise space-y-2">
-      <div className="flex items-center justify-between px-1">
+      <div className="flex items-center justify-between">
         <h2 id="tv-tabs-h" className="heading">
-          On the TV{visible.length > 0 && <span className="ml-1.5 tabular-nums ">· {visible.length}</span>}
+          On the TV{visible.length > 0 && <span className="tabular-nums"> · {visible.length}</span>}
         </h2>
         <button
           type="button"
           disabled={disabled}
           onClick={onNewTab}
-          className="press flex min-h-11 items-center gap-1.5 rounded-key px-3 text-sm font-semibold text-accent disabled:opacity-40"
+          className="press -mr-3 flex min-h-11 items-center gap-1.5 rounded-key px-3 text-sm font-semibold text-accent disabled:opacity-40"
         >
           <Icon name="plus" size={16} />
           New tab

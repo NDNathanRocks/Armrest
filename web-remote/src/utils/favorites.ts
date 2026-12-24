@@ -110,14 +110,14 @@ const OLD_SLOTS = 8;
 export const DEFAULT_FAVORITES: readonly (string | null)[] = [
   "fullscreen",
   "subtitles",
-  "mute",
+  "close_tab",
   "skip_ad",
   "back",
   "new_tab",
   "panic",
   "sleep_display",
-  "seek_back_10",
-  "seek_fwd_10",
+  "reload",
+  "next_tab",
 ];
 
 const byId = new Map(LIBRARY.map((f) => [f.id, f]));
@@ -295,13 +295,13 @@ export function fromShared(b: SharedButton): CustomButton | null {
 export type Grid = "remote" | "keys";
 const STORAGE_KEYS: Record<Grid, string> = { remote: "cj.favorites.v1", keys: "cj.favorites.keys.v1" };
 export const DEFAULT_KEY_FAVORITES: readonly (string | null)[] = [
-  "key_esc",
-  "key_space",
-  "key_enter",
   "key_f11",
+  "subtitles",
   "back",
   "forward",
   "reload",
+  "new_tab",
+  "duplicate_tab",
   "close_tab",
   "prev_tab",
   "next_tab",

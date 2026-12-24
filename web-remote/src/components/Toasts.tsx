@@ -3,13 +3,10 @@ import { APP_NAME, GET_URL } from "../brand";
 import { Icon } from "./Icon";
 import type { Toast } from "../state/roomReducer";
 
-const KIND = {
-  ok: "bg-key-2 text-fg",
-  error: "bg-bad-fill text-on-bad",
-  info: "bg-key-2 text-fg",
-} as const;
-
+/** A problem, or something to read. */
 export const TOAST_MS = 4000;
+/** "Paused": a glance is enough. */
+export const GLANCE_MS = 2200;
 /** A toast that asks a question stays long enough to read and answer. */
 export const SUGGEST_TOAST_MS = 15000;
 
@@ -20,7 +17,8 @@ interface ItemProps {
 }
 
 function ToastItem({ toast, onDismiss, onSuggest }: ItemProps) {
-  const ms = toast.suggest || toast.getApp ? SUGGEST_TOAST_MS : TOAST_MS;
+  const glance = toast.kind === "ok" && toast.text.length < 40;
+  const ms = toast.suggest || toast.getApp ? SUGGEST_TOAST_MS : glance ? GLANCE_MS : TOAST_MS;
   useEffect(() => {
     const id = setTimeout(() => onDismiss(toast.id), ms);
     return () => clearTimeout(id);
@@ -78,8 +76,12 @@ function ToastItem({ toast, onDismiss, onSuggest }: ItemProps) {
       </li>
     );
   }
+  if (toast.kind !== "error") {
+    // it only confirms: small, and taps go through it to the touchpad underneath
+    return <li className="toast mx-auto max-w-full break-words rounded-bed bg-key-2 px-5 py-3 text-center text-sm font-semibold text-fg shadow-float">{toast.text}</li>;
+  }
   return (
-    <li className={`toast pointer-events-auto flex items-center gap-1 rounded-key pl-4 text-base font-medium shadow-float ${KIND[toast.kind]}`} onClick={() => onDismiss(toast.id)}>
+    <li className={`toast pointer-events-auto flex items-center gap-1 rounded-key bg-bad-fill pl-4 text-base font-medium text-on-bad shadow-float`} onClick={() => onDismiss(toast.id)}>
       <span className="min-w-0 flex-1 break-words py-3">{toast.text}</span>
       <button type="button" aria-label="Dismiss" className="press flex size-11 flex-none items-center justify-center rounded-key">
         <Icon name="close" size={16} />
@@ -92,15 +94,18 @@ export function Toasts({
   toasts,
   onDismiss,
   onSuggest,
+  raised = false,
 }: {
   toasts: Toast[];
+  /** Something else sits on the bottom edge: stay above it. */
+  raised?: boolean;
   onDismiss: (id: string) => void;
   onSuggest?: (text: string) => void;
 }) {
   return (
     <div role="status" aria-live="polite">
     <ul
-      className="pointer-events-none fixed inset-x-0 bottom-0 z-[60] mx-auto mb-[calc(env(safe-area-inset-bottom)+1rem)] flex max-w-md flex-col gap-2 px-4"
+      className={`pointer-events-none fixed inset-x-0 bottom-0 z-[60] mx-auto ${raised ? "mb-[calc(env(safe-area-inset-bottom)+5.5rem)]" : "mb-[calc(env(safe-area-inset-bottom)+1rem)]"} flex max-w-md flex-col gap-2 px-4`}
     >
       {toasts.map((t) => (
         <ToastItem key={t.id} toast={t} onDismiss={onDismiss} onSuggest={onSuggest} />

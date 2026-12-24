@@ -45,6 +45,16 @@ from look import FAMILIES, asset
 log = logging.getLogger(__name__)
 
 TONE_COLORS = {"good": GOOD, "warn": WARN, "bad": BAD}
+
+
+def _mix(over: str, under: str, share: float) -> str:
+    a, b = (bytes.fromhex(c.lstrip("#")) for c in (over, under))
+    return "#" + "".join(
+        f"{round(x * share + y * (1 - share)):02x}" for x, y in zip(a, b, strict=True)
+    )
+
+
+LAMPLIGHT = _mix(ACCENT, CANVAS, 0.26)  # the lamp over the setup pages, as on the phone
 # In a style sheet a file is named by an address: forward slashes, whatever the system
 _TICK = asset("tick.png").as_posix()
 _TICK_OFF = asset("tick-off.png").as_posix()
@@ -58,11 +68,11 @@ QLabel, QCheckBox, QRadioButton, QSlider, QWidget#plain, QWidget#row {{
 QWidget#side {{ background: {WELL}; }}
 QWidget#side QLabel {{ background: transparent; }}
 QListWidget#nav {{ background: transparent; border: none; padding: 4px 10px; outline: 0; }}
-QListWidget#nav::item {{ padding: 10px 12px; border-radius: {RADIUS_KEY}px; margin: 1px 0;
+QListWidget#nav::item {{ padding: 6px 12px; border-radius: {RADIUS_KEY}px; margin: 1px 0;
     color: {MUTED}; border: 2px solid transparent; }}
 QListWidget#nav::item:hover {{ background: {SURFACE}; color: {FG}; }}
 QListWidget#nav::item:selected {{ background: {KEY}; color: {FG}; }}
-QListWidget#nav::item:selected:focus {{ border: 2px solid {ACCENT}; }}
+QListWidget#nav[keys="true"]::item:selected:focus {{ border: 2px solid {ACCENT}; }}
 QLabel#brand {{ font-size: 14pt; font-weight: 700; }}
 QLabel#title {{ font-size: 21pt; font-weight: 700; }}
 QLabel#muted, QLabel[muted="true"] {{ color: {MUTED}; }}
@@ -134,7 +144,10 @@ QScrollBar::add-page, QScrollBar::sub-page {{ background: transparent; }}
 QScrollArea {{ border: none; }}
 QToolTip {{ background: {KEY}; color: {FG}; border: 1px solid {LINE}; padding: 6px; }}
 QFrame#item {{ background: {SURFACE}; border: none; border-radius: {RADIUS_KEY}px; }}
-QWizard, QWizardPage {{ background: {CANVAS}; }}
+QWizard {{ background: {CANVAS}; }}
+QWizardPage {{ background: qradialgradient(cx: 0.5, cy: -0.1, radius: 0.75, fx: 0.5, fy: -0.1,
+    stop: 0 {LAMPLIGHT}, stop: 1 {CANVAS}); }}
+QWizardPage QLabel, QWizardPage QRadioButton, QWizardPage QCheckBox {{ background: transparent; }}
 QLabel#step {{ color: {ACCENT}; font-weight: 600; }}
 """
 

@@ -16,6 +16,7 @@ from __future__ import annotations
 import os
 import sys
 import tempfile
+import time
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -23,6 +24,15 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[1]
 for extra in ("tests", "tests/daemon", "pc-daemon", "infra/lambdas"):
     sys.path.insert(0, str(ROOT / extra))
+
+IPHONE = (
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 "
+    "(KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1"
+)
+ANDROID = (
+    "Mozilla/5.0 (Linux; Android 16; Pixel 10) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36"
+)
 
 SIZES = {"390": (390, 844), "768": (768, 1024), "1440": (1440, 900)}
 
@@ -52,8 +62,13 @@ def phone(out: Path) -> None:
             except Error as exc:
                 print(f"  skipped {what}: {str(exc).splitlines()[0]}")
 
-        def new(size: tuple[int, int], **kw: Any) -> Page:
+        owner: dict[str, Any] = {}  # the first phone's saved pairing: later pages are that phone
+
+        def new(size: tuple[int, int], *, fresh: bool = False, **kw: Any) -> Page:
             touch = size[0] < 1000
+            if owner and not fresh:
+                kw["storage_state"] = owner["state"]
+            kw.setdefault("user_agent", IPHONE if fresh else ANDROID)
             ctx = browser.new_context(
                 viewport={"width": size[0], "height": size[1]},
                 device_scale_factor=2 if touch else 1,
@@ -65,12 +80,26 @@ def phone(out: Path) -> None:
             page.set_default_timeout(8000)
             return page
 
+        def home(page: Page) -> None:
+            """The owner's phone: paired the first time, then only opened again."""
+            if owner:
+                page.goto(daemon.url)
+                page.wait_for_function(
+                    '() => document.querySelector(`[aria-label="Play / Pause"]`)'
+                    "?.disabled === false"
+                )
+            else:
+                pair(page, daemon)
+                owner["state"] = page.context.storage_state()
+
         try:
             for label, size in SIZES.items():
-                page = new(size)
+                page = new(size, fresh=True)
                 page.goto(daemon.url)
                 shot(page, f"{label}-landing")
-                pair(page, daemon)
+                page.context.close()
+                page = new(size)
+                home(page)
                 shot(page, f"{label}-remote-idle")
                 page.get_by_label("Type a command").fill("play lofi hip hop radio on youtube")
                 page.get_by_role("button", name="Send").click()
@@ -91,9 +120,45 @@ def phone(out: Path) -> None:
                 shot(page, f"{label}-log")
                 page.context.close()
 
+            # small phones, a wrong code, a timer, a friend, a lost page
+            for label, size in (("320", (320, 568)), ("430", (430, 932))):
+                page = new(size, fresh=True)
+                page.goto(daemon.url)
+                page.get_by_role("button", name="Type the code instead").click()
+                shot(page, f"{label}-code")
+                page.get_by_label("Pairing code").fill("K7QM4XPB")
+                page.get_by_role("button", name="Pair", exact=True).click()
+                page.wait_for_timeout(1500)
+                shot(page, f"{label}-code-refused")
+                page.context.close()
+
+            page = new(SIZES["390"])
+            home(page)
+            field = page.get_by_label("Type a command")
+            for words in ("play lofi on youtube", "sleep timer 45 minutes", "timer 10 minutes"):
+                field.fill(words)
+                page.get_by_role("button", name="Send").click()
+                page.wait_for_timeout(1500)
+            friend = new(SIZES["390"], fresh=True)
+            pair(friend, daemon)
+            page.wait_for_timeout(300)
+            page.screenshot(path=str(out / "phone-390-friend-joined.png"))
+            shot(friend, "390-guest-guide")
+            attempt("guide", lambda: friend.get_by_label("Hide these steps").click())
+            shot(friend, "390-guest")
+            page.evaluate("() => window.scrollTo(0, document.body.scrollHeight)")
+            shot(page, "390-remote-bottom")
+            attempt("friend", lambda: page.get_by_role("button", name="Guest").first.click())
+            shot(page, "390-friend-choice")
+            field.fill("florble the wibble")
+            page.get_by_role("button", name="Send").click()
+            shot(page, "390-not-understood")
+            friend.context.close()
+            page.context.close()
+
             # the light and tinted themes, the invite sheet, on its side, and offline
             page = new(SIZES["390"], color_scheme="light")
-            pair(page, daemon)
+            home(page)
             for theme in ("light", "pink", "blue", "teal"):
                 page.evaluate(f"() => localStorage.setItem('cj.theme', '{theme}')")
                 page.reload()
@@ -106,13 +171,16 @@ def phone(out: Path) -> None:
             shot(page, "390-invite")
             page.context.close()
 
-            page = new((844, 390))
-            pair(page, daemon)
-            shot(page, "landscape-remote")
-            page.context.close()
+            for label, size in (("landscape", (844, 390)), ("landscape-small", (568, 320))):
+                page = new(size)
+                home(page)
+                shot(page, f"{label}-remote")
+                page.get_by_role("tab", name="Keys").click()
+                shot(page, f"{label}-keys")
+                page.context.close()
 
             page = new(SIZES["390"])
-            pair(page, daemon)
+            home(page)
             daemon.stop()
             page.wait_for_timeout(3000)
             shot(page, "390-offline")
@@ -133,13 +201,16 @@ def _qt() -> Any:
 
 def pc(out: Path) -> None:
     app = _qt()
-    from PySide6.QtCore import Qt
+    from PySide6.QtCore import QEventLoop, Qt
     from PySide6.QtWidgets import QWidget
     from test_control_center import FakeBackend
 
+    from contracts import DevicePresence
     from control.health import Health, rows
     from control.window import PAGES, ControlWindow
     from control.wizard import WelcomeWizard
+    from licensing import Licence
+    from version import __version__
 
     def grab(widget: QWidget, name: str) -> None:
         for _ in range(5):
@@ -149,9 +220,13 @@ def pc(out: Path) -> None:
     with tempfile.TemporaryDirectory() as tmp:
         backend = FakeBackend(Path(tmp))
         backend.autostart_on = True
+        # the same facts on every page, and the same as the phone shows
+        backend.version = __version__
+        backend.lic = Licence("active", "preview")
+        backend.phones[1] = backend.phones[1].model_copy(update={"role": "guest"})
         for cid, who, text, ok, answer, reason in (
             ("c3", "This PC", "open the third one", False, "", "item_not_found"),
-            ("c2", "Sam's Pixel", "volume 35", True, "Volume 35", None),
+            ("c2", "Sam's Pixel", "volume 35", True, "Volume 35%", None),
             ("c1", "Jane's iPhone", "play lofi on youtube", True, "Playing lofi radio", None),
         ):
             backend.log.started(cid, who, "text", None, text)
@@ -195,6 +270,14 @@ def pc(out: Path) -> None:
         for i in range(len(wizard.pageIds())):
             grab(wizard, f"wizard-{i + 1}")
             wizard.next()
+        backend.phones.append(
+            DevicePresence(device_id="new", name="Ana's phone", online=True, last_seen=1.0)
+        )
+        wizard.check_paired()
+        for _ in range(40):
+            app.processEvents(QEventLoop.ProcessEventsFlag.AllEvents, 20)
+            time.sleep(0.02)
+        grab(wizard, "wizard-paired")
         wizard.hide()
 
 
@@ -276,6 +359,9 @@ def extension(out: Path) -> None:
                     file = {"tv": "tv", "popup": "popup"}.get(name, "setup")
                     page.goto(f"chrome-extension://{ext}/{file}.html")
                     page.wait_for_timeout(2000)
+                    if name == "popup":  # the browser makes the pop-up as tall as its content
+                        tall = page.evaluate("() => document.querySelector('main').offsetHeight")
+                        page.set_viewport_size({"width": size[0], "height": tall})
                     page.screenshot(path=str(out / f"ext-{file}-{name}.png"), full_page=True)
             finally:
                 ctx.close()

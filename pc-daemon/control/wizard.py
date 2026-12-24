@@ -6,7 +6,8 @@ import logging
 import sys
 from collections.abc import Callable
 
-from PySide6.QtCore import QTimer
+from PySide6.QtCore import QEasingCurve, QPointF, QRectF, Qt, QTimer, QVariantAnimation
+from PySide6.QtGui import QColor, QPainter, QPixmap, QRadialGradient
 from PySide6.QtWidgets import (
     QButtonGroup,
     QCheckBox,
@@ -23,8 +24,9 @@ from PySide6.QtWidgets import (
 
 from brand import APP_NAME, GEMINI_KEY_URL, TAGLINE
 from control import settings_file
+from control.icons import icon_pixmap
 from control.qt_common import STYLE, ControlBackend, app_icon, qr_pixmap, show_screen, spawn
-from design import BAD, GOOD
+from design import ACCENT, BAD, GOOD, INK
 from look import load_fonts
 
 log = logging.getLogger(__name__)
@@ -50,6 +52,7 @@ def _browser() -> str:
 def _page(title: str, subtitle: str) -> tuple[QWizardPage, QVBoxLayout]:
     """A page with a large title, a line under it, and the layout to fill."""
     page = QWizardPage()
+    page.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)  # or the lamplight is not painted
     page.setAccessibleName(title)
     layout = QVBoxLayout(page)
     layout.setContentsMargins(36, 28, 36, 12)
@@ -87,6 +90,7 @@ class WelcomeWizard(QWizard):
         self.setOption(QWizard.WizardOption.NoCancelButtonOnLastPage)  # Finish is right there
         self.resize(720, 560)
         self._paired_at_start = len(backend.devices())
+        self._celebrated = False
         mac = [self._mac_access()] if sys.platform == "darwin" else []
         for page in (
             self._welcome(),
@@ -102,6 +106,9 @@ class WelcomeWizard(QWizard):
             step = self.page(page_id).findChild(QLabel, "step")
             if step is not None:
                 step.setText(f"Step {number} of {len(ids)}")
+        frame = self.page(ids[0]).parentWidget()
+        if frame is not None and (inside := frame.layout()) is not None:
+            inside.setContentsMargins(0, 0, 0, 0)  # the lamplight reaches the window's edge
         self.finished.connect(lambda _code: self.finish_setup())
 
     # ------------------------------------------------------------------ pages
@@ -212,13 +219,15 @@ class WelcomeWizard(QWizard):
 
     def _brain(self) -> QWizardPage:
         page, layout = _page(
-            "Understanding what you say", "Buttons always work. Free-form commands need an AI."
+            "Talk to it in your own words",
+            "Buttons and short commands (\u201cpause\u201d, \u201cplay lofi\u201d) work right "
+            "away. To understand anything you say, it needs an AI.",
         )
         self.brain_group = QButtonGroup(page)
         self.brain_note = _text("", muted=True)
-        self.use_gemini = QRadioButton("Use a free Gemini key (fast, works on any PC)")
-        self.use_local = QRadioButton("Run the AI on this PC (private; a 2-8 GB download)")
-        self.use_none = QRadioButton("Skip for now")
+        self.use_gemini = QRadioButton("Google's AI (free and fast, for any PC)")
+        self.use_local = QRadioButton("An AI on this PC (private, a 2-8 GB download)")
+        self.use_none = QRadioButton("Not now (add it any time in Settings)")
         for i, radio in enumerate((self.use_gemini, self.use_local, self.use_none)):
             self.brain_group.addButton(radio, i)
             layout.addWidget(radio)
@@ -227,7 +236,9 @@ class WelcomeWizard(QWizard):
                 row.setContentsMargins(28, 0, 0, 6)
                 self.gemini_key = QLineEdit()
                 self.gemini_key.setEchoMode(QLineEdit.EchoMode.Password)
-                self.gemini_key.setPlaceholderText("Paste your key (starts with AIza)")
+                self.gemini_key.setPlaceholderText(
+                    "Paste the key from Google here (starts with AIza)"
+                )
                 get = QPushButton("Get a free key")
                 get.clicked.connect(lambda: self.backend.open_url(GEMINI_KEY_URL))
                 row.addWidget(self.gemini_key, 1)
@@ -267,7 +278,7 @@ class WelcomeWizard(QWizard):
             problem = (
                 settings_file.validate("ARMREST_GEMINI_API_KEY", key)
                 if key
-                else "Paste your key here, or choose Skip for now."
+                else "Paste your key here, or choose Not now."
             )
             if problem:
                 self.key_problem.setText(problem)
@@ -310,8 +321,8 @@ class WelcomeWizard(QWizard):
         side = QVBoxLayout()
         side.addWidget(
             _text(
-                "Friends can scan it too and get their own remote. Then try saying "
-                '"play lofi on YouTube" or press play.'
+                "The first phone is yours. Friends can scan it too: they join as guests, with "
+                "playback, volume and voice."
             )
         )
         self.pair_note = _text("Waiting for a phone...", muted=True)
@@ -327,10 +338,54 @@ class WelcomeWizard(QWizard):
     def check_paired(self) -> bool:
         devices = self.backend.devices()
         if len(devices) > self._paired_at_start:
-            self.pair_note.setText(f"Paired with {devices[-1].name or 'your phone'}. All set!")
-            self.pair_note.setStyleSheet(f"color: {GOOD}; font-size: 14pt; font-weight: 600;")
+            if not self._celebrated:
+                self._celebrated = True
+                name = devices[-1].name or "your phone"
+                self.pair_note.setText(
+                    f"Paired with {name}. All set!\n\nTry it: say \u201cplay lofi on YouTube\u201d."
+                )
+                self.pair_note.setStyleSheet(f"color: {GOOD}; font-size: 14pt; font-weight: 600;")
+                self._celebrate()
             return True
         return False
+
+    def _celebrate(self) -> None:
+        """The moment it works: the code makes way for a lit tick that settles in."""
+        side = self.qr.width()
+
+        def draw(grown: object) -> None:
+            d = side * 0.62 * float(str(grown))
+            pix = QPixmap(side * 2, side * 2)
+            pix.setDevicePixelRatio(2)
+            pix.fill(Qt.GlobalColor.transparent)
+            p = QPainter(pix)
+            p.setRenderHint(QPainter.RenderHint.Antialiasing)
+            p.setPen(Qt.PenStyle.NoPen)
+            glow = QRadialGradient(QPointF(side / 2, side / 2), side / 2)
+            lamp = QColor(ACCENT)
+            for at, alpha in ((0.0, 90), (1.0, 0)):
+                lamp.setAlpha(alpha)
+                glow.setColorAt(at, lamp)
+            p.setBrush(glow)
+            p.drawEllipse(QRectF(0, 0, side, side))
+            p.setBrush(QColor(ACCENT))
+            p.drawEllipse(QRectF((side - d) / 2, (side - d) / 2, d, d))
+            tick = d * 0.62
+            p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+            at_ = QRectF((side - tick) / 2, (side - tick) / 2, tick, tick)
+            source = icon_pixmap("check", INK, 96)
+            p.drawPixmap(at_, source, QRectF(source.rect()))
+            p.end()
+            self.qr.setPixmap(pix)
+
+        self.qr.setAccessibleName("Paired")
+        self._pop = QVariantAnimation(self)
+        self._pop.setStartValue(0.7)
+        self._pop.setEndValue(1.0)
+        self._pop.setDuration(420)
+        self._pop.setEasingCurve(QEasingCurve.Type.OutBack)
+        self._pop.valueChanged.connect(draw)
+        self._pop.start()
 
     # ------------------------------------------------------------------ finish
 

@@ -13,6 +13,8 @@ interface Props {
   voice: Speech;
   micMode: MicMode;
   onSend: (text: string) => boolean;
+  /** Words the TV could not do anything with: back in the field, to change them. */
+  failed?: { id: string; text: string } | null;
 }
 
 /**
@@ -20,8 +22,13 @@ interface Props {
  * (until 0.8.0 it was a dock pinned over the bottom of the screen, which got in the way), stays
  * one row tall until you talk, and only then grows into a short "listening" panel.
  */
-export function CommandBar({ disabled, voice, micMode, onSend }: Props) {
+export function CommandBar({ disabled, voice, micMode, onSend, failed = null }: Props) {
   const [text, setText] = useState("");
+  const [seen, setSeen] = useState(failed?.id);
+  if (failed && failed.id !== seen) {
+    setSeen(failed.id);
+    if (!text) setText(failed.text);
+  }
   const input = useRef<HTMLInputElement | null>(null);
   const hold = micMode === "hold" && voice.engine !== "keyboard";
   const micLabel = voice.engine === "keyboard" ? "Dictate with the keyboard" : hold ? "Hold to talk" : "Tap to talk";
@@ -121,7 +128,7 @@ export function CommandBar({ disabled, voice, micMode, onSend }: Props) {
           aria-label="Type a command"
           enterKeyHint="send"
           autoCapitalize="none"
-          className="h-12 min-w-0 flex-1 rounded-key bg-transparent px-4 text-base text-fg placeholder:text-muted focus:outline-none"
+          className="h-12 min-w-0 flex-1 rounded-key bg-transparent px-4 text-base text-fg placeholder:text-muted outline-none focus-visible:outline-none"
         />
         )}
         {hasText && !talking ? (

@@ -54,7 +54,7 @@ from contracts import Bookmark, BrowserState, TimerInfo, VoiceState, new_id
 from control.health import Health
 from event_bus import EventBus
 from executors.base import ActionResult, Browser, OSController, Screen
-from executors.fakes import FakeBrowser, FakeOS, FakeScreen
+from executors.fakes import FakeOS, FakeScreen, PracticeBrowser
 from executors.subtitles import SubtitleController
 from executors.video_fullscreener import VideoFullscreener
 from executors.vision_grounding import VisionGrounder
@@ -232,7 +232,7 @@ def build_runtime(settings: Settings, *, dry_run: bool) -> Runtime:
     os_ctl: OSController
     screen: Screen
     if dry_run:
-        fake_browser = FakeBrowser()
+        fake_browser = PracticeBrowser()
         browser, os_ctl, screen = fake_browser, FakeOS(fake_browser), FakeScreen()
         router: TextLLM = DryRunRouter()
         vlm: VisionLLM = DryRunRouter()
@@ -315,7 +315,9 @@ def build_runtime(settings: Settings, *, dry_run: bool) -> Runtime:
         media_apps=deps.media_apps,
     )
     service_ref.append(service)
-    if not dry_run:
+    if dry_run:
+        service.roles.start_over()  # nothing saved, but the same rule: the first phone owns it
+    else:
         service.roles = RoleStore(settings.room_file.parent / "roles.json")
         if room_store is not None and room_store.created:
             service.roles.start_over()  # nothing was paired to this room before

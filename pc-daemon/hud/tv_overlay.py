@@ -6,11 +6,12 @@ taking focus or mouse input. All content decisions live in HudViewModel; this fi
 
 from __future__ import annotations
 
-from PySide6.QtCore import QRect, QRectF, Qt, QTimer
+from urllib.parse import urlsplit
+
+from PySide6.QtCore import QPointF, QRect, QRectF, Qt, QTimer
 from PySide6.QtGui import (
     QColor,
     QFont,
-    QFontDatabase,
     QFontMetrics,
     QGuiApplication,
     QPainter,
@@ -35,8 +36,12 @@ TOAST_COLORS = {
     "error": QColor(design.BAD),
     "info": QColor(design.ACCENT),
 }
-# Windows' icon font (check, cross, info); plain symbols where it is missing
-TOAST_GLYPHS = {"ok": ("\ue73e", "\u2713"), "error": ("\ue711", "\u2715"), "info": ("", "i")}
+# The marks in a toast's badge, drawn as strokes (in parts of the badge), thick enough for the sofa
+TOAST_MARKS: dict[str, tuple[tuple[tuple[float, float], ...], ...]] = {
+    "ok": (((0.27, 0.53), (0.43, 0.68), (0.74, 0.35)),),
+    "error": (((0.32, 0.32), (0.68, 0.68)), ((0.68, 0.32), (0.32, 0.68))),
+    "info": (((0.5, 0.46), (0.5, 0.72)), ((0.5, 0.29), (0.5, 0.291))),
+}
 # Everything stands on this: nearly solid, so it reads over a snow scene as well as a dark one
 CARD_BG = QColor(design.SURFACE)
 CARD_BG.setAlpha(242)
@@ -53,11 +58,12 @@ INK = QColor(design.CANVAS)
 
 # QR card geometry in px at 1080p (scaled by screen height). Big on purpose: it must scan from the
 # sofa, and it disappears as soon as someone is paired.
-QR_CARD = 420
+QR_CARD = 460
 QR_MARGIN = design.TV_MARGIN
 QR_PAD = 24
-QR_CAPTION = 60
-QR_CODE_LINE = 48  # "or type the code K7QM-4XPA" under the caption
+QR_HEAD = 56  # the app's name
+QR_CAPTION = 62  # "Scan to pair"
+QR_CODE_LINES = 100  # "or open ... and type", and the code
 
 
 class TvOverlay(QWidget):
@@ -88,10 +94,6 @@ class TvOverlay(QWidget):
         self._anim.setInterval(16)
         self._anim.timeout.connect(self._animate)
         load_fonts()
-        families = set(QFontDatabase.families())
-        self._icons = next(
-            (f for f in ("Segoe Fluent Icons", "Segoe MDL2 Assets") if f in families), None
-        )
 
     def _place_on_screen(self, index: int) -> None:
         screens = QGuiApplication.screens()
@@ -131,7 +133,7 @@ class TvOverlay(QWidget):
     def _qr_card_rect(self) -> QRectF:
         s = self._scale()
         card = self._frame.qr
-        lines = QR_CAPTION + (QR_CODE_LINE if card is not None and card.code else 0)
+        lines = QR_HEAD + QR_CAPTION + (QR_CODE_LINES if card is not None and card.code else 0)
         outer, margin, caption = QR_CARD * s, QR_MARGIN * s, lines * s
         return QRectF(
             self.width() - margin - outer,
@@ -153,7 +155,7 @@ class TvOverlay(QWidget):
         size = module * n
         rect = self._qr_card_rect()
         x = int(rect.x()) + pad + (area - size) // 2
-        y = int(rect.y()) + pad + (area - size) // 2
+        y = int(rect.y() + QR_HEAD * s) + pad + (area - size) // 2
         return QRect(x, y, size, size), module
 
     def _matrix(self, url: str) -> list[list[bool]]:
@@ -245,9 +247,9 @@ class TvOverlay(QWidget):
             p.translate(0, dy)
             radius = design.RADIUS_CARD * s
             p.setPen(Qt.PenStyle.NoPen)
-            for i in range(6, 0, -1):  # a soft shadow under the card, for any picture behind
-                spread = i * 3 * s
-                p.setBrush(QColor(0, 0, 0, 10))
+            for i in range(24, 0, -1):  # a soft shadow under the card, for any picture behind
+                spread = i * s  # a pixel at a time: no steps to see on a bright picture
+                p.setBrush(QColor(0, 0, 0, 4))
                 p.drawRoundedRect(
                     card.adjusted(-spread, -spread + 6 * s, spread, spread + 6 * s),
                     radius + spread,
@@ -258,13 +260,12 @@ class TvOverlay(QWidget):
             p.setPen(Qt.PenStyle.NoPen)
             p.setBrush(QColor(design.KEY))
             p.drawRoundedRect(badge, design.RADIUS_KEY * s, design.RADIUS_KEY * s)
-            glyph, plain = TOAST_GLYPHS[toast.kind]
-            fluent = bool(self._icons and glyph)
-            icon = QFont(self._icons or "") if fluent else font(0, QFont.Weight.Bold)
-            icon.setPixelSize(max(8, int((25 if fluent else 30) * s)))
-            p.setFont(icon)
-            p.setPen(color)
-            p.drawText(badge, Qt.AlignmentFlag.AlignCenter, glyph if fluent else plain)
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            round_ = Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin
+            p.setPen(QPen(color, 5 * s, Qt.PenStyle.SolidLine, *round_))
+            for stroke in TOAST_MARKS[toast.kind]:
+                side = badge.width()
+                p.drawPolyline([badge.topLeft() + QPointF(x * side, y * side) for x, y in stroke])
             p.setFont(face)
             p.setPen(TEXT)
             text_rect = QRectF(
@@ -313,21 +314,23 @@ class TvOverlay(QWidget):
                 if dark:
                     p.drawRect(rect.x() + c * module, rect.y() + r * module, module, module)
         p.setPen(INK)
-        p.setFont(font(design.TV_CAPTION * s, QFont.Weight.Bold))
-        code_h = QR_CODE_LINE * s if card.code else 0.0
-        caption = QRect(
-            int(card_rect.x()),
-            int(card_rect.bottom() - (QR_CAPTION * s + code_h)),
-            int(card_rect.width()),
-            int(QR_CAPTION * s),
-        )
-        p.drawText(caption, Qt.AlignmentFlag.AlignCenter, card.caption)
-        if card.code:
-            line = QRect(
-                int(card_rect.x()),
-                int(card_rect.bottom() - code_h - 8 * s),
-                int(card_rect.width()),
-                int(code_h),
-            )
-            p.setFont(font(design.TV_LABEL * s, SEMI))  # read from the sofa, typed on a phone
-            p.drawText(line, Qt.AlignmentFlag.AlignCenter, f"or type the code  {card.code}")
+        x, w, y = card_rect.x(), card_rect.width(), card_rect.y()
+        mid = Qt.AlignmentFlag.AlignCenter
+
+        def line(top: float, height: float, face: QFont, text: str) -> None:
+            p.setFont(face)
+            p.drawText(QRectF(x, top, w, height), mid, text)
+
+        line(y + 14 * s, QR_HEAD * s, font(design.TV_TEXT * s, QFont.Weight.Bold), APP_NAME)
+        y += (QR_HEAD + QR_CARD - QR_PAD / 2) * s
+        line(y, 44 * s, font(design.TV_CAPTION * s, QFont.Weight.Bold), card.caption)
+        if card.code:  # no camera: the address and the code, both read from the sofa
+            line(y + 48 * s, 36 * s, font(24 * s, SEMI), f"or open {site_of(card.url)} and type")
+            spaced = font(44 * s, QFont.Weight.Bold)
+            spaced.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, 3 * s)
+            line(y + 86 * s, 60 * s, spaced, card.code)
+
+
+def site_of(url: str) -> str:
+    """The address to type: "armrest-app.pages.dev", or "192.168.1.20:8765" on the home network."""
+    return urlsplit(url).netloc

@@ -5,7 +5,7 @@ import asyncio
 import pytest
 
 from command_queue import CommandRequest
-from contracts import TimerInfo
+from contracts import CmdButtonPayload, TimerInfo
 from support import make_env
 from timers import TimerService
 
@@ -79,3 +79,56 @@ async def test_a_timer_over_a_day_is_refused_in_words() -> None:
         )
     )
     assert not result.ok and "24 hours" in result.message and "ValueError" not in result.message
+
+
+def _command(**kw: object) -> CommandRequest:
+    base = {"command_id": "c", "idempotency_key": "k", "device_id": "d"}
+    return CommandRequest.model_validate({**base, **kw})
+
+
+async def test_a_timer_can_be_cancelled_by_button_and_all_of_them_by_voice() -> None:
+    env = make_env()
+    timers = env.deps.timers = TimerService(lambda info: asyncio.sleep(0))
+    first = timers.start(10, "10 minutes")
+    timers.start(20, "20 minutes")
+    timers.start(30, "30 minutes")
+
+    async def press(n: int, timer_id: str) -> tuple[bool, str]:
+        result = await env.runner().run(
+            _command(
+                command_id=f"c{n}",
+                idempotency_key=f"k{n}",
+                kind="button",
+                action="timer_cancel",
+                args={"timer_id": timer_id},
+            )
+        )
+        return result.ok, result.message
+
+    assert await press(1, first.timer_id) == (True, "Timer cancelled")
+    assert [t.label for t in timers.list()] == ["20 minutes", "30 minutes"]
+    assert await press(2, first.timer_id) == (False, "That timer is already over.")
+    assert len(timers.list()) == 2  # an old button never stops the others
+
+    async def say(n: int) -> tuple[bool, str]:
+        result = await env.runner().run(
+            _command(
+                command_id=f"s{n}",
+                idempotency_key=f"t{n}",
+                kind="text",
+                text="cancel the timer",
+            )
+        )
+        return result.ok, result.message
+
+    assert await say(1) == (True, "Timer cancelled")
+    assert timers.list() == []
+    assert await say(2) == (False, "There is no timer to cancel.")
+
+
+@pytest.mark.parametrize("args", [{}, {"timer_id": ""}, {"timer_id": 3}, {"timer_id": "a", "x": 1}])
+def test_the_cancel_button_names_one_timer(args: dict[str, object]) -> None:
+    with pytest.raises(ValueError, match="timer_id"):
+        CmdButtonPayload.model_validate(
+            {"command_id": "c", "idempotency_key": "k", "action": "timer_cancel", "args": args}
+        )

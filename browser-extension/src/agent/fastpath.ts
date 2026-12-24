@@ -599,6 +599,9 @@ function planSingle(utterance: string): Plan | null {
     return plan("timer", [step("timer_start", { minutes, label: `${amount} ${g(k, 3) || "minutes"}`, action: g(k, 1) ? "pause" : "notify" })], { minutes });
   }
 
+  if (full(String.raw`(?:cancel|stop|clear|delete|remove|end|turn off|switch off) (?:(?:the|my|all|all the|every|that) )?(?:sleep )?timers?|no (?:more )?timers?`, t))
+    return plan("timer", [step("timer_cancel")]);
+
   const qr = String.raw`(?:the |a |my )?(?:pairing )?qr(?: code)?(?: on (?:the )?(?:tv|screen))?`;
   if (full(String.raw`(?:hide|remove|clear|dismiss|get rid of|turn off|take down|stop showing) ${qr}`, t))
     return plan("system", [step("qr_control", { action: "hide" })]);
@@ -638,6 +641,7 @@ export function planButton(action: QuickAction, args: Record<string, ArgValue> =
   if (action === "volume_set" || action === "seek_to" || action === "buy" || action === "invite") {
     throw new Error(`${action} is handled by the service, never planned`);
   }
+  if (action === "timer_cancel") return plan("timer", [step("timer_cancel", { timer_id: String(args["timer_id"] ?? "") })]);
   if (action === "open_url") return plan("browser.navigate", [step("open_url", { url: String(args["url"] ?? "") })]);
   if (action.startsWith("pc_")) return power(action.slice(3));
   const table: Record<string, () => Plan> = {

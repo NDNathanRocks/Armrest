@@ -284,6 +284,7 @@ const bookmarkStore: Env["bookmarks"] = {
 const timers = new SleepTimers({
   store: chromeLocal,
   setAlarm: (name, when) => chrome.alarms.create(name, { when }),
+  clearAlarm: async (name) => void (await chrome.alarms.clear(name)),
   onChange: (list) => state.update({ timers: list }),
   pause: async () => (await callAnyFrame((r) => r.ok, "media", "pause")) !== null,
   tell: (message) => {
@@ -340,6 +341,7 @@ const env: Env = {
   inputAllowed,
   bookmarks: bookmarkStore,
   timer: (minutes, label, action) => timers.start(minutes, label, action),
+  cancelTimer: (id) => timers.cancel(id),
   qr,
   refresh: () => setTimeout(() => void poll(), 600),
 };

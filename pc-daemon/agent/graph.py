@@ -243,6 +243,32 @@ def extract_json(text: str) -> str:
     return fenced[start : end + 1]
 
 
+ONE_STEP_WORDS = {
+    "timer_start": "Timer set",
+    "timer_cancel": "Timer cancelled",
+    "close_ad": "Skipped the ad",
+    "sleep_display": "Screen off",
+    "show_qr": "QR code on the TV",
+}
+MEDIA_WORDS = {
+    "play": "Playing",
+    "pause": "Paused",
+    "play_pause": "Play / pause",
+    "next": "Next",
+    "prev": "Previous",
+    "vol_up": "Louder",
+    "vol_down": "Quieter",
+}
+
+
+def key_message(args: dict[str, str | int | float | bool]) -> str:
+    """What a media key did, in a word."""
+    key = str(args.get("key", ""))
+    if key == "mute":
+        return {"on": "Muted", "off": "Sound on"}.get(str(args.get("state")), "Mute switched")
+    return MEDIA_WORDS.get(key, "Done")
+
+
 def success_message(plan: IntentPlan) -> str:
     for step in plan.steps:
         if step.op == "voice_pref":
@@ -312,12 +338,17 @@ def success_message(plan: IntentPlan) -> str:
             "duplicate_tab": "Tab duplicated",
             "exit_fullscreen": "Left fullscreen",
         }.get(str(nav), "Tab closed" if nav is None else "Done")
-    return {
-        Intent.VOLUME: "Volume updated",
-        Intent.FULLSCREEN: "Fullscreen",
-        Intent.TIMER: "Timer set",
-        Intent.SYSTEM: "Done",
-    }.get(plan.intent, "Done")
+    last = plan.steps[-1] if plan.steps else None
+    if last is not None and last.op in ONE_STEP_WORDS:
+        return ONE_STEP_WORDS[last.op]
+    if last is not None and last.op == "media_key":
+        return key_message(last.args)
+    if last is not None and last.op == "volume_set":
+        return f"Volume {int(last.args.get('level', 0))}%"
+    if last is not None and last.op == "seek":
+        by = int(last.args.get("delta_s", 0))
+        return f"{'Forward' if by > 0 else 'Back'} {abs(by)} seconds"
+    return "Fullscreen" if plan.intent is Intent.FULLSCREEN else "Done"
 
 
 def failure_detail(state: AgentState) -> str:
@@ -492,7 +523,7 @@ def build_graph(deps: AgentDeps) -> Any:
             return {
                 "plan": plan,
                 "status": "failed",
-                "final_message": "Sorry, I did not catch that.",
+                "final_message": 'Sorry, I did not catch that. Try "pause" or "play lofi".',
             }
         return {"plan": plan, "status": "executing"}
 
@@ -680,6 +711,15 @@ def build_graph(deps: AgentDeps) -> Any:
                 return ActionResult(False, "os", "Timers can run for up to 24 hours", "unsupported")
             deps.timers.start(minutes, str(a.get("label", "timer")), str(a.get("action", "notify")))
             return ActionResult(True, "os")
+        if op == "timer_cancel":
+            if deps.timers is None:
+                return ActionResult(False, "os", "timers unavailable")
+            timer_id = str(a.get("timer_id", ""))
+            stopped = deps.timers.cancel(timer_id) if timer_id else deps.timers.cancel_all() > 0
+            if stopped:
+                return ActionResult(True, "os")
+            gone = "That timer is already over." if timer_id else "There is no timer to cancel."
+            return ActionResult(False, "os", gone, "unsupported")
         if op == "choose":
             return await choose_best(str(a.get("goal", "")).strip())
         if op == "click_item":
@@ -925,6 +965,16 @@ def build_graph(deps: AgentDeps) -> Any:
             passed = True  # unknown predicates never block a command
         return VerifyResult(passed=passed, predicate=predicate, observed=observed)
 
+    async def toggled_message(state: AgentState) -> str | None:
+        """Play/pause is one key: say which of the two it did. Only for the TV's own tab, which
+        answers at once; other apps report a moment later, too late to be sure."""
+        steps = state.plan.steps if state.plan is not None else []
+        if len(steps) != 1 or steps[0].args.get("key") != "play_pause":
+            return None
+        if not state.outcomes or state.outcomes[-1].tier not in ("dom", "js"):
+            return None
+        return "Playing" if (await deps.browser.snapshot()).is_playing else "Paused"
+
     @node("post_action_verifier")
     async def post_action_verifier(state: AgentState, span: Span) -> dict[str, Any]:
         assert state.plan is not None
@@ -950,7 +1000,7 @@ def build_graph(deps: AgentDeps) -> Any:
             return {
                 "verify": result,
                 "status": "done",
-                "final_message": success_message(plan),
+                "final_message": await toggled_message(state) or success_message(plan),
                 "tier_used": _overall_tier(state.outcomes),
             }
         terminal = state.attempts >= state.max_attempts

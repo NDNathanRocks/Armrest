@@ -12,6 +12,7 @@ import { QRScanner, readPairCode, readPairParams, stripPairParams } from "./comp
 import type { PairParams } from "./connection/roomConnection";
 import { SettingsSheet } from "./components/SettingsSheet";
 import { TabList } from "./components/TabList";
+import { ViewStage } from "./components/ViewStage";
 import { WatchOnPhone } from "./components/WatchOnPhone";
 import { APP_NAME } from "./brand";
 import { AppsRow } from "./components/AppsRow";
@@ -28,8 +29,11 @@ import { VolumeSlider } from "./components/VolumeSlider";
 import { HomeScreenGuide } from "./components/HomeScreenGuide";
 import { InstallBanner } from "./components/InstallBanner";
 import { useInstallOffer } from "./hooks/useInstallOffer";
+import { MiniPlayer } from "./components/MiniPlayer";
 import { OpenLink } from "./components/OpenLink";
 import { useRoomSocket } from "./hooks/useRoomSocket";
+import { useArrivals } from "./hooks/useArrivals";
+import { useInView } from "./hooks/useInView";
 import { useLockScreen } from "./hooks/useLockScreen";
 import { useSpeech } from "./hooks/useSpeech";
 import { useViewport } from "./hooks/useViewport";
@@ -132,6 +136,8 @@ export default function App() {
   const pairingNow = pairingInApp && view.connection !== "idle"; // a refused code ends as "idle"
   // Paired = we hold a token, i.e. either this session paired or a saved pairing is reconnecting.
   const paired = self !== null || (pairParams === null && !pairingNow && view.connection !== "idle");
+  const devices = selectDevices(view);
+  useArrivals(devices, connected && view.hasSnapshot, self?.deviceId ?? null, (name) => !inviteOpen && actions.notify(`${name} joined`));
   const progress = Object.values(view.pending).at(-1) ?? null;
   const lastIsError = view.log.at(-1)?.level === "error";
   // A guest phone (set on the PC) gets media, volume and voice: no touchpad, keys or PC settings.
@@ -353,10 +359,16 @@ export default function App() {
   const typing = typeMode.on && live && inputAllowed;
   // Phone on its side: a laptop-like layout, touchpad on the left filling the height.
   const twoColumn = landscape && live && inputAllowed && tab !== "saved";
+  // the slim bar stands in for the big keys while those are out of sight
+  const [keysRef, keysSeen] = useInView();
+  const [headRef, headSeen] = useInView(); // scrolled away: the tabs hold on to the top edge
+  const outOfReach = live && view.connection === "unreachable";
+  // (not on a phone on its side: there the room is short, and it would lie on the touchpad)
+  const miniShown = !twoColumn && live && connected && !typing && nowPlaying !== null && (tab !== "remote" || !keysSeen);
   // From a tablet up, a view is two columns; on a phone they follow each other. In both, the first
   // column is what the TV is doing and how to tell it something.
   const columns = "grid grid-cols-1 gap-4 md:grid-cols-2 md:items-start md:gap-5";
-  const column = "flex min-w-0 flex-col gap-4 md:gap-5";
+  const column = "flex min-w-0 flex-col gap-4 md:gap-5 short:gap-3";
   const typeEntry = (
     <button
       type="button"
@@ -376,8 +388,8 @@ export default function App() {
     <main
       className={
         twoColumn
-          ? "mx-auto grid w-full max-w-5xl flex-1 grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] gap-4 pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))]"
-          : "mx-auto flex w-full max-w-md flex-1 flex-col gap-4 px-4 md:max-w-3xl md:gap-5 md:px-6 lg:max-w-5xl pb-[calc(env(safe-area-inset-bottom)+1.5rem)] pt-[calc(env(safe-area-inset-top)+1rem)]"
+          ? "mx-auto grid w-full max-w-5xl flex-1 grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] gap-4 sm:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))]"
+          : "mx-auto flex w-full max-w-md flex-1 flex-col gap-4 px-4 md:max-w-3xl md:gap-5 md:px-6 lg:max-w-5xl pb-[calc(env(safe-area-inset-bottom)+6rem)] pt-[calc(env(safe-area-inset-top)+1rem)]"
       }
       data-layout={twoColumn ? "landscape" : "portrait"}
     >
@@ -388,10 +400,10 @@ export default function App() {
         </div>
       )}
       {/* portrait: "contents", so everything below is laid out by <main> as before */}
-      <div className={twoColumn ? "flex min-w-0 flex-col gap-4 pb-3 pt-3" : "contents"}>
-      <header className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
-        <h1 className="whitespace-nowrap text-xl font-bold tracking-tight">{APP_NAME}</h1>
-        <div className="flex items-center gap-2">
+      <div className={twoColumn ? "flex min-w-0 flex-col gap-4 pb-24 pt-3 short:gap-3" : "contents"}>
+      <header ref={headRef} className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+        <h1 className={`${twoColumn ? "max-sm:sr-only" : ""} whitespace-nowrap text-xl font-bold tracking-tight`}>{APP_NAME}</h1>
+        <div className="ml-auto flex items-center gap-2">
           {paired && tvs.length > 1 && (
             <label className="keycap flex min-h-11 items-center rounded-key px-3 text-xs">
               <span className="sr-only">TV</span>
@@ -412,23 +424,18 @@ export default function App() {
             <button
               type="button"
               onClick={() => setSettingsOpen(true)}
-              aria-label={lastIsError ? "Settings (the log has a problem)" : "Settings"}
+              aria-label="Settings"
               className="press keycap relative min-h-11 min-w-11"
             >
               <Icon name="gear" size={18} />
-              {lastIsError && <span aria-hidden className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-bad" />}
             </button>
           ) : (
-            // no Settings before pairing: the log stays reachable for a pairing that fails
-            <button
-              type="button"
-              onClick={() => setLogOpen(true)}
-              aria-label={lastIsError ? "Log (there was a problem)" : "Log"}
-              className="press keycap relative min-h-11 min-w-11 px-3 text-xs"
-            >
-              Log
-              {lastIsError && <span aria-hidden className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-bad" />}
-            </button>
+            // no Settings before pairing: a pairing that fails can still be looked into
+            lastIsError && (
+              <button type="button" onClick={() => setLogOpen(true)} className="press keycap fade min-h-11 px-3 text-sm font-medium">
+                What went wrong?
+              </button>
+            )
           )}
           <ConnectionBadge view={view} transport={endpoint.transport} />
         </div>
@@ -441,6 +448,7 @@ export default function App() {
         pairing={pairingNow}
         onScan={pairWith}
         onCode={pairWithCode}
+        onRetry={actions.retry}
       />
 
       {showGuide && (
@@ -525,6 +533,7 @@ export default function App() {
             </aside>
           )}
 
+          <div className="tabs-bar sticky top-0 z-20 -my-2 pb-2 pt-[calc(env(safe-area-inset-top)+0.5rem)]" data-stuck={!headSeen}>
           <nav role="tablist" aria-label="Views" onKeyDown={arrowKeys} className="well relative grid grid-cols-3 rounded-bed p-1 md:mx-auto md:w-full md:max-w-md">
             <span
               aria-hidden
@@ -547,9 +556,10 @@ export default function App() {
               </button>
             ))}
           </nav>
+          </div>
 
-          <div key={tab} className="view-stage -mx-4 px-4 md:mx-0 md:px-0">
-          <div id="view" role="tabpanel" aria-label={TABS[tabIndex]?.aria} className={`view ${twoColumn ? "flex flex-col gap-4" : columns}`} style={{ "--from": from } as CSSProperties}>
+          <ViewStage key={tab}>
+          <div id="view" role="tabpanel" aria-label={TABS[tabIndex]?.aria} className={`view ${twoColumn ? "flex flex-col gap-4 short:gap-3" : columns}`} style={{ "--from": from } as CSSProperties}>
             {tab === "remote" && (
               <>
               <div className={column}>
@@ -567,18 +577,21 @@ export default function App() {
                 )}
                 <NowPlayingCard
                   playing={view.room.now_playing}
+                  pageUrl={view.room.tab?.url}
                   pending={progress}
                   onSeek={canSlide && connected ? (s) => actions.sendSlider("seek_to", s) : undefined}
                   stale={!connected || !selectPcOnline(view)}
                 />
-                <Transport
-                  playing={view.room.now_playing?.is_playing === true}
-                  disabled={!connected}
-                  onPress={(action) => {
-                    tap();
-                    actions.sendButton(action);
-                  }}
-                />
+                <div ref={keysRef}>
+                  <Transport
+                    playing={view.room.now_playing?.is_playing === true}
+                    disabled={!connected}
+                    onPress={(action) => {
+                      tap();
+                      actions.sendButton(action);
+                    }}
+                  />
+                </div>
                 {canSlide ? (
                   <VolumeSlider
                     level={view.room.volume}
@@ -603,20 +616,22 @@ export default function App() {
                   </div>
                 )}
                 {/* while typing, the Type mode field is the only text field (one keyboard target) */}
-                {!typing && <CommandBar disabled={!connected} voice={voice} micMode={micMode} onSend={sendTyped} />}
+                {!typing && <CommandBar disabled={!connected} voice={voice} micMode={micMode} onSend={sendTyped} failed={view.failed} />}
                 {!view.room.now_playing && <Suggestions disabled={!connected} recents={recents} onSend={sendCommand} />}
-                <TimerList timers={view.room.timers} />
+                <TimerList
+                  timers={view.room.timers}
+                  disabled={!connected}
+                  onCancel={abilities.has("timer_cancel") ? (id) => void actions.sendButton("timer_cancel", { timer_id: id }) : undefined}
+                />
               </div>
-              <div className={`${column} md:row-span-2 md:h-full`}>
-                {/* landscape on a phone: the touchpad is already the left half of the screen */}
-                {inputAllowed && !twoColumn && pad("full")}
-              </div>
+              {/* landscape on a phone: the touchpad is already the left half of the screen */}
+              {inputAllowed && !twoColumn && <div className={`${column} md:row-span-2 md:h-full`}>{pad("full")}</div>}
               <div className={column}>
                 <Favorites rows slots={favorites} connected={connected} keysAllowed={inputAllowed} abilities={abilities} onSend={sendFavorite} onChange={changeGrid("remote")} {...gallery} />
               </div>
               <div className="md:col-span-2">
                 <FriendsBar
-                  devices={selectDevices(view)}
+                  devices={devices}
                   selfId={self?.deviceId ?? null}
                   onInvite={canInvite ? () => setInviteOpen(true) : undefined}
                   onRole={abilities.has("phone_roles") && !guest ? (id, role) => void actions.sendButton("set_role", { device_id: id, role }) : undefined}
@@ -683,11 +698,25 @@ export default function App() {
               </div>
             )}
           </div>
-          </div>
+          </ViewStage>
         </>
       )}
       </div>
-      <Toasts toasts={view.toasts} onDismiss={actions.dismiss} onSuggest={sendCommand} />
+      {live && nowPlaying && (
+        <MiniPlayer
+          playing={nowPlaying}
+          shown={miniShown}
+          onPress={(action) => {
+            tap();
+            actions.sendButton(action);
+          }}
+          onOpen={() => {
+            chooseTab("remote");
+            window.scrollTo({ top: 0, behavior: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+          }}
+        />
+      )}
+      <Toasts raised={miniShown || outOfReach} toasts={view.toasts} onDismiss={actions.dismiss} onSuggest={sendCommand} />
       {typing && (
         <TypeMode
           disabled={!connected}
@@ -751,9 +780,10 @@ export default function App() {
         <InviteSheet
           invite={view.invite}
           blocked={connected ? view.inviteBlocked : "This phone lost its connection to the TV. The code comes back when it does."}
-          deviceCount={selectDevices(view).length}
-          devices={selectDevices(view)}
-          guestsByDefault={abilities.has("remove_guests")}
+          deviceCount={devices.length}
+          devices={devices}
+          guestsByDefault={abilities.has("remove_guests") || abilities.has("phone_roles")}
+          canRemoveGuests={abilities.has("remove_guests")}
           rolesHere={abilities.has("phone_roles")}
           onRequest={actions.requestInvite}
           onClose={closeInvite}

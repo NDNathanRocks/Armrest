@@ -5,11 +5,34 @@ from __future__ import annotations
 import time
 
 from PySide6.QtCore import QEvent, QObject, Qt, QTimer, Signal
-from PySide6.QtGui import QMouseEvent, QWheelEvent
-from PySide6.QtWidgets import QSlider, QStyle, QStyleOptionSlider, QWidget
+from PySide6.QtGui import QFocusEvent, QKeyEvent, QMouseEvent, QWheelEvent
+from PySide6.QtWidgets import QListWidget, QSlider, QStyle, QStyleOptionSlider, QWidget
 
 KEYS_SETTLE_MS = 250  # several arrow presses are one choice
 HOLD_S = 1.5  # after a choice, the room's older value may still arrive
+
+
+class PageList(QListWidget):
+    """The sidebar. Its focus ring shows for the keyboard only: the chosen page is already lit."""
+
+    def _by_keys(self, on: bool) -> None:
+        if bool(self.property("keys")) != on:
+            self.setProperty("keys", on)
+            self.style().unpolish(self)
+            self.style().polish(self)
+
+    def focusInEvent(self, event: QFocusEvent) -> None:  # noqa: N802 - Qt API
+        reasons = (Qt.FocusReason.TabFocusReason, Qt.FocusReason.BacktabFocusReason)
+        self._by_keys(event.reason() in reasons)
+        super().focusInEvent(event)
+
+    def keyPressEvent(self, event: QKeyEvent) -> None:  # noqa: N802 - Qt API
+        self._by_keys(True)
+        super().keyPressEvent(event)
+
+    def mousePressEvent(self, event: QMouseEvent) -> None:  # noqa: N802 - Qt API
+        self._by_keys(False)
+        super().mousePressEvent(event)
 
 
 class ChoiceSlider(QSlider):

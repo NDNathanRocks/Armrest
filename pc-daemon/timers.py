@@ -44,6 +44,9 @@ class TimerService:
         self._changed()
         return True
 
+    def cancel_all(self) -> int:
+        return sum(self.cancel(timer_id) for timer_id in list(self._timers))
+
     def list(self) -> list[TimerInfo]:
         return sorted(self._timers.values(), key=lambda t: t.ends_at)
 

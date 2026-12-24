@@ -9,14 +9,22 @@ interface Props {
   onCode: (code: string) => void;
   /** A pairing is under way: the buttons wait. */
   busy?: boolean;
+  /** The code that was just refused: it stays in the field, to be put right. */
+  refused?: string | null;
+  /** The code form opened or closed: the page around it can make room. */
+  onTyping?: (typing: boolean) => void;
 }
 
 /**
  * Pair from inside the app: scan the TV's QR with the camera, or type the code under it. A
  * phone's camera app opens the QR in the browser, which an iPhone home-screen app never sees.
  */
-export function PairPanel({ onScan, onCode, busy = false }: Props) {
-  const [mode, setMode] = useState<"buttons" | "scan" | "code">("buttons");
+export function PairPanel({ onScan, onCode, busy = false, refused = null, onTyping }: Props) {
+  const [mode, show] = useState<"buttons" | "scan" | "code">(refused ? "code" : "buttons");
+  const setMode = (next: "buttons" | "scan" | "code") => {
+    show(next);
+    onTyping?.(next === "code");
+  };
   if (mode === "scan") {
     return (
       <Scanner
@@ -31,7 +39,7 @@ export function PairPanel({ onScan, onCode, busy = false }: Props) {
     );
   }
   if (mode === "code") {
-    return <CodeForm busy={busy} onCode={onCode} onCancel={() => setMode("buttons")} />;
+    return <CodeForm busy={busy} refused={refused} onCode={onCode} onCancel={() => setMode("buttons")} />;
   }
   return (
     <div className="mt-5 grid gap-2">
@@ -62,18 +70,19 @@ export function formatCodeInput(typed: string): string {
   return raw.length > 4 ? `${raw.slice(0, 4)}-${raw.slice(4)}` : raw;
 }
 
-function CodeForm({ busy, onCode, onCancel }: { busy: boolean; onCode: (code: string) => void; onCancel: () => void }) {
-  const [text, setText] = useState("");
+function CodeForm({ busy, refused, onCode, onCancel }: { busy: boolean; refused: string | null; onCode: (code: string) => void; onCancel: () => void }) {
+  const [text, setText] = useState(formatCodeInput(refused ?? ""));
   const code = normalizeCode(text);
+  const wrong = refused !== null && text === formatCodeInput(refused);
   return (
     <form
-      className="mt-5 grid gap-3"
+      className="mt-5 grid grid-cols-1 gap-3"
       onSubmit={(e) => {
         e.preventDefault();
         if (code) onCode(code);
       }}
     >
-      <label className="grid gap-1 text-sm">
+      <label className="grid grid-cols-1 gap-1 text-sm">
         <span className="text-fg-2">The code under the QR on the TV</span>
         <input
           value={text}
@@ -85,9 +94,16 @@ function CodeForm({ busy, onCode, onCancel }: { busy: boolean; onCode: (code: st
           autoComplete="one-time-code"
           spellCheck={false}
           inputMode="text"
-          className="field h-16 text-center text-3xl font-semibold tabular-nums tracking-[0.12em]"
+          aria-invalid={wrong}
+          aria-describedby={wrong ? "code-refused" : undefined}
+          className="field h-16 w-full min-w-0 px-2 text-center text-[clamp(1.375rem,7.2vw,1.875rem)] font-semibold tabular-nums tracking-[0.12em]"
         />
       </label>
+      {wrong && (
+        <p id="code-refused" className="text-sm font-medium text-bad">
+          The TV did not accept this code. Compare it with the one on screen.
+        </p>
+      )}
       <p className="text-xs text-muted">
         No code on the TV? Say <b>"pair a friend"</b> on a paired phone, or open <b>{APP_NAME}</b> on the PC and
         choose Phones. A code works once, for 10 minutes.

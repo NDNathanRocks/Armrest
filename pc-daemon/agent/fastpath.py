@@ -715,6 +715,13 @@ def _plan_single(utterance: str) -> IntentPlan | None:
             {"minutes": minutes},
         )
 
+    if re.fullmatch(
+        r"(?:cancel|stop|clear|delete|remove|end|turn off|switch off) "
+        r"(?:(?:the|my|all|all the|every|that) )?(?:sleep )?timers?|no (?:more )?timers?",
+        t,
+    ):
+        return _plan(Intent.TIMER, [ActionStep(op="timer_cancel")])
+
     qr = r"(?:the |a |my )?(?:pairing )?qr(?: code)?(?: on (?:the )?(?:tv|screen))?"
     if re.fullmatch(
         rf"(?:hide|remove|clear|dismiss|get rid of|turn off|take down|stop showing) {qr}", t
@@ -778,6 +785,9 @@ def plan_button(
         raise ValueError("invite is handled by the service (pairing codes), never by the agent")
     if action in ("tab_activate", "tab_close", "buttons_share", "button_unshare", "set_role"):
         raise ValueError(f"{action} is handled by the service, never by the agent")
+    if action == "timer_cancel":
+        timer_id = str((args or {}).get("timer_id", ""))
+        return _plan(Intent.TIMER, [ActionStep(op="timer_cancel", args={"timer_id": timer_id})])
     if action == "open_url":
         url = str((args or {}).get("url", ""))
         return _plan(Intent.NAVIGATE, [ActionStep(op="open_url", args={"url": url})])

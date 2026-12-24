@@ -4164,6 +4164,93 @@
      }
     ]
    }
+  },
+  {
+   "text": "cancel the timer",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "timer_cancel",
+      "args": {}
+     }
+    ]
+   }
+  },
+  {
+   "text": "stop the sleep timer",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "timer_cancel",
+      "args": {}
+     }
+    ]
+   }
+  },
+  {
+   "text": "turn off my timer",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "timer_cancel",
+      "args": {}
+     }
+    ]
+   }
+  },
+  {
+   "text": "cancel all timers",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "timer_cancel",
+      "args": {}
+     }
+    ]
+   }
+  },
+  {
+   "text": "no more timers",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "timer_cancel",
+      "args": {}
+     }
+    ]
+   }
+  },
+  {
+   "text": "cancel the timer and pause",
+   "plan": {
+    "intent": "media.control",
+    "slots": {
+     "parts": 2
+    },
+    "steps": [
+     {
+      "op": "timer_cancel",
+      "args": {}
+     },
+     {
+      "op": "media_key",
+      "args": {
+       "key": "pause"
+      },
+      "expect": "paused"
+     }
+    ]
+   }
   }
  ],
  "buttons": [
@@ -4608,6 +4695,21 @@
       "op": "open_url",
       "args": {
        "url": "https://example.com/"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "action": "timer_cancel",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "timer_cancel",
+      "args": {
+       "timer_id": ""
       }
      }
     ]

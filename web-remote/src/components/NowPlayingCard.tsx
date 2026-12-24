@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type { NowPlaying } from "../protocol";
+import { lookFor } from "../utils/lockScreen";
 import { createThrottle } from "../utils/throttle";
 import { Icon } from "./Icon";
 import { Slider } from "./Slider";
@@ -21,6 +22,8 @@ const SOURCES: Record<NowPlaying["source"] & string, string> = {
 
 interface Props {
   playing: NowPlaying | null;
+  /** The TV tab's address, for the colour of a site that names no app. */
+  pageUrl?: string | null;
   pending: string | null;
   /** Jump to this many seconds. Undefined: the PC cannot seek, so the bar only shows progress. */
   onSeek?: (seconds: number) => void;
@@ -28,26 +31,44 @@ interface Props {
   stale?: boolean;
 }
 
-export function NowPlayingCard({ playing, pending, onSeek, stale = false }: Props) {
+export function NowPlayingCard({ playing, pageUrl, pending, onSeek, stale = false }: Props) {
   if (!playing) {
     return (
-      <section className="card-surface flex items-center gap-4 rounded-card p-4" aria-label="Now playing">
-        <div className="flex size-14 flex-none items-center justify-center rounded-key bg-key text-accent shadow-key" aria-hidden>
-          <Icon name="lamp" size={28} />
+      // as tall as the playing card (one title line), so the keys below stay put when something starts
+      <section className="card-surface min-h-43 rounded-card p-4 short:min-h-0 short:p-3" aria-label="Now playing">
+        <div className="flex items-center gap-3.5">
+          <div className="flex size-[72px] flex-none items-center justify-center rounded-key bg-key text-accent shadow-key short:size-11" aria-hidden>
+            <Icon name="lamp" size={34} />
+          </div>
+          <div className="min-w-0 flex-1">
+            <p className="text-lg font-semibold">Nothing playing</p>
+            <p className={`text-sm ${pending ? "text-accent" : "text-muted"}`}>{pending ?? "Say what you want to watch, or type it below."}</p>
+          </div>
         </div>
-        <div className="min-w-0 flex-1">
-          <p className="text-lg font-semibold">Nothing playing</p>
-          <p className={`text-sm ${pending ? "text-accent" : "text-muted"}`}>{pending ?? "Say what you want to watch, or type it below."}</p>
-        </div>
+        <div aria-hidden className="well mt-[25px] h-2.5 rounded-full short:hidden" />
       </section>
     );
   }
   // A new title starts afresh. Position reports must NOT remount the body: that would cut short
   // a finger still dragging the seek bar (each seek makes the PC report a new position).
-  return <PlayingBody key={playing.title} playing={playing} pending={pending} onSeek={onSeek} stale={stale} />;
+  return <PlayingBody key={playing.title} pageUrl={pageUrl} playing={playing} pending={pending} onSeek={onSeek} stale={stale} />;
 }
 
-function PlayingBody({ playing, pending, onSeek, stale }: { playing: NowPlaying; pending: string | null; onSeek?: (s: number) => void; stale: boolean }) {
+/** No picture from the TV: the service's own colour and first letter, as in the PC window. */
+function AppTile({ playing, pageUrl }: { playing: NowPlaying; pageUrl?: string | null }) {
+  const look = lookFor(playing, "", pageUrl);
+  return (
+    <div
+      aria-hidden
+      className="flex size-[72px] flex-none items-center justify-center rounded-key text-3xl font-bold text-[#fff] shadow-key short:size-11 short:text-xl"
+      style={{ background: `radial-gradient(120% 120% at 50% 0%, ${look.tint}, color-mix(in oklab, ${look.tint} 22%, #0d1512) 82%)`, textShadow: "0 1px 3px rgb(0 0 0 / 0.5)" }}
+    >
+      {look.label ? look.label.charAt(0).toUpperCase() : <Icon name="tv" size={30} />}
+    </div>
+  );
+}
+
+function PlayingBody({ playing, pageUrl, pending, onSeek, stale }: { playing: NowPlaying; pageUrl?: string | null; pending: string | null; onSeek?: (s: number) => void; stale: boolean }) {
   const [elapsed, setElapsed] = useState(0);
   const [broken, setBroken] = useState<string | null>(null); // a picture that would not load
   const [landed, setLanded] = useState<number | null>(null); // where you let go, until the PC reports back
@@ -85,32 +106,31 @@ function PlayingBody({ playing, pending, onSeek, stale }: { playing: NowPlaying;
   const pct = known ? Math.min(100, (now / duration) * 100) : 0;
 
   return (
-    <section className="card-surface rise rounded-card p-4" aria-label="Now playing">
+    <section className="card-surface rise rounded-card p-4 short:p-3" aria-label="Now playing">
       <div className="relative flex gap-3.5">
         {playing.thumbnail_url && playing.thumbnail_url !== broken ? (
           // most sites' pictures are not allowed here (public/_headers), or have expired
-          <img src={playing.thumbnail_url} onError={() => setBroken(playing.thumbnail_url ?? null)} alt="" className={`h-[72px] flex-none rounded-key object-cover shadow-key ${wideArt ? "w-32" : "w-[72px]"}`} referrerPolicy="no-referrer" />
+          <img src={playing.thumbnail_url} onError={() => setBroken(playing.thumbnail_url ?? null)} alt="" className={`h-[72px] flex-none rounded-key object-cover shadow-key short:h-11 ${wideArt ? "w-32 short:w-20" : "w-[72px] short:w-11"}`} referrerPolicy="no-referrer" />
         ) : (
-          <div className="flex size-[72px] flex-none items-center justify-center rounded-key bg-key text-accent shadow-key" aria-hidden>
-            <Icon name={playing.app || playing.source === "ytmusic" ? "note" : "tv"} size={30} />
-          </div>
+          <AppTile playing={playing} pageUrl={pageUrl} />
         )}
         <div className="min-w-0 flex-1">
-          <p key={playing.title} className="fade line-clamp-2 break-words text-lg font-semibold leading-snug text-fg">{playing.title}</p>
-          <p className="mt-1 flex items-center gap-2 text-sm text-fg-2">
+          <p key={playing.title} className="fade line-clamp-2 break-words text-lg font-semibold leading-snug text-fg short:line-clamp-1 short:text-base">{playing.title}</p>
+          <p className="mt-1 flex items-center gap-2 text-sm text-fg-2 short:mt-0">
             <span className={`eq text-accent ${isPlaying ? "eq-on" : ""}`} aria-hidden>
               <i />
               <i />
               <i />
             </span>
             {/* app: Spotify, VLC... playing on the PC itself, outside the TV browser (PC 0.6.0+) */}
-            {playing.app ?? SOURCES[playing.source ?? "other"]} · {stale ? "Last seen playing" : isPlaying ? "Playing" : "Paused"}
+            {playing.app ?? SOURCES[playing.source ?? "other"]} · {stale ? `Last seen ${playing.is_playing ? "playing" : "paused"}` : isPlaying ? "Playing" : "Paused"}
           </p>
           {pending && <p className="mt-1 text-xs text-accent">{pending}</p>}
         </div>
       </div>
 
-      <div className={known && onSeek ? "mt-2" : "mt-4"}>
+      {/* with or without a bar to drag, the same height */}
+      <div className={known && onSeek ? "mt-2 short:-mb-3 short:mt-0" : "mt-[27px] short:hidden"}>
         {known && onSeek ? (
           <Slider
             label="Seek"
@@ -150,7 +170,7 @@ function PlayingBody({ playing, pending, onSeek, stale }: { playing: NowPlaying;
             <div className="h-full rounded-full bg-accent transition-transform duration-1000 ease-linear" style={{ transform: `translateX(${pct - 100}%)` }} />
           </div>
         )}
-        <p className={`${known && onSeek ? "-mt-1" : "mt-1.5"} flex justify-between text-sm tabular-nums text-fg-2`}>
+        <p className={`${known && onSeek ? "-mt-1" : "mt-[15px]"} flex justify-between text-sm tabular-nums text-fg-2 short:hidden`}>
           <span>{formatClock(now)}</span>
           <span>{known ? `-${formatClock(Math.max(0, duration - now))}` : "--:--"}</span>
         </p>

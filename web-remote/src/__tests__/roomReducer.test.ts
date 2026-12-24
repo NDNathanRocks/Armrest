@@ -128,11 +128,38 @@ describe("commands, progress and toasts", () => {
     expect(v.toasts.map((t) => t.text)).toEqual(["mine", "The PC is offline"]);
   });
 
-  it("keeps only the newest four toasts and supports dismiss", () => {
+  it("keeps only the newest three problems and supports dismiss", () => {
     let v = initialView;
-    for (let i = 0; i < 6; i++) v = run(v, { type: "toast", toast: { id: `t${i}`, kind: "info", text: `${i}`, mine: true } });
-    expect(v.toasts.map((t) => t.id)).toEqual(["t2", "t3", "t4", "t5"]);
-    expect(run(v, { type: "dismiss", id: "t3" }).toasts.map((t) => t.id)).toEqual(["t2", "t4", "t5"]);
+    for (let i = 0; i < 6; i++) v = run(v, { type: "toast", toast: { id: `t${i}`, kind: "error", text: `${i}`, mine: true } });
+    expect(v.toasts.map((t) => t.id)).toEqual(["t3", "t4", "t5"]);
+    expect(run(v, { type: "dismiss", id: "t4" }).toasts.map((t) => t.id)).toEqual(["t3", "t5"]);
+  });
+
+  it("a plain confirmation makes way for the next one, a problem and a question stay", () => {
+    const toast = (id: string, over: object = {}) => ({ type: "toast" as const, toast: { id, kind: "ok" as const, text: id, mine: true, ...over } });
+    let v = run(initialView, toast("Paused"));
+    v = run(v, toast("broken", { kind: "error" }));
+    v = run(v, toast("ask", { suggest: { label: "Search", text: "search" } }));
+    v = run(v, toast("Playing"));
+    expect(v.toasts.map((t) => t.id)).toEqual(["broken", "ask", "Playing"]);
+  });
+
+  it("never shows an empty message", () => {
+    let v = run(initialView, { type: "sent", messageId: "m1", commandId: "c1", label: "Sending..." });
+    v = run(v, msg("cmd.result", { command_id: "c1", ok: true, message: "", tier_used: "dom", latency_ms: 1 }));
+    expect(v.toasts.every((t) => t.text !== "")).toBe(true);
+    v = run(v, { type: "toast", toast: { id: "x", kind: "ok", text: " ", mine: true } });
+    v = run(v, { type: "toast", toast: { id: "y", kind: "error", text: "", mine: true } });
+    expect(v.toasts.slice(-2).map((t) => t.text)).toEqual(["Done", "That didn't work"]);
+  });
+
+  it("keeps the words of a typed command that failed, so they can be changed", () => {
+    let v = run(initialView, { type: "sent", messageId: "m1", commandId: "c1", label: "Sending...", text: "paly lofi" });
+    v = run(v, { type: "sent", messageId: "m2", commandId: "c2", label: "Sending..." });
+    v = run(v, msg("cmd.result", { command_id: "c2", ok: false, message: "No", tier_used: "dom", latency_ms: 1 }));
+    expect(v.failed).toBeNull(); // a button has no words
+    v = run(v, msg("cmd.result", { command_id: "c1", ok: false, message: "Sorry", tier_used: "dom", latency_ms: 1 }));
+    expect(v.failed).toMatchObject({ text: "paly lofi" });
   });
 
   it("bounds the remembered sent ids", () => {

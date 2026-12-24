@@ -94,7 +94,7 @@ def test_button_mashing_never_freezes_the_page_and_reports_rate_limits(
     # and recovers: after the limiter refills, a press works again
     time.sleep(4)
     button.click()
-    expect(page.get_by_text("Volume updated").first).to_be_visible(timeout=10_000)
+    expect(page.get_by_text("Mute switched", exact=True).first).to_be_visible(timeout=10_000)
     assert page.errors == []  # type: ignore[attr-defined]
 
 
@@ -118,7 +118,7 @@ def test_daemon_restart_reconnects_without_reload_and_controls_gate_correctly(
     wait_badge(page, "Connected", timeout=40_000)
     expect(play).to_be_enabled()
     page.get_by_role("button", name="Next").click()
-    expect(page.get_by_text("Done").first).to_be_visible(timeout=10_000)
+    expect(page.get_by_text("Next", exact=True).first).to_be_visible(timeout=10_000)
     assert [e for e in page.errors if "WebSocket" not in e] == []  # type: ignore[attr-defined]
 
 
@@ -366,4 +366,4 @@ def test_voice_degrades_gracefully_without_a_secure_context(
     mic.click()
     expect(page.get_by_text("Tap the mic on your keyboard")).to_be_visible()
     page.get_by_label("Type a command").fill("pause")  # what dictation would type; no Enter
-    expect(page.get_by_text("Done").first).to_be_visible(timeout=10_000)
+    expect(page.get_by_text("Paused", exact=True).first).to_be_visible(timeout=10_000)

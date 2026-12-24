@@ -190,7 +190,7 @@ function Setup() {
   if (!status) return <p className="p-10 text-muted">Loading…</p>;
   const browser = browserLabel();
   return (
-    <main className="mx-auto flex max-w-2xl flex-col gap-5 px-5 py-10">
+    <main className="mx-auto flex max-w-2xl flex-col gap-5 px-5 py-10 lg:max-w-5xl">
       <div className="lamp" data-lights={status.relay === "up" ? "up" : "low"} aria-hidden />
       <header className="flex flex-wrap items-center gap-4">
         <img src="icons/icon-128.png" alt="" className="h-14 w-14" />
@@ -201,14 +201,14 @@ function Setup() {
         <Connection status={status} />
       </header>
 
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] lg:items-start">
+      <div className="grid gap-5">
       <Step n={1} id="step-pages" title="Let Armrest control your videos" done={status.pageAccess}>
         <p>
-          To play, pause, skip and turn the sound up on what you&apos;re watching, Armrest needs to work on the pages you open. It acts only when
-          one of your paired phones asks, and it never collects or sends what&apos;s on the page.
+          {status.pageAccess ? "Allowed. " : "So your phone can play, pause and skip what you're watching. "}
+          Armrest acts only when one of your phones asks, and never collects or sends what&apos;s on a page.
         </p>
-        {status.pageAccess ? (
-          <p className="text-good">Allowed.</p>
-        ) : (
+        {!status.pageAccess && (
           <button type="button" onClick={() => void requestPageAccess()} className="press keycap keycap-lit min-h-12 px-8 font-semibold">
             Allow
           </button>
@@ -222,10 +222,8 @@ function Setup() {
       <Step n={3} id="step-input" title="Typing and clicks (optional)" done={status.pageInput}>
         <div className="flex items-start gap-4">
           <p id={inputNote} className="flex-1">
-            Lets your phone&apos;s touchpad and keyboard work inside the TV&apos;s tab: sign in, type a search, click anything. While you use them,{" "}
-            {browser} shows a bar saying Armrest &quot;started debugging this browser&quot;: that is this feature, and it goes away a minute after you
-            stop. On a page where another extension has added something of its own, {browser} doesn&apos;t allow that, so Armrest taps and types
-            through its page helper instead (no bar). Armrest only sends taps and keys; it never reads the page.
+            Your phone&apos;s touchpad and keyboard work inside the TV&apos;s tab: sign in, search, click anything. While you use them, {browser} shows a
+            bar saying Armrest &quot;started debugging this browser&quot;. That is this feature; the bar goes a minute after you stop.
           </p>
           <Switch
             label="Typing and clicks"
@@ -234,25 +232,34 @@ function Setup() {
             onChange={(on) => send({ do: "input", on })}
           />
         </div>
+        <details className="text-sm">
+          <summary className="flex min-h-11 cursor-pointer items-center font-medium text-accent">More about this</summary>
+          <p>
+            Armrest only sends taps and keys; it never reads the page. Where another extension has added something of its own to a page, {browser}{" "}
+            doesn&apos;t allow the usual way, so Armrest taps and types through its page helper instead, and no bar shows.
+          </p>
+        </details>
       </Step>
 
       <section aria-labelledby="phones-h" className="card-surface rounded-card p-6">
         <h2 id="phones-h" className="text-xl font-semibold tracking-tight">
           Phones
         </h2>
-        <p className="mt-1 text-sm text-muted">The first phone is the owner; phones paired after it join as guests: play, pause, volume and search, not the keyboard or settings. A new QR code removes every guest.</p>
+        <p className="mt-1 text-sm text-muted">The first phone is the owner. Later ones join as guests: playback, volume and voice, no touchpad or keyboard. A new QR code removes every guest.</p>
         <div className="mt-3">
           <Phones status={status} send={send} />
         </div>
       </section>
 
+      </div>
+      <div className="grid gap-5">
       <section aria-labelledby="app-h" className="card-surface rounded-card p-6">
         <h2 id="app-h" className="text-xl font-semibold tracking-tight">
           Want the whole computer?
         </h2>
         <p className="mt-2 text-base text-fg-2">
-          The extension controls this browser. The Armrest app for Windows and Mac also moves the mouse anywhere, sets the computer&apos;s volume,
-          controls Spotify and other apps, locks or sleeps the computer, and understands anything you say.
+          This extension controls the browser. The Armrest app for Windows controls everything on the PC: mouse, volume, Spotify and other apps,
+          sleep, and commands in your own words.
         </p>
         <a href={`${status.appUrl}/get.html`} target="_blank" rel="noopener noreferrer" className="press keycap mt-3 inline-flex min-h-11 px-5 font-semibold">
           Get the Armrest app
@@ -274,8 +281,7 @@ function Setup() {
         </h2>
         <div className="mt-3 flex items-start gap-4">
           <p id={crashNote} className="flex-1 text-base text-fg-2">
-            Send crash reports. Off by default. When on, an error report holds the error and where in Armrest&apos;s code it happened, never web
-            addresses, what you watch, or anything about you.
+            Send crash reports: the error and where in Armrest&apos;s code it happened, never web addresses, what you watch or who you are.
           </p>
           <Switch label="Send crash reports" describedBy={crashNote} checked={status.crashReports} onChange={(on) => send({ do: "crash", on })} />
         </div>
@@ -310,6 +316,9 @@ function Setup() {
           <p className="mt-3 text-sm text-muted">Forgetting this browser needs the internet, so the relay can forget your phones too.</p>
         )}
       </section>
+
+      </div>
+      </div>
 
       <footer className="pb-6 text-center text-xs text-muted">Armrest {status.version}</footer>
     </main>

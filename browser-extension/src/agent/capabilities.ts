@@ -25,6 +25,7 @@ export const EXTENSION_CAPABILITIES: Capability[] = [
   "phone_roles",
   "bookmarks",
   "timers",
+  "timer_cancel",
   "panic",
 ];
 

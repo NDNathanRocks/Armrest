@@ -17,9 +17,7 @@ from PySide6.QtGui import (
     QCloseEvent,
     QColor,
     QFont,
-    QFontDatabase,
     QGuiApplication,
-    QIcon,
     QPainter,
     QPen,
     QPixmap,
@@ -34,7 +32,6 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QLineEdit,
-    QListWidget,
     QListWidgetItem,
     QMessageBox,
     QPushButton,
@@ -48,6 +45,7 @@ from brand import APP_NAME, PRIVACY_URL, SUPPORT_URL, TERMS_URL
 from contracts import DevicePresence, NowPlaying
 from control import settings_file
 from control.health import Row
+from control.icons import icon
 from control.qt_common import (
     STYLE,
     TONE_COLORS,
@@ -59,20 +57,19 @@ from control.qt_common import (
     show_screen,
     spawn,
 )
-from control.widgets import ChoiceSlider, WheelGuard
-from design import ACCENT, FG, KEY, MUTED, RADIUS_KEY
+from control.widgets import ChoiceSlider, PageList, WheelGuard
+from design import ACCENT, FG, INK, KEY, MUTED, RADIUS_KEY
 from look import font, load_fonts
 
 PAGES = ("Remote", "Status", "Activity", "Phones", "Settings", "Licence", "Help")
-# Windows' own icon font (Segoe Fluent Icons on 11, MDL2 Assets on 10); none elsewhere: text only.
-NAV_GLYPHS = {
-    "Remote": "\ue7f4",
-    "Status": "\ue9d9",
-    "Activity": "\ue81c",
-    "Phones": "\ue8ea",
-    "Settings": "\ue713",
-    "Licence": "\ue8d7",
-    "Help": "\ue897",
+NAV_ICONS = {
+    "Remote": "tv",
+    "Status": "pulse",
+    "Activity": "clock",
+    "Phones": "phone",
+    "Settings": "gear",
+    "Licence": "ticket",
+    "Help": "help",
 }
 # The cover art's colour for apps the phone also tints (web-remote/src/utils/lockScreen.ts).
 APP_TINTS = (
@@ -87,25 +84,7 @@ APP_TINTS = (
 )
 
 
-# The remote's buttons: Windows' icon font, else plain symbols (never the colour emoji font).
-GLYPHS = {
-    "prev": ("\ue892", "\u25c0\u25c0"),
-    "seek_back_10": ("\ue7a7", "\u21ba"),
-    "play": ("\ue768", "\u25b6"),
-    "pause": ("\ue769", "\u2016"),
-    "seek_fwd_10": ("\ue7a6", "\u21bb"),
-    "next": ("\ue893", "\u25b6\u25b6"),
-    "volume": ("\ue767", "Vol"),
-    "muted": ("\ue74f", "Muted"),
-}
-
-
 FAILED = "That didn't work. Try again."
-
-
-def _icon_font() -> str | None:
-    families = set(QFontDatabase.families())
-    return next((f for f in ("Segoe Fluent Icons", "Segoe MDL2 Assets") if f in families), None)
 
 
 def _clock(seconds: float) -> str:
@@ -233,15 +212,13 @@ class ControlWindow(QWidget):
         brand.addWidget(logo)
         brand.addWidget(_label(APP_NAME, "brand", wrap=False), 1)
         side_layout.addLayout(brand)
-        self.nav = QListWidget()
+        self.nav = PageList()
         self.nav.setObjectName("nav")
-        glyphs = _icon_font()
         for name in PAGES:
-            item = QListWidgetItem(name)
-            if glyphs:
-                item.setIcon(_glyph_icon(NAV_GLYPHS[name], glyphs))
+            item = QListWidgetItem(icon(NAV_ICONS[name], MUTED, 20, selected=ACCENT), name)
+            item.setSizeHint(QSize(0, 46))  # all seven fit the smallest window
             self.nav.addItem(item)
-        self.nav.setIconSize(QSize(18, 18))
+        self.nav.setIconSize(QSize(20, 20))
         side_layout.addWidget(self.nav, 1)
         version = _label(f"Version {backend.version}", "time", wrap=False)
         version.setContentsMargins(22, 0, 0, 0)
@@ -373,15 +350,14 @@ class ControlWindow(QWidget):
         transport.setSpacing(10)
         transport.addStretch(1)
         self._play: QPushButton | None = None
-        self._glyph_font = _icon_font()
-        for glyph, action, name, tip in (
+        for shape, action, name, tip in (
             ("prev", "prev", "key", "Previous"),
-            ("seek_back_10", "seek_back_10", "key", "Back 10 seconds"),
+            ("back10", "seek_back_10", "key", "Back 10 seconds"),
             ("play", "play_pause", "play", "Play / pause"),
-            ("seek_fwd_10", "seek_fwd_10", "key", "Forward 10 seconds"),
+            ("fwd10", "seek_fwd_10", "key", "Forward 10 seconds"),
             ("next", "next", "key", "Next"),
         ):
-            button = self._glyph_button(glyph, name)
+            button = self._icon_button(shape, name)
             button.setToolTip(tip)
             button.setAccessibleName(tip)
             button.clicked.connect(lambda _=False, a=action: self.press(a))
@@ -395,10 +371,13 @@ class ControlWindow(QWidget):
 
         controls = QFrame()
         controls.setObjectName("card")
-        row = QHBoxLayout(controls)
-        row.setContentsMargins(18, 12, 18, 12)
+        both = QVBoxLayout(controls)
+        both.setContentsMargins(18, 12, 18, 14)
+        both.setSpacing(10)
+        row = QHBoxLayout()
+        both.addLayout(row)
         row.setSpacing(10)
-        self._mute = self._glyph_button("volume", "key")
+        self._mute = self._icon_button("speakerHigh", "key")
         self._mute.setToolTip("Mute / unmute")
         self._mute.setAccessibleName("Mute / unmute")
         self._mute.clicked.connect(lambda: self.press("mute"))
@@ -412,6 +391,9 @@ class ControlWindow(QWidget):
         self._vol_label = _label("50", "time", wrap=False)
         self._vol_label.setFixedWidth(34)
         row.addWidget(self._vol_label)
+        chips = QHBoxLayout()  # under the slider: beside it they left it no room
+        chips.setSpacing(8)
+        both.addLayout(chips)
         for text, action in (
             ("Skip ad", "skip_ad"),
             ("Subtitles", "subtitles"),
@@ -419,7 +401,7 @@ class ControlWindow(QWidget):
         ):
             chip = _button(text, "chip")
             chip.clicked.connect(lambda _=False, a=action: self.press(a))
-            row.addWidget(chip)
+            chips.addWidget(chip, 1)
         layout.addWidget(controls)
 
         layout.addWidget(_label("Ask the TV", "section"))
@@ -465,19 +447,18 @@ class ControlWindow(QWidget):
         self._np_since = time.monotonic()
         return page
 
-    def _glyph(self, name: str) -> str:
-        icon, fallback = GLYPHS[name]
-        return icon if self._glyph_font else fallback
-
-    def _glyph_button(self, glyph: str, name: str) -> QPushButton:
-        button = _button(self._glyph(glyph), name)
-        if self._glyph_font:  # the window's style sets a text font: name the icon font here
-            size = 22 if name == "play" else 17
-            button.setStyleSheet(
-                f"QPushButton {{ font-family: '{self._glyph_font}'; font-size: {size}px;"
-                " font-weight: 400; }"
-            )
+    def _icon_button(self, shape: str, name: str) -> QPushButton:
+        button = _button("", name)
+        self._set_icon(button, shape)
         return button
+
+    @staticmethod
+    def _set_icon(button: QPushButton, shape: str) -> None:
+        size = 26 if button.objectName() == "play" else 24
+        if button.property("shape") != shape:
+            button.setProperty("shape", shape)
+            button.setIcon(icon(shape, INK if button.objectName() == "play" else FG, size))
+            button.setIconSize(QSize(size, size))
 
     def press(self, action: str, args: dict[str, str | int | float | bool] | None = None) -> None:
         def done(problem: str | None) -> None:
@@ -550,12 +531,12 @@ class ControlWindow(QWidget):
             self._pos.setText("")
             self._len.setText("")
         if self._play is not None:
-            self._play.setText(
-                self._glyph("pause" if playing is not None and playing.is_playing else "play")
+            self._set_icon(
+                self._play, "pause" if playing is not None and playing.is_playing else "play"
             )
         self._volume.show_value(room.volume)
         self._vol_label.setText("\u2014" if room.muted else str(room.volume))
-        self._mute.setText(self._glyph("muted" if room.muted else "volume"))
+        self._set_icon(self._mute, "speakerMute" if room.muted else "speakerHigh")
         self._show_qr.setVisible(self.backend.has_tv_qr())
         mine = next((e for e in self.backend.activity() if e.who == "This PC"), None)
         if mine is not None and mine.kind == "text":
@@ -715,7 +696,7 @@ class ControlWindow(QWidget):
         page, layout = _page(
             "Phones",
             "Every phone that scanned this TV's QR code. The first is yours; later ones join as "
-            "guests (media, volume and voice, no touchpad or keyboard) until you untick Guest. "
+            "guests (playback, volume and voice, no touchpad or keyboard) until you untick Guest. "
             "Remove cuts a phone off; a new QR code removes every guest.",
         )
         self._phones_box = QVBoxLayout()
@@ -1047,7 +1028,15 @@ class ControlWindow(QWidget):
         self._licence_note = _label("", "muted")
         self._licence_text = _label("")
         self._licence_text.setStyleSheet("font-size: 12pt;")
-        layout.addWidget(self._licence_text)
+        self._licence_text.setObjectName("licence")
+        card = QFrame()
+        card.setObjectName("card")
+        about = QVBoxLayout(card)
+        about.setContentsMargins(18, 16, 18, 16)
+        about.addWidget(self._licence_text)
+        self._licence_more = _label("", "muted")
+        about.addWidget(self._licence_more)
+        layout.addWidget(card)
         self.buy_button = _button(f"Buy {APP_NAME}", "primary")
         self.buy_button.clicked.connect(lambda: self._licence_note.setText(self.backend.buy()))
         row = QHBoxLayout()
@@ -1078,13 +1067,19 @@ class ControlWindow(QWidget):
             who = f" to {lic.holder}" if lic.holder else ""
             text = {
                 "dev": "Developer build: always licensed.",
-                "preview": f"This {APP_NAME} preview is free: no licence or trial before 1.0.",
+                "preview": f"This {APP_NAME} preview is free.",
             }.get(lic.source, f"{APP_NAME} is licensed{who}. Thank you!")
         elif lic.status == "trial":
             text = f"Free trial: {lic.days_left} days left."
         else:
             text = "Your free trial has ended. Buy a licence to keep using your phones as a remote."
         self._licence_text.setText(text)
+        self._licence_more.setText(
+            "Everything is unlocked: no licence or trial before version 1.0."
+            if lic.source == "preview"
+            else f"One key works for {APP_NAME} on this PC and in the browser extension."
+        )
+        self._licence_more.setVisible(lic.source == "preview" or not self.backend.uses_store())
         self.buy_button.setVisible(lic.status != "active")
         self._key_box.setVisible(
             not self.backend.uses_store() and lic.source not in ("key", "preview")
@@ -1217,24 +1212,6 @@ class ControlWindow(QWidget):
             done,
             lambda: done("something went wrong. Check the internet connection and try again."),
         )
-
-
-def _glyph_icon(glyph: str, family: str, size: int = 36) -> QIcon:
-    """A navigation icon from Windows' icon font, in the muted and selected colours."""
-    icon = QIcon()
-    for mode, color in ((QIcon.Mode.Normal, MUTED), (QIcon.Mode.Selected, ACCENT)):
-        pix = QPixmap(size, size)
-        pix.fill(Qt.GlobalColor.transparent)
-        p = QPainter(pix)
-        p.setRenderHint(QPainter.RenderHint.TextAntialiasing)
-        font = QFont(family)
-        font.setPixelSize(int(size * 0.62))
-        p.setFont(font)
-        p.setPen(QColor(color))
-        p.drawText(pix.rect(), Qt.AlignmentFlag.AlignCenter, glyph)
-        p.end()
-        icon.addPixmap(pix, mode)
-    return icon
 
 
 def _ago(when: float) -> str:

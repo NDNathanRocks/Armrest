@@ -13,6 +13,7 @@ import { AskFirst } from "./AskFirst";
 import { Icon } from "./Icon";
 import { Sheet } from "./Sheet";
 import { PairPanel } from "./PairPanel";
+import { Unfold } from "./Unfold";
 
 type Style = VoicePrefs["style"];
 type Voice = VoicePrefs["voice"];
@@ -87,10 +88,22 @@ interface Props {
 
 export type PowerAction = "pc_lock" | "pc_sleep" | "pc_shutdown" | "pc_cancel_shutdown";
 
+/** The PC waits this long before it shuts down (SHUTDOWN_DELAY_S there). */
+const SHUTDOWN_MS = 60_000;
+/** When the shutdown this phone asked for happens: kept while Settings is closed and opened again. */
+let shutdownAt = 0;
+const shutdownLeft = () => Math.max(0, Math.ceil((shutdownAt - Date.now()) / 1000));
+
 /** Lock right away; sleep and shut down ask first (a sleeping PC can't be woken from the phone). */
 function PowerSection({ disabled, onPower }: { disabled: boolean; onPower: (action: PowerAction) => void }) {
   const [asking, setAsking] = useState<"pc_sleep" | "pc_shutdown" | null>(null);
   const cancel = useRef<HTMLButtonElement>(null);
+  const [left, setLeft] = useState(shutdownLeft);
+  useEffect(() => {
+    if (left <= 0) return;
+    const id = setInterval(() => setLeft(shutdownLeft()), 1000);
+    return () => clearInterval(id);
+  }, [left]);
   useEffect(() => {
     if (asking) cancel.current?.focus(); // the safe answer, now that the button that asked is gone
   }, [asking]);
@@ -113,6 +126,10 @@ function PowerSection({ disabled, onPower }: { disabled: boolean; onPower: (acti
               disabled={disabled}
               onClick={() => {
                 onPower(asking);
+                if (asking === "pc_shutdown") {
+                  shutdownAt = Date.now() + SHUTDOWN_MS;
+                  setLeft(SHUTDOWN_MS / 1000);
+                }
                 setAsking(null);
               }}
               className="press keycap min-h-11 bg-bad-fill text-sm font-semibold text-on-bad"
@@ -137,10 +154,14 @@ function PowerSection({ disabled, onPower }: { disabled: boolean; onPower: (acti
       <button
         type="button"
         disabled={disabled}
-        onClick={() => onPower("pc_cancel_shutdown")}
-        className="press keycap min-h-11 w-full text-sm font-medium"
+        onClick={() => {
+          onPower("pc_cancel_shutdown");
+          shutdownAt = 0;
+          setLeft(0);
+        }}
+        className={left > 0 ? "press keycap keycap-lit min-h-12 w-full text-sm font-semibold" : "press min-h-11 w-full rounded-key text-sm text-muted underline underline-offset-2 disabled:opacity-40"}
       >
-        Cancel a shutdown
+        {left > 0 ? `Cancel the shutdown · ${left} s left` : "Cancel a shutdown"}
       </button>
     </div>
   );
@@ -188,11 +209,9 @@ function Group({
           </span>
         </button>
       </h3>
-      {open && (
-        <div id={id} className="fade space-y-3 border-t border-line px-4 pb-4 pt-3">
-          {children}
-        </div>
-      )}
+      <Unfold open={open} id={id}>
+        <div className="space-y-3 border-t border-line px-4 pb-4 pt-3">{children}</div>
+      </Unfold>
     </section>
   );
 }
@@ -266,7 +285,7 @@ export function SettingsSheet({
   return (
     <Sheet label="Settings" title="Settings" onClose={onClose}>
         <section aria-label="Your TVs">
-          <h3 className="mb-2 px-1 heading">Your TVs</h3>
+          <h3 className="mb-2 heading">Your TVs</h3>
           <ul className="space-y-2">
             {tvs.map((t) => (
               <li key={t.pairing.roomId} className="flex items-center gap-2">
@@ -309,7 +328,7 @@ export function SettingsSheet({
 
         {theme && (
           <section aria-labelledby="look-h" className="mt-6">
-            <h3 id="look-h" className="mb-2 px-1 heading">
+            <h3 id="look-h" className="mb-2 heading">
               Appearance
             </h3>
             <div className="well grid grid-cols-4 gap-1 rounded-bed p-1" role="radiogroup" aria-labelledby="look-h" onKeyDown={arrowKeys}>
@@ -523,7 +542,7 @@ export function SettingsSheet({
                   {has("remove_guests") ? (
                     <>
                       <p className="pt-1 text-xs text-muted">
-                        Friends who scan the QR join as guests: media and volume, no touchpad or keyboard. When they leave, make a
+                        Friends who scan the QR join as guests: playback, volume and voice, no touchpad or keyboard. When they leave, make a
                         new code and their phones stop working.
                       </p>
                       <AskFirst

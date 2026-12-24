@@ -1,6 +1,9 @@
 @import "tailwindcss";
 @import "./tokens.gen.css"; /* colours, sizes, fonts, keys and cards: made from shared/design */
 
+/* A small phone on its side: under 420 px there is no room to be generous. */
+@custom-variant short (@media (max-height: 420px) and (orientation: landscape));
+
 /* min-height, not height: 100%. A fixed 100% height is what iOS Safari mis-measures after a
    rotation with the keyboard up; dvh follows the real visible height (vh is the fallback). */
 html,
@@ -168,17 +171,6 @@ button:not(:disabled) {
 .view {
   animation: view-in 160ms var(--ease-out) both;
 }
-/* Rows that reach the screen's edge would push the page wider while the view slides in. Only
-   then is it cut off at the edge: at rest nothing hides a row that really is too wide. */
-@keyframes view-stage {
-  from,
-  to {
-    overflow-x: clip;
-  }
-}
-.view-stage {
-  animation: view-stage 200ms;
-}
 
 /* A friend joined: the lamp lights over the used code, then lets the next one through. */
 @keyframes joined {
@@ -197,6 +189,62 @@ button:not(:disabled) {
 }
 .joined {
   animation: joined 3s var(--ease-out) both;
+}
+
+/* Held at the top edge, the tabs get the page's own colour behind them: nothing shows through. */
+.tabs-bar::before {
+  content: "";
+  position: absolute;
+  inset: 0 -1rem -0.5rem; /* the page margin: wider would let the page slide sideways */
+  z-index: -1;
+  background: linear-gradient(to bottom, var(--color-canvas) 80%, transparent);
+  opacity: 0;
+  transition: opacity var(--t-quick) ease-out;
+}
+.tabs-bar[data-stuck="true"]::before {
+  opacity: 1;
+}
+
+/* The slim playback bar comes up from the edge and goes back; it can turn round half way. */
+.tray {
+  transition:
+    transform var(--t-move) var(--ease-out),
+    opacity var(--t-quick) ease-out;
+}
+.tray[data-shown="false"] {
+  transform: translateY(110%);
+  opacity: 0;
+}
+@starting-style {
+  .tray {
+    transform: translateY(110%);
+    opacity: 0;
+  }
+}
+
+/* A settings group opens in place. The one animation that moves what is below it: a jump of half
+   a screen loses your place, and there is little on the sheet to lay out again. */
+.unfold {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition:
+    grid-template-rows var(--t-move) var(--ease-out),
+    opacity var(--t-quick) ease-out;
+}
+.unfold[data-open="false"] {
+  grid-template-rows: 0fr;
+  opacity: 0;
+}
+@starting-style {
+  .unfold {
+    grid-template-rows: 0fr;
+    opacity: 0;
+  }
+}
+
+/* What scrolls under a sheet's edges fades out instead of being cut. */
+.sheet-body {
+  mask-image: linear-gradient(to bottom, transparent, #000 0.5rem, #000 calc(100% - 1.5rem), transparent);
 }
 
 /* A bar of choices: the raised key glides to the one you picked. */
@@ -281,6 +329,8 @@ button:not(:disabled) {
     transform: scaleY(0.6);
   }
   .tab-pill,
+  .tray,
+  .unfold,
   .toast {
     transition-property: opacity, background-color, filter;
   }
@@ -294,6 +344,9 @@ button:not(:disabled) {
     }
     .toast {
       transform: none;
+    }
+    .unfold {
+      grid-template-rows: 1fr;
     }
   }
 }

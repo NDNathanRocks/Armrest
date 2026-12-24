@@ -11,11 +11,12 @@ describe("sleep timers", () => {
     const said: string[] = [];
     const seen: TimerInfo[][] = [];
     const alarms: [string, number][] = [];
+    const cleared: string[] = [];
     const pause = vi.fn(async () => true);
     const link = { up: true };
     const make = () =>
-      new SleepTimers({ store, now: () => now, pause, tell: (m) => link.up && said.push(m) > 0, onChange: (l) => seen.push(l), setAlarm: (n, w) => void alarms.push([n, w]) });
-    return { make, said, seen, alarms, pause, link, later: (s: number) => (now += s) };
+      new SleepTimers({ store, now: () => now, pause, tell: (m) => link.up && said.push(m) > 0, onChange: (l) => seen.push(l), setAlarm: (n, w) => void alarms.push([n, w]), clearAlarm: (n) => void cleared.push(n) });
+    return { make, said, seen, alarms, cleared, pause, link, later: (s: number) => (now += s) };
   };
 
   it("a timer due while the browser had stopped the worker still pauses, and keeps the others", async () => {
@@ -64,6 +65,23 @@ describe("sleep timers", () => {
     r.pause.mockResolvedValueOnce(false).mockRejectedValueOnce(new Error("restricted"));
     for (const [name] of [...r.alarms]) await timers.done(name.slice(6));
     expect(r.said).toEqual(["Sleep timer ended. Nothing was playing.", "Sleep timer ended, but this page can't be paused from here."]);
+  });
+
+  it("one timer, or all of them, can be stopped before the end", async () => {
+    const r = rig(new MemoryStore());
+    const timers = r.make();
+    for (const [min, label] of [[1, "a"], [2, "b"], [3, "c"]] as const) await timers.start(min, label, "notify");
+    const [first] = r.alarms.map(([n]) => n);
+    expect(await timers.cancel(first!.slice(6))).toBe(true);
+    expect(r.seen.at(-1)!.map((t) => t.label)).toEqual(["b", "c"]);
+    expect(r.cleared).toEqual([first]);
+    expect(await timers.cancel(first!.slice(6))).toBe(false); // already gone
+    expect(await timers.cancel()).toBe(true);
+    expect(r.seen.at(-1)).toEqual([]);
+    expect(r.cleared).toEqual(r.alarms.map(([n]) => n));
+    expect(await timers.cancel()).toBe(false);
+    await timers.done(first!.slice(6)); // an alarm already on its way
+    expect(r.said).toEqual([]);
   });
 
   it("a timer that ran out while the computer was off is dropped", async () => {

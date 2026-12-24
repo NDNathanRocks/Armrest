@@ -73,7 +73,7 @@ computer (Spotify, the computer's volume, lock and sleep, the full assistant).
 2. The remote opens. The badge at the top says **Connected**. You're paired. Closing the browser or locking the phone doesn't
    unpair it; reopening the app reconnects by itself.
 3. Try it: tap **Play / Pause**, or hold **Hold to talk** and say "volume to 20".
-4. Friends can scan the same QR code and get their own remote. Each phone can be paired with one PC at a time; scanning another
+4. Friends can scan the same QR code and join as guests: playback, volume and voice. Each phone can be paired with one PC at a time; scanning another
    PC's QR replaces the pairing.
 
 Tip: add the page to your phone's home screen (Share -> Add to Home Screen) so it opens like an app.

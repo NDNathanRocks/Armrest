@@ -112,6 +112,10 @@ export interface RoomView {
   sent: string[];
   /** message id -> the command it carried, so an error that answers it also ends the command. */
   commandOf: Record<string, string>;
+  /** command_id -> the words it was, while it runs. */
+  textOf: Record<string, string>;
+  /** The last words the TV could do nothing with, for the command bar to give back. */
+  failed: { id: string; text: string } | null;
   /** Recent requests for a pairing code: their answers belong to the invite sheet, never a toast. */
   invites: string[];
   /** Newest last. Bounded; shown by the Log button so problems can be debugged from the couch. */
@@ -121,7 +125,7 @@ export interface RoomView {
 export type RoomAction =
   | { type: "connection"; connection: Connection; at?: number }
   | { type: "clear_log" }
-  | { type: "sent"; messageId: string; commandId?: string; label?: string; at?: number }
+  | { type: "sent"; messageId: string; commandId?: string; label?: string; at?: number; text?: string }
   | { type: "expire"; now: number; maxAgeMs: number }
   | { type: "msg"; msg: Incoming }
   | { type: "toast"; toast: Toast }
@@ -133,7 +137,7 @@ export type RoomAction =
   | { type: "invite_closed" }
   | { type: "reset" };
 
-const MAX_TOASTS = 4;
+const MAX_TOASTS = 3;
 const MAX_SENT = 40;
 const MAX_LOG = 80;
 /** How the TV carried a command out, for the activity log. */
@@ -186,6 +190,8 @@ export const initialView: RoomView = {
   needsSync: false,
   sent: [],
   commandOf: {},
+  textOf: {},
+  failed: null,
   invites: [],
   log: [],
 };
@@ -240,13 +246,23 @@ function omit<T>(record: Record<string, T>, key: string): Record<string, T> {
 
 const TOO_FAST = "Easy there - too many taps. Wait a moment.";
 
+/** The words of a command that failed, or what was there before when it had none (a button). */
+function gaveUp(view: RoomView, commandId: string, id: string): RoomView["failed"] {
+  const text = view.textOf[commandId];
+  return text ? { id, text } : view.failed;
+}
+
 /** The command got its answer, whatever it was: nothing is pending for it any more. */
 function settle(view: RoomView, commandId: string): RoomView {
   return { ...view, pending: omit(view.pending, commandId), pendingAt: omit(view.pendingAt, commandId) };
 }
 
+/** A plain "Paused" makes way for the next one; a problem or a question stays until read. */
+const passing = (t: Toast): boolean => t.kind !== "error" && !t.suggest && !t.getApp;
+
 function pushToast(toasts: Toast[], toast: Toast): Toast[] {
-  return [...toasts.filter((t) => t.id !== toast.id), toast].slice(-MAX_TOASTS);
+  const next = toast.text.trim() ? toast : { ...toast, text: toast.kind === "error" ? "That didn't work" : "Done" };
+  return [...toasts.filter((t) => t.id !== next.id && !(passing(t) && passing(next))), next].slice(-MAX_TOASTS);
 }
 
 const NODE_LABELS: Record<string, string> = {
@@ -311,7 +327,9 @@ export function roomReducer(view: RoomView, action: RoomAction): RoomView {
           : view.pendingAt;
       const commandOf = Object.fromEntries(Object.entries(view.commandOf).filter(([id]) => sent.includes(id)));
       if (action.commandId) commandOf[action.messageId] = action.commandId;
-      return { ...view, sent, commandOf, pending, pendingAt };
+      const textOf = Object.fromEntries(Object.entries(view.textOf).filter(([id]) => id in pending));
+      if (action.commandId && action.text) textOf[action.commandId] = action.text;
+      return { ...view, sent, commandOf, textOf, pending, pendingAt };
     }
     case "expire": {
       // The PC answers within ~25 s (its hard ceiling). A command still pending long after that
@@ -382,7 +400,7 @@ function reduceMessage(view: RoomView, msg: Incoming): RoomView {
           : msg.payload.reason === "queue_full"
             ? "The TV is busy. Try again in a few seconds."
             : "Command rejected";
-      const next = { ...view, pending, pendingAt, toasts: pushToast(view.toasts, { id: msg.id, kind: "error", text, mine }) };
+      const next = { ...view, pending, pendingAt, failed: gaveUp(view, msg.payload.command_id, msg.id), toasts: pushToast(view.toasts, { id: msg.id, kind: "error", text, mine }) };
       return mine ? withLog(next, { id: msg.id, at: msgTime(msg), level: "error", text, detail: `rejected: ${msg.payload.reason ?? "unknown"}` }) : next;
     }
     case "cmd.result": {
@@ -415,6 +433,7 @@ function reduceMessage(view: RoomView, msg: Incoming): RoomView {
         ...view,
         pending,
         pendingAt,
+        failed: ok || !mine ? view.failed : gaveUp(view, command_id, msg.id),
         ask: mine ? card : view.ask, // my next result closes my open question
         toasts: card ? view.toasts : pushToast(view.toasts, {
           id: msg.id,

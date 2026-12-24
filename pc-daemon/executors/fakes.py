@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import time
 from dataclasses import replace
 
 from executors.base import (
@@ -260,6 +261,38 @@ class FakeBrowser:
     def apply_vision_click(self) -> None:
         """Called by FakeOS.click: a real click at the grounded point had its effect."""
         self.snap = self.snap.model_copy(update={"is_fullscreen": True, "ad_showing": False})
+
+
+class PracticeBrowser(FakeBrowser):
+    """What `--dry-run` shows: a film with a length, whose clock runs while it plays."""
+
+    LENGTH_S = 42 * 60.0
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._title = self.snap.title
+        self._since = time.monotonic()
+
+    async def snapshot(self) -> BrowserSnapshot:
+        now, was = time.monotonic(), self._since
+        self._since = now
+        if self.snap.title != self._title:  # something else: from the start
+            self._title = self.snap.title
+            self.snap = self.snap.model_copy(update={"position_s": 0.0})
+        elif self.snap.is_playing:
+            self._go_to(self.snap.position_s + now - was)
+        if self.snap.is_playing and not self.snap.duration_s:
+            self.snap = self.snap.model_copy(update={"duration_s": self.LENGTH_S})
+        return self.snap
+
+    def _go_to(self, position_s: float) -> None:
+        end = self.snap.duration_s or self.LENGTH_S
+        self.snap = self.snap.model_copy(update={"position_s": max(0.0, min(end, position_s))})
+
+    async def seek(self, delta_s: int) -> ActionResult:
+        result = await super().seek(delta_s)
+        self._go_to(self.snap.position_s + delta_s)
+        return result
 
 
 class FakeScreen:

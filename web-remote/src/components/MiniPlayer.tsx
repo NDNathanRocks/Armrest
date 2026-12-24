@@ -1,0 +1,55 @@
+import { useState } from "react";
+import type { NowPlaying, QuickAction } from "../protocol";
+import { Icon } from "./Icon";
+
+interface Props {
+  playing: NowPlaying;
+  /** The big keys are out of sight: slide in. */
+  shown: boolean;
+  onPress: (action: QuickAction) => void;
+  /** Back to the full controls. */
+  onOpen: () => void;
+}
+
+/**
+ * Pause and volume, always in reach: a slim bar that comes up only while something plays and the
+ * real keys are scrolled away or on another tab.
+ */
+export function MiniPlayer({ playing, shown, onPress, onOpen }: Props) {
+  const [here, setHere] = useState(false); // on the page from the first time it is needed
+  if (shown && !here) setHere(true);
+  if (!here) return null;
+  const keys = [
+    ["vol_down", "Quieter", "speakerLow"],
+    ["vol_up", "Louder", "speakerHigh"],
+  ] as const;
+  return (
+    <aside
+      aria-label="Playback bar"
+      inert={!shown}
+      data-shown={shown}
+      className="tray fixed inset-x-0 bottom-0 z-30 mx-auto max-w-md px-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)]"
+    >
+      <div className="flex items-center gap-2 rounded-card bg-key-2 p-2 pl-4 shadow-float">
+        <button type="button" onClick={onOpen} aria-label={`${playing.title}: show all controls`} className="press flex min-h-11 min-w-0 flex-1 items-center gap-2.5 text-left">
+          <span className={`eq flex-none text-accent ${playing.is_playing && shown ? "eq-on" : ""}`} aria-hidden>
+            <i />
+            <i />
+            <i />
+          </span>
+          <span className="truncate text-sm font-semibold">{playing.title}</span>
+        </button>
+        {keys.map(([action, label, icon]) => (
+          <button key={action} type="button" aria-label={label} onClick={() => onPress(action)} className="press flex size-11 flex-none items-center justify-center rounded-key text-fg">
+            <Icon name={icon} size={20} />
+          </button>
+        ))}
+        <button type="button" aria-label={playing.is_playing ? "Pause" : "Play"} onClick={() => onPress("play_pause")} className="press keycap keycap-lit h-11 w-14 flex-none">
+          <span key={playing.is_playing ? "pause" : "play"} className="pop flex">
+            <Icon name={playing.is_playing ? "pause" : "play"} size={22} />
+          </span>
+        </button>
+      </div>
+    </aside>
+  );
+}

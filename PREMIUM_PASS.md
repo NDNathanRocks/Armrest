@@ -155,6 +155,26 @@ Severity: P0 broken or unsafe, P1 core flow wrong, P2 noticeable defect, P3 poli
 | W16 | P3 | extension tv.tsx | The pairing screen could close itself when Chrome restarted the worker | waits for the relay's list | fixed |
 | W17 | P3 | extension tv.ts, players.ts | Play/pause acted on every frame: one player stopped, another started | one player chosen; test | fixed |
 | W18 | P3 | docs/store | The promo tile still had the old blue design; the popup picture was cut off | made by the same script as the rest | fixed |
+| X1 | P2 | PairPanel.tsx, QRScanner.tsx | On a 320-430 px phone the code form was wider than the screen; a wrong code closed the form | fits; the code stays with the reason under it; e2e | fixed |
+| X2 | P2 | graph.py, roomReducer.ts, Toasts.tsx | A blank message; "Done" for everything; messages piled over the page | says what happened ("Paused", "Volume 40%"); small pills that replace each other; tests | fixed |
+| X3 | P2 | contracts.py, timers.py, fastpath, extension | A timer could be started but never stopped | feature 2 below; unit, contract and e2e tests | fixed |
+| X4 | P2 | App.tsx, MiniPlayer.tsx | Playback and the tabs scrolled out of reach | tabs stay at the top, a slim playback bar at the bottom; e2e | fixed |
+| X5 | P2 | KeyPad.tsx, App.tsx | Phone on its side (568x320, 844x390): keys lay on each other, targets under 44 px | laid out by the room they have; e2e at both sizes | fixed |
+| X6 | P2 | CommandBar.tsx, roomConnection.ts | A command that failed to send lost its text | back in the field with "Try again"; test | fixed |
+| X7 | P3 | FriendsBar.tsx, InviteSheet.tsx, INSTALL.md, wizard.py, window.py, setup.tsx | The guest rule was told in five ways | one rule everywhere | fixed |
+| X8 | P3 | main.py | In the practice run (`--dry-run`) every phone was an owner | roles as in the real app | fixed |
+| X9 | P3 | hud/tv_overlay.py | The TV's pairing card had no app name and no address; banded shadow, hairline marks on toasts | name, address and large code; smooth shadow, thick marks | fixed |
+| X10 | P3 | control/window.py, icons.py | Windows' icon font differed from the phone's icons (and is missing on a Mac); "10" on skip; sidebar scrollbar in a small window | the phone's own shapes, test keeps them equal | fixed |
+| X11 | P3 | control/wizard.py | The AI step spoke of keys and models; pairing ended without a moment | plain words; the code makes way for a lit tick | fixed |
+| X12 | P3 | extension setup.tsx | A wall of text, one narrow column on a wide screen | shorter, details folded away, two columns from 1024 px | fixed |
+| X13 | P3 | NowPlayingCard.tsx, useListMotion.ts | The play button moved 55 px when something started; closing a tab made the rest jump | same height at rest; what stands below glides | fixed |
+| X14 | P3 | favorites.ts | Default buttons repeated the keys above them | useful ones; only for people who never changed theirs | fixed |
+| X15 | P3 | browser-extension/package.json | The extension said 0.8.0, the app 0.9.0 | both 0.9.0 | fixed |
+| X16 | P3 | tests/daemon/test_control_center.py or test_service.py | One of these failed once in a full run; the cause was not found; 34 runs since passed | watched | open |
+| X17 | P3 | App.tsx, ViewStage.tsx | On a busy phone the page could widen for a moment while a view slid in: the timer that cut it off ran out before the slide | cut off until the slide reports its end; test | fixed |
+| X18 | P3 | control/window.py, qt_common.py | The licence page was one loose line; the setup pages were plain | a card; the phone's lamplight on every setup page | fixed |
+| X19 | P3 | NowPlayingCard.tsx, App.tsx | On a small phone on its side, play was below the first screen | a compact card under 420 px of height; e2e | fixed |
+| X20 | P3 | executors/fakes.py | The practice run played films without a length, so nobody saw the seek bar there | a 42-minute film with a running clock; test | fixed |
 
 ## Decisions
 - **Design direction, "lamplight":** the app is used on a sofa in a dim room, so the remote is a dark green room with one warm lamp. The lamp's
@@ -177,6 +197,10 @@ Severity: P0 broken or unsafe, P1 core flow wrong, P2 noticeable defect, P3 poli
 - **insecure-defaults:** its Workflow tool is not in this session, so its six reference sweeps were done by hand. Nothing to fix except P1.
   The stats URL allows any origin on purpose: GET only, behind a bearer token, no cookies.
 - **Secret scan:** 14 patterns over all 1,856 objects in git history, no hits (gitleaks is not installed).
+- **Fourth full review (G2):** one P2 (W1) and the P3s W2-W18, all fixed. **First G8 scoring: failed** (6 to 7.5 of 10, 27 remarks); X1-X15 answer them.
+  Declined: asking each friend for a name on joining. The relay keeps the name given at pairing, and a form before the remote costs more than it gives.
+- The anonymous usage counts know the new "timer cancelled" button only after the relay is deployed; the button itself does not need the relay.
 
 ## Features added (max 3)
 1. **Owners manage phones from their phone** (tap a friend under "Connected"). Needed for F2: every iPhone that uses the home-screen app pairs twice, and the fix must not send its owner to the PC. Old PCs do not list `phone_roles`, so the phone shows names only there.
+2. **Timers can be cancelled** (a cross on each timer, or "cancel the timer"). A sleep timer you cannot stop shuts the film off: the flow was half a flow. PC and extension; older PCs do not list `timer_cancel`, so the phone shows no cross.

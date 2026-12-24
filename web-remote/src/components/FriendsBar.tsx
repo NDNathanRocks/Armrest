@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import type { DevicePresence } from "../protocol";
 import { Icon } from "./Icon";
 
@@ -16,6 +16,9 @@ export function initials(name: string): string {
   return (first + second).toUpperCase();
 }
 
+/** Phones that are not here now, before "Show more". */
+const AWAY_SHOWN = 3;
+
 interface Props {
   devices: DevicePresence[];
   selfId: string | null;
@@ -28,6 +31,11 @@ interface Props {
 export function FriendsBar({ devices, selfId, onInvite, onRole }: Props) {
   const [picked, setPicked] = useState<string | null>(null);
   const online = devices.filter((d) => d.online);
+  // phones that left long ago would bury the ones that are here: the latest few, then the rest on request
+  const away = devices.filter((d) => !d.online).sort((a, b) => b.last_seen - a.last_seen);
+  const [all, setAll] = useState(false);
+  const hidden = new Set(all ? [] : away.slice(AWAY_SHOWN).map((d) => d.device_id));
+  const listed = devices.filter((d) => !hidden.has(d.device_id));
   const chosen = onRole && devices.find((d) => d.device_id === picked && d.device_id !== selfId && d.role);
   if (devices.length === 0 && !onInvite) return null;
   return (
@@ -48,11 +56,12 @@ export function FriendsBar({ devices, selfId, onInvite, onRole }: Props) {
         )}
       </div>
       <ul className="flex flex-wrap gap-2">
-        {devices.map((d) => {
+        {listed.map((d) => {
           const self = d.device_id === selfId;
           const look = `flex min-h-11 max-w-full items-center gap-2 rounded-full bg-surface py-1 pl-2 pr-4 text-left text-sm ring-1 ${d.online ? "text-fg" : "text-muted"}`;
           return (
-            <li key={d.device_id} className="max-w-full">
+            <Fragment key={d.device_id}>
+            <li className="max-w-full">
               {onRole && !self && d.role ? (
                 <button
                   type="button"
@@ -68,20 +77,29 @@ export function FriendsBar({ devices, selfId, onInvite, onRole }: Props) {
                 </div>
               )}
             </li>
+            {chosen && chosen.device_id === d.device_id && (
+              <li className="basis-full">
+                <RoleChoice
+                  device={chosen}
+                  onCancel={() => setPicked(null)}
+                  onRole={(role) => {
+                    setPicked(null);
+                    onRole?.(chosen.device_id, role);
+                  }}
+                />
+              </li>
+            )}
+            </Fragment>
           );
         })}
+        {away.length > AWAY_SHOWN && (
+          <li>
+            <button type="button" aria-expanded={all} onClick={() => setAll(!all)} className="press min-h-11 rounded-full px-4 text-sm font-medium text-muted underline underline-offset-2">
+              {all ? "Show fewer" : `${hidden.size} more not here now`}
+            </button>
+          </li>
+        )}
       </ul>
-      {chosen && (
-        <RoleChoice
-          key={chosen.device_id}
-          device={chosen}
-          onCancel={() => setPicked(null)}
-          onRole={(role) => {
-            setPicked(null);
-            onRole(chosen.device_id, role);
-          }}
-        />
-      )}
     </section>
   );
 }
@@ -105,8 +123,13 @@ function Person({ device, self = false }: { device: DevicePresence; self?: boole
 
 function RoleChoice({ device, onCancel, onRole }: { device: DevicePresence; onCancel: () => void; onRole: (role: "owner" | "guest") => void }) {
   const guest = device.role === "guest";
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const quiet = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    box.current?.scrollIntoView?.({ block: "nearest", behavior: quiet ? "auto" : "smooth" });
+  }, []);
   return (
-    <div className="fade space-y-3 rounded-key p-3 ring-1 ring-line" role="group" aria-label={device.name}>
+    <div ref={box} className="fade scroll-mb-24 space-y-3 rounded-key p-3 ring-1 ring-line" role="group" aria-label={device.name}>
       <p className="text-sm">
         {guest
           ? `${device.name} is a guest: playback, volume and voice. An owner also gets the touchpad, the keyboard and this TV's settings.`
