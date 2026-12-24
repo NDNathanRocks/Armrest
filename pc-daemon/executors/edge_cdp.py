@@ -487,22 +487,26 @@ async def _close_quietly(page: Any) -> None:
         await page.close()
 
 
+HISTORY_TIMEOUT_S = 4.0
+
+
 async def step_history(page: Any, by: int) -> bool:
     """Go ``by`` pages through the tab's own history; False when there is none that way.
 
     Not Playwright's go_back(): it waits for a load that never comes when Edge brings the page
     back whole from memory, so a Back that worked took 8 s and was reported as failed."""
-    session = await page.context.new_cdp_session(page)
-    try:
-        history = await session.send("Page.getNavigationHistory")
-        at = history["currentIndex"] + by
-        if not 0 <= at < len(history["entries"]):
-            return False
-        entry = history["entries"][at]
-        await session.send("Page.navigateToHistoryEntry", {"entryId": entry["id"]})
-    finally:
-        with contextlib.suppress(Exception):
-            await session.detach()
+    async with asyncio.timeout(HISTORY_TIMEOUT_S):  # a frozen page never answers
+        session = await page.context.new_cdp_session(page)
+        try:
+            history = await session.send("Page.getNavigationHistory")
+            at = history["currentIndex"] + by
+            if not 0 <= at < len(history["entries"]):
+                return False
+            entry = history["entries"][at]
+            await session.send("Page.navigateToHistoryEntry", {"entryId": entry["id"]})
+        finally:
+            with contextlib.suppress(Exception):
+                await session.detach()
     with contextlib.suppress(Exception):  # it may redirect: wherever it lands, it has moved
         await page.wait_for_url(entry["url"], wait_until="commit", timeout=5000)
     return True
@@ -1473,7 +1477,13 @@ class EdgeCDP:
         async def run(page: Any) -> ActionResult:
             if action in ("back", "forward"):
                 # not held to the site it starts on: the last page is often on another one
-                if not await step_history(page, -1 if action == "back" else 1):
+                try:
+                    moved = await step_history(page, -1 if action == "back" else 1)
+                except TimeoutError:
+                    return ActionResult(
+                        False, "dom", "The page on the TV isn't answering.", "timeout"
+                    )
+                if not moved:
                     return ActionResult(
                         False, "dom", f"There is no page to go {action} to.", "no_history"
                     )

@@ -28,7 +28,7 @@ interface Props {
 export function FriendsBar({ devices, selfId, onInvite, onRole }: Props) {
   const [picked, setPicked] = useState<string | null>(null);
   const online = devices.filter((d) => d.online);
-  const chosen = onRole && devices.find((d) => d.device_id === picked && d.device_id !== selfId);
+  const chosen = onRole && devices.find((d) => d.device_id === picked && d.device_id !== selfId && d.role);
   if (devices.length === 0 && !onInvite) return null;
   return (
     <section aria-label="Connected friends" className="space-y-2">
@@ -53,7 +53,7 @@ export function FriendsBar({ devices, selfId, onInvite, onRole }: Props) {
           const look = `flex min-h-11 max-w-full items-center gap-2 rounded-full bg-surface py-1 pl-2 pr-4 text-left text-sm ring-1 ${d.online ? "text-fg" : "text-muted"}`;
           return (
             <li key={d.device_id} className="max-w-full">
-              {onRole && !self ? (
+              {onRole && !self && d.role ? (
                 <button
                   type="button"
                   aria-expanded={picked === d.device_id}

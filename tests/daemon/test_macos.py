@@ -16,6 +16,7 @@ from macos.browsers import browser_name, find_browser
 from macos.keychain import MAGIC, KeychainBox
 from macos.keys import (
     FLAG_COMMAND,
+    FLAG_CONTROL,
     FLAG_SHIFT,
     key_code,
     mac_chord_allowed,
@@ -262,3 +263,31 @@ def test_typed_emoji_are_counted_as_macos_counts_them() -> None:
     assert "".join(chunks) == text
     assert all(os_controller.utf16_len(c) <= 20 for c in chunks)
     assert os_controller.utf16_len("hi \U0001f600 ok") == 8
+
+
+@pytest.mark.parametrize(
+    ("key", "mods", "pressed"),
+    [
+        ("tab", ("ctrl",), (0x30, FLAG_CONTROL)),  # Next tab, not the app switcher
+        ("tab", ("ctrl", "shift"), (0x30, FLAG_CONTROL | FLAG_SHIFT)),
+        ("left", ("alt",), (0x21, FLAG_COMMAND)),  # Back
+        ("right", ("alt",), (0x1E, FLAG_COMMAND)),  # Forward
+        ("f11", (), (0x03, FLAG_CONTROL | FLAG_COMMAND)),  # full screen
+        ("r", ("ctrl",), (0x0F, FLAG_COMMAND)),
+        ("tab", ("alt",), None),
+    ],
+)
+async def test_the_phones_browser_keys_do_the_same_job_on_a_mac(
+    monkeypatch: pytest.MonkeyPatch,
+    key: str,
+    mods: tuple[str, ...],
+    pressed: tuple[int, int] | None,
+) -> None:
+    from macos import permissions
+
+    monkeypatch.setattr(permissions, "accessibility_trusted", lambda: True)
+    mac = MacOS(run=lambda args: done())
+    seen: list[tuple[int, int]] = []
+    monkeypatch.setattr(mac, "_key", lambda code, flags: seen.append((code, flags)))
+    result = await mac.press_key(key, mods)
+    assert seen == ([pressed] if pressed else []) and result.ok is bool(pressed)

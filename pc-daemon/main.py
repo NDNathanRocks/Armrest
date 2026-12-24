@@ -560,6 +560,7 @@ async def delete_cloud_data(rt: Runtime) -> str | None:
             return "The cloud did not confirm. Nothing was deleted; try again later."
     rt.room_store.start_over()
     rt.service.roles.start_over()  # a new room: the first phone to pair is its owner
+    rt.service.roles.close()
     log.warning("cloud data deleted; restarting with a new room (phones must pair again)")
     # answer the request first, then restart with the new identity
     asyncio.get_running_loop().call_later(0.5, lifecycle.request_exit, lifecycle.EXIT_RESTART)

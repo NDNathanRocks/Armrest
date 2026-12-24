@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 
 from config import Settings, init_dpi_awareness, load_settings
+from control import settings_file
 
 
 def test_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -123,3 +124,14 @@ def test_a_mistyped_privacy_choice_takes_the_careful_side(
     assert not settings.update_check and not settings.crash_reports
     assert settings.router_provider == "ollama"  # commands stay on this PC
     assert problems == sorted(f"ARMREST_{name}" for name in names)
+
+
+@pytest.mark.parametrize("encoding", ["utf-16", "utf-8-sig", "cp1252"])
+def test_a_config_saved_in_another_encoding_is_read(tmp_path: Path, encoding: str) -> None:
+    """PowerShell and older editors write these; the app could not start."""
+    path = tmp_path / "config.env"
+    path.write_bytes("ARMREST_SUBTITLE_LANG=fr\r\n# caf\u00e9\r\n".encode(encoding))
+    assert settings_file.read_values(path)["ARMREST_SUBTITLE_LANG"] == "fr"
+    settings, problems = load_settings((path,))
+    assert settings.subtitle_lang == "fr" and problems == []
+    assert path.read_text(encoding="utf-8") == "ARMREST_SUBTITLE_LANG=fr\n# caf\u00e9\n"

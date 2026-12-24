@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "../App";
+import { browserPairingStorage } from "../utils/storage";
 import { FakeSocket, incoming } from "./helpers";
 
 const SECRET = "qr-secret-value-123456";
@@ -22,6 +23,8 @@ afterEach(() => {
 });
 
 describe("first-time pairing from a QR link", () => {
+  beforeEach(() => browserPairingStorage.clear()); // first time: no TV saved by the test before
+
   it("pairs, removes the secret from the URL, stores the token and shows the remote", async () => {
     openQrLink();
     render(<App />);

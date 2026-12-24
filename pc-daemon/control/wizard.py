@@ -6,7 +6,6 @@ import sys
 from collections.abc import Callable
 
 from PySide6.QtCore import QTimer
-from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import (
     QButtonGroup,
     QCheckBox,
@@ -23,7 +22,7 @@ from PySide6.QtWidgets import (
 
 from brand import APP_NAME, GEMINI_KEY_URL, TAGLINE
 from control import settings_file
-from control.qt_common import STYLE, ControlBackend, app_icon, qr_pixmap, spawn
+from control.qt_common import STYLE, ControlBackend, app_icon, qr_pixmap, show_screen, spawn
 from design import GOOD
 from look import load_fonts
 
@@ -103,15 +102,8 @@ class WelcomeWizard(QWizard):
         )
         layout.addWidget(_text("Which screen is your TV?"))
         self.screen_choice = QComboBox()
-        for i, screen in enumerate(QGuiApplication.screens()):
-            size = screen.size()
-            self.screen_choice.addItem(
-                f"Screen {i + 1}: {screen.name()} ({size.width()}x{size.height()})"
-            )
-        if self.screen_choice.count() == 0:
-            self.screen_choice.addItem("Screen 1")
         current = settings_file.current(self.backend.config_path)["ARMREST_HUD_SCREEN_INDEX"]
-        self.screen_choice.setCurrentIndex(min(int(float(current)), self.screen_choice.count() - 1))
+        show_screen(self.screen_choice, current)
         layout.addWidget(self.screen_choice)
         layout.addStretch(1)
         return page
@@ -305,7 +297,7 @@ class WelcomeWizard(QWizard):
 
     def choices(self) -> dict[str, str]:
         out = {
-            "ARMREST_HUD_SCREEN_INDEX": str(self.screen_choice.currentIndex()),
+            "ARMREST_HUD_SCREEN_INDEX": str(self.screen_choice.currentData()),
             "ARMREST_CRASH_REPORTS": "true" if self.crash_reports.isChecked() else "false",
         }
         if self.backend.channel != "store":

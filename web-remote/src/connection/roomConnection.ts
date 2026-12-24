@@ -65,6 +65,7 @@ export function normalizeCode(typed: string): string | null {
 
 const TOKEN_FAILURES_BEFORE_REPAIR_HINT = 3;
 export const CODE_FAILED = "That code didn't work. Check it, or ask the TV for a new one (say \"pair a friend\").";
+const QR_FAILED = "That QR code no longer works. Scan the one on the TV now.";
 // After repeated handshake failures keep trying, but gently: 15 s is quick enough to feel
 // recovered once an outage ends, cheap enough that a revoked token costs almost nothing.
 const SLOW_RETRY_MS = 15_000;
@@ -271,6 +272,13 @@ export class RoomConnection {
       return;
     }
     if (msg.type === "pair.denied") {
+      const gen = this.generation;
+      const saved = await this.opts.storage.load();
+      if (gen !== this.generation) return;
+      if (saved) {
+        this.codeFailed(QR_FAILED); // an old picture of a QR code must not cost the phone its TV
+        return;
+      }
       this.mode = { kind: "none" };
       this.clearTimers();
       this.detachSocket(1000);

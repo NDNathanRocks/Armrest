@@ -912,3 +912,18 @@ def test_scrolling_the_page_does_not_change_a_setting(qapp, tmp_path: Path) -> N
         )
     assert window.form_values() == before
     window.hide()
+
+
+@pytest.mark.gui
+def test_saving_while_the_tv_is_off_keeps_its_screen(qapp, tmp_path: Path) -> None:  # type: ignore[no-untyped-def]
+    from control.window import ControlWindow
+
+    backend = FakeBackend(tmp_path)
+    backend.config_path.write_text("ARMREST_HUD_SCREEN_INDEX=7\n", encoding="utf-8")
+    window = ControlWindow(backend)
+    window.open_page("Settings")
+    assert "not connected" in window.inputs["ARMREST_HUD_SCREEN_INDEX"].currentText()
+    window.inputs["ARMREST_SUBTITLE_LANG"].setText("fr")
+    assert window.save_settings(restart=False) == ["ARMREST_SUBTITLE_LANG"]
+    window.discard_settings()
+    assert window.form_values()["ARMREST_HUD_SCREEN_INDEX"] == "7"

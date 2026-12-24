@@ -416,7 +416,8 @@ function reduceMessage(view: RoomView, msg: Incoming): RoomView {
     }
     case "error": {
       // Errors broadcast by the PC for a friend's message carry that message's id: ignore those.
-      if (msg.reply_to !== null && !view.sent.includes(msg.reply_to)) return view;
+      // Touchpad moves are not tracked, so what stops the pointer altogether is always shown.
+      if (msg.reply_to !== null && !view.sent.includes(msg.reply_to) && msg.payload.code !== "input_failed") return view;
       if (msg.payload.code === "rate_limited") return view; // touchpad bursts: noise, not news
       if (msg.payload.code === "guest_present" || (msg.payload.code === "guest" && view.inviteAsked !== null)) {
         // the invite sheet says why, instead of a toast each time it would ask again
@@ -443,9 +444,17 @@ function reduceMessage(view: RoomView, msg: Incoming): RoomView {
   }
 }
 
-/** Devices to show: relay presence wins in cloud mode, the PC's own list in LAN mode. */
+/**
+ * Devices to show: relay presence wins in cloud mode, the PC's own list in LAN mode. The relay
+ * knows who is here but not who is a guest: only the PC does, so the roles come from its list.
+ */
 export function selectDevices(view: RoomView): DevicePresence[] {
-  return view.relayDevices ?? view.room.devices;
+  if (!view.relayDevices) return view.room.devices;
+  const roles = new Map(view.room.devices.map((d) => [d.device_id, d.role]));
+  return view.relayDevices.map((d) => {
+    const role = roles.get(d.device_id);
+    return role ? { ...d, role } : d;
+  });
 }
 
 /** The PC is "online" if the relay says so, or (LAN) if we hold a recent snapshot from it. */

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import codecs
+import contextlib
 import logging
 import os
 import sys
@@ -19,6 +21,7 @@ from pydantic_settings import (
 )
 
 from app_dirs import local_dir, remap_legacy, roaming_dir
+from datafiles import atomic_write_text, read_user_text
 
 log = logging.getLogger(__name__)
 
@@ -200,10 +203,26 @@ CAREFUL: dict[str, Any] = {
 }
 
 
+def _as_utf8(path: Path) -> None:
+    """Rewrite a config.env saved in another encoding, or the app could not start."""
+    with contextlib.suppress(OSError):
+        raw = path.read_bytes()
+        try:
+            raw.decode("utf-8")
+            if not raw.startswith(codecs.BOM_UTF8):
+                return
+        except UnicodeDecodeError:
+            pass
+        atomic_write_text(path, read_user_text(path).replace("\r\n", "\n"))
+        log.warning("%s was not saved as plain UTF-8; converted", path.name)
+
+
 def load_settings(files: tuple[Path, ...]) -> tuple[Settings, list[str]]:
     """The settings, and the names of any whose value is not usable. Those take their default
     (or the careful side, see CAREFUL): a typing mistake in config.env must not stop the app from
     starting."""
+    for path in files:
+        _as_utf8(path)
     try:
         return Settings(_env_file=files), []  # type: ignore[call-arg]
     except ValidationError as exc:

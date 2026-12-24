@@ -15,6 +15,7 @@ relay never needs to know). Stored in %APPDATA%\\Armrest\\roles.json.
 
 from __future__ import annotations
 
+import contextlib
 import json
 from collections.abc import Iterable
 from pathlib import Path
@@ -40,21 +41,28 @@ class RoleStore:
             try:
                 data = json.loads(path.read_text(encoding="utf-8"))
                 self._guests = {d for d in data.get("guests", []) if isinstance(d, str)}
-                self._wifi = {
-                    str(d): (str(name), float(seen))
-                    for d, (name, seen) in data.get("wifi", {}).items()
-                }
                 if isinstance(data.get("owners"), list):
                     self._owners = {d for d in data["owners"] if isinstance(d, str)}
                     self._adopting = False
             except (OSError, ValueError, AttributeError, TypeError):
                 self._guests, self._owners, self._adopting = set(), set(), True
-                self._wifi = {}
+                data = {}
+            # on its own: a damaged list of names must not cost anyone their role
+            with contextlib.suppress(ValueError, AttributeError, TypeError):
+                self._wifi = {
+                    str(d): (str(name), float(seen))
+                    for d, (name, seen) in data.get("wifi", {}).items()
+                }
 
     def start_over(self) -> None:
         """A brand-new room: no phone is paired, and the first one to pair is the owner."""
         self._guests, self._owners, self._wifi, self._adopting = set(), set(), {}, False
         self._save()
+
+    def close(self) -> None:
+        """Write nothing more. The app is about to restart into a new room, and the old room's
+        phones, dropping off as it stops, must not be recorded in it."""
+        self._path = None
 
     def role(self, device_id: str) -> Role:
         if device_id in self._guests:

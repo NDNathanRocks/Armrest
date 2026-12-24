@@ -53,7 +53,7 @@ class VoicePrefsStore:
 
     def load(self) -> VoiceState:
         if self._path is not None:
-            with contextlib.suppress(OSError, ValueError, ValidationError):
+            with contextlib.suppress(OSError, ValueError, TypeError, ValidationError):
                 raw = json.loads(self._path.read_text(encoding="utf-8"))
                 return VoiceState.model_validate({**raw, "engine": "none"})
         return VoiceState()

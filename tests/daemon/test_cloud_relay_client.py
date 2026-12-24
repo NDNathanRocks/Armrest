@@ -737,6 +737,9 @@ async def test_a_removal_the_relay_missed_is_said_again(rig: Rig, relay: FakeRel
     await until(lambda: "device.revoke" in relay.types())
     sent = [m["payload"] for m in relay.received if m["type"] == "device.revoke"]
     assert sent == [{"device_id": "gone"}]
+    await relay.push(envelope(Presence, rig.store.identity.room_id, presence))
+    await asyncio.sleep(0.2)  # the same list again, before the relay has acted: not said twice
+    assert relay.types().count("device.revoke") == 1
     assert [d.device_id for d in rig.service.state.state.devices] == ["here"]
 
 

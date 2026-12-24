@@ -10,6 +10,7 @@ add a step to MIGRATIONS (version -> function), bump DATA_VERSION, and test it a
 
 from __future__ import annotations
 
+import codecs
 import contextlib
 import json
 import logging
@@ -38,6 +39,18 @@ def atomic_write_text(path: Path, text: str) -> None:
         with contextlib.suppress(OSError):
             os.unlink(tmp)
         raise
+
+
+def read_user_text(path: Path) -> str:
+    """A text file the user may have saved with any editor: Notepad and PowerShell also write
+    UTF-16, UTF-8 with a mark in front, or the old Windows code page."""
+    raw = path.read_bytes()
+    if raw.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):
+        return raw.decode("utf-16", errors="replace")
+    try:
+        return raw.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return raw.decode("cp1252", errors="replace")
 
 
 def stored_version(folder: Path) -> int:

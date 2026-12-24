@@ -15,6 +15,8 @@ from contracts import (
     CmdButtonPayload,
     DevicePresence,
     ErrorMsg,
+    InputKey,
+    InputKeyPayload,
     InputPointer,
     InputPointerPayload,
     Message,
@@ -22,6 +24,7 @@ from contracts import (
     new_id,
 )
 from event_bus import EventBus
+from executors.base import ActionResult
 from main import build_runtime
 from roles import RoleStore
 from service import THIS_PC, CommandService
@@ -320,3 +323,53 @@ async def test_an_owner_can_make_another_phone_an_owner(env: AgentEnv, tmp_path:
         CmdButtonPayload(
             command_id="c", idempotency_key="k", action="set_role", args={"device_id": "x"}
         )
+
+
+async def test_input_that_does_nothing_is_explained(env: AgentEnv, tmp_path: Path) -> None:
+    """On a Mac without Accessibility every tap was lost without a word."""
+    service = service_for(env, tmp_path)
+    refusal = ActionResult(False, "os", "Allow Accessibility.", "accessibility")
+
+    async def refuse(*_: object) -> ActionResult:
+        return refusal
+
+    for name in ("move_rel", "mouse_action", "press_key", "type_text"):
+        setattr(service._os, name, refuse)
+    move = envelope(InputPointer, "r1", InputPointerPayload(dx=5, dy=5))
+    (told,) = await service.handle_envelope(move, "owner1")
+    assert isinstance(told, ErrorMsg)
+    assert (told.payload.code, told.payload.message) == ("input_failed", "Allow Accessibility.")
+    assert await service.handle_envelope(move, "owner1") == []  # not once per finger movement
+    refusal = ActionResult(False, "os", "Not that one", "not_allowed")
+    key = envelope(InputKey, "r1", InputKeyPayload(key="q", mods=["ctrl"]))
+    for _ in range(2):  # a refused key is news each time
+        (told,) = await service.handle_envelope(key, "owner1")
+        assert isinstance(told, ErrorMsg) and told.payload.code == "key_not_allowed"
+
+
+def test_a_browser_tab_on_the_pc_is_not_the_first_phone(env: AgentEnv, tmp_path: Path) -> None:
+    service = service_for(env, tmp_path)
+    service.roles.start_over()
+    service.device_connected("local", "This PC")
+    service.device_connected("lan-1", "Phone")
+    service.device_connected("lan-2", "Friend")
+    assert not service.is_guest("lan-1") and service.is_guest("lan-2")
+    assert not service.is_guest("local") and "local" not in service.roles.everyone
+
+
+def test_the_old_rooms_phones_are_not_written_into_the_new_one(
+    env: AgentEnv, tmp_path: Path
+) -> None:
+    service = service_for(env, tmp_path)
+    service.device_connected("lan-old", "Old phone")
+    service.roles.start_over()
+    service.roles.close()  # as "Delete my cloud data" does, then the app restarts
+    service.device_disconnected("lan-old")
+    assert RoleStore(tmp_path / "roles.json").everyone == set()
+
+
+def test_a_damaged_phone_name_does_not_make_guests_owners(tmp_path: Path) -> None:
+    text = '{"guests": ["g"], "owners": ["o"], "wifi": {"g": "damaged"}}'
+    (tmp_path / "roles.json").write_text(text, encoding="utf-8")
+    store = RoleStore(tmp_path / "roles.json")
+    assert store.role("g") == "guest" and store.role("o") == "owner" and not store.wifi_phones

@@ -403,7 +403,12 @@ def create_app(
                     return
                 if service.wifi_usage is not None:
                     service.wifi_usage.record(msg, device_id)  # the relay never sees Wi-Fi use
-                for reply in await service.handle_envelope(msg, device_id):
+                try:
+                    replies = await service.handle_envelope(msg, device_id)
+                except Exception:  # one bad message must not cost the phone its connection
+                    log.exception("handling %s from a phone failed", msg.type)
+                    continue
+                for reply in replies:
                     await ws.send_text(dump_message(reply))
         except WebSocketDisconnect:
             pass

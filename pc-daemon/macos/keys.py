@@ -12,7 +12,7 @@ KEY_CODES: dict[str, int] = {
     "c": 0x08, "v": 0x09, "b": 0x0B, "q": 0x0C, "w": 0x0D, "e": 0x0E, "r": 0x0F, "y": 0x10,
     "t": 0x11, "1": 0x12, "2": 0x13, "3": 0x14, "4": 0x15, "6": 0x16, "5": 0x17, "=": 0x18,
     "9": 0x19, "7": 0x1A, "-": 0x1B, "8": 0x1C, "0": 0x1D, "o": 0x1F, "u": 0x20, "i": 0x22,
-    "p": 0x23, "l": 0x25, "j": 0x26, "k": 0x28, "n": 0x2D, "m": 0x2E,
+    "[": 0x21, "]": 0x1E, "p": 0x23, "l": 0x25, "j": 0x26, "k": 0x28, "n": 0x2D, "m": 0x2E,
     "enter": 0x24, "tab": 0x30, "space": 0x31, "backspace": 0x33, "esc": 0x35,
     "delete": 0x75, "home": 0x73, "end": 0x77, "pageup": 0x74, "pagedown": 0x79,
     "left": 0x7B, "right": 0x7C, "down": 0x7D, "up": 0x7E,
@@ -72,6 +72,22 @@ COMMAND_KEYS = frozenset(
         "left", "right", "up", "down", "enter", "backspace", "delete",
     }
 )  # fmt: skip
+
+
+# The phone's one-tap browser keys are Windows chords. On a Mac the same jobs have other keys, and
+# Ctrl+Tab must not become Command+Tab (the app switcher).
+SAME_JOB: dict[tuple[str, frozenset[str]], tuple[str, tuple[str, ...]]] = {
+    ("tab", frozenset({"ctrl"})): ("tab", ("control",)),
+    ("tab", frozenset({"ctrl", "shift"})): ("tab", ("control", "shift")),
+    ("left", frozenset({"alt"})): ("[", ("cmd",)),  # Back
+    ("right", frozenset({"alt"})): ("]", ("cmd",)),  # Forward
+    ("f11", frozenset()): ("f", ("control", "cmd")),  # full screen; F11 shows the desktop
+}
+
+
+def same_job(key: str, mods: tuple[str, ...] | list[str]) -> tuple[str, tuple[str, ...]] | None:
+    """The Mac chord for one of the phone's Windows browser chords, or None."""
+    return SAME_JOB.get((key.lower(), frozenset(m.lower() for m in mods)))
 
 
 def mac_chord_allowed(key: str, mods: tuple[str, ...] | list[str]) -> bool:

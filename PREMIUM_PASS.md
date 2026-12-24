@@ -103,6 +103,20 @@ Severity: P0 broken or unsafe, P1 core flow wrong, P2 noticeable defect, P3 poli
 | F12 | P3 | web-remote QRScanner.tsx | A removed phone only read "Can't reach your TV" | the message names removal (the relay does not say which it is) | fixed |
 | F13 | P3 | main.py | Vision clicks look at the main screen only; wrong when the TV is a second screen | needs a second display to build and test safely | open |
 | F14 | P3 | infra presence.py | A room with over 100 removals sends the PC only the first 100 | needs a relay deploy, which is out of scope here | open |
+| R1 | P2 | web-remote state/roomReducer.ts | Through the relay no phone was ever shown as a guest, so "Make owner" was never offered (second review; made in 09adbcb) | roles come from the PC's list; test through the real relay code | fixed |
+| R2 | P2 | service.py, macos/keys.py | Mac: touchpad and keys that were refused did nothing and said nothing; Next / Previous tab always refused | the phone says why; Windows browser chords become the Mac's | fixed, needs a Mac to confirm |
+| R3 | P2 | InviteSheet.tsx | Offline, the invite sheet said "Getting a code" for ever | says the connection is lost | fixed |
+| R4 | P2 | NowPlayingCard.tsx | Near the end of a film the seek thumb's layer made the page wider than the phone | layer cut off past the bar | fixed |
+| R5 | P3 | edge_cdp.py | Back waited on a frozen page | 4 s limit, plain message | fixed |
+| R6 | P3 | roles.py, main.py | "Delete my cloud data" could list an old phone in the new room | nothing is written after the reset | fixed |
+| R7 | P3 | cloud_relay_client.py, extension | One removal was repeated many times | at most once per 5 s per phone | fixed |
+| R8 | P3 | useVoice.ts | Tap, then hold, while the microphone question is open: nothing recorded | the second hold counts | fixed |
+| R9 | P3 | roles.py | A damaged name in roles.json made guests owners | names are read on their own | fixed |
+| R10 | P3 | service.py | A browser tab on the PC could become the first owner | not counted as a phone | fixed |
+| R11 | P3 | graph.py, local_api.py | A very long page search failed; one bad message closed a Wi-Fi phone's connection | trimmed; caught and logged | fixed |
+| R12 | P3 | roomConnection.ts | Scanning an old QR code lost the TV the phone had | goes back to it and says so | fixed |
+| R13 | P3 | control/window.py, wizard.py | Saving settings while the TV is off moved the overlay to another screen | the absent screen stays chosen | fixed |
+| R14 | P3 | config.py, voice/service.py | A config.env saved by PowerShell (UTF-16) stopped the app from starting; a damaged voice.json too | both are read or replaced by defaults | fixed |
 
 ## Decisions
 - **Design direction, "lamplight":** the app is used on a sofa in a dim room, so the remote is a dark green room with one warm lamp. The lamp's
@@ -112,6 +126,8 @@ Severity: P0 broken or unsafe, P1 core flow wrong, P2 noticeable defect, P3 poli
 - `window.confirm` became an in-page question; Settings, Invite, Activity and the favourites picker share one Sheet (focus kept inside,
   Escape, drag down to close).
 - **Reviews:** differential-review found nothing above low (D3, D4). /code-review (high) found C1-C7, all confirmed in the code and fixed with tests.
+- **Fresh full reviews (G2):** the first (28ac0d6) found six P2, the second (09adbcb) two (R1, R2) and ten P3 (R5-R14); all fixed. A third checks the fixes.
+- **/simplify** ran inline: one slider bar, motion curves in the tokens (678edcf). **Party test:** a host and three phones, one drops out, the PC restarts.
 - **Measured on this PC** (baseline bdc262a / now): startup median 2.79 / 1.91 s, memory 117.9 / 117.4 MB, idle CPU 1.57 / 1.54 % of one core
   (6 paired runs of 75 s). Lighthouse phone app, mobile and desktop: 100 performance, 100 accessibility. axe: 0 findings on 6 screens in 8 themes.
 - Tests changed because behaviour did: overlay sample points (the status card moved in from the TV's edge), the installer data list (now also the typeface and

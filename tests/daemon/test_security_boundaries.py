@@ -15,7 +15,7 @@ import websockets
 from websockets.exceptions import InvalidStatus
 
 from config import Settings
-from contracts import CmdButton, dump_message, envelope
+from contracts import CmdButton, Message, dump_message, envelope
 from guard import host_allowed, hostname_of, origin_allowed
 from local_api import create_app
 from main import Runtime, build_runtime
@@ -141,6 +141,26 @@ async def test_same_origin_pwa_and_allowlisted_origin_still_work(live: Live) -> 
 
 async def test_non_browser_clients_without_origin_still_work(live: Live) -> None:
     async with websockets.connect(live.ws) as ws:
+        await ws.send(press())
+        async with asyncio.timeout(5):
+            while json.loads(await ws.recv())["type"] != "cmd.result":
+                pass
+
+
+async def test_one_bad_message_does_not_cost_the_phone_its_connection(
+    live: Live, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    real, calls = live.rt.service.handle_envelope, []
+
+    async def once_broken(msg: Message, device_id: str) -> list[Message]:
+        calls.append(msg)
+        if len(calls) == 1:
+            raise ValueError("a bug")
+        return await real(msg, device_id)
+
+    monkeypatch.setattr(live.rt.service, "handle_envelope", once_broken)
+    async with websockets.connect(live.ws) as ws:
+        await ws.send(press())
         await ws.send(press())
         async with asyncio.timeout(5):
             while json.loads(await ws.recv())["type"] != "cmd.result":

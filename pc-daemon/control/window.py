@@ -55,6 +55,7 @@ from control.qt_common import (
     app_icon,
     app_icon_pixmap,
     qr_pixmap,
+    show_screen,
     spawn,
 )
 from control.widgets import ChoiceSlider, WheelGuard
@@ -939,7 +940,7 @@ class ControlWindow(QWidget):
             if isinstance(widget, QCheckBox):
                 widget.setChecked(value == "true")
             elif name == "ARMREST_HUD_SCREEN_INDEX" and isinstance(widget, QComboBox):
-                widget.setCurrentIndex(min(int(float(value or 0)), widget.count() - 1))
+                show_screen(widget, value)
             elif isinstance(widget, QComboBox):
                 widget.setCurrentIndex(max(0, widget.findData(value)))
             elif isinstance(widget, QDoubleSpinBox):
@@ -980,12 +981,7 @@ class ControlWindow(QWidget):
             return check
         if field.name == "ARMREST_HUD_SCREEN_INDEX":
             combo = QComboBox()
-            for i, screen in enumerate(QGuiApplication.screens()):
-                size = screen.size()
-                combo.addItem(f"Screen {i + 1}: {screen.name()} ({size.width()}x{size.height()})")
-            if combo.count() == 0:
-                combo.addItem("Screen 1")
-            combo.setCurrentIndex(min(int(float(value or 0)), combo.count() - 1))
+            show_screen(combo, value)
             return combo
         if field.kind == "choice":
             combo = QComboBox()
@@ -1010,8 +1006,6 @@ class ControlWindow(QWidget):
         for name, widget in self.inputs.items():
             if isinstance(widget, QCheckBox):
                 out[name] = "true" if widget.isChecked() else "false"
-            elif name == "ARMREST_HUD_SCREEN_INDEX" and isinstance(widget, QComboBox):
-                out[name] = str(widget.currentIndex())
             elif isinstance(widget, QComboBox):
                 out[name] = str(widget.currentData())
             elif isinstance(widget, QDoubleSpinBox):

@@ -21,6 +21,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
+from datafiles import read_user_text
+
 Kind = Literal["bool", "choice", "text", "secret", "number"]
 _ACTIVE = re.compile(r"^\s*((?:ARMREST|CJ)_[A-Z0-9_]+)\s*=\s*(.*?)\s*$")
 _PREFIX = "ARMREST_"
@@ -165,7 +167,7 @@ def read_values(path: Path) -> dict[str, str]:
     """Active settings in the file by their ARMREST_ name (the last line wins, and an ARMREST_
     line beats a CJ_ one, as for the app itself)."""
     try:
-        lines = path.read_text(encoding="utf-8").splitlines()
+        lines = read_user_text(path).splitlines()
     except OSError:
         return {}
     legacy: dict[str, str] = {}
@@ -217,7 +219,7 @@ def save(path: Path, changes: Mapping[str, str]) -> list[str]:
         if problem:
             raise ValueError(f"{name}: {problem}")
     try:
-        lines = path.read_text(encoding="utf-8").splitlines()
+        lines = read_user_text(path).splitlines()
     except FileNotFoundError:
         lines = []
     before = read_values(path)

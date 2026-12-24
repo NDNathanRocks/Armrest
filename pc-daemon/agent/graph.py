@@ -596,7 +596,7 @@ def build_graph(deps: AgentDeps) -> Any:
                 # Ask, do not guess: offer a one-tap follow-up instead of opening tabs unasked.
                 offer = {
                     "label": "Open a new tab and search YouTube",
-                    "text": f"search for {query} on youtube in a new tab",
+                    "text": f"search for {query[:400]} on youtube in a new tab",  # contract: 500
                 }
                 return ActionResult(
                     False,

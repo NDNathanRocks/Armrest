@@ -32,6 +32,7 @@ from macos.keys import (
     mac_chord_allowed,
     media_event_data,
     mod_flags,
+    same_job,
 )
 
 log = logging.getLogger(__name__)
@@ -250,8 +251,20 @@ class MacOS:
         return await self.press_key(key, tuple(mods))
 
     async def press_key(self, key: str, mods: tuple[str, ...]) -> ActionResult:
-        if not mac_chord_allowed(key, mods):  # Cmd+Q, Cmd+Space, Cmd+Tab... (macos/keys.py)
-            return ActionResult(False, "os", "That shortcut can't be pressed from the phone")
+        translated = same_job(key, mods)
+        if translated is not None:
+            key, mods = translated
+        elif not mac_chord_allowed(key, mods):  # Cmd+Q, Cmd+Space, Cmd+Tab... (macos/keys.py)
+            return ActionResult(
+                False, "os", "That shortcut can't be pressed from the phone", "not_allowed"
+            )
+        elif key.lower() == "tab" and "alt" in {m.lower() for m in mods}:
+            return ActionResult(
+                False,
+                "os",
+                "Switching windows from the phone isn't possible on a Mac",
+                "not_allowed",
+            )
         code = key_code(key)
         if code is None:
             return ActionResult(False, "os", f"unknown key: {key}")

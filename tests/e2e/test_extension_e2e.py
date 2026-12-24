@@ -22,7 +22,7 @@ from typing import Any
 from urllib.parse import urlencode
 
 import pytest
-from playwright.sync_api import BrowserContext, sync_playwright
+from playwright.sync_api import BrowserContext, Route, expect, sync_playwright
 from websockets.asyncio.client import ClientConnection, connect
 
 from local_relay import LocalRelay
@@ -505,3 +505,55 @@ def test_next_and_previous_use_the_sites_media_key_handlers(
             assert tv.evaluate("calls") == ["next", "prev"]
         finally:
             ctx.close()
+
+
+def test_an_owner_makes_a_guest_an_owner_from_the_phone_app(
+    relay: LocalRelay, browser: BrowserContext, tmp_path: Path
+) -> None:
+    """The phone app itself through the relay. The relay lists the phones but never says who is a
+    guest, so the app must take that from the TV; every phone once looked like an owner."""
+    site = tmp_path / "phone"
+    subprocess.run(  # noqa: S603
+        ["node", "node_modules/vite/bin/vite.js", "build", "--outDir", str(site)],  # noqa: S607
+        cwd=ROOT / "web-remote",
+        env={**os.environ, "VITE_RELAY_WS_URL": relay.url},
+        check=True,
+        capture_output=True,
+    )
+
+    def serve(route: Route) -> None:
+        name = route.request.url.split("armrest.test/", 1)[1].split("?")[0].split("#")[0]
+        file = site / (name or "index.html")
+        route.fulfill(path=file) if file.is_file() else route.fulfill(status=404)
+
+    ident = identity(browser)
+    room = ident["roomId"]
+    browser.route("https://armrest.test/**", serve)  # not an address on this network: cloud mode
+    # the test's relay is on this PC, which a web page may only reach with permission
+    browser.grant_permissions(["local-network-access"], origin="https://armrest.test")
+    owner = browser.new_page()
+    link = urlencode({"room": room, "secret": ident["roomSecret"]})
+    owner.goto(f"https://armrest.test/?{link}")
+    badge = owner.locator("[aria-label^='Connection:']")
+    expect(badge).to_contain_text("Connected", timeout=20_000)
+
+    left = threading.Event()
+
+    async def friend() -> None:
+        phone = await pair_phone(relay, room, ident["roomSecret"])
+        await asyncio.to_thread(left.wait, 60)
+        await phone.close()
+
+    with ThreadPoolExecutor(1) as pool:
+        there = pool.submit(asyncio.run, friend())
+        try:
+            people = owner.get_by_role("region", name="Connected friends")
+            expect(people.get_by_text("Guest", exact=True)).to_have_count(1, timeout=20_000)
+            people.get_by_role("button", name="Pixel").click()
+            people.get_by_role("button", name="Make owner").click()
+            expect(people.get_by_text("Guest", exact=True)).to_have_count(0, timeout=10_000)
+            people.get_by_role("button", name="Pixel").click()
+            expect(people.get_by_role("button", name="Make guest")).to_be_visible()
+        finally:
+            left.set()
+        there.result(30)

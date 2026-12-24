@@ -256,8 +256,9 @@ async def test_off_means_silent_and_a_broken_file_means_defaults(tmp_path: Path)
     svc.apply({"enabled": False})
     svc.announce(kind="voice", plan=plan_text("pause"), ok=True, message="x")
     assert svc._task is None or svc._task.done()
-    (tmp_path / "voice.json").write_text("{not json", encoding="utf-8")
-    assert service(tmp_path)[0].state.enabled is True
+    for broken in ("{not json", "[1]", "null"):
+        (tmp_path / "voice.json").write_text(broken, encoding="utf-8")
+        assert service(tmp_path)[0].state.enabled is True
 
 
 async def test_changing_style_or_voice_previews_it_but_turning_off_does_not(

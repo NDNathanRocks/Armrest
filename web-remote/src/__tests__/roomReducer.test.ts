@@ -70,6 +70,18 @@ describe("presence", () => {
     expect(selectPcOnline(v)).toBe(false);
   });
 
+  it("who is a guest comes from the PC: the relay does not know", () => {
+    let v = run(initialView, snapshot(1, { devices: [{ device_id: "d1", name: "Ann", online: false, last_seen: 1, role: "guest" }] }));
+    v = run(v, msg("presence", { devices: friends, pc_online: true }));
+    expect(selectDevices(v)).toEqual([{ ...friends[0], role: "guest" }]);
+  });
+
+  it("a pointer that cannot move is explained, though moves are not tracked", () => {
+    const failed = (code: string) => msg("error", { code, message: "Allow Accessibility.", retryable: false }, { reply_to: "a-move" });
+    expect(run(initialView, failed("input_failed")).toasts.at(-1)?.text).toBe("Allow Accessibility.");
+    expect(run(initialView, failed("other")).toasts).toHaveLength(0);
+  });
+
   it("without a relay, PC online comes from the snapshot", () => {
     expect(selectPcOnline(initialView)).toBe(false);
     expect(selectPcOnline(run(initialView, snapshot(1)))).toBe(true);

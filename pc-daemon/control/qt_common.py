@@ -9,7 +9,8 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from PySide6.QtCore import QRectF, Qt
-from PySide6.QtGui import QBrush, QColor, QIcon, QImage, QPainter, QPixmap
+from PySide6.QtGui import QBrush, QColor, QGuiApplication, QIcon, QImage, QPainter, QPixmap
+from PySide6.QtWidgets import QComboBox
 
 from activity import Entry
 from contracts import DevicePresence, RoomState
@@ -260,3 +261,16 @@ def qr_pixmap(text: str, size: int = 220) -> QPixmap:
     p.drawRoundedRect(QRectF(0, 0, size, size), RADIUS_SM, RADIUS_SM)
     p.end()
     return pix
+
+
+def show_screen(combo: QComboBox, value: str) -> None:
+    """Choose the TV's screen in a list of the screens there are. One that is off or unplugged
+    now stays the choice: saving another setting must not move the overlay to another screen."""
+    wanted = int(float(value or 0))
+    if combo.count() == 0:
+        for i, screen in enumerate(QGuiApplication.screens()):
+            size = screen.size()
+            combo.addItem(f"Screen {i + 1}: {screen.name()} ({size.width()}x{size.height()})", i)
+    if combo.findData(wanted) < 0:
+        combo.addItem(f"Screen {wanted + 1} (not connected now)", wanted)
+    combo.setCurrentIndex(combo.findData(wanted))

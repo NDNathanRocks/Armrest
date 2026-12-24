@@ -139,6 +139,7 @@ class CloudRelayClient:
         # Set when this connection's relay says it takes usage reports (relay.info)
         self._takes_usage = asyncio.Event()
         self._codes = pair_codes
+        self._revoke_said: dict[str, float] = {}  # phone id -> when its removal was repeated
         self._known_devices: set[str] | None = None  # phone ids at the last presence
         self._store = store
         self._service = service
@@ -238,6 +239,7 @@ class CloudRelayClient:
             self._endpoint(), additional_headers=headers, open_timeout=10, max_size=64 * 1024
         ) as ws:
             self._ws = ws
+            self._revoke_said.clear()
             self.phones_online = None  # a new connection: wait for the relay's presence
             self._service.relay_unicast = False  # until this relay says otherwise (relay.info)
             self._takes_usage = asyncio.Event()
@@ -355,6 +357,9 @@ class CloudRelayClient:
                     for device_id in msg.payload.revoked:
                         self._service.revoked.add(device_id)
                 for device_id in sorted(ids & self._service.revoked):
+                    if time.monotonic() - self._revoke_said.get(device_id, -60.0) < 5.0:
+                        continue  # said on this connection a moment ago: its answer is on the way
+                    self._revoke_said[device_id] = time.monotonic()
                     # removed while the link was down (or just before it dropped): the relay never
                     # heard, and would keep the phone connected. Until its list agrees, say it again
                     gone = envelope(

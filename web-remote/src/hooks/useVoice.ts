@@ -97,7 +97,11 @@ export function useVoice({ mode, disabled, onRecording, onProblem }: Options): V
   }, []);
 
   const start = useCallback(async (): Promise<boolean> => {
-    if (disabled || !supported || recorder.current) return false;
+    if (disabled || !supported) return false;
+    if (recorder.current) {
+      stopEarly.current = false; // held again while the phone is still asking: record after all
+      return false;
+    }
     const rec = new HoldRecorder((autoStopped) => {
       recorder.current = null; // the 15 s limit sent it: a later tap must not send it twice
       void finish(autoStopped);

@@ -210,6 +210,8 @@ class _AudioBuffer:
 
 # The PC's own Control Center window, when it sends commands like a phone (the owner, at the PC).
 THIS_PC = "this-pc"
+# How often a phone hears that its touchpad or keyboard does nothing
+INPUT_TOLD_S = 10.0
 # Commands from this computer itself: the window above, and its own programs on the loopback
 # address (local_api). Phones cannot claim these ids: theirs come from the relay or lan_auth.
 AT_THE_PC = frozenset({THIS_PC, "local"})
@@ -250,6 +252,7 @@ class CommandService:
         self.queue = CommandQueue(self._run_command, on_result=self._on_result)
         self._audio: dict[tuple[str, str], _AudioBuffer] = {}  # (device_id, command_id)
         self._limiter = TokenBucket(rate=4.0, burst=12.0)
+        self._input_told: dict[str, float] = {}  # phone -> when it last heard input is failing
         self._input_limiter = TokenBucket(rate=60.0, burst=150.0)  # touchpad is chatty by design
         self._slider_limiter = TokenBucket(rate=12.0, burst=30.0)  # a drag sends many values
         self._input_lock = asyncio.Lock()
@@ -368,9 +371,10 @@ class CommandService:
             self._push_devices()
 
     def device_connected(self, device_id: str, name: str) -> None:
-        fresh = self.roles.strangers([device_id])
-        self.roles.meet([device_id], every_phone=False)
-        self._announce(fresh, {device_id: name})
+        if device_id not in AT_THE_PC:  # a browser tab on the PC itself is nobody's phone
+            fresh = self.roles.strangers([device_id])
+            self.roles.meet([device_id], every_phone=False)
+            self._announce(fresh, {device_id: name})
         self._sockets[device_id] = self._sockets.get(device_id, 0) + 1
         now = time.time()
         self._devices[device_id] = DevicePresence(
@@ -484,7 +488,7 @@ class CommandService:
 
     def _push_devices(self) -> None:
         merged = [
-            d.model_copy(update={"role": self.roles.role(d.device_id)})
+            d.model_copy(update={"role": "guest" if self.is_guest(d.device_id) else "owner"})
             for d in self._known_devices()
         ]
         was_watched = self.phones_online
@@ -697,23 +701,36 @@ class CommandService:
             if isinstance(msg, InputPointer):
                 move = msg.payload
                 self._track_drag(move.action, device_id)
+                result = ActionResult(True, "os")
                 if move.dx or move.dy:
-                    await os_ctl.move_rel(move.dx, move.dy)
-                if move.scroll:
-                    await os_ctl.scroll(move.scroll)
-                if move.action:
-                    await os_ctl.mouse_action(move.action)
+                    result = await os_ctl.move_rel(move.dx, move.dy)
+                if result.ok and move.scroll:
+                    result = await os_ctl.scroll(move.scroll)
+                if result.ok and move.action:
+                    result = await os_ctl.mouse_action(move.action)
             elif isinstance(msg, InputKey):
                 chord = msg.payload
                 if not key_combo_allowed(chord.key, chord.mods):
                     name = "+".join([*chord.mods, chord.key])
                     return [self._error("key_not_allowed", f"{name} is blocked")]
-                await os_ctl.press_key(chord.key, tuple(chord.mods))
+                result = await os_ctl.press_key(chord.key, tuple(chord.mods))
             else:
                 text = sanitize_typed_text(msg.payload.text)
-                if text:
-                    await os_ctl.type_text(text)
-        return []
+                result = await os_ctl.type_text(text) if text else ActionResult(True, "os")
+        return [] if result.ok else self._input_refused(result, device_id)
+
+    def _input_refused(self, result: ActionResult, device_id: str) -> list[Message]:
+        """The pointer or a key did nothing: the phone says why, not once per finger movement."""
+        if result.fallback_reason == "not_allowed":  # this one key, so said each time
+            return [self._error("key_not_allowed", result.error or "That key is blocked")]
+        now = time.monotonic()
+        if now - self._input_told.get(device_id, -INPUT_TOLD_S) < INPUT_TOLD_S:
+            return []
+        self._input_told[device_id] = now
+        log.warning("remote input failed: %s", result.error)
+        needs_access = result.fallback_reason == "accessibility" and result.error
+        text = needs_access or "The TV did not accept that. A system window may be in the way."
+        return [self._error("input_failed", text)]
 
     def _who(self, device_id: str) -> str:
         if device_id == THIS_PC:

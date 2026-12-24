@@ -61,6 +61,16 @@ describe("letting go while the phone still asks for the microphone", () => {
     expect(onProblem.mock.calls).toEqual([["Hold the button while you speak."]]);
   });
 
+  it("held again before the phone has asked, it records", async () => {
+    const { result, onProblem } = setup();
+    act(() => result.current.holdStart());
+    act(() => result.current.holdEnd());
+    act(() => result.current.holdStart());
+    await act(async () => allow());
+    expect(result.current.active).toBe(true);
+    expect(onProblem).not.toHaveBeenCalled();
+  });
+
   it("cancelling meanwhile is silent, and the next hold records", async () => {
     const { result, onProblem } = setup();
     act(() => result.current.holdStart());

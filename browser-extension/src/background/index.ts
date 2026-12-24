@@ -56,6 +56,7 @@ const relay = new RelayConnection({
     return { roomId: id.roomId, pcKey: id.pcKey, secretHash: await sha256Hex(id.roomSecret) };
   },
   onOpen: (send) => {
+    removalSaid.clear();
     send(envelope("state.snapshot", roomId, state.snapshot()));
     timers.connected();
     void codes.fresh().then(() => codes.announce());
@@ -99,11 +100,18 @@ async function onRelayMessage(msg: Envelope): Promise<void> {
   }
 }
 
+/** Phone id -> when its removal was last repeated on this connection. */
+const removalSaid = new Map<string, number>();
+
 function onPresence(everyone: DevicePresence[], revoked: string[], removed: string[]): void {
   // removed while offline (or just before the connection dropped): the relay never heard, and
   // would keep that phone connected. Until its list agrees, say it again
   const { list, again } = splitRemoved(everyone, removed);
-  for (const id of again) relay.send(envelope("device.revoke", roomId, { device_id: id }));
+  for (const id of again) {
+    if (Date.now() - (removalSaid.get(id) ?? 0) < 5000) continue; // said a moment ago: its answer is on the way
+    removalSaid.set(id, Date.now());
+    relay.send(envelope("device.revoke", roomId, { device_id: id }));
+  }
   const ids = new Set(list.map((d) => d.device_id));
   if (knownDevices && [...ids].some((i) => !knownDevices!.has(i))) void codes.rotate(); // a phone just paired: that code is used up
   knownDevices = ids;

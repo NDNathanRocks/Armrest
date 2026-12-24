@@ -470,3 +470,21 @@ async def test_a_page_loaded_into_the_tv_tab_is_put_on_screen() -> None:
     assert (await cdp.open_saved("https://www.bbc.co.uk/iplayer")).ok
     assert (await cdp.navigate("https://www.netflix.com/")).ok
     assert tv.fronted == 2
+
+
+async def test_back_gives_up_on_a_frozen_page(monkeypatch: pytest.MonkeyPatch) -> None:
+    from executors import edge_cdp
+
+    monkeypatch.setattr(edge_cdp, "HISTORY_TIMEOUT_S", 0.05)
+    page = GotoPage("https://example.com/")
+
+    class Frozen(TabContext):
+        async def new_cdp_session(self, _page: Any) -> Any:
+            await asyncio.sleep(60)
+
+    page.context = Frozen([page])
+    cdp = cdp_with([], [page])
+    cdp._browser.contexts = [page.context]
+    async with asyncio.timeout(5):
+        result = await cdp.browser_action("back")
+    assert not result.ok and "isn't answering" in (result.error or "")

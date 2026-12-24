@@ -434,6 +434,18 @@ describe("pairing with the TV's short code", () => {
     expect(FakeSocket.instances.filter((s) => s.url.includes("code="))).toHaveLength(1);
   });
 
+  it("an old QR code does not cost the phone the TV it has", async () => {
+    const r = setup(saved);
+    await r.conn.start(params);
+    FakeSocket.last.open();
+    FakeSocket.last.receive(incoming("pair.denied", { reason: "invalid_secret" }));
+    await flush();
+    const toast = r.actions.find((a) => a.type === "toast") as { toast: { text: string } } | undefined;
+    expect(toast?.toast.text).toMatch(/no longer works/);
+    expect(new URL(FakeSocket.last.url).searchParams.get("token")).toBe("tok.en.1");
+    expect(r.unpaired).toHaveLength(0);
+  });
+
   it("without a saved TV, a refused code leaves the pairing page up", async () => {
     const r = setup(null);
     r.conn.startWithCode("AAAA2222");

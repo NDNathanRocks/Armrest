@@ -175,6 +175,11 @@ describe("FriendsBar", () => {
     expect(screen.queryByRole("group", { name: "Bob" })).toBeNull();
   });
 
+  it("a phone the TV has not told us about yet has no choice to offer", () => {
+    render(<FriendsBar devices={devices} selfId="a" onRole={vi.fn()} />);
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
   it("a guest, or a phone on an older PC, sees names only", () => {
     render(<FriendsBar devices={devices} selfId="a" />);
     expect(screen.queryByRole("button")).toBeNull();
