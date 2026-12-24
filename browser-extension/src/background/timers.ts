@@ -14,9 +14,10 @@ export interface TimerDeps {
   store: KeyValueStore;
   setAlarm: (name: string, when: number) => Promise<void> | void;
   onChange: (timers: TimerInfo[]) => void;
-  pause: () => Promise<unknown>;
-  /** Tell the phones it is over. */
-  tell: (message: string) => void;
+  /** False when there was nothing to pause; throws when the page could not be reached. */
+  pause: () => Promise<boolean>;
+  /** Tell the phones it is over. False when they cannot be reached yet. */
+  tell: (message: string) => boolean;
   now?: () => number;
 }
 
@@ -25,6 +26,8 @@ const alarmName = (t: TimerInfo) => `timer:${t.timer_id}`;
 export class SleepTimers {
   private list: TimerInfo[] = [];
   private work: Promise<void>;
+  /** What the phones have not heard: the alarm often wakes a worker that is not connected yet. */
+  private unsaid: { message: string; at: number }[] = [];
   private readonly now: () => number;
 
   constructor(private readonly deps: TimerDeps) {
@@ -67,8 +70,24 @@ export class SleepTimers {
       const timer = this.list.find((t) => t.timer_id === id);
       if (!timer) return;
       await this.save(this.list.filter((t) => t.timer_id !== id));
-      if (timer.action === "pause") await this.deps.pause().catch(() => undefined);
-      this.deps.tell(timer.action === "pause" ? "Sleep timer: paused the TV" : `Time's up: ${timer.label}`);
+      this.say(timer.action === "pause" ? await this.pauseNow() : `Time's up: ${timer.label}`);
     });
+  }
+
+  /** The phones can be reached (again). */
+  connected(): void {
+    for (const { message, at } of this.unsaid.splice(0)) if (this.now() - at < TOO_LATE_S) this.say(message);
+  }
+
+  private say(message: string): void {
+    if (!this.deps.tell(message)) this.unsaid.push({ message, at: this.now() });
+  }
+
+  private async pauseNow(): Promise<string> {
+    try {
+      return (await this.deps.pause()) ? "Sleep timer: paused the TV" : "Sleep timer ended. Nothing was playing.";
+    } catch {
+      return "Sleep timer ended, but this page can't be paused from here.";
+    }
   }
 }

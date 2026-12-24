@@ -87,6 +87,8 @@ class GroqClient:
             text = data["choices"][0]["message"]["content"]
         except (ValueError, KeyError, IndexError, TypeError) as exc:
             raise LLMError("groq returned no choice", "bad_reply") from exc
+        if not text or not str(text).strip():  # it ran out of room while still thinking
+            raise LLMError("groq returned an empty answer", "bad_reply")
         usage = data.get("usage") or {}
         return LLMReply(
             text=str(text),

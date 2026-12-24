@@ -24,6 +24,9 @@ const TAP_MAX_MOVE_PX = 10;
 const HOLD_MS = 450;
 const FLUSH_MS = 40; // batch movement so a drag is ~25 messages/s, not one per touch event
 const SCROLL_PX_PER_NOTCH = 28;
+/** While a finger holds something still, say so this often: a TV that hears nothing for 20 s lets
+ * the button go, in case the phone is gone. */
+export const STILL_HOLDING_MS = 5_000;
 
 interface Touch {
   x: number;
@@ -54,6 +57,7 @@ export class TouchpadGesture {
   private flushTimer: ReturnType<typeof setTimeout> | null = null;
   private holdTimer: ReturnType<typeof setTimeout> | null = null;
   private dragging = false;
+  private holding: ReturnType<typeof setInterval> | null = null;
   private maxFingers = 0;
   private moved = false;
 
@@ -105,10 +109,8 @@ export class TouchpadGesture {
     if (this.touches.size > 0) return; // wait for the last finger
     this.cancelHold();
     this.flush();
-    if (this.dragging) {
-      this.dragging = false;
-      this.emit({ action: "drag_end" });
-    } else if (!this.moved && this.now() - t.startAt <= TAP_MAX_MS) {
+    if (this.dragging) this.endDrag();
+    else if (!this.moved && this.now() - t.startAt <= TAP_MAX_MS) {
       this.emit({ action: this.maxFingers >= 2 ? "right_click" : "click" });
     }
     this.maxFingers = 0;
@@ -119,11 +121,15 @@ export class TouchpadGesture {
     this.cancelHold();
     this.touches.clear();
     this.flush();
-    if (this.dragging) {
-      this.dragging = false;
-      this.emit({ action: "drag_end" });
-    }
+    if (this.dragging) this.endDrag();
     this.maxFingers = 0;
+  }
+
+  private endDrag(): void {
+    this.dragging = false;
+    if (this.holding !== null) clearInterval(this.holding);
+    this.holding = null;
+    this.emit({ action: "drag_end" });
   }
 
   private beginDrag(): void {
@@ -131,6 +137,7 @@ export class TouchpadGesture {
     if (this.touches.size === 1 && !this.moved) {
       this.dragging = true;
       this.emit({ action: "drag_start" });
+      this.holding = setInterval(() => this.emit({ dx: 0, dy: 0 }), STILL_HOLDING_MS);
     }
   }
 

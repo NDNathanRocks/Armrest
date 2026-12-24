@@ -77,6 +77,8 @@ class GeminiClient:
             text = "".join(p["text"] for p in parts if "text" in p and not p.get("thought"))
         except (ValueError, KeyError, IndexError, TypeError) as exc:
             raise LLMError("gemini returned no candidate text", "bad_reply") from exc
+        if not text.strip():  # nothing but thoughts, or nothing at all: let the next one try
+            raise LLMError("gemini returned an empty answer", "bad_reply")
         usage = data.get("usageMetadata", {})
         return LLMReply(
             text=text,

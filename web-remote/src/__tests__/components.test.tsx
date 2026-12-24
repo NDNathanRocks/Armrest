@@ -195,6 +195,18 @@ describe("NowPlayingCard", () => {
     expect(screen.getByText(/YouTube Music · Paused/)).toBeInTheDocument();
   });
 
+  it("says it is out of date, and stands still, while the TV cannot be reached", () => {
+    const playing = { title: "Lofi Girl", source: "youtube" as const, is_playing: true, position_s: 60, duration_s: 600 };
+    const { rerender } = render(<NowPlayingCard playing={playing} pending={null} />);
+    act(() => void vi.advanceTimersByTime(3000));
+    rerender(<NowPlayingCard playing={playing} pending={null} stale />);
+    act(() => void vi.advanceTimersByTime(9000));
+    expect(screen.getByText("YouTube · Last seen playing")).toBeInTheDocument();
+    expect(screen.getByText("1:03")).toBeInTheDocument();
+    rerender(<NowPlayingCard playing={playing} pending={null} />);
+    expect(screen.getByText("1:03")).toBeInTheDocument(); // no jump back before the TV reports
+  });
+
   it("empty state", () => {
     render(<NowPlayingCard playing={null} pending={null} />);
     expect(screen.getByText("Nothing playing")).toBeInTheDocument();
@@ -347,6 +359,27 @@ describe("CommandBar", () => {
     expect(v.holdStart).toHaveBeenCalledTimes(1);
     expect(v.holdEnd).toHaveBeenCalledTimes(1);
     expect(v.toggle).not.toHaveBeenCalled();
+  });
+
+  it("hold mode hears the release while it is listening, by finger and by keyboard", async () => {
+    const { CommandBar } = await import("../components/CommandBar");
+    const v = voice();
+    const bar = (active: boolean) => <CommandBar disabled={false} voice={{ ...v, active }} micMode="hold" onSend={vi.fn()} />;
+    const { rerender } = render(bar(false));
+    const mic = screen.getByRole("button", { name: "Hold to talk" });
+    mic.focus();
+    fireEvent.keyDown(mic, { key: " " });
+    rerender(bar(true)); // recording began: the button must still be there, and focused
+    expect(screen.getByText("Release to send")).toBeInTheDocument();
+    expect(document.activeElement).toBe(mic);
+    fireEvent.keyUp(mic, { key: " " });
+    expect(v.holdEnd).toHaveBeenCalledTimes(1);
+    rerender(bar(false));
+    fireEvent.pointerDown(mic);
+    rerender(bar(true));
+    expect(mic).toBeInTheDocument();
+    fireEvent.pointerUp(mic);
+    expect(v.holdEnd).toHaveBeenCalledTimes(2);
   });
 
   it("is inert when voice is unsupported (plain http) but typing works", async () => {

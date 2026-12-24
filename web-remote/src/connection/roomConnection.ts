@@ -430,7 +430,10 @@ export class RoomConnection {
     if (p.dy) payload.dy = Math.max(-400, Math.min(400, Math.round(p.dy)));
     if (p.scroll) payload.scroll = Math.max(-30, Math.min(30, Math.round(p.scroll)));
     if (p.action) payload.action = p.action;
-    if (Object.keys(payload).length === 0) return true;
+    if (Object.keys(payload).length === 0) {
+      if (p.dx === undefined) return true;
+      payload.dx = 0; // a finger holding still: keeps the drag alive on the TV
+    }
     return this.send("input.pointer", payload) !== null;
   }
 

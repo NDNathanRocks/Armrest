@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import socket
 from pathlib import Path
 
@@ -119,3 +120,13 @@ def test_a_taken_port_moves_to_the_next_one_and_the_second_launch_finds_it(
 def test_when_no_port_is_free_the_wanted_one_is_kept(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(lan_port, "is_free", lambda _host, _port: False)
     assert lan_port.pick("127.0.0.1", 8765) == 8765
+
+
+def test_the_store_package_opens_every_port_the_app_may_use() -> None:
+    from config import Settings
+
+    manifest = Path(__file__).resolve().parents[2] / "installer" / "msix" / "AppxManifest.xml"
+    ports = re.search(r'LocalPortMin="(\d+)" LocalPortMax="(\d+)"', manifest.read_text("utf-8"))
+    assert ports is not None
+    first = Settings.model_fields["lan_port"].default
+    assert (int(ports[1]), int(ports[2])) == (first, first + lan_port.TRIES - 1)

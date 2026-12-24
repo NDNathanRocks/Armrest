@@ -97,7 +97,7 @@ button:not(:disabled) {
 @keyframes pop {
   from {
     opacity: 0;
-    transform: scale(0.8);
+    transform: scale(0.92);
   }
 }
 .rise {
@@ -162,11 +162,11 @@ button:not(:disabled) {
 @keyframes view-in {
   from {
     opacity: 0;
-    transform: translateX(var(--from, 14px));
+    transform: translateX(var(--from, 8px));
   }
 }
 .view {
-  animation: view-in 220ms var(--ease-out) both;
+  animation: view-in 160ms var(--ease-out) both;
 }
 
 /* A friend joined: the lamp lights over the used code, then lets the next one through. */
@@ -186,6 +186,11 @@ button:not(:disabled) {
 }
 .joined {
   animation: joined 3s var(--ease-out) both;
+}
+
+/* A slider's track swells under the finger. Clipped, not resized, so nothing is laid out again. */
+.track {
+  transition: clip-path var(--t-quick) var(--ease-out);
 }
 
 /* A bar of choices: the raised key glides to the one you picked. */

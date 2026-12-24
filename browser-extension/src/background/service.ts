@@ -270,6 +270,7 @@ export function describeFailure(err: unknown): Outcome {
   if (reason === "no_access") return { ok: false, message: "Armrest can't reach web pages yet. On the TV, open Armrest and choose Allow.", detail: "no_access" };
   if (reason === "restricted") return { ok: false, message: "Open a web page on the TV first: browsers don't let extensions control their own pages.", detail: "restricted" };
   if (reason === "no_tab") return { ok: false, message: "Open a browser window on the TV first.", detail: "no_tab" };
+  if (reason === "page_busy") return { ok: false, message: "That page on the TV isn't answering. Try another tab.", detail: "page_busy" };
   if (reason === "no_box") return { ok: false, message: "Tap a text box on the TV first, then type.", detail: "no_box" };
   if (reason === "input_off") return { ok: false, message: 'Turn on "Typing and clicks" in Armrest on the TV.', detail: "input_off" };
   if (/Cannot access|cannot be scripted|Missing host permission/i.test(reason)) return { ok: false, message: "Armrest isn't allowed on this page.", detail: "no_access" };

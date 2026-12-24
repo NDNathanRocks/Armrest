@@ -16,7 +16,22 @@ import { call, tvTab } from "./tv";
 export const IDLE_DETACH_MS = 60_000;
 /** A drag this long without a word from the phone is over: it locked, or lost its connection. */
 export const DRAG_SILENCE_MS = 20_000;
+/** One step that takes longer (a page that never finishes loading, an open alert) is left behind,
+ * so it cannot hold up every later key and move, perhaps in another tab. */
+export const STEP_LIMIT_MS = 3_000;
 const PROTOCOL = "1.3";
+
+async function within<T>(ms: number, run: () => Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error("page_busy")), ms);
+  });
+  try {
+    return await Promise.race([run(), late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 export const INPUT_KEY = "input.v1";
 
@@ -122,6 +137,7 @@ export class PageInput {
         this.scripted = tab.id;
       }
       const vp = await call("viewport");
+      if (this.attached !== tab.id && this.scripted !== tab.id) throw new Error("page_busy"); // moved on meanwhile
       this.x = Math.round(vp.w / 2);
       this.y = Math.round(vp.h / 2);
     }
@@ -148,7 +164,7 @@ export class PageInput {
 
   private inTurn<T>(run: () => Promise<T>): Promise<T> {
     this.waiting = null; // a later move must not jump ahead of this
-    const mine = this.line.then(run);
+    const mine = this.line.then(() => within(STEP_LIMIT_MS, run));
     this.line = mine.catch(() => undefined);
     return mine;
   }
@@ -263,7 +279,15 @@ export class PageInput {
 
   private watchDrag(): void {
     if (this.dragSilence) clearTimeout(this.dragSilence);
-    this.dragSilence = setTimeout(() => void this.pointer({ action: "drag_end" }).catch(() => undefined), DRAG_SILENCE_MS);
+    this.dragSilence = setTimeout(() => void this.inTurn(() => this.letGo()).catch(() => undefined), DRAG_SILENCE_MS);
+  }
+
+  /** The dragging phone is gone. Only release: where a page script stands in for the mouse, the
+   * phone's own drag_end taps the spot, and nobody asked for that tap. */
+  private async letGo(): Promise<void> {
+    if (!this.dragging) return;
+    this.dragOver();
+    if (this.attached !== null) await this.mouse(this.attached, "mouseReleased", { button: "left", clickCount: 1 });
   }
 
   /** One key or chord; refused chords (contracts' pattern, policy) never reach the page. */

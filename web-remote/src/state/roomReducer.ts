@@ -1,4 +1,4 @@
-import type { AgentInfo, Bookmark, LicenseState, SharedButton, TabEntry, TabInfo } from "../contracts.gen";
+import type { AgentInfo, Bookmark, LicenseState, SharedButton, TabEntry, TabInfo, TierUsed } from "../contracts.gen";
 import type { DevicePresence, Incoming, NowPlaying, TimerInfo, VoicePrefs } from "../protocol";
 
 /**
@@ -132,6 +132,14 @@ export type RoomAction =
 const MAX_TOASTS = 4;
 const MAX_SENT = 40;
 const MAX_LOG = 80;
+/** How the TV carried a command out, for the activity log. */
+const HOW: Record<TierUsed, string> = {
+  dom: "on the page, ",
+  js: "on the page, ",
+  vision: "by looking at the screen, ",
+  os: "on the computer, ",
+  none: "",
+};
 
 export const emptyRoom: RoomSnapshot = {
   pc_online: false,
@@ -402,7 +410,7 @@ function reduceMessage(view: RoomView, msg: Incoming): RoomView {
       const lines = [
         heard ? `heard: "${heard}"` : "",
         detail ?? "",
-        `${tier_used ?? "none"} tier, ${Math.round(latency_ms ?? 0)} ms`,
+        `${HOW[tier_used ?? "none"]}${Math.round(latency_ms ?? 0)} ms`,
       ].filter(Boolean);
       return withLog(next, { id: msg.id, at: msgTime(msg), level: ok ? "ok" : "error", text: message, detail: lines.join("\n") });
     }

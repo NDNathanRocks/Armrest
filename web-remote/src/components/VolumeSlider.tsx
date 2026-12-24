@@ -74,8 +74,8 @@ export function VolumeSlider({ level, muted, disabled, onLevel, onToggleMute }: 
         className="relative h-11 flex-1 cursor-pointer"
       >
         {({ fraction, dragging }) => (
-          <div className={`absolute inset-x-0 top-1/2 -translate-y-1/2 well overflow-hidden rounded-full transition-[height] duration-150 ${dragging ? "h-7" : "h-4"}`}>
-            <div className="absolute inset-y-0 left-0 w-full origin-left rounded-full bg-accent" style={{ transform: `scaleX(${muted && !held ? 0 : fraction})`, transition: dragging ? "none" : "transform 180ms ease-out" }} />
+          <div className="track well absolute inset-x-0 top-1/2 h-7 -translate-y-1/2" style={{ clipPath: `inset(${dragging ? 0 : 6}px 0 round 14px)` }}>
+            <div className="absolute inset-0 rounded-full bg-accent" style={{ transform: `translateX(${((muted && !held ? 0 : fraction) - 1) * 100}%)`, transition: dragging ? "none" : "transform 180ms ease-out" }} />
           </div>
         )}
       </Slider>

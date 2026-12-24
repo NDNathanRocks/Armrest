@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { TouchpadGesture, type PointerEmit } from "../utils/gestures";
+import { STILL_HOLDING_MS, TouchpadGesture, type PointerEmit } from "../utils/gestures";
 
 let clock = 0;
 let events: PointerEmit[] = [];
@@ -102,6 +102,17 @@ describe("TouchpadGesture", () => {
     advance(50);
     g.up(1);
     expect(events.map((e) => e.action ?? "move")).toEqual(["drag_start", "move", "drag_end"]);
+  });
+
+  it("keeps a drag alive while the finger rests, and stops once it lifts", () => {
+    const g = pad();
+    g.down(1, 0, 0);
+    advance(450);
+    advance(STILL_HOLDING_MS * 2);
+    expect(events).toEqual([{ action: "drag_start" }, { dx: 0, dy: 0 }, { dx: 0, dy: 0 }]);
+    g.up(1);
+    advance(STILL_HOLDING_MS * 2);
+    expect(events.at(-1)).toEqual({ action: "drag_end" });
   });
 
   it("moving before the hold time cancels the drag", () => {

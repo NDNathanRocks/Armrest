@@ -23,9 +23,11 @@ interface Props {
   pending: string | null;
   /** Jump to this many seconds. Undefined: the PC cannot seek, so the bar only shows progress. */
   onSeek?: (seconds: number) => void;
+  /** The TV cannot be reached: this is what it played last, so nothing may look live. */
+  stale?: boolean;
 }
 
-export function NowPlayingCard({ playing, pending, onSeek }: Props) {
+export function NowPlayingCard({ playing, pending, onSeek, stale = false }: Props) {
   if (!playing) {
     return (
       <section className="card-surface flex items-center gap-4 rounded-card p-4" aria-label="Now playing">
@@ -41,15 +43,15 @@ export function NowPlayingCard({ playing, pending, onSeek }: Props) {
   }
   // A new title starts afresh. Position reports must NOT remount the body: that would cut short
   // a finger still dragging the seek bar (each seek makes the PC report a new position).
-  return <PlayingBody key={playing.title} playing={playing} pending={pending} onSeek={onSeek} />;
+  return <PlayingBody key={playing.title} playing={playing} pending={pending} onSeek={onSeek} stale={stale} />;
 }
 
-function PlayingBody({ playing, pending, onSeek }: { playing: NowPlaying; pending: string | null; onSeek?: (s: number) => void }) {
+function PlayingBody({ playing, pending, onSeek, stale }: { playing: NowPlaying; pending: string | null; onSeek?: (s: number) => void; stale: boolean }) {
   const [elapsed, setElapsed] = useState(0);
   const [landed, setLanded] = useState<number | null>(null); // where you let go, until the PC reports back
-  const isPlaying = playing.is_playing;
+  const isPlaying = playing.is_playing && !stale;
   // Each report from the PC restarts the local clock that moves the bar smoothly in between.
-  const report = `${playing.position_s}|${isPlaying}`;
+  const report = `${playing.position_s}|${playing.is_playing}`;
   const [lastReport, setLastReport] = useState(report);
   if (report !== lastReport) {
     setLastReport(report);
@@ -99,7 +101,7 @@ function PlayingBody({ playing, pending, onSeek }: { playing: NowPlaying; pendin
               <i />
             </span>
             {/* app: Spotify, VLC... playing on the PC itself, outside the TV browser (PC 0.6.0+) */}
-            {playing.app ?? SOURCES[playing.source ?? "other"]} · {isPlaying ? "Playing" : "Paused"}
+            {playing.app ?? SOURCES[playing.source ?? "other"]} · {stale ? "Last seen playing" : isPlaying ? "Playing" : "Paused"}
           </p>
           {pending && <p className="mt-1 text-xs text-accent">{pending}</p>}
         </div>
@@ -125,14 +127,12 @@ function PlayingBody({ playing, pending, onSeek }: { playing: NowPlaying; pendin
           >
             {({ fraction, dragging }) => (
               <>
-                <div className={`absolute inset-x-0 top-1/2 -translate-y-1/2 well rounded-full transition-[height] duration-150 ${dragging ? "h-2.5" : "h-1.5"}`}>
-                  <div className="absolute inset-y-0 left-0 w-full origin-left rounded-full bg-accent" style={{ transform: `scaleX(${fraction})`, transition: dragging ? "none" : "transform 1s linear" }} />
+                <div className="track well absolute inset-x-0 top-1/2 h-2.5 -translate-y-1/2" style={{ clipPath: `inset(${dragging ? 0 : 2}px 0 round 5px)` }}>
+                  <div className="absolute inset-0 rounded-full bg-accent" style={{ transform: `translateX(${(fraction - 1) * 100}%)`, transition: dragging ? "none" : "transform 1s linear" }} />
                 </div>
-                <div
-                  aria-hidden
-                  className={`absolute top-1/2 h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full bg-accent shadow-key transition-transform duration-150 ${dragging ? "scale-150" : ""}`}
-                  style={{ left: `${fraction * 100}%` }}
-                />
+                <div aria-hidden className="pointer-events-none absolute inset-0" style={{ transform: `translateX(${fraction * 100}%)`, transition: dragging ? "none" : "transform 1s linear" }}>
+                  <div className={`absolute left-0 top-1/2 h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full bg-accent shadow-key transition-transform duration-150 ${dragging ? "scale-150" : ""}`} />
+                </div>
                 {dragging && (
                   <div aria-hidden className="pop absolute -top-7 -translate-x-1/2 rounded-sm bg-key-2 px-2 py-0.5 text-xs font-semibold tabular-nums text-fg shadow-key" style={{ left: `${Math.max(8, Math.min(92, fraction * 100))}%` }}>
                     {formatClock(now)}
@@ -143,7 +143,7 @@ function PlayingBody({ playing, pending, onSeek }: { playing: NowPlaying; pendin
           </Slider>
         ) : (
           <div className="well h-1.5 overflow-hidden rounded-full" role="progressbar" aria-label="Progress" aria-valuenow={Math.round(pct)} aria-valuemin={0} aria-valuemax={100}>
-            <div className="h-full origin-left bg-accent transition-transform duration-1000 ease-linear" style={{ transform: `scaleX(${pct / 100})` }} />
+            <div className="h-full rounded-full bg-accent transition-transform duration-1000 ease-linear" style={{ transform: `translateX(${pct - 100}%)` }} />
           </div>
         )}
         <p className={`${known && onSeek ? "-mt-1" : "mt-1.5"} flex justify-between text-sm tabular-nums text-fg-2`}>

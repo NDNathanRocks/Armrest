@@ -56,6 +56,7 @@ const relay = new RelayConnection({
   },
   onOpen: (send) => {
     send(envelope("state.snapshot", roomId, state.snapshot()));
+    timers.connected();
     void codes.fresh().then(() => codes.announce());
   },
   onMessage: (msg) => void onRelayMessage(msg),
@@ -266,10 +267,10 @@ const timers = new SleepTimers({
   store: chromeLocal,
   setAlarm: (name, when) => chrome.alarms.create(name, { when }),
   onChange: (list) => state.update({ timers: list }),
-  pause: () => callAnyFrame((r) => r.ok, "media", "pause"),
+  pause: async () => (await callAnyFrame((r) => r.ok, "media", "pause")) !== null,
   tell: (message) => {
     const result = { command_id: crypto.randomUUID(), ok: true, message, tier_used: "none", latency_ms: 0, heard: "", detail: "" };
-    relay.send(envelope("cmd.result", roomId, result));
+    return relay.send(envelope("cmd.result", roomId, result));
   },
 });
 

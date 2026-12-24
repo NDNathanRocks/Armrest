@@ -41,10 +41,9 @@ export function CommandBar({ disabled, voice, micMode, onSend }: Props) {
     return () => clearTimeout(id); // more words arrived: wait again
   }, [pending, disabled, text]);
 
-  if (voice.active) {
-    return (
-      <Pill>
-        <div className="p-3" role="group" aria-label="Listening">
+  const talking = voice.active;
+  const panel = talking && (
+        <div className={hold ? "px-3 pb-2 pt-3" : "p-3"} role="group" aria-label="Listening">
           <div className="flex items-center justify-between">
             <p className="flex items-center gap-2 text-sm font-semibold text-bad">
               <span className="h-2.5 w-2.5 breathe rounded-full bg-bad" aria-hidden />
@@ -55,9 +54,7 @@ export function CommandBar({ disabled, voice, micMode, onSend }: Props) {
             </p>
           </div>
           <VoiceMeter level={voice.level ?? UNKNOWN} />
-          {hold ? (
-            <p className="mt-3 text-center text-sm text-muted">Release to send</p>
-          ) : (
+          {!hold && (
             <div className="mt-3 flex gap-2">
               <button
                 type="button"
@@ -78,13 +75,14 @@ export function CommandBar({ disabled, voice, micMode, onSend }: Props) {
             </div>
           )}
         </div>
-      </Pill>
-    );
-  }
+  );
+  if (talking && !hold) return <Pill>{panel}</Pill>;
 
   const hasText = text.trim() !== "";
   return (
     <Pill>
+      {/* Hold to talk: the mic button stays where it is, under the finger, so letting go is heard. */}
+      {panel}
       {voice.armed && (
         <p className="mb-2 flex items-center justify-center gap-2 px-2 text-center text-xs text-accent" role="status">
           {pending ? "Sending when you stop…" : "Tap the mic on your keyboard and speak"}
@@ -102,6 +100,9 @@ export function CommandBar({ disabled, voice, micMode, onSend }: Props) {
           voice.disarm();
         }}
       >
+        {talking ? (
+          <p className="flex h-12 flex-1 items-center px-4 text-base text-fg-2">Release to send</p>
+        ) : (
         <input
           ref={input}
           value={text}
@@ -122,7 +123,8 @@ export function CommandBar({ disabled, voice, micMode, onSend }: Props) {
           autoCapitalize="none"
           className="h-12 min-w-0 flex-1 rounded-key bg-transparent px-4 text-base text-fg placeholder:text-muted focus:outline-none"
         />
-        {hasText ? (
+        )}
+        {hasText && !talking ? (
           <button
             type="submit"
             disabled={disabled}
@@ -136,7 +138,7 @@ export function CommandBar({ disabled, voice, micMode, onSend }: Props) {
         ) : (
           <button
             type="button"
-            disabled={disabled || !voice.supported}
+            disabled={(disabled && !talking) || !voice.supported} // a disabled button would miss the release
             aria-label={micLabel}
             title={voice.supported ? micLabel : "Voice needs a secure (https) connection"}
             onClick={
@@ -149,7 +151,14 @@ export function CommandBar({ disabled, voice, micMode, onSend }: Props) {
                     } else voice.toggle();
                   }
             }
-            onPointerDown={hold ? voice.holdStart : undefined}
+            onPointerDown={
+              hold
+                ? (e) => {
+                    e.currentTarget.setPointerCapture?.(e.pointerId); // a mouse may slide off before it lets go
+                    voice.holdStart();
+                  }
+                : undefined
+            }
             onPointerUp={hold ? voice.holdEnd : undefined}
             onPointerCancel={hold ? voice.holdEnd : undefined}
             // hold to talk from a keyboard too: Space or Enter down, then up

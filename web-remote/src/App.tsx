@@ -302,7 +302,7 @@ export default function App() {
   // Slide the new tab in from the side it sits on.
   const tabIndex = TABS.findIndex((t) => t.id === tab);
   const [lastIndex, setLastIndex] = useState(tabIndex);
-  const from = tabIndex >= lastIndex ? "14px" : "-14px";
+  const from = tabIndex >= lastIndex ? "8px" : "-8px";
   const chooseTab = (next: Tab) => {
     setLastIndex(tabIndex);
     setTab(next);
@@ -567,6 +567,7 @@ export default function App() {
                   playing={view.room.now_playing}
                   pending={progress}
                   onSeek={canSlide && connected ? (s) => actions.sendSlider("seek_to", s) : undefined}
+                  stale={!connected}
                 />
                 <Transport
                   playing={view.room.now_playing?.is_playing === true}

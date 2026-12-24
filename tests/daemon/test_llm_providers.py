@@ -258,6 +258,21 @@ async def test_groq_does_not_retry_client_errors(status: int, kind: str) -> None
     assert err.value.kind == kind and calls[0] == 1
 
 
+async def test_an_empty_answer_moves_on_to_the_next_brain() -> None:
+    def answers(doc: object) -> httpx.MockTransport:
+        return httpx.MockTransport(lambda r: httpx.Response(200, json=doc))
+
+    thought = [{"text": "Let me think", "thought": True}]
+    clients = [
+        gemini(answers({"candidates": [{"content": {"parts": parts}}]}), [])
+        for parts in ([], thought)
+    ] + [groq(answers({"choices": [{"message": {"content": c}}]}), []) for c in ("", None)]
+    for client in clients:
+        with pytest.raises(LLMError) as err:
+            await client.complete("s", "u")
+        assert err.value.kind == "bad_reply"
+
+
 async def test_groq_reply_without_choices_is_an_error() -> None:
     with pytest.raises(LLMError, match="no choice") as err:
         await groq(

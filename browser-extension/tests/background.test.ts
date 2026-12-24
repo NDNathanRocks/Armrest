@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { IdentityStore } from "../src/background/identity";
-import { DRAG_SILENCE_MS, IDLE_DETACH_MS, INPUT_KEY, PageInput } from "../src/background/input";
+import { DRAG_SILENCE_MS, IDLE_DETACH_MS, INPUT_KEY, PageInput, STEP_LIMIT_MS } from "../src/background/input";
 import { MemoryStore } from "../src/background/store";
 import { SleepTimers, TOO_LATE_S } from "../src/background/timers";
 import type { TimerInfo } from "../src/protocol";
@@ -10,10 +10,11 @@ describe("sleep timers", () => {
     const said: string[] = [];
     const seen: TimerInfo[][] = [];
     const alarms: [string, number][] = [];
-    const pause = vi.fn(async () => undefined);
+    const pause = vi.fn(async () => true);
+    const link = { up: true };
     const make = () =>
-      new SleepTimers({ store, now: () => now, pause, tell: (m) => said.push(m), onChange: (l) => seen.push(l), setAlarm: (n, w) => void alarms.push([n, w]) });
-    return { make, said, seen, alarms, pause, later: (s: number) => (now += s) };
+      new SleepTimers({ store, now: () => now, pause, tell: (m) => link.up && said.push(m) > 0, onChange: (l) => seen.push(l), setAlarm: (n, w) => void alarms.push([n, w]) });
+    return { make, said, seen, alarms, pause, link, later: (s: number) => (now += s) };
   };
 
   it("a timer due while the browser had stopped the worker still pauses, and keeps the others", async () => {
@@ -39,6 +40,29 @@ describe("sleep timers", () => {
     const [first] = r.alarms.splice(0);
     await r.make().done("another");
     expect(r.alarms).toEqual([first]);
+  });
+
+  it("tells the phones once connected, when the alarm woke a worker that was not", async () => {
+    const r = rig(new MemoryStore());
+    const timers = r.make();
+    await timers.start(60, "Pizza", "notify");
+    r.link.up = false;
+    await timers.done(r.alarms[0]![0].slice(6));
+    expect(r.said).toEqual([]);
+    r.link.up = true;
+    timers.connected();
+    timers.connected();
+    expect(r.said).toEqual(["Time's up: Pizza"]);
+  });
+
+  it("does not claim to have paused when nothing was", async () => {
+    const r = rig(new MemoryStore());
+    const timers = r.make();
+    await timers.start(1, "a", "pause");
+    await timers.start(2, "b", "pause");
+    r.pause.mockResolvedValueOnce(false).mockRejectedValueOnce(new Error("restricted"));
+    for (const [name] of [...r.alarms]) await timers.done(name.slice(6));
+    expect(r.said).toEqual(["Sleep timer ended. Nothing was playing.", "Sleep timer ended, but this page can't be paused from here."]);
   });
 
   it("a timer that ran out while the computer was off is dropped", async () => {
@@ -120,6 +144,37 @@ describe("the touchpad and keyboard", () => {
     expect(sent.filter((s) => s.type === "mouseReleased")).toHaveLength(1);
     await input.pointer({ action: "drag_end" }); // the phone's own, late: nothing left to let go
     expect(sent.filter((s) => s.type === "mouseReleased")).toHaveLength(1);
+  });
+
+  it("never clicks by itself where a page script stands in for the mouse", async () => {
+    const calls: string[] = [];
+    chrome.debugger.attach = async () => Promise.reject(new Error("Cannot attach to this target."));
+    chrome.scripting.executeScript = (async (o: { args?: [string, unknown[]] }) => {
+      if (o.args) calls.push(o.args[0]);
+      return [{ result: o.args?.[0] === "viewport" ? { w: 1000, h: 600 } : true }];
+    }) as never;
+    const input = new PageInput();
+    await input.pointer({ action: "drag_start" });
+    await vi.advanceTimersByTimeAsync(DRAG_SILENCE_MS + 1000);
+    expect(calls).not.toContain("synthClick");
+    await input.pointer({ action: "drag_start" });
+    await input.pointer({ action: "drag_end" }); // the phone's own: a tap where it ended
+    expect(calls).toContain("synthClick");
+  });
+
+  it("a page that never answers does not hold up what comes after it", async () => {
+    let stuck = true;
+    const send = chrome.debugger.sendCommand;
+    chrome.debugger.sendCommand = ((...a: Parameters<typeof send>) => (stuck ? new Promise(() => undefined) : send(...a))) as never;
+    const input = new PageInput();
+    const first = expect(input.pointer({ dx: 5 })).rejects.toThrow("page_busy");
+    const next = input.text("hi");
+    await vi.advanceTimersByTimeAsync(10);
+    stuck = false;
+    await vi.advanceTimersByTimeAsync(STEP_LIMIT_MS);
+    await first;
+    await next;
+    expect(sent.at(-1)).toMatchObject({ text: "hi" });
   });
 
   it("lets go before the debugger is taken off the page", async () => {
