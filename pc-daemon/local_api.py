@@ -270,7 +270,9 @@ def create_app(
                 snapshot = service.state.snapshot_message()
                 seen = bus.last_seq  # the snapshot already reflects everything up to here
                 yield BusEvent(seen, "state.snapshot", dump_message(snapshot)).to_sse()
-                if resume_from is not None:  # only a reconnecting client wants history
+                # only a reconnecting client wants history (a number from before the app restarted
+                # is ahead of ours: following it would skip every event up to there)
+                if resume_from is not None and resume_from <= seen:
                     seen = resume_from
                     for old in bus.replay_since(resume_from):
                         seen = old.seq

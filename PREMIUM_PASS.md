@@ -89,7 +89,7 @@ Severity: P0 broken or unsafe, P1 core flow wrong, P2 noticeable defect, P3 poli
 | U10 | P3 | NowPlayingCard, roomReducer | Offline, the card still said "Playing" and counted on; the log said "dom tier" | "Last seen playing", stands still; plain words | fixed |
 | M5 | P3 | sliders, index.css | Slider tracks animated height, the seek thumb jumped each second, the volume bar's end was squashed | clip-path and transform | fixed |
 | T9 | P3 | test_local_api_sse.py | Failed on a busy PC: a keepalive could land between events | keepalives skipped when collecting events | fixed |
-| F1 | P2 | cloud_relay_client.py, service.py, extension index.ts | "New QR, remove guests" (and any removal while offline) could be lost: the relay never heard, the guest kept seeing the room | the PC says it again until the relay's list agrees; removed phones are never listed | fixed |
+| F0 | P2 | cloud_relay_client.py, service.py, extension index.ts | "New QR, remove guests" (and any removal while offline) could be lost: the relay never heard, the guest kept seeing the room | the PC says it again until the relay's list agrees; removed phones are never listed | fixed |
 | F2 | P2 | roles, HomeScreenGuide, FriendsBar | Following our own iPhone home-screen steps made the owner a guest, removed after a day | an owner makes another phone an owner from their own phone; the guide says so | fixed |
 | F3 | P2 | service.py, main.py | Commands typed at the PC were refused as a guest's | the PC itself is never a guest | fixed |
 | F4 | P2 | edge_cdp.py | Back across sites skipped a page, Forward did nothing; Back to a page Edge kept in memory took 8 s and "failed" | Edge's own history, outside the redirect guard | fixed |
@@ -117,6 +117,26 @@ Severity: P0 broken or unsafe, P1 core flow wrong, P2 noticeable defect, P3 poli
 | N12 | P3 | roomConnection.ts | Scanning an old QR code lost the TV the phone had | goes back to it and says so | fixed |
 | N13 | P3 | control/window.py, wizard.py | Saving settings while the TV is off moved the overlay to another screen | the absent screen stays chosen | fixed |
 | N14 | P3 | config.py, voice/service.py | A config.env saved by PowerShell (UTF-16) stopped the app from starting; a damaged voice.json too | both are read or replaced by defaults | fixed |
+| V1 | P2 | main.py, extension index.ts | "Reset the QR code" from a phone worked, but the phone waited 45 s and then said "No answer" | the answer goes out before the relay link is dropped | fixed |
+| V2 | P2 | roomReducer.ts, roomConnection.ts | After an error (PC asleep, trial ended) the phone still said "Sending..." and later "No answer" | an error ends the command it answers | fixed |
+| V3 | P2 | macos/media.py, service.py | Mac: one media app that did not answer ended the state updates until a restart | counted as "failed"; the poll survives any error | fixed (needs a Mac to confirm) |
+| V4 | P2 | service.py | "Remove every other phone" typed at the PC left the next phone a guest, so no phone had the touchpad | the PC is never saved as an owner phone | fixed |
+| V5 | P2 | extension, relay_router.py | After "Forget this browser" the code on screen paired phones with the deleted room | a new code; the relay refuses codes of deleted rooms (from its next deploy) | fixed |
+| V6 | P2 | typing_order.py, typingOrder.ts, contracts | Typing over the relay can arrive out of order and garble a correction (not seen, but nothing prevented it) | keys are numbered and put back in order, on TVs that say they can | fixed |
+| V7 | P2 | service.py | A phone, a guest too, could freeze the app with a made-up recording length | the length is compared, never counted through | fixed |
+| V8 | P3 | service.py, cloud_relay_client.py | A page whose picture is inside its address made the room state too big for the relay | only real picture addresses are sent; oversize messages are dropped, not the link | fixed |
+| V9 | P3 | service.py, extension service.ts | Errors for one phone could reach its friends | addressed to that phone | fixed |
+| V10 | P3 | roomReducer.ts | Invite sheet: a slow answer was thrown away and later shown as "No answer" | any recent answer is used | fixed |
+| V11 | P3 | local_api.py | A listener from before a restart skipped new events | a number ahead of ours is ignored | fixed |
+| V12 | P3 | cloud_relay_client.py | A slow seek or tab switch held up every phone's keys over the relay | those run beside the rest | fixed |
+| V13 | P3 | App.tsx | With the PC asleep the phone still said "Playing" | uses the relay's word on the PC | fixed |
+| V14 | P3 | roomConnection.ts | A paste over 200 characters was cut without a word; a QR of a deleted room was retried for ever | sent in parts, says where it stops; goes back to the saved TV | fixed |
+| V15 | P3 | roles.py | A full disk could end the relay session on a role change | kept in memory, logged | fixed |
+| V16 | P3 | roles.py | A roles.json nobody can read makes every phone an owner | accepted: written in one step so it does not break halfway, and an owner is never locked out | accepted |
+| V17 | P3 | App.tsx, index.css | The page was 8 px wider for a moment while Browse slid in on a small phone | cut off at the edge only while it moves | fixed |
+| V18 | P3 | control/window.py, wizard.py, qt_common.py | PC Help page, set-up wizard and drop-downs looked unfinished | rows with a line of help each, "Step 1 of 5", a drawn arrow | fixed |
+| V19 | P3 | extension Qr.tsx, setup.tsx | The QR's corners touched the card edge; the code broke over two lines | full quiet zone, no wrap | fixed |
+| V20 | P3 | tests/e2e_support.py | A test app that started slowly was left running for ever | stopped; 60 s to start on a busy PC | fixed |
 
 ## Decisions
 - **Design direction, "lamplight":** the app is used on a sofa in a dim room, so the remote is a dark green room with one warm lamp. The lamp's
@@ -126,7 +146,7 @@ Severity: P0 broken or unsafe, P1 core flow wrong, P2 noticeable defect, P3 poli
 - `window.confirm` became an in-page question; Settings, Invite, Activity and the favourites picker share one Sheet (focus kept inside,
   Escape, drag down to close).
 - **Reviews:** differential-review found nothing above low (D3, D4). /code-review (high) found C1-C7, all confirmed in the code and fixed with tests.
-- **Fresh full reviews (G2):** the first (28ac0d6) found six P2, the second (09adbcb) two (N1, N2) and ten P3 (N5-N14); all fixed. A third checks the fixes.
+- **Fresh full reviews (G2):** the first (28ac0d6) found six P2, the second (09adbcb) two (N1, N2) and ten P3 (N5-N14); all fixed. The third (8878a9d) found six P2 (V1-V6) and eleven P3; one of those (V7) is counted as P2 here because a guest could do it. All fixed but V16. A fourth checks the fixes.
 - **/simplify** ran inline: one slider bar, motion curves in the tokens (678edcf). **Party test:** a host and three phones, one drops out, the PC restarts.
 - **Measured on this PC** (baseline bdc262a / now): startup median 2.79 / 1.91 s, memory 117.9 / 117.4 MB, idle CPU 1.57 / 1.54 % of one core
   (6 paired runs of 75 s). Lighthouse phone app, mobile and desktop: 100 performance, 100 accessibility. axe: 0 findings on 6 screens in 8 themes.

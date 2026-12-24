@@ -90,7 +90,7 @@ function PlayingBody({ playing, pending, onSeek, stale }: { playing: NowPlaying;
           <img src={playing.thumbnail_url} alt="" className={`h-[72px] flex-none rounded-key object-cover shadow-key ${wideArt ? "w-32" : "w-[72px]"}`} referrerPolicy="no-referrer" />
         ) : (
           <div className="flex size-[72px] flex-none items-center justify-center rounded-key bg-key text-accent shadow-key" aria-hidden>
-            <Icon name="note" size={30} />
+            <Icon name={playing.app || playing.source === "ytmusic" ? "note" : "tv"} size={30} />
           </div>
         )}
         <div className="min-w-0 flex-1">

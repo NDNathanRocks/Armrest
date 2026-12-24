@@ -14,6 +14,7 @@ import type { DevicePresence, Envelope, QuickAction } from "../protocol";
 import { envelope } from "../protocol";
 import type { Executor, Outcome } from "./executor";
 import { type Draft, SHARED_ID, parseDrafts } from "./sharedButtons";
+import { TYPING_WAIT_MS, TypingOrder } from "./typingOrder";
 import { within } from "./within";
 
 /** Longer than a slow page takes to load, with a step or two after it. */
@@ -73,6 +74,8 @@ export interface ServiceDeps {
   onActivity?: () => void;
 }
 
+/** A relay device id: what "to" may hold (contracts.py). */
+const PHONE_ID = /^[A-Za-z0-9_-]{1,64}$/;
 const SLIDERS = new Set(["volume_set", "seek_to"]);
 
 export class AgentService {
@@ -80,6 +83,8 @@ export class AgentService {
   private readonly sliders = new TokenBucket(12, 30);
   private readonly pointer = new TokenBucket(60, 150);
   private queue: Promise<void> = Promise.resolve();
+  /** phone -> its keys and text, and the clock that runs while an earlier one is missing */
+  private readonly typing = new Map<string, { line: TypingOrder<Envelope>; wait: ReturnType<typeof setTimeout> | null }>();
 
   constructor(private readonly deps: ServiceDeps) {}
 
@@ -107,6 +112,12 @@ export class AgentService {
 
   /** Replies to send straight back; results arrive later through publish(). */
   async handle(msg: Envelope, from: string): Promise<Envelope[]> {
+    const replies = await this.dispatch(msg, from);
+    // an error is for the phone that asked, not its friends
+    return replies.map((r) => (r.type === "error" && PHONE_ID.test(from) ? { ...r, to: from } : r));
+  }
+
+  private async dispatch(msg: Envelope, from: string): Promise<Envelope[]> {
     this.deps.onActivity?.();
     const p = msg.payload as Record<string, unknown>;
     switch (msg.type) {
@@ -117,9 +128,10 @@ export class AgentService {
       case "cmd.text":
         return this.text(msg, from, p);
       case "input.pointer":
+        return this.inputMsg(msg, from, p);
       case "input.key":
       case "input.text":
-        return this.inputMsg(msg, from, p);
+        return this.typed(msg, from, p);
       case "audio.begin":
         return [
           this.error(
@@ -140,7 +152,7 @@ export class AgentService {
     const commandId = String(p["command_id"] ?? "");
     const action = String(p["action"] ?? "") as QuickAction;
     const args = (p["args"] ?? {}) as Record<string, string | number | boolean>;
-    if (action === "invite") return this.invite(commandId, from);
+    if (action === "invite") return this.invite(commandId, from, msg.id);
     if (action === "buy") {
       const message = await this.deps.buy();
       return [this.result(commandId, { ok: true, message }, performance.now())];
@@ -243,20 +255,44 @@ export class AgentService {
     return [this.result(commandId, { ok: true, message: `${other.name} is now ${role === "owner" ? "an owner" : "a guest"}` }, started)];
   }
 
-  private async invite(commandId: string, from: string): Promise<Envelope[]> {
-    if (this.deps.role(from) === "guest") return [this.error("guest", "Only the TV owner's phones can invite someone.", null)];
-    if (!this.buttons.allow(from)) return [this.error("rate_limited", "Slow down", null, true)];
+  private async invite(commandId: string, from: string, asked: string): Promise<Envelope[]> {
+    if (this.deps.role(from) === "guest") return [this.error("guest", "Only the TV owner's phones can invite someone.", asked)];
+    if (!this.buttons.allow(from)) return [this.error("rate_limited", "Slow down", asked, true)];
     const guestOnline = this.deps.onlineDevices().some((d) => d.online && this.deps.role(d.device_id) === "guest");
     if (guestOnline && !this.deps.unicast()) {
-      return [this.error("guest_present", "A guest phone is connected, so the code can't be sent to this phone. Show the QR on the TV instead.", null)];
+      return [this.error("guest_present", "A guest phone is connected, so the code can't be sent to this phone. Show the QR on the TV instead.", asked)];
     }
     const got = await this.deps.inviteCode();
     if (!got) return [this.result(commandId, { ok: false, message: "Getting a code, one moment..." }, performance.now())];
     const [code, expires] = got;
-    const reply = this.result(commandId, { ok: true, message: "Invite ready" }, performance.now(), "", /^[A-Za-z0-9_-]{1,64}$/.test(from) ? from : undefined);
+    const reply = this.result(commandId, { ok: true, message: "Invite ready" }, performance.now(), "", PHONE_ID.test(from) ? from : undefined);
     (reply.payload as Record<string, unknown>)["invite"] = { code, expires_s: Math.min(900, expires) };
     (reply.payload as Record<string, unknown>)["tier_used"] = "os";
     return [reply];
+  }
+
+  /** Keys and text in the order they were typed, however the relay delivered them. */
+  private async typed(msg: Envelope, from: string, p: Record<string, unknown>): Promise<Envelope[]> {
+    const { run, seq } = p;
+    if (typeof run !== "string" || typeof seq !== "number") return this.inputMsg(msg, from, p); // an older phone app
+    const mine = this.typing.get(from) ?? { line: new TypingOrder<Envelope>(), wait: null };
+    this.typing.set(from, mine);
+    const due = mine.line.arrive(run, seq, msg);
+    if (!mine.line.waiting) {
+      if (mine.wait !== null) clearTimeout(mine.wait);
+      mine.wait = null;
+    } else if (mine.wait === null) {
+      mine.wait = setTimeout(() => {
+        mine.wait = null; // that key was lost: type the rest anyway
+        void this.typeAll(mine.line.giveUp(), from).then((replies) => replies.forEach((r) => this.deps.publish(PHONE_ID.test(from) ? { ...r, to: from } : r)));
+      }, TYPING_WAIT_MS);
+    }
+    return this.typeAll(due, from);
+  }
+
+  private async typeAll(due: Envelope[], from: string): Promise<Envelope[]> {
+    const replies = due.map((m) => this.inputMsg(m, from, m.payload as Record<string, unknown>)); // started in order: input.ts runs one at a time
+    return (await Promise.all(replies)).flat();
   }
 
   private async inputMsg(msg: Envelope, from: string, p: Record<string, unknown>): Promise<Envelope[]> {

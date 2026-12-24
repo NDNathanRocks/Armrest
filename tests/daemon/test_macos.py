@@ -291,3 +291,15 @@ async def test_the_phones_browser_keys_do_the_same_job_on_a_mac(
     monkeypatch.setattr(mac, "_key", lambda code, flags: seen.append((code, flags)))
     result = await mac.press_key(key, mods)
     assert seen == ([pressed] if pressed else []) and result.ok is bool(pressed)
+
+
+async def test_a_media_app_that_does_not_answer_costs_nothing_else() -> None:
+    """macOS asks "Armrest wants to control Spotify" and nobody clicks: osascript hangs."""
+
+    def hangs(args: Sequence[str]) -> subprocess.CompletedProcess[str]:
+        raise subprocess.TimeoutExpired(["osascript"], 5)
+
+    apps = MacMediaApps(hangs)
+    assert await apps.current() is None
+    result = await apps.seek_to(3)
+    assert not result.ok

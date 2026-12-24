@@ -293,6 +293,7 @@ const timers = new SleepTimers({
 });
 
 // --------------------------------------------------------------------------- the QR page
+const ANSWER_GRACE_MS = 1000;
 const TV_PAGE = () => chrome.runtime.getURL("tv.html");
 
 async function qr(action: QrAction, asker?: string): Promise<void> {
@@ -305,7 +306,10 @@ async function qr(action: QrAction, asker?: string): Promise<void> {
     await codes.rotate();
     publishDevices();
     await identity.rotateSecret();
-    relay.restart(); // the relay learns the new secret's hash on the next login
+    // the relay learns the new secret's hash on the next login; a phone that asked hears the
+    // answer first, which would be lost with the connection
+    if (asker) setTimeout(() => relay.restart(), ANSWER_GRACE_MS);
+    else relay.restart();
     pushStatus();
     return;
   }
@@ -500,6 +504,7 @@ async function onUi(req: UiRequest): Promise<void> {
       devices = [];
       knownDevices = null;
       relay.restart();
+      codes.forget(); // it leads to the room that is gone; the new one gets its own
       break;
     case "input":
       await setInputAllowed(req.on);

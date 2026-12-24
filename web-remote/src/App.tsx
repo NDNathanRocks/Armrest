@@ -34,7 +34,7 @@ import { useLockScreen } from "./hooks/useLockScreen";
 import { useSpeech } from "./hooks/useSpeech";
 import { useViewport } from "./hooks/useViewport";
 import { loadMicMode, saveMicMode, type MicMode } from "./hooks/useVoice";
-import { selectDevices } from "./state/roomReducer";
+import { selectDevices, selectPcOnline } from "./state/roomReducer";
 import { arrowKeys } from "./utils/arrowKeys";
 import { resolveEndpoint } from "./utils/config";
 import { loadFavorites, saveFavorites, shareArgs, type CustomButton, type Fav, type Grid } from "./utils/favorites";
@@ -171,7 +171,7 @@ export default function App() {
   const lockScreen = useLockScreen({
     playing: view.room.now_playing,
     connected,
-    pcOnline: view.room.pc_online,
+    pcOnline: selectPcOnline(view),
     page: view.room.tab ?? null,
     send: (action, args) => actions.sendButton(action, args),
   });
@@ -548,7 +548,8 @@ export default function App() {
             ))}
           </nav>
 
-          <div key={tab} id="view" role="tabpanel" aria-label={TABS[tabIndex]?.aria} className={`view ${twoColumn ? "flex flex-col gap-4" : columns}`} style={{ "--from": from } as CSSProperties}>
+          <div key={tab} className="view-stage -mx-4 px-4 md:mx-0 md:px-0">
+          <div id="view" role="tabpanel" aria-label={TABS[tabIndex]?.aria} className={`view ${twoColumn ? "flex flex-col gap-4" : columns}`} style={{ "--from": from } as CSSProperties}>
             {tab === "remote" && (
               <>
               <div className={column}>
@@ -568,7 +569,7 @@ export default function App() {
                   playing={view.room.now_playing}
                   pending={progress}
                   onSeek={canSlide && connected ? (s) => actions.sendSlider("seek_to", s) : undefined}
-                  stale={!connected}
+                  stale={!connected || !selectPcOnline(view)}
                 />
                 <Transport
                   playing={view.room.now_playing?.is_playing === true}
@@ -681,6 +682,7 @@ export default function App() {
                 })()}
               </div>
             )}
+          </div>
           </div>
         </>
       )}

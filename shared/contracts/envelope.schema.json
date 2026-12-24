@@ -26,6 +26,7 @@
               "keyboard",
               "page_pointer",
               "page_keyboard",
+              "ordered_typing",
               "power",
               "display_sleep",
               "tv_qr",
@@ -1429,6 +1430,33 @@
           "maxItems": 3,
           "title": "Mods",
           "type": "array"
+        },
+        "run": {
+          "anyOf": [
+            {
+              "maxLength": 40,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Run"
+        },
+        "seq": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Seq"
         }
       },
       "required": [
@@ -1629,6 +1657,33 @@
     "InputTextPayload": {
       "additionalProperties": false,
       "properties": {
+        "run": {
+          "anyOf": [
+            {
+              "maxLength": 40,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Run"
+        },
+        "seq": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Seq"
+        },
         "text": {
           "maxLength": 200,
           "minLength": 1,

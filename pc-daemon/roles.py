@@ -17,11 +17,14 @@ from __future__ import annotations
 
 import contextlib
 import json
+import logging
 from collections.abc import Iterable
 from pathlib import Path
 from typing import Literal
 
 from datafiles import atomic_write_text
+
+log = logging.getLogger(__name__)
 
 Role = Literal["owner", "guest"]
 
@@ -144,4 +147,7 @@ class RoleStore:
         data: dict[str, object] = {"guests": sorted(self._guests), "wifi": self._wifi}
         if not self._adopting:  # until then the phones paired so far are owners, unrecorded
             data["owners"] = sorted(self._owners)
-        atomic_write_text(self._path, json.dumps(data))
+        try:
+            atomic_write_text(self._path, json.dumps(data))
+        except OSError:  # a full disk: the roles hold until the app restarts
+            log.warning("roles could not be saved", exc_info=True)

@@ -168,6 +168,17 @@ button:not(:disabled) {
 .view {
   animation: view-in 160ms var(--ease-out) both;
 }
+/* Rows that reach the screen's edge would push the page wider while the view slides in. Only
+   then is it cut off at the edge: at rest nothing hides a row that really is too wide. */
+@keyframes view-stage {
+  from,
+  to {
+    overflow-x: clip;
+  }
+}
+.view-stage {
+  animation: view-stage 200ms;
+}
 
 /* A friend joined: the lamp lights over the used code, then lets the next one through. */
 @keyframes joined {

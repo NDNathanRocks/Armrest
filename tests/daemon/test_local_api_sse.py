@@ -256,3 +256,16 @@ async def test_loopback_trust_can_be_switched_off(live: Live) -> None:
     transport = httpx.ASGITransport(app=trusted, client=("127.0.0.1", 5555))
     async with httpx.AsyncClient(transport=transport, base_url="http://192.168.1.9:8765") as client:
         assert (await client.get("/api/metrics")).status_code == 200
+
+
+async def test_a_listener_from_before_a_restart_misses_nothing(live: Live) -> None:
+    """The app restarted and counts from 1 again: a high last-event-id must not hide new events."""
+    async with httpx.AsyncClient(base_url=live.url, timeout=5) as client:
+        headers = {"last-event-id": "999999"}
+        async with client.stream("GET", "/events", headers=headers) as response:
+            sse = Sse(response)
+            assert (await sse.frame())["event"] == "state.snapshot"
+            live.rt.service.state.update(volume=77)
+            async with asyncio.timeout(3):
+                while '"volume":77' not in (await sse.frame()).get("data", "").replace(" ", ""):
+                    pass

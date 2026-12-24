@@ -365,3 +365,17 @@ async def test_room_state_advertises_the_daemon_version(svc: CommandService) -> 
     from version import __version__
 
     assert svc.state.state.daemon_version == __version__
+
+
+async def test_a_made_up_chunk_count_cannot_freeze_the_app(
+    svc: CommandService, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Any paired phone, a guest too, says how many parts its recording has."""
+    monkeypatch.setattr("service.AUDIO_GRACE_S", 0.05)
+    base = {"command_id": "v1"}
+    begin = {**base, "idempotency_key": "kv", "mime": "audio/webm"}
+    await svc.handle_envelope(msg(AudioBegin, begin), "d1")
+    async with asyncio.timeout(1):
+        end = {**base, "total_chunks": 10**12, "duration_ms": 10}
+        await svc.handle_envelope(msg(AudioEnd, end), "d1")
+        await settle(svc, "cmd.result")

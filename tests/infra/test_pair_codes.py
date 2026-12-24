@@ -124,3 +124,21 @@ def test_another_room_cannot_take_over_a_code(world: World) -> None:
     register(world)
     assert world.store.put_pair_code(CODE_HASH, "another-room-1", 600) is False
     assert world.store.pair_code_room(CODE_HASH) == ROOM
+
+
+def test_a_code_from_a_room_that_was_deleted_pairs_nothing(world: World) -> None:
+    register(world)
+    assert connect_code(world, "ph-1", CODE) == 200
+    world.send("pc-1", msg("room.delete", {}))
+    assert world.store.get_room(ROOM) is None
+    world.send("ph-1", msg("pair.request", {"pair_code": CODE, "device_name": "iPhone"}))
+    assert world.api.to("ph-1", "pair.granted") == []
+
+
+def test_a_code_typed_after_the_room_was_deleted_is_refused(world: World) -> None:
+    register(world)
+    world.send("pc-1", msg("room.delete", {}))
+    if connect_code(world, "ph-1", CODE) == 200:
+        world.send("ph-1", msg("pair.request", {"pair_code": CODE, "device_name": "iPhone"}))
+        assert world.api.to("ph-1", "pair.denied") != []
+    assert world.api.to("ph-1", "pair.granted") == []

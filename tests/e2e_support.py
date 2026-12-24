@@ -84,13 +84,15 @@ class Daemon:
             stderr=subprocess.STDOUT,
             cwd=ROOT,
         )
-        deadline = time.time() + 20
+        # A busy PC, or the first start after an update (every file scanned), needs up to 30 s
+        deadline = time.time() + 60
         while time.time() < deadline:
             try:
                 if httpx.get(f"{self.url}/healthz", timeout=1).status_code == 200:
                     return
             except httpx.HTTPError:
                 time.sleep(0.2)
+        self.stop()  # else it would run on for ever, taking the next test's time
         raise RuntimeError("daemon did not start")
 
     def stop(self) -> None:

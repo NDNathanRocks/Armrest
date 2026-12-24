@@ -648,18 +648,22 @@ def start_hud(rt: Runtime, settings: Settings, host: str, port: int) -> asyncio.
         overlay.refresh()
         return shown
 
-    async def reset_qr(keep: str | None = None) -> ActionResult:
+    async def reset_qr(keep: str | None = None, *, answering: bool = False) -> ActionResult:
         """New secret and pairing code: old QR codes and codes stop pairing, and the guests'
         phones are cut off (after friends leave). Owners' phones keep working. With ``keep``
-        (the owner's phone asking), every other phone is cut off too."""
+        (the owner's phone asking), every other phone is cut off too. ``answering``: a command
+        asked, and its result must reach the phone before the relay link is dropped."""
         store.rotate_secret()
         codes.rotate()
         if keep:
             rt.service.remove_other_phones(keep)
         else:
             rt.service.remove_guests()
-        if rt.cloud is not None:
-            await rt.cloud.reconnect()  # tell the relay the new secret
+        if rt.cloud is not None:  # the relay learns the new secret when the PC connects again
+            if answering:
+                rt.service.after_answer(rt.cloud.reconnect)
+            else:
+                await rt.cloud.reconnect()
         vm.show_qr()
         overlay.refresh()
         return ActionResult(True, "os")
@@ -670,9 +674,9 @@ def start_hud(rt: Runtime, settings: Settings, host: str, port: int) -> asyncio.
             overlay.refresh()
             return ActionResult(True, "os")
         if action == "reset":
-            return await reset_qr()
+            return await reset_qr(answering=True)
         if action == "clear" and device_id:
-            return await reset_qr(keep=device_id)
+            return await reset_qr(keep=device_id, answering=True)
         toggle_qr()
         return ActionResult(True, "os")
 

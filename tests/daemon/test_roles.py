@@ -373,3 +373,30 @@ def test_a_damaged_phone_name_does_not_make_guests_owners(tmp_path: Path) -> Non
     (tmp_path / "roles.json").write_text(text, encoding="utf-8")
     store = RoleStore(tmp_path / "roles.json")
     assert store.role("g") == "guest" and store.role("o") == "owner" and not store.wifi_phones
+
+
+async def test_removing_every_phone_from_the_pc_lets_the_next_one_be_the_owner(
+    env: AgentEnv, tmp_path: Path
+) -> None:
+    """Typed in the PC's own window, the PC was kept as "the owner" and the next phone was only a
+    guest: no phone could use the touchpad."""
+    service = service_for(env, tmp_path)
+    service.roles.start_over()
+    service.device_connected("dev-a", "A")
+    service.device_connected("dev-b", "B")
+    service.remove_other_phones("this-pc")
+    service.device_connected("dev-c", "C")
+    assert service.roles.role("dev-c") == "owner"
+
+
+def test_a_full_disk_does_not_stop_a_role_change(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store = RoleStore(tmp_path / "roles.json")
+
+    def full(path: Path, text: str) -> None:
+        raise OSError("no space")
+
+    monkeypatch.setattr("roles.atomic_write_text", full)
+    assert store.set_role("dev-a", "guest")
+    assert store.role("dev-a") == "guest"

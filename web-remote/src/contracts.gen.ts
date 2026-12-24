@@ -148,6 +148,8 @@ export type Mods =
   | ["ctrl" | "alt" | "shift"]
   | ["ctrl" | "alt" | "shift", "ctrl" | "alt" | "shift"]
   | ["ctrl" | "alt" | "shift", "ctrl" | "alt" | "shift", "ctrl" | "alt" | "shift"];
+export type Run = string | null;
+export type Seq = number | null;
 export type ReplyTo6 = string | null;
 export type RoomId7 = string;
 export type To6 = string | null;
@@ -156,6 +158,8 @@ export type Type6 = "input.key";
 export type V6 = 1;
 export type From7 = string;
 export type Id7 = string;
+export type Run1 = string | null;
+export type Seq1 = number | null;
 export type Text1 = string;
 export type ReplyTo7 = string | null;
 export type RoomId8 = string;
@@ -179,7 +183,7 @@ export type From9 = string;
 export type Id9 = string;
 export type B64 = string;
 export type CommandId3 = string;
-export type Seq = number;
+export type Seq2 = number;
 export type ReplyTo9 = string | null;
 export type RoomId10 = string;
 export type To9 = string | null;
@@ -308,6 +312,7 @@ export type Capabilities = (
   | "keyboard"
   | "page_pointer"
   | "page_keyboard"
+  | "ordered_typing"
   | "power"
   | "display_sleep"
   | "tv_qr"
@@ -653,6 +658,8 @@ export interface InputKey {
 export interface InputKeyPayload {
   key: Key;
   mods?: Mods;
+  run?: Run;
+  seq?: Seq;
 }
 export interface InputText {
   from: From7;
@@ -666,6 +673,8 @@ export interface InputText {
   v?: V7;
 }
 export interface InputTextPayload {
+  run?: Run1;
+  seq?: Seq1;
   text: Text1;
 }
 export interface AudioBegin {
@@ -699,7 +708,7 @@ export interface AudioChunk {
 export interface AudioChunkPayload {
   b64: B64;
   command_id: CommandId3;
-  seq: Seq;
+  seq: Seq2;
 }
 export interface AudioEnd {
   from: From10;

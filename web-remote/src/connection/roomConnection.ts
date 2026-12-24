@@ -8,6 +8,7 @@ import {
   type PointerAction,
   type QuickAction,
 } from "../protocol";
+import type { AgentInfo } from "../contracts.gen";
 import type { RoomAction } from "../state/roomReducer";
 import { backoffMs, type Endpoint } from "../utils/config";
 import type { Recording } from "../utils/audioRecorder";
@@ -74,6 +75,10 @@ const SLOW_RETRY_MS = 15_000;
 export const CONNECT_TIMEOUT_MS = 10_000;
 /** Opening the app does not disturb a connect younger than this. */
 const FRESH_CONNECT_MS = 3_000;
+const QR_NO_ANSWER = "Couldn't reach the TV with that QR code. Scan the one on the TV now.";
+/** Most text one paste sends, and the most one message holds (contracts.py InputTextPayload). */
+const MAX_PASTE = 2000;
+const TEXT_PART = 200;
 const NO_ANSWER = "Couldn't reach the TV. Check your connection and try the code again.";
 
 export class RoomConnection {
@@ -92,6 +97,9 @@ export class RoomConnection {
   private heartbeatTimer: ReturnType<typeof setInterval> | null = null;
   /** ping id -> when it went out, to time the round trip when the pong names it (reply_to). */
   private pings = new Map<string, number>();
+  /** Keys and text are numbered per connection when this TV can put them back in order. */
+  private typing: { run: string; next: number } | null = null;
+  private orderedTyping = false;
   private readonly rng: () => number;
   private readonly now: () => number;
 
@@ -202,6 +210,7 @@ export class RoomConnection {
       if (!live()) return;
       this.clearConnectTimer();
       this.opened = true;
+      this.typing = { run: uuid(), next: 0 };
       this.lastMessageAt = this.now();
       this.opts.dispatch({ type: "connection", connection: "online", at: this.now() });
       if (this.mode.kind === "pair") {
@@ -286,7 +295,24 @@ export class RoomConnection {
       this.opts.onUnpaired?.();
       return;
     }
+    if (msg.type === "state.snapshot" || (msg.type === "state.patch" && "agent" in msg.payload)) {
+      const agent = msg.payload["agent" as keyof typeof msg.payload] as AgentInfo | null | undefined; // absent: an older PC
+      this.orderedTyping = agent?.capabilities?.includes("ordered_typing") ?? false;
+    }
     this.opts.dispatch({ type: "msg", msg });
+  }
+
+  /** The place of this key or text among those typed, for a TV that asks for it. */
+  private place(): { run?: string; seq?: number } {
+    return this.orderedTyping && this.typing ? { run: this.typing.run, seq: this.typing.next } : {};
+  }
+
+  private sendInOrder<K extends "input.key" | "input.text">(type: K, payload: OutgoingPayloads[K]): boolean {
+    const id = this.send(type, { ...payload, ...this.place() });
+    if (!id) return this.notConnected();
+    if (this.typing) this.typing.next++;
+    this.opts.dispatch({ type: "sent", messageId: id });
+    return true;
   }
 
   private handleClosed(): void {
@@ -303,9 +329,26 @@ export class RoomConnection {
       // The handshake itself failed: a revoked/expired token looks exactly like this.
       this.handshakeFailures++;
     }
+    if (!this.opened && this.mode.kind === "pair" && ++this.handshakeFailures >= TOKEN_FAILURES_BEFORE_REPAIR_HINT) {
+      void this.giveUpOnQr(); // perhaps a QR from a TV whose room was deleted
+      return;
+    }
     const unreachable = this.handshakeFailures >= TOKEN_FAILURES_BEFORE_REPAIR_HINT;
     this.opts.dispatch({ type: "connection", connection: unreachable ? "unreachable" : "offline", at: this.now() });
     this.scheduleReconnect(unreachable ? SLOW_RETRY_MS : undefined);
+  }
+
+  /** The scanned TV does not answer: back to the one this phone has, or keep trying without one. */
+  private async giveUpOnQr(): Promise<void> {
+    const gen = this.generation;
+    const saved = await this.opts.storage.load();
+    if (gen !== this.generation) return;
+    if (saved) {
+      this.codeFailed(QR_NO_ANSWER);
+      return;
+    }
+    this.opts.dispatch({ type: "connection", connection: "offline", at: this.now() });
+    this.scheduleReconnect(SLOW_RETRY_MS);
   }
 
   private scheduleReconnect(fixedDelayMs?: number): void {
@@ -464,19 +507,22 @@ export class RoomConnection {
   sendKey(key: string, mods: Modifier[] = []): boolean {
     // the generated schema type is a tuple union (0-3 items); the contract caps it at three
     const limited = mods.slice(0, 3) as NonNullable<OutgoingPayloads["input.key"]["mods"]>;
-    const id = this.send("input.key", { key, mods: limited });
-    if (!id) return this.notConnected();
-    this.opts.dispatch({ type: "sent", messageId: id });
-    return true;
+    return this.sendInOrder("input.key", { key, mods: limited });
   }
 
-  /** Literal typed text from the phone keyboard. */
+  /** Literal typed text from the phone keyboard; a long paste goes in parts. */
   sendTyped(text: string): boolean {
-    const clipped = text.slice(0, 200);
-    if (!clipped) return false;
-    const id = this.send("input.text", { text: clipped });
-    if (!id) return this.notConnected();
-    this.opts.dispatch({ type: "sent", messageId: id });
+    const letters = Array.from(text); // whole characters: an emoji is never cut in two
+    if (letters.length === 0) return false;
+    for (let i = 0; i < Math.min(letters.length, MAX_PASTE); i += TEXT_PART) {
+      if (!this.sendInOrder("input.text", { text: letters.slice(i, Math.min(i + TEXT_PART, MAX_PASTE)).join("") })) return false;
+    }
+    if (letters.length > MAX_PASTE) {
+      this.opts.dispatch({
+        type: "toast",
+        toast: { id: uuid(), kind: "error", text: `Only the first ${MAX_PASTE} characters were typed`, mine: true },
+      });
+    }
     return true;
   }
 
@@ -484,13 +530,15 @@ export class RoomConnection {
     const commandId = uuid();
     const begin = this.send("audio.begin", { command_id: commandId, idempotency_key: uuid(), mime: rec.mime });
     if (!begin) return this.notConnected();
+    // both ends carry the command: the TV may refuse the recording at its first word
+    this.opts.dispatch({ type: "sent", messageId: begin, commandId, label: "Listening...", at: this.now() });
     rec.chunks.forEach((b64, seq) => this.send("audio.chunk", { command_id: commandId, seq, b64 }));
     const end = this.send("audio.end", {
       command_id: commandId,
       total_chunks: rec.chunks.length,
       duration_ms: rec.durationMs,
     });
-    this.opts.dispatch({ type: "sent", messageId: end ?? begin, commandId, label: "Listening...", at: this.now() });
+    if (end) this.opts.dispatch({ type: "sent", messageId: end, commandId, label: "Listening...", at: this.now() });
     return true;
   }
 

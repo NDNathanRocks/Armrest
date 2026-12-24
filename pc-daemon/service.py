@@ -14,7 +14,7 @@ import logging
 import re
 import time
 import uuid
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable, Coroutine
 from dataclasses import dataclass, field
 from typing import Any, Literal, Protocol
 from urllib.parse import urlsplit, urlunsplit
@@ -71,6 +71,7 @@ from shared_buttons import GalleryFull, SharedButtonStore
 from stt_engine import STTEngine, STTError
 from telemetry import Telemetry
 from timers import TimerService
+from typing_order import TypingOrder
 from usage_report import WifiUsage, app_key
 from version import __version__
 
@@ -147,6 +148,17 @@ class RoomStateStore:
         return True
 
 
+async def _later(delay_s: float, then: Callable[[], Awaitable[None]]) -> None:
+    await asyncio.sleep(delay_s)
+    await then()
+
+
+def _picture_url(url: str | None) -> str | None:
+    """A picture's address for the phones. Some pages put the whole picture in it ("data:"): that
+    alone is more than one relay message may hold, and phones could not show it anyway."""
+    return url if url and len(url) <= 2000 and url.startswith(("https://", "http://")) else None
+
+
 def _addressable(device_id: str) -> bool:
     """A relay device id ("dev-..."): "to" must match the contract's pattern."""
     return bool(re.fullmatch(r"[A-Za-z0-9_-]{1,64}", device_id))
@@ -212,6 +224,11 @@ class _AudioBuffer:
 THIS_PC = "this-pc"
 # How often a phone hears that its touchpad or keyboard does nothing
 INPUT_TOLD_S = 10.0
+# How long typing that arrived early waits for the key before it (typing_order.py).
+TYPING_WAIT_S = 0.3
+# The answer to a command that also drops the relay link (a new QR code) needs a moment to get
+# through the relay before the link goes; else the phone waits for it in vain.
+ANSWER_GRACE_S = 1.0
 # Commands from this computer itself: the window above, and its own programs on the loopback
 # address (local_api). Phones cannot claim these ids: theirs come from the relay or lan_auth.
 AT_THE_PC = frozenset({THIS_PC, "local"})
@@ -255,6 +272,10 @@ class CommandService:
         self._input_told: dict[str, float] = {}  # phone -> when it last heard input is failing
         self._input_limiter = TokenBucket(rate=60.0, burst=150.0)  # touchpad is chatty by design
         self._slider_limiter = TokenBucket(rate=12.0, burst=30.0)  # a drag sends many values
+        self._typing: dict[str, TypingOrder[InputKey | InputText]] = {}  # phone -> its keys
+        self._typing_wait: dict[str, asyncio.TimerHandle] = {}
+        self._after_answer: list[Callable[[], Awaitable[None]]] = []
+        self._seek_lock = asyncio.Lock()  # seeks run beside other messages, one at a time
         self._input_lock = asyncio.Lock()
         self.remote_input_enabled = remote_input
         self.licence: LicenceGate | None = None  # set by main; None = always licensed (tests)
@@ -351,6 +372,7 @@ class CommandService:
         self.on_revoke(device_id)
         self.on_access_lost()
         self._end_drag(device_id)
+        self._forget_typing(device_id)
         self._devices.pop(device_id, None)
         self._cloud_devices = [d for d in self._cloud_devices if d.device_id != device_id]
         self._push_devices()
@@ -420,7 +442,7 @@ class CommandService:
         ids.discard(keep)
         for device_id in sorted(ids):
             self.revoke_device(device_id)
-        if keep:
+        if keep and keep not in AT_THE_PC:  # asked for at the PC: the next phone is the owner
             self.roles.set_role(keep, "owner")
         return len(ids)
 
@@ -445,6 +467,7 @@ class CommandService:
         if left > 0:
             self._sockets[device_id] = left
             return
+        self._forget_typing(device_id)
         self._end_drag(device_id)
         if device_id in self._devices:
             now = time.time()
@@ -503,7 +526,10 @@ class CommandService:
         replies = await self._dispatch(msg, device_id)
         # Errors carry the id they answer so a phone can ignore errors meant for its friends.
         return [
-            r.model_copy(update={"reply_to": msg.id})
+            # ("to": the relay then gives it to that phone only)
+            r.model_copy(
+                update={"reply_to": msg.id, "to": device_id if _addressable(device_id) else None}
+            )
             if isinstance(r, ErrorMsg) and r.reply_to is None
             else r
             for r in replies
@@ -560,7 +586,9 @@ class CommandService:
                     text=typed.text,
                 )
             )
-        elif isinstance(msg, InputPointer | InputKey | InputText):
+        elif isinstance(msg, InputKey | InputText):
+            return await self._handle_typing(msg, device_id)
+        elif isinstance(msg, InputPointer):
             return await self._handle_input(msg, device_id)
         elif isinstance(msg, AudioBegin):
             return self._audio_begin(msg, device_id)
@@ -675,16 +703,72 @@ class CommandService:
                 self.state.update(volume=level, muted=False)
             return []
         position = float(args["position_s"])
-        shown = self.state.state.now_playing
-        if shown is not None and shown.app and self._apps is not None:
-            result = await self._apps.seek_to(position)  # the timeline belongs to Spotify & co
-        else:
-            result = await self._browser.seek_to(position)
+        async with self._seek_lock:  # in the order the slider sent them
+            shown = self.state.state.now_playing
+            if shown is not None and shown.app and self._apps is not None:
+                result = await self._apps.seek_to(position)  # the timeline belongs to Spotify & co
+            else:
+                result = await self._browser.seek_to(position)
         if not result.ok:
             message = result.error if result.fallback_reason == "unsupported" else None
             return [self._error("seek_failed", message or "There is nothing here to seek in")]
         await self.refresh_state()
         return []
+
+    async def _handle_typing(self, msg: InputKey | InputText, device_id: str) -> list[Message]:
+        """Keys and text in the order they were typed, however the relay delivered them."""
+        run, seq = msg.payload.run, msg.payload.seq
+        if run is None or seq is None:  # an older phone app: as they come
+            return await self._handle_input(msg, device_id)
+        line = self._typing.setdefault(device_id, TypingOrder())
+        due = line.arrive(run, seq, msg)
+        self._watch_typing(device_id, line)
+        return await self._type(due, device_id)
+
+    async def _type(self, due: list[InputKey | InputText], device_id: str) -> list[Message]:
+        replies: list[Message] = []
+        for msg in due:
+            for reply in await self._handle_input(msg, device_id):
+                replies.append(reply.model_copy(update={"reply_to": msg.id}))
+        return replies
+
+    def _watch_typing(self, device_id: str, line: TypingOrder[InputKey | InputText]) -> None:
+        """While something waits for an earlier key, a clock runs; when it ends, type anyway."""
+        if not line.waiting:
+            self._stop_typing_wait(device_id)
+        elif device_id not in self._typing_wait:
+            loop = asyncio.get_running_loop()
+            self._typing_wait[device_id] = loop.call_later(
+                TYPING_WAIT_S, self._typing_overdue, device_id, line
+            )
+
+    def _stop_typing_wait(self, device_id: str) -> None:
+        timer = self._typing_wait.pop(device_id, None)
+        if timer is not None:
+            timer.cancel()
+
+    def _typing_overdue(self, device_id: str, line: TypingOrder[InputKey | InputText]) -> None:
+        self._typing_wait.pop(device_id, None)
+
+        async def type_it(due: list[InputKey | InputText]) -> None:
+            for reply in await self._type(due, device_id):
+                to = device_id if _addressable(device_id) else None
+                self.bus.publish(reply.model_copy(update={"to": to}))
+
+        self._spawn(type_it(line.give_up()))
+
+    def _spawn(self, work: Coroutine[Any, Any, None]) -> None:
+        task = asyncio.create_task(work)
+        self._bg.add(task)
+        task.add_done_callback(self._bg.discard)
+
+    def _forget_typing(self, device_id: str) -> None:
+        self._stop_typing_wait(device_id)
+        self._typing.pop(device_id, None)
+
+    def after_answer(self, then: Callable[[], Awaitable[None]]) -> None:
+        """Do this once the running command's result has had time to reach the phone."""
+        self._after_answer.append(then)
 
     async def _handle_input(
         self, msg: InputPointer | InputKey | InputText, device_id: str
@@ -854,14 +938,14 @@ class CommandService:
         buf = self._audio.get(key)
         if buf is None or buf.expected is None:
             return  # audio.end not seen yet: nothing to decide
-        if buf.begun and sorted(buf.chunks) == list(range(buf.expected)):
+        # (the count first: "expected" is whatever the phone said, and may be enormous)
+        complete = len(buf.chunks) == buf.expected and all(
+            i in buf.chunks for i in range(buf.expected)
+        )
+        if buf.begun and complete:
             self._drop_audio(key)
             audio = b"".join(buf.chunks[i] for i in range(buf.expected))
-            task = asyncio.create_task(
-                self._transcribe_and_submit(key[1], buf, audio, buf.duration_ms)
-            )
-            self._bg.add(task)
-            task.add_done_callback(self._bg.discard)
+            self._spawn(self._transcribe_and_submit(key[1], buf, audio, buf.duration_ms))
         elif buf.deadline is None:  # late parts get a grace period before we give up
             buf.deadline = asyncio.get_running_loop().call_later(
                 AUDIO_GRACE_S, self._audio_expired, key
@@ -994,6 +1078,9 @@ class CommandService:
 
     async def _on_result(self, req: CommandRequest, result: CmdResultPayload) -> None:
         self.bus.publish(envelope(CmdResult, self.room_id, result))
+        waiting, self._after_answer = self._after_answer, []
+        for then in waiting:
+            self._spawn(_later(ANSWER_GRACE_S, then))
         self.activity.finished(
             result.command_id,
             result.ok,
@@ -1028,12 +1115,12 @@ class CommandService:
             return
         playing = (
             NowPlaying(
-                title=snap.title or "Unknown",
+                title=(snap.title or "Unknown")[:300],
                 source=snap.source,
                 is_playing=bool(snap.is_playing),
                 position_s=round(snap.position_s),
                 duration_s=round(snap.duration_s),
-                thumbnail_url=snap.thumbnail_url,
+                thumbnail_url=_picture_url(snap.thumbnail_url),
             )
             if snap.is_playing is not None
             else None
@@ -1135,8 +1222,11 @@ class CommandService:
         coming online wakes the poller at once."""
         loop = asyncio.get_running_loop()
         while True:
-            await self.refresh_state()
-            self.expire_guests()  # presence alone may not arrive again for a day
+            try:
+                await self.refresh_state()
+                self.expire_guests()  # presence alone may not arrive again for a day
+            except Exception:  # a full disk, an app that hangs: nothing restarts this loop
+                log.warning("state poll failed; trying again later", exc_info=True)
             self._poll_wake.clear()
             seen = await self._signature() if self.phones_online else None
             due = loop.time() + (self._poll_s if self.phones_online else self._idle_poll_s)

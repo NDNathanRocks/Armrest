@@ -41,6 +41,6 @@ export function capabilities(pageInput: boolean, ua?: string): AgentInfo {
   return {
     kind: "extension",
     name: `${browserLabel(ua)} extension`,
-    capabilities: pageInput ? [...EXTENSION_CAPABILITIES, "page_pointer", "page_keyboard"] : [...EXTENSION_CAPABILITIES],
+    capabilities: pageInput ? [...EXTENSION_CAPABILITIES, "page_pointer", "page_keyboard", "ordered_typing"] : [...EXTENSION_CAPABILITIES],
   };
 }

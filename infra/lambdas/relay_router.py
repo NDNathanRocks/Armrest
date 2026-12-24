@@ -246,6 +246,7 @@ def _pair(
             and isinstance(code, str)
             and isinstance(expected, str)
             and auth.equals(expected, auth.sha256_hex(_normal_code(code)))
+            and store.get_room(room_id) is not None  # deleted since the code was shown
             and store.consume_pair_code(expected, room_id)
         )
         reason = "invalid_code"

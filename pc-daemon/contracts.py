@@ -243,6 +243,7 @@ Capability = Literal[
     "keyboard",  # the whole computer's keyboard
     "page_pointer",  # a pointer inside the browser tab only
     "page_keyboard",  # typing into the browser tab only
+    "ordered_typing",  # input.key and input.text may carry run + seq, and are typed in that order
     "power",  # lock, sleep, shut down
     "display_sleep",
     "tv_qr",  # show/hide the QR code on the TV
@@ -428,10 +429,15 @@ class InputPointerPayload(_Model):
 class InputKeyPayload(_Model):
     key: str = Field(pattern=REMOTE_KEY_PATTERN)
     mods: list[Modifier] = Field(default_factory=list, max_length=3)
+    # Only sent to an agent with the "ordered_typing" capability (typing_order.py)
+    run: str | None = Field(default=None, min_length=1, max_length=40)
+    seq: int | None = Field(default=None, ge=0)
 
 
 class InputTextPayload(_Model):
     text: str = Field(min_length=1, max_length=200)
+    run: str | None = Field(default=None, min_length=1, max_length=40)
+    seq: int | None = Field(default=None, ge=0)
 
 
 class AudioBeginPayload(_Model):

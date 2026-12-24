@@ -110,6 +110,10 @@ export interface RoomView {
   needsSync: boolean;
   /** Recent ids of messages this phone sent, to recognise errors that answer them. */
   sent: string[];
+  /** message id -> the command it carried, so an error that answers it also ends the command. */
+  commandOf: Record<string, string>;
+  /** Recent requests for a pairing code: their answers belong to the invite sheet, never a toast. */
+  invites: string[];
   /** Newest last. Bounded; shown by the Log button so problems can be debugged from the couch. */
   log: LogEntry[];
 }
@@ -181,6 +185,8 @@ export const initialView: RoomView = {
   toasts: [],
   needsSync: false,
   sent: [],
+  commandOf: {},
+  invites: [],
   log: [],
 };
 
@@ -232,6 +238,13 @@ function omit<T>(record: Record<string, T>, key: string): Record<string, T> {
   return copy;
 }
 
+const TOO_FAST = "Easy there - too many taps. Wait a moment.";
+
+/** The command got its answer, whatever it was: nothing is pending for it any more. */
+function settle(view: RoomView, commandId: string): RoomView {
+  return { ...view, pending: omit(view.pending, commandId), pendingAt: omit(view.pendingAt, commandId) };
+}
+
 function pushToast(toasts: Toast[], toast: Toast): Toast[] {
   return [...toasts.filter((t) => t.id !== toast.id), toast].slice(-MAX_TOASTS);
 }
@@ -257,9 +270,15 @@ export function roomReducer(view: RoomView, action: RoomAction): RoomView {
     case "clear_log":
       return { ...view, log: [] };
     case "invite_asked":
-      return { ...view, inviteAsked: action.commandId };
+      return { ...view, inviteAsked: action.commandId, invites: [...view.invites, action.commandId].slice(-MAX_SENT) };
     case "invite_closed":
-      return { ...view, invite: null, inviteAsked: null, inviteBlocked: null };
+      // whatever was still being asked no longer matters: it must not end as "No answer"
+      return {
+        ...view.invites.reduce(settle, view),
+        invite: null,
+        inviteAsked: null,
+        inviteBlocked: null,
+      };
     case "rtt":
       // smoothed, so one slow ping does not flash the warning
       return { ...view, rttMs: view.rttMs === null ? action.ms : Math.round(view.rttMs * 0.6 + action.ms * 0.4) };
@@ -290,7 +309,9 @@ export function roomReducer(view: RoomView, action: RoomAction): RoomView {
         action.commandId && action.at !== undefined
           ? { ...view.pendingAt, [action.commandId]: action.at }
           : view.pendingAt;
-      return { ...view, sent, pending, pendingAt };
+      const commandOf = Object.fromEntries(Object.entries(view.commandOf).filter(([id]) => sent.includes(id)));
+      if (action.commandId) commandOf[action.messageId] = action.commandId;
+      return { ...view, sent, commandOf, pending, pendingAt };
     }
     case "expire": {
       // The PC answers within ~25 s (its hard ceiling). A command still pending long after that
@@ -357,7 +378,7 @@ function reduceMessage(view: RoomView, msg: Incoming): RoomView {
       // Say why: a phone that is too fast, or a TV that is swamped, needs different advice.
       const text =
         msg.payload.reason === "rate_limited"
-          ? "Easy there - too many taps. Wait a moment."
+          ? TOO_FAST
           : msg.payload.reason === "queue_full"
             ? "The TV is busy. Try again in a few seconds."
             : "Command rejected";
@@ -367,17 +388,16 @@ function reduceMessage(view: RoomView, msg: Incoming): RoomView {
     case "cmd.result": {
       const { command_id, ok, message, heard, detail, tier_used, latency_ms, suggest, ask, invite } = msg.payload;
       const mine = command_id in view.pending;
-      if (invite || command_id === view.inviteAsked) {
+      if (invite || view.invites.includes(command_id)) {
         // an invite is shown by its sheet, never as a toast, and never on a friend's phone
-        if (command_id !== view.inviteAsked) return view;
-        return {
-          ...view,
-          pending: omit(view.pending, command_id),
-          pendingAt: omit(view.pendingAt, command_id),
-          inviteAsked: null,
-          // not ready yet (ok false, no invite): the sheet asks again in a moment
-          invite: invite ? { code: invite.code, expiresS: invite.expires_s, id: msg.id } : view.invite,
-        };
+        if (!view.invites.includes(command_id)) return view;
+        const settled = settle(view, command_id);
+        // the sheet asks again while it waits: a slow answer to an earlier try is as good
+        if (invite && view.inviteAsked !== null) {
+          return { ...settled, inviteAsked: null, invite: { code: invite.code, expiresS: invite.expires_s, id: msg.id } };
+        }
+        // not ready yet (ok false, no invite): the sheet asks again in a moment
+        return command_id === view.inviteAsked ? { ...settled, inviteAsked: null } : settled;
       }
       const pending = omit(view.pending, command_id);
       const pendingAt = omit(view.pendingAt, command_id);
@@ -418,12 +438,15 @@ function reduceMessage(view: RoomView, msg: Incoming): RoomView {
       // Errors broadcast by the PC for a friend's message carry that message's id: ignore those.
       // Touchpad moves are not tracked, so what stops the pointer altogether is always shown.
       if (msg.reply_to !== null && !view.sent.includes(msg.reply_to) && msg.payload.code !== "input_failed") return view;
-      if (msg.payload.code === "rate_limited") return view; // touchpad bursts: noise, not news
+      const command = msg.reply_to === null ? undefined : view.commandOf[msg.reply_to];
+      if (command !== undefined && !(command in view.pending)) return view; // already answered
+      if (command === undefined && msg.payload.code === "rate_limited") return view; // touchpad bursts: noise, not news
+      if (command !== undefined) view = settle(view, command);
       if (msg.payload.code === "guest_present" || (msg.payload.code === "guest" && view.inviteAsked !== null)) {
         // the invite sheet says why, instead of a toast each time it would ask again
         return { ...view, inviteAsked: null, invite: null, inviteBlocked: msg.payload.message };
       }
-      const text = msg.payload.code === "pc_offline" ? "The PC is offline" : msg.payload.message;
+      const text = msg.payload.code === "pc_offline" ? "The PC is offline" : msg.payload.code === "rate_limited" ? TOO_FAST : msg.payload.message;
       return withLog(
         {
           ...view,

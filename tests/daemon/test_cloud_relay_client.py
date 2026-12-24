@@ -27,6 +27,7 @@ from contracts import (
     CmdText,
     DevicePresence,
     ErrorMsg,
+    InputText,
     PairCodeOk,
     Presence,
     PresencePayload,
@@ -41,6 +42,7 @@ from contracts import (
     parse_message,
 )
 from event_bus import EventBus
+from executors.base import ActionResult
 from pair_codes import PairCodes, code_hash
 from room import RoomStore
 from service import CommandService
@@ -758,3 +760,56 @@ def test_room_state_is_trimmed_to_one_relay_frame() -> None:
     parse_message(data)  # still a valid message
     small = dump_message(envelope(StateSnapshot, "r1", RoomState()))
     assert fit_frame(small) is small
+
+
+async def test_the_answer_to_a_qr_reset_leaves_before_the_link_is_dropped(
+    rig: Rig, relay: FakeRelay, env: AgentEnv, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("service.ANSWER_GRACE_S", 0.2)
+
+    async def reset(action: str, device_id: str) -> ActionResult:
+        rig.service.after_answer(rig.client.reconnect)  # as main.reset_qr(answering=True)
+        return ActionResult(True, "os")
+
+    env.deps.qr_action = reset
+    await until(lambda: "state.snapshot" in relay.types())
+    payload = {"command_id": "c1", "idempotency_key": "k-c1-1234", "text": "reset the qr code"}
+    await relay.push(envelope(CmdText, "r", payload, from_="dev-1"))
+    await until(lambda: relay.types().count("state.sync") == 2)
+    types = relay.types()
+    again = len(types) - 1 - types[::-1].index("state.sync")
+    assert "cmd.result" in types[:again]
+
+
+async def test_a_page_that_does_not_answer_holds_up_nobody_elses_keys(
+    rig: Rig, relay: FakeRelay, env: AgentEnv, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    asked, answer = asyncio.Event(), asyncio.Event()
+
+    async def stuck(position_s: float) -> ActionResult:
+        asked.set()
+        await answer.wait()
+        return ActionResult(True, "dom")
+
+    monkeypatch.setattr(env.browser, "seek_to", stuck)
+    await until(lambda: "state.snapshot" in relay.types())
+    seek = {
+        "command_id": "c1",
+        "idempotency_key": "k-c1-1234",
+        "action": "seek_to",
+        "args": {"position_s": 9},
+    }
+    await relay.push(envelope(CmdButton, "r", seek, from_="dev-1"))
+    async with asyncio.timeout(2):
+        await asked.wait()
+    await relay.push(envelope(InputText, "r", {"text": "hi"}, from_="dev-1"))
+    await until(lambda: env.os.typed == ["hi"], 2)
+    answer.set()
+
+
+def test_a_page_with_a_huge_picture_address_cannot_cost_the_connection() -> None:
+    playing = {"title": "t", "thumbnail_url": "https://x/" + "a" * MAX_FRAME_BYTES}
+    state = RoomState.model_validate({"now_playing": playing})
+    data = fit_frame(dump_message(envelope(StateSnapshot, "r", state)))
+    assert len(data.encode()) <= MAX_FRAME_BYTES
+    assert json.loads(data)["payload"]["now_playing"]["title"] == "t"

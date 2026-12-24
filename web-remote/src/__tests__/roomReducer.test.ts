@@ -227,3 +227,52 @@ describe("suggestions from the PC", () => {
     expect(v.toasts.at(-1)?.suggest).toBeUndefined();
   });
 });
+
+describe("an error answers the command it is about", () => {
+  const asked = run(initialView, { type: "sent", messageId: "m1", commandId: "c1", label: "Sending...", at: 1 });
+  const refusal = (code: string, to = "m1") => msg("error", { code, message: "Trial ended", retryable: false } as never, { reply_to: to } as never);
+
+  it("ends it at once, so no false 'No answer from the PC' follows", () => {
+    const v = run(asked, refusal("trial_ended"));
+    expect(v.pending).toEqual({});
+    expect(v.toasts.map((t) => t.text)).toEqual(["Trial ended"]);
+    const later = run(v, { type: "expire", now: 99_000_000, maxAgeMs: 45_000 });
+    expect(later.toasts.map((t) => t.text)).toEqual(["Trial ended"]);
+  });
+
+  it("is said once when both ends of a recording are refused", () => {
+    let v = run(asked, { type: "sent", messageId: "m2", commandId: "c1", label: "Sending...", at: 1 });
+    v = run(v, refusal("pc_offline"), refusal("pc_offline", "m2"));
+    expect(v.toasts.map((t) => t.text)).toEqual(["The PC is offline"]);
+  });
+
+  it("a button pressed too fast says so; a touchpad burst stays quiet", () => {
+    expect(run(asked, refusal("rate_limited")).toasts[0]?.text).toMatch(/too many taps/);
+    const key = run(initialView, { type: "sent", messageId: "m1" });
+    expect(run(key, refusal("rate_limited")).toasts).toEqual([]);
+  });
+});
+
+describe("asking for a pairing code while the TV is slow", () => {
+  const ask = (id: string): RoomAction[] => [
+    { type: "sent", messageId: `m-${id}`, commandId: id, label: "Getting a code...", at: 1 },
+    { type: "invite_asked", commandId: id },
+  ];
+  const answer = (id: string) => msg("cmd.result", { command_id: id, ok: true, message: "", invite: { code: "K7QM4XPA", expires_s: 500 } } as never);
+  const notYet = (id: string) => msg("cmd.result", { command_id: id, ok: false, message: "Getting a code, one moment..." } as never);
+
+  it("takes the answer to an earlier try, and leaves nothing pending to time out", () => {
+    const v = run(initialView, ...ask("c1"), ...ask("c2"), answer("c1"));
+    expect(v.invite?.code).toBe("K7QM4XPA");
+    const done = run(v, notYet("c2"));
+    expect(done.invite?.code).toBe("K7QM4XPA");
+    expect(done.pending).toEqual({});
+    expect(done.toasts).toEqual([]);
+  });
+
+  it("closing the sheet forgets the question", () => {
+    const v = run(initialView, ...ask("c1"), { type: "invite_closed" });
+    expect(v.pending).toEqual({});
+    expect(run(v, answer("c1"))).toMatchObject({ invite: null, toasts: [] });
+  });
+});

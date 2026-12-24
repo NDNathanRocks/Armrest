@@ -533,3 +533,83 @@ describe("a network that changes under the phone", () => {
     expect(FakeSocket.last).toBe(sock); // no reconnect to the TV just removed
   });
 });
+
+describe("typing", () => {
+  const tv = (capabilities?: string[]) =>
+    incoming("state.snapshot", { rev: 1, ...(capabilities ? { agent: { kind: "windows", name: "PC", capabilities } } : {}) } as never);
+  const typed = (sock: FakeSocket) => sock.sent.filter((m) => String(m["type"]).startsWith("input.")).map((m) => m["payload"] as Record<string, unknown>);
+
+  async function online(capabilities?: string[]) {
+    const r = setup();
+    await r.conn.start(null);
+    FakeSocket.last.open();
+    FakeSocket.last.receive(tv(capabilities));
+    await flush();
+    return r;
+  }
+
+  it("numbers keys and text for a TV that puts them in order, from 0 on each connection", async () => {
+    const r = await online(["keyboard", "ordered_typing"]);
+    r.conn.sendTyped("wp");
+    r.conn.sendKey("backspace");
+    r.conn.sendTyped("ord");
+    const first = typed(FakeSocket.last);
+    expect(first.map((p) => p["seq"])).toEqual([0, 1, 2]);
+    expect(new Set(first.map((p) => p["run"])).size).toBe(1);
+    FakeSocket.last.drop();
+    r.advance(5000);
+    FakeSocket.last.open();
+    r.conn.sendKey("enter");
+    const [again] = typed(FakeSocket.last);
+    expect(again?.["seq"]).toBe(0);
+    expect(again?.["run"]).not.toBe(first[0]?.["run"]);
+  });
+
+  it("sends an older TV exactly what it knows (it refuses unknown fields)", async () => {
+    const r = await online();
+    r.conn.sendKey("enter");
+    r.conn.sendTyped("a");
+    expect(typed(FakeSocket.last)).toEqual([{ key: "enter", mods: [] }, { text: "a" }]);
+  });
+
+  it("types a long paste in parts without cutting a character, and says where it stops", async () => {
+    const r = await online(["ordered_typing"]);
+    const text = "a".repeat(199) + "😀".repeat(30);
+    r.conn.sendTyped(text);
+    const parts = typed(FakeSocket.last).map((p) => String(p["text"]));
+    expect(parts.join("")).toBe(text);
+    expect(parts.every((p) => Array.from(p).length <= 200)).toBe(true);
+    r.conn.sendTyped("b".repeat(5000));
+    expect(typed(FakeSocket.last)).toHaveLength(12);
+    expect(r.actions.at(-1)).toMatchObject({ type: "toast", toast: { text: "Only the first 2000 characters were typed" } });
+  });
+});
+
+describe("a QR whose TV never answers (its room was deleted)", () => {
+  const fail = async (r: Rig) => {
+    for (let i = 0; i < 3; i++) {
+      FakeSocket.last.drop();
+      await flush();
+      r.advance(9000);
+      await flush();
+    }
+  };
+
+  it("goes back to the TV this phone already has", async () => {
+    const r = setup();
+    await r.conn.start(params);
+    await fail(r);
+    expect(new URL(FakeSocket.last.url).searchParams.get("token")).toBe("tok.en.1");
+    expect(r.actions.some((a) => a.type === "toast" && /QR code/.test(a.toast.text))).toBe(true);
+  });
+
+  it("keeps trying, gently, when it has none", async () => {
+    const r = setup(null);
+    await r.conn.start(params);
+    await fail(r);
+    const tries = FakeSocket.instances.length;
+    r.advance(15_000);
+    expect(FakeSocket.instances.length).toBeGreaterThan(tries);
+    expect(r.unpaired).toEqual([]);
+  });
+});

@@ -158,3 +158,30 @@ def test_the_worst_data_neither_widens_the_page_nor_shrinks_a_button(site: str, 
         finally:
             browser.close()
     assert errors == []
+
+
+def test_the_page_never_widens_while_a_tab_slides_in(site: str) -> None:
+    """Rows that reach the screen's edge slid past it for a moment (seen on a slow PC)."""
+    watch = """(name) => new Promise((done) => {
+      const tab = [...document.querySelectorAll('[role=tab]')].find((t) => t.textContent === name);
+      tab.click();
+      let widest = 0;
+      const end = performance.now() + 400;
+      const look = () => {
+        widest = Math.max(widest, document.documentElement.scrollWidth);
+        if (performance.now() < end) requestAnimationFrame(look); else done(widest);
+      };
+      look(); })"""
+    with sync_playwright() as p:
+        browser = p.chromium.launch(channel="msedge", headless=True)
+        try:
+            page = browser.new_context(
+                viewport={"width": 320, "height": 700}, service_workers="block"
+            ).new_page()
+            page.add_init_script(f"({SOCKET})({json.dumps(room())})")
+            page.goto(site)
+            page.get_by_role("tab", name="Browse").wait_for()
+            for name in ("Browse", "Keys", "Browse", "Remote"):
+                assert page.evaluate(watch, name) == 320, name
+        finally:
+            browser.close()
