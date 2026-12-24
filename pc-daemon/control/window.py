@@ -812,6 +812,7 @@ class ControlWindow(QWidget):
             card.setObjectName("item")
             line = QHBoxLayout(card)
             line.setContentsMargins(16, 10, 12, 10)
+            line.setSpacing(20)
             line.addWidget(_label(device.name or "Phone", wrap=False), 1)
             who = device.name or "Phone"
             seen = _label("", "muted", wrap=False)
@@ -1100,28 +1101,63 @@ class ControlWindow(QWidget):
         b = self.backend
         build = "Microsoft Store" if b.channel == "store" else b.channel
         page, layout = _page("Help", f"{APP_NAME} {b.version} ({build})")
+
+        def row(what: str, about: str, button: QPushButton) -> None:
+            card = QFrame()
+            card.setObjectName("item")
+            line = QHBoxLayout(card)
+            line.setContentsMargins(16, 12, 12, 12)
+            line.setSpacing(16)
+            words = QVBoxLayout()
+            words.setSpacing(2)
+            words.addWidget(_label(what))
+            words.addWidget(_label(about, "muted"))
+            line.addLayout(words, 1)
+            line.addWidget(button)
+            layout.addWidget(card)
+
+        for what, about, text, action in (
+            (
+                "Something not working?",
+                "Answers to common problems, and how to reach us.",
+                "Get help",
+                lambda: b.open_url(SUPPORT_URL),
+            ),
+            (
+                "Diagnostics file",
+                "What support needs to find a fault. Nothing private is in it.",
+                "Save file",
+                self.save_diagnostics,
+            ),
+        ):
+            button = _button(text)
+            button.setAccessibleName(f"{text}: {what}")
+            button.clicked.connect(lambda _=False, a=action: a())
+            row(what, about, button)
+        self._help_note = _label("", "muted")
+        layout.addWidget(self._help_note)
+        layout.addWidget(_label("Your data", "section"))
+        delete = _button("Delete my cloud data", "danger")
+        delete.clicked.connect(lambda: self.delete_cloud())
+        row(
+            "Kept on this PC",
+            "Your settings and paired phones. The cloud relay only keeps this TV's room and its "
+            "phones, so they can reach it from anywhere.",
+            delete,
+        )
+        layout.addWidget(_label("The small print", "section"))
+        links = QHBoxLayout()
+        links.setSpacing(10)
         for text, action in (
-            ("Get help", lambda: b.open_url(SUPPORT_URL)),
-            ("Save a diagnostics file for support", self.save_diagnostics),
             ("Privacy policy", lambda: b.open_url(PRIVACY_URL)),
             ("Terms", lambda: b.open_url(TERMS_URL)),
             ("Third-party licences", self.open_notices),
         ):
-            button = _button(text)
+            button = _button(text, "chip")
             button.clicked.connect(lambda _=False, a=action: a())
-            layout.addWidget(button, 0, Qt.AlignmentFlag.AlignLeft)
-        self._help_note = _label("", "muted")
-        layout.addWidget(self._help_note)
-        layout.addWidget(_label("Your data", "section"))
-        layout.addWidget(
-            _label(
-                "Your settings and paired phones are stored on this PC. The cloud relay only keeps "
-                "this TV's room and its phones so they can reach it from anywhere."
-            )
-        )
-        delete = _button("Delete my cloud data", "danger")
-        delete.clicked.connect(lambda: self.delete_cloud())
-        layout.addWidget(delete, 0, Qt.AlignmentFlag.AlignLeft)
+            links.addWidget(button)
+        links.addStretch(1)
+        layout.addLayout(links)
         layout.addStretch(1)
         return page
 

@@ -496,11 +496,15 @@ def test_the_store_build_hides_the_update_notice_setting(qapp, tmp_path: Path) -
 
 @pytest.mark.gui
 def test_the_wizard_saves_the_choices_and_marks_setup_done(qapp, tmp_path: Path) -> None:  # type: ignore[no-untyped-def]
+    from PySide6.QtWidgets import QLabel
+
     from control.wizard import WelcomeWizard
 
     backend = FakeBackend(tmp_path)
     state = UiState(tmp_path / "ui.json")
     wizard = WelcomeWizard(backend, on_finished=state.mark_setup_done)
+    steps = [wizard.page(i).findChild(QLabel, "step").text() for i in wizard.pageIds()]
+    assert steps == [f"Step {n} of {len(steps)}" for n in range(1, len(steps) + 1)]
     wizard.use_gemini.setChecked(True)
     wizard.gemini_key.setText("AIzaSyExample123")
     wizard.crash_reports.setChecked(True)

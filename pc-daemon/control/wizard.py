@@ -47,12 +47,18 @@ def _browser() -> str:
 def _page(title: str, subtitle: str) -> tuple[QWizardPage, QVBoxLayout]:
     """A page with a large title, a line under it, and the layout to fill."""
     page = QWizardPage()
-    page.setTitle(title)
+    page.setAccessibleName(title)
     layout = QVBoxLayout(page)
-    layout.setContentsMargins(12, 0, 12, 0)  # in line with the title
+    layout.setContentsMargins(36, 28, 36, 12)
     layout.setSpacing(12)
+    step = QLabel()  # "Step 2 of 5", once the wizard knows how many there are
+    step.setObjectName("step")
+    layout.addWidget(step)
+    heading = _text(title)
+    heading.setObjectName("title")
+    layout.addWidget(heading)
     layout.addWidget(_text(subtitle, muted=True))
-    layout.addSpacing(6)
+    layout.addSpacing(10)
     return page, layout
 
 
@@ -75,7 +81,8 @@ class WelcomeWizard(QWizard):
         load_fonts()
         self.setStyleSheet(STYLE)
         self.setOption(QWizard.WizardOption.NoBackButtonOnStartPage)
-        self.resize(720, 540)
+        self.setOption(QWizard.WizardOption.NoCancelButtonOnLastPage)  # Finish is right there
+        self.resize(720, 560)
         self._paired_at_start = len(backend.devices())
         mac = [self._mac_access()] if sys.platform == "darwin" else []
         for page in (
@@ -87,6 +94,11 @@ class WelcomeWizard(QWizard):
             self._pair(),
         ):
             self.addPage(page)
+        ids = self.pageIds()
+        for number, page_id in enumerate(ids, 1):
+            step = self.page(page_id).findChild(QLabel, "step")
+            if step is not None:
+                step.setText(f"Step {number} of {len(ids)}")
         self.finished.connect(lambda _code: self.finish_setup())
 
     # ------------------------------------------------------------------ pages

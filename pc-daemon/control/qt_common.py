@@ -46,6 +46,7 @@ TONE_COLORS = {"good": GOOD, "warn": WARN, "bad": BAD}
 # In a style sheet a file is named by an address: forward slashes, whatever the system
 _TICK = asset("tick.png").as_posix()
 _TICK_OFF = asset("tick-off.png").as_posix()
+_CHEVRON = asset("chevron.png").as_posix()
 _FAMILIES = ", ".join(f"'{name}'" for name in FAMILIES)
 
 STYLE = f"""
@@ -97,6 +98,8 @@ QLineEdit, QComboBox, QDoubleSpinBox {{ background: {WELL}; border: 2px solid {W
     border-radius: {RADIUS_KEY}px; padding: 8px 12px;
     selection-background-color: {ACCENT}; selection-color: {INK}; }}
 QLineEdit:focus, QComboBox:focus, QDoubleSpinBox:focus {{ border-color: {ACCENT}; }}
+QComboBox::drop-down {{ border: none; background: transparent; width: 34px; }}
+QComboBox::down-arrow {{ image: url("{_CHEVRON}"); width: 20px; height: 20px; }}
 QComboBox QAbstractItemView {{ background: {KEY}; border: 1px solid {LINE};
     selection-background-color: {KEY_2}; selection-color: {FG}; }}
 QCheckBox, QRadioButton {{ spacing: 10px; }}
@@ -130,7 +133,7 @@ QScrollArea {{ border: none; }}
 QToolTip {{ background: {KEY}; color: {FG}; border: 1px solid {LINE}; padding: 6px; }}
 QFrame#item {{ background: {SURFACE}; border: none; border-radius: {RADIUS_KEY}px; }}
 QWizard, QWizardPage {{ background: {CANVAS}; }}
-QWizard > QWidget > QLabel {{ font-size: 21pt; font-weight: 700; }}
+QLabel#step {{ color: {ACCENT}; font-weight: 600; }}
 """
 
 

@@ -52,6 +52,16 @@ def draw(size: int, *, maskable: bool) -> Image.Image:
     return img.resize((size, size), Image.Resampling.LANCZOS)
 
 
+def chevron(color: str) -> Image.Image:
+    """The arrow of a drop-down list, drawn large for the high-resolution screens."""
+    big = Image.new("RGBA", (192, 192), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(big)
+    draw.line([(48, 76), (96, 124), (144, 76)], fill=color, width=18, joint="curve")
+    for x, y in ((48, 76), (144, 76)):
+        draw.ellipse((x - 9, y - 9, x + 9, y + 9), fill=color)
+    return big.resize((48, 48), Image.Resampling.LANCZOS)
+
+
 def tick(color: str) -> Image.Image:
     """The mark in the PC window's checkboxes."""
     img = Image.new("RGBA", (144, 144), (*_rgb(color), 0))
@@ -213,6 +223,7 @@ def main() -> None:
     if sys.argv[1:2] == ["--window"]:
         tick(design.INK).save(ASSETS / "tick.png")
         tick(design.MUTED).save(ASSETS / "tick-off.png")
+        chevron(design.FG_2).save(ASSETS / "chevron.png")
         print(f"wrote the PC window's marks to {ASSETS}")
         return
     OUT.mkdir(parents=True, exist_ok=True)

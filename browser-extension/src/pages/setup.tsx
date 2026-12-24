@@ -77,7 +77,7 @@ function Pairing({ status, onShow }: { status: UiStatus; onShow: () => void }) {
         <p>
           Can&apos;t scan? Open <b className="text-fg">{host}</b> on your phone and type{" "}
           {status.code ? (
-            <b className="text-xl font-semibold tabular-nums tracking-[0.08em] text-fg" aria-label={`the code ${status.code.split("").join(" ")}`}>
+            <b className="whitespace-nowrap text-xl font-semibold tabular-nums tracking-[0.08em] text-fg" aria-label={`the code ${status.code.split("").join(" ")}`}>
               {status.code}
             </b>
           ) : (
