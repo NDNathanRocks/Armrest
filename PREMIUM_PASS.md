@@ -214,7 +214,7 @@ Severity: P0 broken or unsafe, P1 core flow wrong, P2 noticeable defect, P3 poli
 | Z7 | P3 | roomConnection.ts | Timers could be off after switching to a TV with another clock; some reconnects left "Sending" up for 45 s | measured per TV; given up when the connection is replaced; tests | fixed |
 | Z8 | P3 | extension index.ts | A trial was only checked when the extension started | with every keepalive | fixed |
 | Z9 | P3 | os_controller.py, controller.py, spend_guard.py | Turning the screen off could wait for a window that hangs; "Thinking" could stay on the TV; the spending-cap email gave advice that does not work | a limit; cleared; says to raise the cap (needs a relay deploy) | fixed |
-| Z10 | P3 | connect.py, disconnect.py | Rare relay rows: a broadcast during connect can cost one extra reconnect, and a phone can look online for a while | heals by itself; to be done with the next relay deploy | open |
+| Z10 | P3 | connect_handler.py, disconnect_handler.py | Rare relay rows: a broadcast during connect can cost one extra reconnect, and a phone can look online for a while | heals by itself; to be done with the next relay deploy | open |
 | Z11 | P3 | FriendsBar.tsx, SiteTile.tsx | (Found by the accessibility scan) White initials on some yellow-greens were below AA; a tile's letter became part of the button's name | one lightness for all hues; drawn by CSS; test | fixed |
 
 ## Decisions
@@ -248,3 +248,4 @@ Severity: P0 broken or unsafe, P1 core flow wrong, P2 noticeable defect, P3 poli
 ## Features added (max 3)
 1. **Owners manage phones from their phone** (tap a friend under "Connected"). Needed for F2: every iPhone that uses the home-screen app pairs twice, and the fix must not send its owner to the PC. Old PCs do not list `phone_roles`, so the phone shows names only there.
 2. **Timers can be cancelled** (a cross on each timer, or "cancel the timer"). A sleep timer you cannot stop shuts the film off: the flow was half a flow. PC and extension; older PCs do not list `timer_cancel`, so the phone shows no cross.
+3. **Undo**: a tab closed from the phone can be brought back for a few seconds ("Undo"), and a far jump in a film taken back ("Back to 25:43"). Both are one thumb's slip on a phone in the dark, and neither could be repaired from the sofa. Older PCs do not list `tab_reopen`, so the phone shows no Undo there.
