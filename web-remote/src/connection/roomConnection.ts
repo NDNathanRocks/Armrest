@@ -80,6 +80,9 @@ const QR_NO_ANSWER = "Couldn't reach the TV with that QR code. Scan the one on t
 export const HEARD_WITHIN_MS = 2_500;
 /** ...and this much more without a pong that the connection is dead. */
 export const PONG_WITHIN_MS = 2_500;
+/** The same on the direct Wi-Fi link: there the PC reads one message at a time, and closing a tab in
+ *  a browser that hangs holds it up for five seconds. That link is slow, not gone. */
+export const LAN_PONG_WITHIN_MS = 8_000;
 /** Clocks closer than this are the same clock and a slow message. */
 const CLOCK_SLACK_MS = 2_000;
 /** Most text one paste sends, and the most one message holds (contracts.py InputTextPayload). */
@@ -404,7 +407,7 @@ export class RoomConnection {
   private ping(): void {
     const id = this.send("ping", {});
     if (!id) return;
-    if (this.pings.size > 8) this.pings.clear(); // pongs that never came (a LAN PC may not answer)
+    if (this.pings.size > 8) this.pings.clear(); // pongs that never came
     this.pings.set(id, this.now());
   }
 
@@ -418,7 +421,7 @@ export class RoomConnection {
         this.watchTimer = null;
         this.giveUpUnheard();
         this.forceReconnect();
-      }, PONG_WITHIN_MS);
+      }, this.opts.endpoint.transport === "lan" ? LAN_PONG_WITHIN_MS : PONG_WITHIN_MS);
     }, HEARD_WITHIN_MS);
   }
 

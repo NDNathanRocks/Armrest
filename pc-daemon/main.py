@@ -685,6 +685,12 @@ def start_hud(rt: Runtime, settings: Settings, host: str, port: int) -> asyncio.
     rt.service.on_qr_toggle = toggle_qr
     rt.service.state.update(agent=desktop_agent(tv_overlay=True))
     rt.service.on_activity = vm.touch
+
+    def on_level(text: str) -> None:
+        vm.level(text)
+        overlay.refresh()
+
+    rt.service.on_level = on_level
     if rt.deps is not None:
         rt.deps.qr_action = qr_action
 

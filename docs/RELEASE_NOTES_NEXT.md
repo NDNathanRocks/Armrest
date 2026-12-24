@@ -14,8 +14,11 @@ the trial and licences.
 ## New
 
 - **Cancel a timer** with the cross beside it, or say "cancel the timer".
+- **Undo a closed tab**, and go back after a far jump in a film.
+- The TV shows the volume or the time while someone moves a slider.
 - **Friends join as guests** with playback, volume and voice. An owner taps a friend's name under *Connected* to make
-  them an owner. When someone joins, your phone says so.
+  them an owner. When someone joins, your phone says so. Guests get a short
+  welcome and buttons of their own; two phones called "iPhone" are told apart by number and colour.
 - The PC tells you once when it is ready and when a phone has paired, starts with Windows if you like, and warns about
   unsaved settings.
 - The TV's pairing card shows the address to open and the code in large letters, for phones without a camera.
@@ -25,6 +28,9 @@ the trial and licences.
 - A pairing code that is refused stays in its field, with the reason, so you can put it right.
 - A command that could not be sent goes back into its field with "Try again".
 - When the TV cannot be reached, the phone shows what it played last, and ways to go on.
+- A phone that loses its network says so at once, not after a minute.
+- Scrolling with your thumb on the volume or the timeline no longer changes them.
+- "Stop everything" works at once, even while a command hangs.
 - Reconnecting, typing over a slow connection, and many phones at once are more reliable.
 - Every control works with a keyboard, a screen reader and voice control.
 

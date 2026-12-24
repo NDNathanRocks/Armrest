@@ -30,7 +30,8 @@ const TONES = {
   bad: "text-bad",
 } as const;
 
-export function ConnectionBadge({ view, transport }: { view: RoomView; transport: Transport }) {
+/** `brief`: a small phone on its side has room for the light only (its words are still read out). */
+export function ConnectionBadge({ view, transport, brief = false }: { view: RoomView; transport: Transport; brief?: boolean }) {
   const { label, tone } = badgeInfo(view, transport);
   return (
     <span
@@ -39,7 +40,7 @@ export function ConnectionBadge({ view, transport }: { view: RoomView; transport
       className={`inline-flex items-center gap-1.5 whitespace-nowrap text-sm font-medium ${TONES[tone]}`}
     >
       <span className={`h-2 w-2 rounded-full ${tone === "good" ? "bg-good" : tone === "warn" ? "bg-warn breathe" : "bg-bad"}`} />
-      {label}
+      <span className={brief ? "short:hidden" : undefined}>{label}</span>
     </span>
   );
 }

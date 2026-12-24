@@ -1,21 +1,7 @@
-import { useState } from "react";
 import { Icon } from "./Icon";
 
-const KEY = "cj.guestWelcome.v1";
-
-function seenRooms(): string[] {
-  try {
-    const raw: unknown = JSON.parse(localStorage.getItem(KEY) ?? "[]");
-    return Array.isArray(raw) ? raw.filter((r): r is string => typeof r === "string") : [];
-  } catch {
-    return [];
-  }
-}
-
 /** A friend's first minute: what this phone may do here, once for each TV. */
-export function GuestWelcome({ roomId }: { roomId: string }) {
-  const [seen, setSeen] = useState(() => seenRooms().includes(roomId));
-  if (seen) return null;
+export function GuestWelcome({ onDone }: { onDone: () => void }) {
   return (
     <aside className="card-surface rise flex items-center gap-3 rounded-card p-3 pl-4" aria-labelledby="guest-h">
       <span className="flex-none text-accent" aria-hidden>
@@ -27,18 +13,7 @@ export function GuestWelcome({ roomId }: { roomId: string }) {
         </h2>
         <p className="text-sm text-muted">Play, pause, turn it up, or say what to watch. The TV's owner keeps the touchpad and the settings.</p>
       </div>
-      <button
-        type="button"
-        onClick={() => {
-          setSeen(true);
-          try {
-            localStorage.setItem(KEY, JSON.stringify([...seenRooms(), roomId]));
-          } catch {
-            /* private mode: it shows again next visit */
-          }
-        }}
-        className="press keycap min-h-11 flex-none px-4 text-sm font-semibold"
-      >
+      <button type="button" onClick={onDone} className="press keycap min-h-11 flex-none px-4 text-sm font-semibold">
         Got it
       </button>
     </aside>

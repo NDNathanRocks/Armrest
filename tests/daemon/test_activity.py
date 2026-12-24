@@ -111,7 +111,10 @@ async def test_the_pc_window_controls_the_tv_like_the_owners_phone(
     assert env.os.volume == 20
     assert svc.activity.entries()[0].what == "\u201cvolume to 20\u201d"
     assert await svc.local_command(text="   ") == "Type what the TV should do"
+    said: list[str] = []
+    svc.on_level = said.append
     assert await svc.local_command(action="volume_set", args={"level": 35}) is None
+    assert said == ["Volume 35%"]  # the TV shows it, like the phone does
     assert env.os.volume == 35 and svc.state.state.volume == 35  # at once, not queued
     assert all(r["ok"] for r in results(svc))
 

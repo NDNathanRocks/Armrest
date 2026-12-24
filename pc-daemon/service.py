@@ -238,6 +238,13 @@ SLEEP_TIMER = "timer"  # main.py: what a timer that ran out presses
 SHOP_AGAIN_S = 10.0
 
 
+def clock_text(seconds: float) -> str:
+    """1543 -> "25:43"."""
+    hours, rest = divmod(max(0, int(seconds)), 3600)
+    minutes, secs = divmod(rest, 60)
+    return f"{hours}:{minutes:02d}:{secs:02d}" if hours else f"{minutes}:{secs:02d}"
+
+
 def tab_name(tab: TabEntry | None) -> str:
     title = (tab.title if tab is not None else "").strip()
     return "the tab" if not title else title if len(title) <= 40 else f"{title[:39].rstrip()}…"
@@ -313,6 +320,7 @@ class CommandService:
         # one it may have been shown before stops working.
         self.on_access_lost: Callable[[], None] = lambda: None
         self.on_activity: Callable[[], None] = lambda: None  # any phone message (HUD wake-up)
+        self.on_level: Callable[[str], None] = lambda _text: None  # a slider's new value (HUD)
         # "Hand the remote to a friend": the live pairing code and its seconds left, or None
         # while the relay has not confirmed a fresh one. Set by main (pair_codes.PairCodes).
         self.invite_code: Callable[[], tuple[str, int] | None] | None = None
@@ -725,6 +733,7 @@ class CommandService:
             result = await self._os.set_volume(level)
             if result.ok:
                 self.state.update(volume=level, muted=False)
+                self.on_level(f"Volume {level}%")
             return []
         position = float(args["position_s"])
         async with self._seek_lock:  # in the order the slider sent them
@@ -736,6 +745,7 @@ class CommandService:
         if not result.ok:
             message = result.error if result.fallback_reason == "unsupported" else None
             return [self._error("seek_failed", message or "There is nothing here to seek in")]
+        self.on_level(clock_text(position))
         await self.refresh_state()
         return []
 

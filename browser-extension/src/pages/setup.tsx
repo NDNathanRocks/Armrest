@@ -25,10 +25,10 @@ function Switch({ label, checked, onChange, describedBy }: { label: string; chec
       onClick={() => onChange(!checked)}
       className="relative flex h-11 w-14 shrink-0 items-center"
     >
-      <span aria-hidden className={`h-8 w-14 rounded-full transition-colors duration-150 ${checked ? "bg-accent" : "well"}`} />
+      <span aria-hidden className={`h-8 w-14 rounded-full transition-colors duration-150 ${checked ? "bg-accent" : "well ring-2 ring-inset ring-muted"}`} />
       <span
         aria-hidden
-        className={`absolute left-1 grid size-6 place-items-center rounded-full shadow-key transition-transform duration-200 ease-out ${checked ? "translate-x-6 bg-ink text-accent" : "bg-key text-transparent ring-1 ring-muted"}`}
+        className={`absolute left-1 grid size-6 place-items-center rounded-full shadow-key transition-transform duration-200 ease-out ${checked ? "translate-x-6 bg-ink text-accent" : "bg-muted text-transparent"}`}
       >
         <Tick />
       </span>
@@ -222,8 +222,9 @@ function Setup() {
       <Step n={3} id="step-input" title="Typing and clicks (optional)" done={status.pageInput}>
         <div className="flex items-start gap-4">
           <p id={inputNote} className="flex-1">
-            Your phone&apos;s touchpad and keyboard work inside the TV&apos;s tab: sign in, search, click anything. While you use them, {browser} shows a
-            bar saying Armrest &quot;started debugging this browser&quot;. That is this feature; the bar goes a minute after you stop.
+            Your phone&apos;s touchpad and keyboard work inside the TV&apos;s tab: sign in, search, click anything. While you use them, {browser} puts a
+            bar at the top: &quot;Armrest started debugging this browser&quot;. That is only its name for this kind of control. It goes by itself a
+            minute after you stop.
           </p>
           <Switch
             label="Typing and clicks"
@@ -320,7 +321,7 @@ function Setup() {
       </div>
       </div>
 
-      <footer className="pb-6 text-center text-xs text-muted">Armrest {status.version}</footer>
+      <footer className="pb-6 text-center text-sm text-muted">Armrest {status.version}</footer>
     </main>
   );
 }

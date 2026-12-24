@@ -23,6 +23,7 @@ from PySide6.QtWidgets import QWidget
 import design
 from brand import APP_NAME
 from hud.qr import qr_matrix
+from hud.viewmodel import TOAST_FADE_S as TOAST_OUT_S
 from hud.viewmodel import HudFrame, HudViewModel, QrCard, ToastItem
 from look import font, load_fonts
 
@@ -51,7 +52,6 @@ TEXT_2 = QColor(design.FG_2)
 LAMP = QColor(design.ACCENT)
 TOAST_H = 88
 TOAST_IN_S = 0.22  # fade and slide in
-TOAST_OUT_S = 0.3  # fade out before it expires
 SEMI = QFont.Weight.DemiBold
 WHITE = QColor(255, 255, 255)
 INK = QColor(design.CANVAS)
@@ -63,7 +63,7 @@ QR_MARGIN = design.TV_MARGIN
 QR_PAD = 24
 QR_HEAD = 56  # the app's name
 QR_CAPTION = 62  # "Scan to pair"
-QR_CODE_LINES = 100  # "or open ... and type", and the code
+QR_CODE_LINES = 134  # "No camera? Open", the address, and the code
 
 
 class TvOverlay(QWidget):
@@ -223,10 +223,12 @@ class TvOverlay(QWidget):
         widest = self.width() * 0.6
         out: list[tuple[QRectF, QRectF, str]] = []
         y = design.TV_MARGIN * s
-        for toast in toasts:
-            room = widest - pad * 2 - badge - gap - 10 * s
-            text = metrics.elidedText(toast.text, Qt.TextElideMode.ElideRight, int(room))
-            w = pad * 2 + badge + gap + metrics.horizontalAdvance(text) + 10 * s
+        room = widest - pad * 2 - badge - gap - 10 * s
+        texts = [metrics.elidedText(t.text, Qt.TextElideMode.ElideRight, int(room)) for t in toasts]
+        # one width for all: a stack of ragged cards reads as clutter from the sofa
+        longest = max((metrics.horizontalAdvance(t) for t in texts), default=0)
+        w = pad * 2 + badge + gap + longest + 10 * s
+        for text in texts:
             card = QRectF((self.width() - w) / 2, y, w, h)
             out.append((card, QRectF(card.x() + pad, y + (h - badge) / 2, badge, badge), text))
             y += h + 12 * s
@@ -247,9 +249,9 @@ class TvOverlay(QWidget):
             p.translate(0, dy)
             radius = design.RADIUS_CARD * s
             p.setPen(Qt.PenStyle.NoPen)
-            for i in range(24, 0, -1):  # a soft shadow under the card, for any picture behind
+            for i in range(18, 0, -1):  # a soft shadow under the card, for any picture behind
                 spread = i * s  # a pixel at a time: no steps to see on a bright picture
-                p.setBrush(QColor(0, 0, 0, 4))
+                p.setBrush(QColor(0, 0, 0, 3))
                 p.drawRoundedRect(
                     card.adjusted(-spread, -spread + 6 * s, spread, spread + 6 * s),
                     radius + spread,
@@ -325,10 +327,11 @@ class TvOverlay(QWidget):
         y += (QR_HEAD + QR_CARD - QR_PAD / 2) * s
         line(y, 44 * s, font(design.TV_CAPTION * s, QFont.Weight.Bold), card.caption)
         if card.code:  # no camera: the address and the code, both read from the sofa
-            line(y + 48 * s, 36 * s, font(24 * s, SEMI), f"or open {site_of(card.url)} and type")
+            line(y + 48 * s, 34 * s, font(24 * s), "No camera? Type this code at")
+            line(y + 82 * s, 40 * s, font(design.TV_CAPTION * s, SEMI), site_of(card.url))
             spaced = font(44 * s, QFont.Weight.Bold)
             spaced.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, 3 * s)
-            line(y + 86 * s, 60 * s, spaced, card.code)
+            line(y + 122 * s, 60 * s, spaced, card.code)
 
 
 def site_of(url: str) -> str:

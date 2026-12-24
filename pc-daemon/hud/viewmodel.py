@@ -21,6 +21,7 @@ class ToastItem:
     kind: ToastKind
     expires_at: float
     shown_at: float = 0.0  # when it appeared: the overlay fades it in from here
+    slider: bool = False  # a volume or timeline drag: its next value takes this one's place
 
 
 @dataclass(frozen=True)
@@ -49,6 +50,8 @@ class HudFrame:
 
 
 BADGE_FADE_S = 2.0
+TOAST_FADE_S = 0.3  # the overlay fades a toast out in its last moments
+LEVEL_S = 2.0  # how long a slider's value stays after the finger stops
 
 
 def format_remaining(seconds: float) -> str:
@@ -134,6 +137,18 @@ class HudViewModel:
         now = self._clock()
         item = ToastItem(text, kind, now + (ttl_s or self._ttl), now)
         self._toasts = [t for t in self._toasts if t.text != text] + [item]
+        self._toasts = self._toasts[-self._max :]
+
+    def level(self, text: str) -> None:
+        """A slider moved on a phone: one line on the TV that follows it, not one per value."""
+        now = self._clock()
+        self.touch()
+        for i, t in enumerate(self._toasts):
+            if t.slider and t.expires_at - now > TOAST_FADE_S:
+                self._toasts[i] = replace(t, text=text, expires_at=now + LEVEL_S)
+                return
+        self._toasts = [t for t in self._toasts if not t.slider]
+        self._toasts.append(ToastItem(text, "info", now + LEVEL_S, now, slider=True))
         self._toasts = self._toasts[-self._max :]
 
     def handle_event(self, event_type: str, payload: dict[str, Any]) -> None:

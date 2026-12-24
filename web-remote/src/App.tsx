@@ -51,7 +51,7 @@ import { clearSharedLink, linkHost, readSharedLink } from "./utils/links";
 import { loadRecents, rememberCommand } from "./utils/recents";
 import { browserPairingStorage, storedRoomId, type Pairing } from "./utils/storage";
 import { forgetTv, loadTvs, rememberTv, renameTv, type Tv } from "./utils/tvs";
-import { CURRENT_PC, abilitiesOf, recallAgent, recallGuest, rememberAgent, rememberGuest } from "./utils/capabilities";
+import { CURRENT_PC, abilitiesOf, recallAgent, markWelcomed, recallGuest, rememberAgent, rememberGuest, wasWelcomed } from "./utils/capabilities";
 import { applyTheme, followSystem, loadTheme, saveTheme, type ThemeChoice } from "./utils/theme";
 import { GetTheApp } from "./components/GetTheApp";
 import { applyPortraitLock, loadPortraitLock, loadTab, savePortraitLock, saveTab, useLandscape, type Tab } from "./utils/layout";
@@ -383,6 +383,10 @@ export default function App() {
       </p>
     );
   const live = paired && view.connection !== "rejected";
+  // a friend's first minute: one thing at a time, so tips wait until this is read
+  const welcomedBefore = useMemo(() => wasWelcomed(roomId), [roomId]);
+  const [welcomedRoom, setWelcomedRoom] = useState<string | null>(null);
+  const welcome = live && guest && view.hasSnapshot && !!roomId && !welcomedBefore && welcomedRoom !== roomId;
   // a phone with no TV reads what is wrong with its code in the form, not twice
   const toasts = live ? view.toasts : view.toasts.filter((t) => !t.code);
   const remoteFavorites = guest && !ownFavorites ? GUEST_FAVORITES : favorites;
@@ -393,6 +397,8 @@ export default function App() {
   const typing = typeMode.on && live && inputAllowed;
   // Phone on its side: a laptop-like layout, touchpad on the left filling the height.
   const twoColumn = landscape && live && inputAllowed && tab !== "saved";
+  // ...and there the tabs and Settings share a row, as long as there is nothing else to say in it
+  const oneRow = twoColumn && connected && tvs.length <= 1;
   // the slim bar stands in for the big keys while those are out of sight
   const [keysRef, keysSeen] = useInView();
   const [headRef, headSeen] = useInView(); // scrolled away: the tabs hold on to the top edge
@@ -408,7 +414,7 @@ export default function App() {
       type="button"
       disabled={!connected}
       onClick={enterTypeMode}
-      className="press-soft card-surface flex min-h-14 w-full items-center gap-3 rounded-card px-4 py-3 text-left text-base text-fg-2 disabled:opacity-40"
+      className="press-soft card-surface flex min-h-14 w-full items-center gap-3 rounded-card px-4 py-3 text-left text-base text-fg-2 disabled:opacity-40 short:hidden"
     >
       <Icon name="keyboard" size={18} />
       Tap here to type on the TV
@@ -435,11 +441,12 @@ export default function App() {
       )}
       {/* portrait: "contents", so everything below is laid out by <main> as before */}
       <div className={twoColumn ? "flex min-w-0 flex-col gap-4 pb-24 pt-3 short:gap-3" : "contents"}>
-      <header ref={headRef} className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
-        <h1 className={`${twoColumn ? "max-sm:sr-only" : ""} whitespace-nowrap text-xl font-bold tracking-tight`}>{APP_NAME}</h1>
+      <span ref={headRef} className="pointer-events-none absolute top-0 h-12 w-px" aria-hidden />
+      <header className={`flex flex-wrap items-center justify-between gap-x-2 gap-y-1 ${oneRow ? "short:fixed short:right-[max(1rem,env(safe-area-inset-right))] short:top-3.5 short:z-30" : ""}`}>
+        <h1 className={`${twoColumn ? "max-sm:sr-only" : ""} ${oneRow ? "short:sr-only" : ""} whitespace-nowrap text-xl font-bold tracking-tight`}>{APP_NAME}</h1>
         <div className="ml-auto flex items-center gap-2">
           {paired && tvs.length > 1 && (
-            <label className="keycap flex min-h-11 items-center rounded-key px-3 text-xs">
+            <label className="keycap flex min-h-11 items-center rounded-key px-3 text-xs has-[select:focus-visible]:ring-2 has-[select:focus-visible]:ring-accent">
               <span className="sr-only">TV</span>
               <select
                 value={self?.roomId ?? ""}
@@ -471,7 +478,7 @@ export default function App() {
               </button>
             )
           )}
-          <ConnectionBadge view={view} transport={endpoint.transport} />
+          <ConnectionBadge view={view} transport={endpoint.transport} brief={oneRow} />
         </div>
       </header>
 
@@ -486,7 +493,7 @@ export default function App() {
         onRetry={actions.retry}
       />
 
-      {showGuide && (
+      {showGuide && !welcome && (
         <HomeScreenGuide
           owner={paired && !guest && abilities.has("phone_roles")}
           onDismiss={() => {
@@ -506,7 +513,14 @@ export default function App() {
         />
       )}
 
-      {live && guest && view.hasSnapshot && roomId && <GuestWelcome key={roomId} roomId={roomId} />}
+      {welcome && roomId && (
+        <GuestWelcome
+          onDone={() => {
+            markWelcomed(roomId);
+            setWelcomedRoom(roomId);
+          }}
+        />
+      )}
 
       {shared && (
         <aside className="card-surface rise flex items-center gap-3 rounded-card p-3 text-sm" role="status" aria-label="Shared link">
@@ -569,7 +583,7 @@ export default function App() {
             </aside>
           )}
 
-          <div className="tabs-bar sticky top-0 z-20 -my-2 pb-2 pt-[calc(env(safe-area-inset-top)+0.5rem)]" data-stuck={!headSeen}>
+          <div className={`tabs-bar sticky top-0 z-20 -my-2 pb-2 pt-[calc(env(safe-area-inset-top)+0.5rem)] ${oneRow ? "short:order-first short:pr-18" : ""}`} data-stuck={!headSeen}>
           <nav role="tablist" aria-label="Views" onKeyDown={arrowKeys} className="well relative grid auto-cols-fr grid-flow-col rounded-bed p-1 md:mx-auto md:w-full md:max-w-md">
             <span
               aria-hidden

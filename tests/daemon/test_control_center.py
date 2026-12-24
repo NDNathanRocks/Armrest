@@ -513,6 +513,9 @@ def test_the_wizard_saves_the_choices_and_marks_setup_done(qapp, tmp_path: Path)
         DevicePresence(device_id="d3", name="Ana's phone", online=True, last_seen=time.time())
     )
     assert wizard.check_paired() and "Ana's phone" in wizard.pair_note.text()
+    done = wizard.page(wizard.pageIds()[-1])
+    assert done.findChild(QLabel, "title").text() == "You're all set"  # no longer "Scan the code"
+    assert "Ana's phone" in done.findChild(QLabel, "subtitle").text()
     changed = wizard.finish_setup()
     assert sorted(changed) == ["ARMREST_CRASH_REPORTS", "ARMREST_GEMINI_API_KEY"]
     assert state.setup_done

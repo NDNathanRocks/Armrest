@@ -351,11 +351,11 @@ class ControlWindow(QWidget):
         transport.addStretch(1)
         self._play: QPushButton | None = None
         for shape, action, name, tip in (
-            ("prev", "prev", "key", "Previous"),
             ("back10", "seek_back_10", "key", "Back 10 seconds"),
+            ("prev", "prev", "key", "Previous"),
             ("play", "play_pause", "play", "Play / pause"),
-            ("fwd10", "seek_fwd_10", "key", "Forward 10 seconds"),
             ("next", "next", "key", "Next"),
+            ("fwd10", "seek_fwd_10", "key", "Forward 10 seconds"),
         ):
             button = self._icon_button(shape, name)
             button.setToolTip(tip)
@@ -388,8 +388,8 @@ class ControlWindow(QWidget):
         self._volume.setToolTip("The PC's volume")
         self._volume.chosen.connect(lambda level: self.press("volume_set", {"level": level}))
         row.addWidget(self._volume, 1)
-        self._vol_label = _label("50", "time", wrap=False)
-        self._vol_label.setFixedWidth(34)
+        self._vol_label = _label("50%", "time", wrap=False)
+        self._vol_label.setFixedWidth(52)
         row.addWidget(self._vol_label)
         chips = QHBoxLayout()  # under the slider: beside it they left it no room
         chips.setSpacing(8)
@@ -535,7 +535,7 @@ class ControlWindow(QWidget):
                 self._play, "pause" if playing is not None and playing.is_playing else "play"
             )
         self._volume.show_value(room.volume)
-        self._vol_label.setText("\u2014" if room.muted else str(room.volume))
+        self._vol_label.setText("Muted" if room.muted else f"{room.volume}%")
         self._set_icon(self._mute, "speakerMute" if room.muted else "speakerHigh")
         self._show_qr.setVisible(self.backend.has_tv_qr())
         mine = next((e for e in self.backend.activity() if e.who == "This PC"), None)
@@ -723,13 +723,13 @@ class ControlWindow(QWidget):
         self._qr_on_tv = _button("Show it on the TV", "chip")
         self._qr_on_tv.clicked.connect(lambda: self.backend.toggle_qr())
         qr_row.addWidget(self._qr_on_tv)
-        self._new_qr = _button("New QR code \u00b7 remove guests", "chip")
+        self._new_qr = _button("New QR code \u00b7 remove guests", "danger")
         self._new_qr.setToolTip(
             "Old QR codes stop pairing and guests' phones are cut off. Your phones keep working."
         )
         self._new_qr.clicked.connect(lambda: self.new_qr())
-        qr_row.addWidget(self._new_qr)
         qr_row.addStretch(1)
+        qr_row.addWidget(self._new_qr)  # apart: it cuts guests off
         layout.addLayout(qr_row)
         self._phones_note = _label("", "muted")
         layout.addWidget(self._phones_note)
@@ -807,7 +807,7 @@ class ControlWindow(QWidget):
             )
             self._phone_widgets[device.device_id] = (seen, guest)
             guest.toggled.connect(
-                lambda on, d=device.device_id: self.backend.set_guest(d, bool(on))
+                lambda on, d=device.device_id, n=who: self.set_guest(d, n, bool(on))
             )
             line.addWidget(guest)
             remove = _button("Remove", "danger")
@@ -818,6 +818,17 @@ class ControlWindow(QWidget):
             )
             line.addWidget(remove)
             self._phones_box.addWidget(card)
+
+    def set_guest(self, device_id: str, name: str, guest: bool) -> None:
+        """Change what a phone may do, and say what that means: unticking a box hands over the PC's
+        touchpad and keyboard."""
+        self.backend.set_guest(device_id, guest)
+        self._phones_note.setText(
+            f"{name} is a guest now: playback, volume and voice only."
+            if guest
+            else f"{name} is an owner now: it can also use the touchpad and keyboard, and manage "
+            "other phones. Tick Guest to undo."
+        )
 
     def remove_phone(self, device_id: str, name: str, *, confirm: bool = True) -> None:
         if confirm:

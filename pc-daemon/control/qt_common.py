@@ -106,6 +106,9 @@ QPushButton#key {{ min-width: 48px; max-width: 48px; min-height: 44px; max-heigh
 QPushButton#play {{ min-width: 92px; max-width: 92px; min-height: 44px; max-height: 44px;
     padding: 0; }}
 QPushButton#chip {{ padding: 7px 14px; }}
+QPushButton[quiet="true"] {{ background: transparent; border-color: transparent; color: {MUTED}; }}
+QPushButton[quiet="true"]:hover {{ background: {KEY}; color: {FG}; }}
+QPushButton[quiet="true"]:focus {{ border-color: {ACCENT}; }}
 QLineEdit, QComboBox, QDoubleSpinBox {{ background: {WELL}; border: 2px solid {WELL};
     border-radius: {RADIUS_KEY}px; padding: 8px 12px;
     selection-background-color: {ACCENT}; selection-color: {INK}; }}

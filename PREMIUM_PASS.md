@@ -200,6 +200,11 @@ Severity: P0 broken or unsafe, P1 core flow wrong, P2 noticeable defect, P3 poli
 | Y21 | P3 | App.tsx, GuestWelcome.tsx, favorites.ts | A guest got a Keys page it could not use and favourites that close the owner's pages | a short welcome, its own favourites, no Keys; test | fixed |
 | Y22 | P3 | FriendsBar.tsx | Two friends were both "iPhone"; owners were not marked | own colour, numbers for namesakes, "Owner"; test | fixed |
 | Y23 | P3 | SiteTile.tsx, CommandBar.tsx, OpenLink.tsx, MiniPlayer.tsx, Unfold.tsx, tokens | A site had a different colour in each list; two rings around the command box; the slim bar cut keys in half; the page jumped when the last timer went; a white edge on the play key in light themes | one tile; one ring; a fade; folds away; softer edge | fixed |
+| Y24 | P2 | roomConnection.ts | Found in the fix for Y16 by the browser tests: on the direct Wi-Fi link the PC reads one message at a time, so a browser that hung on closing a tab would have cost a healthy phone its connection after 5 s | 10.5 s of silence there; every released PC answers pings; test | fixed |
+| Y25 | P3 | App.tsx, ConnectionBadge.tsx | On a phone on its side the command box and half the arrow keys were off the screen | tabs and Settings share one row there | fixed |
+| Y26 | P3 | window.py, wizard.py | PC window: transport order unlike the phone's, bare volume number, "New QR code, remove guests" beside a harmless button; setup said "Scan the code" after pairing, and "Set up later" was as loud as Next | same order, percent, apart and red, "You're all set", quiet; unticking Guest says what it gives; test | fixed |
+| Y27 | P3 | tv_overlay.py, viewmodel.py, service.py | TV: small, cramped address to type; ragged messages; nothing when a slider moved | larger, one width, one line that follows the slider; tests | fixed |
+| Y28 | P3 | setup.tsx (extension) | Switches that are off could hardly be seen; "started debugging" sounded alarming | a clear outline; says what it is | fixed |
 
 ## Decisions
 - **Design direction, "lamplight":** the app is used on a sofa in a dim room, so the remote is a dark green room with one warm lamp. The lamp's

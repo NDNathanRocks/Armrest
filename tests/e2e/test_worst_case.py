@@ -54,7 +54,7 @@ CAPABILITIES = [
 ]
 
 
-def room() -> dict[str, Any]:
+def room(role: str = "owner") -> dict[str, Any]:
     titles = [WORD, "أفضل الأغاني", "x", "", "👨‍👩‍👧‍👦🎬 Movie night", NAMES[0]]
     return {
         "pc_online": True,
@@ -86,7 +86,7 @@ def room() -> dict[str, Any]:
                 "name": NAMES[i % 5],
                 "online": i % 3 != 0,
                 "last_seen": 1,
-                "role": "guest" if i % 2 else "owner",
+                "role": role if i == 1 else "guest" if i % 2 else "owner",  # dev-1 is this phone
             }
             for i in range(20)
         ],
@@ -138,8 +138,14 @@ def site() -> Iterator[str]:
     server.shutdown()
 
 
+@pytest.mark.parametrize(
+    ("role", "tabs"),
+    [("owner", ("Remote", "Browse", "Keys")), ("guest", ("Remote", "Browse"))],
+)
 @pytest.mark.parametrize("width", [320, 390, 768, 1440])
-def test_the_worst_data_neither_widens_the_page_nor_shrinks_a_button(site: str, width: int) -> None:
+def test_the_worst_data_neither_widens_the_page_nor_shrinks_a_button(
+    site: str, width: int, role: str, tabs: tuple[str, ...]
+) -> None:
     errors: list[str] = []
     with sync_playwright() as p:
         browser = p.chromium.launch(channel="msedge", headless=True)
@@ -149,9 +155,11 @@ def test_the_worst_data_neither_widens_the_page_nor_shrinks_a_button(site: str, 
             )
             page = context.new_page()
             page.on("pageerror", lambda exc: errors.append(str(exc)))
-            page.add_init_script(f"({SOCKET})({json.dumps(room())})")
+            page.add_init_script(f"({SOCKET})({json.dumps(room(role))})")
             page.goto(site)
-            for tab in ("Remote", "Browse", "Keys"):
+            page.get_by_role("tab", name="Browse").wait_for()
+            assert page.get_by_role("tab").count() == len(tabs)
+            for tab in tabs:
                 page.get_by_role("tab", name=tab).click()
                 page.wait_for_timeout(400)
                 assert page.evaluate(PROBLEMS) == [], f"{tab} at {width} px"

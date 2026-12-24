@@ -208,3 +208,32 @@ def test_the_status_pill_fades_away_when_nothing_happens_and_returns_on_activity
     assert render(overlay).pixelColor(60, 78).alpha() == 0
     vm.touch()
     assert render(overlay).pixelColor(60, 78).alpha() > 150
+
+
+def test_a_slider_shows_one_line_on_the_tv_that_follows_it(qapp: QApplication) -> None:
+    clock = [1000.0]
+    vm = HudViewModel(cloud_url=lambda: URL, lan_url=lambda: None, clock=lambda: clock[0])
+    overlay = TvOverlay(vm)
+    vm.toast("Playing a rather long title", "ok")
+    for level in (30, 34, 40):
+        vm.level(f"Volume {level}%")
+        clock[0] += 0.1
+    toasts = vm.frame().toasts
+    assert [t.text for t in toasts] == ["Playing a rather long title", "Volume 40%"]
+    assert toasts[1].shown_at == 1000.0  # it does not fade in again at every step
+    (first, _, _), (second, _, _) = overlay.toast_layout(toasts)
+    assert first.width() == second.width()
+    clock[0] += 2.0
+    assert [t.text for t in vm.frame().toasts] == ["Playing a rather long title"]
+
+
+def test_the_address_to_type_fits_on_the_pairing_card(qapp: QApplication) -> None:
+    from PySide6.QtGui import QFont, QFontMetrics
+
+    import design
+    from hud.tv_overlay import QR_CARD, site_of
+    from look import font
+
+    face = font(design.TV_CAPTION, QFont.Weight.DemiBold)
+    for url in ("https://armrest-app.pages.dev/?r=x", "http://192.168.100.200:18765/?r=x"):
+        assert QFontMetrics(face).horizontalAdvance(site_of(url)) < QR_CARD - 24

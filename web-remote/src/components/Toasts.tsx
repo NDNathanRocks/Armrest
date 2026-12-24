@@ -102,7 +102,7 @@ function ToastItem({ toast, onDismiss, onSuggest, onUndo }: ItemProps) {
   }
   if (toast.kind !== "error") {
     // small, and taps go through it to what is underneath
-    return <li className="toast toast-top mx-auto max-w-full break-words rounded-bed bg-key-2 px-5 py-3 text-center text-sm font-semibold text-fg shadow-float">{toast.text}</li>;
+    return <li className="toast toast-top grid min-h-13 w-full place-items-center break-words rounded-bed bg-key-2 px-5 py-3 text-center text-sm font-semibold text-fg shadow-float">{toast.text}</li>;
   }
   return (
     <li className={`toast pointer-events-auto flex items-center gap-1 rounded-key bg-bad-fill pl-4 text-base font-medium text-on-bad shadow-float`} onClick={() => onDismiss(toast.id)}>
@@ -131,7 +131,7 @@ export function Toasts({
 }) {
   return (
     <div role="status" aria-live="polite">
-    <ul className="pointer-events-none fixed inset-x-0 top-0 z-[60] mx-auto mt-[calc(env(safe-area-inset-top)+0.625rem)] flex max-w-md flex-col gap-2 px-4">
+    <ul className="pointer-events-none fixed inset-x-0 top-0 z-[60] mx-auto mt-[calc(env(safe-area-inset-top)+0.75rem)] flex max-w-md flex-col gap-2 px-4">
       {toasts.filter(glance).map((t) => (
         <ToastItem key={t.id} toast={t} onDismiss={onDismiss} />
       ))}

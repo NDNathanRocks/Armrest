@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { CONNECT_TIMEOUT_MS, HEARD_WITHIN_MS, PONG_WITHIN_MS, RoomConnection, type PairParams } from "../connection/roomConnection";
+import { CONNECT_TIMEOUT_MS, HEARD_WITHIN_MS, LAN_PONG_WITHIN_MS, PONG_WITHIN_MS, RoomConnection, type PairParams } from "../connection/roomConnection";
 import { initialView, roomReducer, type RoomAction } from "../state/roomReducer";
-import { resolveEndpoint } from "../utils/config";
+import { resolveEndpoint, type Endpoint } from "../utils/config";
 import type { Pairing, PairingStorage } from "../utils/storage";
 import { FakeSocket, flush, incoming } from "./helpers";
 
@@ -24,7 +24,7 @@ interface Rig {
   advance(ms: number): void;
 }
 
-function setup(initial: Pairing | null = saved, rng: () => number = () => 1): Rig {
+function setup(initial: Pairing | null = saved, rng: () => number = () => 1, transport: Endpoint["transport"] = endpoint.transport): Rig {
   FakeSocket.reset();
   let clock = 1_000_000;
   const storage = {
@@ -41,7 +41,7 @@ function setup(initial: Pairing | null = saved, rng: () => number = () => 1): Ri
   const paired: Pairing[] = [];
   const unpaired: number[] = [];
   const conn = new RoomConnection({
-    endpoint,
+    endpoint: { ...endpoint, transport },
     storage,
     dispatch: (a) => actions.push(a),
     createSocket: (url) => new FakeSocket(url),
@@ -664,6 +664,23 @@ describe("a phone that loses its network", () => {
     const view = r.actions.reduce(roomReducer, initialView);
     expect(view.pending).toEqual({});
     expect(view.toasts.at(-1)?.text).toMatch(/lost its connection/);
+  });
+
+  it("on the direct Wi-Fi link a PC that is busy closing a tab is not taken for gone", async () => {
+    const r = setup(saved, () => 1, "lan");
+    await r.conn.start(null);
+    const sock = FakeSocket.last;
+    sock.open();
+    sock.receive(incoming("state.snapshot", { rev: 1 }));
+    r.advance(10);
+    r.conn.sendButton("tab_close", { tab_id: "t1" });
+    r.advance(HEARD_WITHIN_MS + 5_000); // the browser hangs, and the PC says so only now
+    sock.receive(incoming("cmd.result", { command_id: "x", ok: false, message: "The browser isn't answering." }));
+    r.advance(20_000);
+    expect(FakeSocket.last).toBe(sock);
+    r.conn.sendButton("play_pause");
+    r.advance(HEARD_WITHIN_MS + LAN_PONG_WITHIN_MS); // but silence for this long is a dead link
+    expect(FakeSocket.last).not.toBe(sock);
   });
 
   it("a TV that is only slow is waited for", async () => {

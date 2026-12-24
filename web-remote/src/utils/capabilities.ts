@@ -108,10 +108,11 @@ export function recallAgent(roomId: string | null | undefined): AgentRoom | null
 }
 
 const GUEST_KEY = "cj.guest.v1";
+const WELCOMED_KEY = "cj.guestWelcome.v1";
 
-function readGuestRooms(): string[] {
+function readRooms(key: string): string[] {
   try {
-    const raw: unknown = JSON.parse(localStorage.getItem(GUEST_KEY) ?? "[]");
+    const raw: unknown = JSON.parse(localStorage.getItem(key) ?? "[]");
     return Array.isArray(raw) ? raw.filter((r): r is string => typeof r === "string") : [];
   } catch {
     return [];
@@ -119,10 +120,21 @@ function readGuestRooms(): string[] {
 }
 
 /** Was this phone a guest on that TV last time? The page is drawn that way until the TV answers. */
-export const recallGuest = (roomId: string | null | undefined): boolean => !!roomId && readGuestRooms().includes(roomId);
+export const recallGuest = (roomId: string | null | undefined): boolean => !!roomId && readRooms(GUEST_KEY).includes(roomId);
+
+/** Has this phone read what a guest may do on that TV? */
+export const wasWelcomed = (roomId: string | null | undefined): boolean => !!roomId && readRooms(WELCOMED_KEY).includes(roomId);
+
+export function markWelcomed(roomId: string): void {
+  try {
+    localStorage.setItem(WELCOMED_KEY, JSON.stringify([...readRooms(WELCOMED_KEY), roomId]));
+  } catch {
+    /* private mode: it shows again next visit */
+  }
+}
 
 export function rememberGuest(roomId: string, guest: boolean): void {
-  const rooms = readGuestRooms();
+  const rooms = readRooms(GUEST_KEY);
   if (rooms.includes(roomId) === guest) return;
   try {
     localStorage.setItem(GUEST_KEY, JSON.stringify(guest ? [...rooms, roomId] : rooms.filter((r) => r !== roomId)));

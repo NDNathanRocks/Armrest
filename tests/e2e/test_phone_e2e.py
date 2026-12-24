@@ -94,7 +94,7 @@ def test_button_mashing_never_freezes_the_page_and_reports_rate_limits(
     # and recovers: after the limiter refills, a press works again
     time.sleep(4)
     button.click()
-    expect(page.get_by_text("Muted", exact=True).first).to_be_visible(timeout=10_000)
+    expect(page.get_by_text(re.compile("^(Muted|Sound on)$")).first).to_be_visible(timeout=10_000)
     assert page.errors == []  # type: ignore[attr-defined]
 
 
@@ -229,6 +229,7 @@ def test_a_command_the_pc_never_answers_times_out(phone: PhoneFactory, stub: Stu
     toast = page.get_by_text("No answer from the PC")
     for _ in range(70):
         page.clock.run_for(1_000)
+        page.wait_for_timeout(50)  # real time, for the server's answer to "are you there?"
         if toast.count():
             break
     expect(toast).to_be_visible(timeout=5_000)

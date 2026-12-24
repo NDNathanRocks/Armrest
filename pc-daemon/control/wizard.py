@@ -63,7 +63,9 @@ def _page(title: str, subtitle: str) -> tuple[QWizardPage, QVBoxLayout]:
     heading = _text(title)
     heading.setObjectName("title")
     layout.addWidget(heading)
-    layout.addWidget(_text(subtitle, muted=True))
+    under = _text(subtitle, muted=True)
+    under.setObjectName("subtitle")
+    layout.addWidget(under)
     layout.addSpacing(10)
     return page, layout
 
@@ -84,8 +86,18 @@ class WelcomeWizard(QWizard):
             self.setButtonText(which, text)
         for which in (QWizard.WizardButton.NextButton, QWizard.WizardButton.FinishButton):
             self.button(which).setProperty("lead", True)  # Qt keeps its own object names
+        self.button(QWizard.WizardButton.CancelButton).setProperty("quiet", True)
         load_fonts()
         self.setStyleSheet(STYLE)
+        self.setButtonLayout(  # leaving is on the far side, away from Next
+            [
+                QWizard.WizardButton.CancelButton,
+                QWizard.WizardButton.Stretch,
+                QWizard.WizardButton.BackButton,
+                QWizard.WizardButton.NextButton,
+                QWizard.WizardButton.FinishButton,
+            ]
+        )
         self.setOption(QWizard.WizardOption.NoBackButtonOnStartPage)
         self.setOption(QWizard.WizardOption.NoCancelButtonOnLastPage)  # Finish is right there
         self.resize(720, 560)
@@ -147,7 +159,6 @@ class WelcomeWizard(QWizard):
             )
         )
         button = QPushButton("Allow in System Settings")
-        button.setObjectName("primary")
         button.setAccessibleDescription("Opens the Accessibility list, where you switch Armrest on")
         self.access_note = _text("", muted=True)
         self.access_note.setAccessibleName("Accessibility permission status")
@@ -196,7 +207,6 @@ class WelcomeWizard(QWizard):
             )
         )
         button = QPushButton("Open the TV browser")
-        button.setObjectName("primary")
         self.browser_note = _text("", muted=True)
         button.clicked.connect(
             lambda: spawn(
@@ -305,7 +315,7 @@ class WelcomeWizard(QWizard):
         return page
 
     def _pair(self) -> QWizardPage:
-        page, outer = _page(
+        page, outer = self._pair_page, _ = _page(
             "Pair your phone", "Scan the code with your phone's camera and open the link."
         )
         layout = QHBoxLayout()
@@ -319,12 +329,11 @@ class WelcomeWizard(QWizard):
             self.qr.setPixmap(qr_pixmap(url, 240))
         layout.addWidget(self.qr)
         side = QVBoxLayout()
-        side.addWidget(
-            _text(
-                "The first phone is yours. Friends can scan it too: they join as guests, with "
-                "playback, volume and voice."
-            )
+        self.pair_who = _text(
+            "The first phone is yours. Friends can scan it too: they join as guests, with "
+            "playback, volume and voice."
         )
+        side.addWidget(self.pair_who)
         self.pair_note = _text("Waiting for a phone...", muted=True)
         side.addWidget(self.pair_note)
         side.addStretch(1)
@@ -341,8 +350,19 @@ class WelcomeWizard(QWizard):
             if not self._celebrated:
                 self._celebrated = True
                 name = devices[-1].name or "your phone"
+                for part, words in (
+                    ("title", "You're all set"),
+                    ("subtitle", f"{name} is now a remote for this PC."),
+                ):
+                    label = self._pair_page.findChild(QLabel, part)
+                    if label is not None:
+                        label.setText(words)
+                self.pair_who.setText(
+                    "Friends can join any time: the code is under Phones in this app, and they "
+                    "come in as guests."
+                )
                 self.pair_note.setText(
-                    f"Paired with {name}. All set!\n\nTry it: say \u201cplay lofi on YouTube\u201d."
+                    f"Paired with {name}.\n\nTry it: say \u201cplay lofi on YouTube\u201d."
                 )
                 self.pair_note.setStyleSheet(f"color: {GOOD}; font-size: 14pt; font-weight: 600;")
                 self._celebrate()

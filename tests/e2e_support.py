@@ -222,6 +222,14 @@ class StubServer:
                 async for raw in ws:
                     msg = json.loads(raw)
                     self.messages.append(msg)
+                    if msg["type"] == "ping":  # as every PC does, however busy
+                        pong = snapshot | {
+                            "type": "pong",
+                            "id": f"p{len(self.messages)}",
+                            "reply_to": msg["id"],
+                            "payload": {},
+                        }
+                        await ws.send(json.dumps(pong))
                     if msg["type"] == "cmd.button" and self.reject_commands:
                         ack = {
                             "v": 1,
