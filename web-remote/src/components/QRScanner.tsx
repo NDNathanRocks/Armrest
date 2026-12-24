@@ -40,6 +40,8 @@ interface Props {
   pairing?: boolean;
   onScan: (params: PairParams) => void;
   onCode: (code: string) => void;
+  /** Why the last code did not work. */
+  problem?: string | null;
   /** Try to reach the TV now instead of waiting for the next try. */
   onRetry?: () => void;
 }
@@ -49,7 +51,7 @@ interface Props {
  * the URL), or the app scans it itself / takes the typed code: the only ways into an iPhone
  * home-screen app, which never sees a pairing made in Safari.
  */
-export function QRScanner({ connection, hasPairParams, paired, pairing = false, onScan, onCode: sendCode, onRetry }: Props) {
+export function QRScanner({ connection, hasPairParams, paired, pairing = false, onScan, onCode: sendCode, problem = null, onRetry }: Props) {
   const [tried, setTried] = useState<string | null>(null); // the last typed code: back in the field if refused
   const [repair, setRepair] = useState(false);
   const onCode = (code: string) => {
@@ -92,7 +94,7 @@ export function QRScanner({ connection, hasPairParams, paired, pairing = false, 
       <section className="mx-auto w-full max-w-xl rounded-card border border-warn/40 bg-warn/10 p-5 text-center" role="alert">
         <h2 className="text-lg font-semibold">This phone is no longer paired</h2>
         <p className="mt-2 text-sm text-fg-2">Scan the QR code on the TV again, or type the code under it.</p>
-        <PairPanel onScan={onScan} onCode={onCode} busy={pairing} refused={tried} />
+        <PairPanel onScan={onScan} onCode={onCode} busy={pairing} refused={tried} problem={problem} />
       </section>
     );
   }
@@ -104,16 +106,16 @@ export function QRScanner({ connection, hasPairParams, paired, pairing = false, 
       </section>
     );
   }
-  return <Landing onScan={onScan} onCode={onCode} refused={tried} />;
+  return <Landing onScan={onScan} onCode={onCode} refused={tried} problem={problem} />;
 }
 
 /** A visitor with no pairing and no QR link: say what this is and how to start. */
-function Landing({ onScan, onCode, refused }: Pick<Props, "onScan" | "onCode"> & { refused: string | null }) {
+function Landing({ onScan, onCode, refused, problem }: Pick<Props, "onScan" | "onCode" | "problem"> & { refused: string | null }) {
   const [typing, setTyping] = useState(refused !== null); // then the form is all that matters
   const steps = [
     { title: `Get ${APP_NAME} on the PC`, text: "The Windows PC that is plugged into your TV." },
     { title: "Open it", text: "A QR code and a short code appear on the TV." },
-    { title: "Scan it, or type the code", text: "With the button below. You only do this once." },
+    { title: "Scan it, or type the code", text: "With the button below. This phone then remembers your TV." },
   ];
   return (
     <section className="card-surface rise mx-auto w-full max-w-xl rounded-card p-6" aria-labelledby="landing-title">
@@ -141,7 +143,7 @@ function Landing({ onScan, onCode, refused }: Pick<Props, "onScan" | "onCode"> &
       </ol>
       </>
       )}
-      <PairPanel onScan={onScan} onCode={onCode} refused={refused} onTyping={setTyping} />
+      <PairPanel onScan={onScan} onCode={onCode} refused={refused} problem={problem} onTyping={setTyping} />
       {!typing && (
         <a href={GET_URL} className="press keycap mt-2 flex min-h-12 items-center justify-center rounded-key font-semibold">
           Get {APP_NAME} for Windows

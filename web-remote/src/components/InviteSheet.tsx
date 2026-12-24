@@ -114,7 +114,7 @@ export function InviteSheet({ invite, blocked = null, onRequest, deviceCount, de
   };
 
   return (
-    <Sheet label="Invite a friend" title="Hand the remote to a friend" onClose={onClose}>
+    <Sheet label="Invite a friend" title="Invite a friend" onClose={onClose}>
         <p className="mb-4 text-sm text-muted">
           Let them scan this with their phone camera, or send them the link. Nothing to install and no account.
         </p>

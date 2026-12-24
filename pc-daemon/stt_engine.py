@@ -205,11 +205,14 @@ class GroqTranscriber:
                 last_error = f"HTTP {resp.status_code}"
                 if resp.status_code not in (429, 500, 502, 503, 504):
                     break  # client error: retrying will not help
+                if attempt + 1 == self._max_attempts:
+                    break
                 retry_after = resp.headers.get("retry-after")
                 if retry_after and retry_after.replace(".", "", 1).isdigit():
                     await self._sleep(min(float(retry_after), 5.0))
                     continue
-            await self._sleep(0.5 * 2**attempt)
+            if attempt + 1 < self._max_attempts:  # after the last try there is nothing to wait for
+                await self._sleep(0.5 * 2**attempt)
         raise STTError(f"groq transcription failed: {last_error}")
 
 

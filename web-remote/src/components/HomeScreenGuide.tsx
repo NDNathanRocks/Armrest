@@ -1,22 +1,27 @@
+import { useState } from "react";
 import { APP_NAME } from "../brand";
 import { Icon } from "./Icon";
+import { Sheet } from "./Sheet";
 
 /**
- * iPhone Safari only: how to get the remote onto the home screen. Safari and the home-screen app
- * keep separate storage, so the app pairs once more by itself (scan or code) after it is added,
- * and the TV takes it for a new phone: a guest, until this one (the owner) says otherwise.
+ * iPhone and iPad Safari only: how to get the remote onto the home screen. One line on the page,
+ * the steps in a sheet. Safari and the home-screen app keep separate storage, so the app pairs once
+ * more by itself (scan or code) after it is added, and the TV takes it for a new phone: a guest,
+ * until this one (the owner) says otherwise.
  */
-export function HomeScreenGuide({ paired, owner = false, onDismiss }: { paired: boolean; owner?: boolean; onDismiss?: () => void }) {
+export function HomeScreenGuide({ owner = false, onDismiss }: { owner?: boolean; onDismiss?: () => void }) {
+  const [open, setOpen] = useState(false);
   const steps = [
     <>
-      Tap <b>Share</b> <span className="inline-block align-middle"><Icon name="share" size={16} /></span> at the bottom of
-      Safari.
+      Tap <b>Share</b> <span className="inline-block align-middle"><Icon name="share" size={16} /></span> in Safari's
+      toolbar.
     </>,
     <>
       Choose <b>Add to Home Screen</b>, then <b>Add</b>.
     </>,
     <>
-      Open <b>{APP_NAME}</b> from your home screen and tap <b>Scan the code on the TV</b> once.
+      Open <b>{APP_NAME}</b> from your home screen and pair it with the code on the TV. Apple keeps it apart from
+      Safari, so it does not know your TV yet.
     </>,
     ...(owner
       ? [
@@ -27,32 +32,36 @@ export function HomeScreenGuide({ paired, owner = false, onDismiss }: { paired: 
       : []),
   ];
   return (
-    <aside className="card-surface rise rounded-card p-5" aria-labelledby="home-guide-title">
-      <div className="flex items-start justify-between gap-3">
-        <h2 id="home-guide-title" className="text-base font-semibold">
-          Put {APP_NAME} on your home screen
-        </h2>
+    <>
+      <aside className="card-surface rise flex items-center gap-1 rounded-card pl-4 pr-1" aria-label={`${APP_NAME} on your home screen`}>
+        <button type="button" onClick={() => setOpen(true)} className="press flex min-h-12 min-w-0 flex-1 items-center gap-3 text-left text-sm">
+          <span className="flex-none text-accent" aria-hidden>
+            <Icon name="share" size={18} />
+          </span>
+          <span className="min-w-0 flex-1">Put {APP_NAME} on your home screen</span>
+          <span className="flex-none font-semibold text-accent">How</span>
+        </button>
         {onDismiss && (
-          <button type="button" onClick={onDismiss} aria-label="Hide these steps" className="press -m-2 flex size-11 items-center justify-center rounded-key text-muted">
+          <button type="button" onClick={onDismiss} aria-label="Hide this tip" className="press flex size-11 flex-none items-center justify-center rounded-key text-muted">
             <Icon name="close" size={16} />
           </button>
         )}
-      </div>
-      <p className="mt-1 text-sm text-muted">
-        {paired
-          ? "It opens full screen like an app. The iPhone keeps it apart from Safari, so it pairs once more."
-          : "It opens full screen like an app, and you won't need the TV's QR again."}
-      </p>
-      <ol className="mt-4 space-y-3 text-sm">
-        {steps.map((step, i) => (
-          <li key={i} className="flex gap-3">
-            <span aria-hidden className="grid size-7 shrink-0 place-items-center rounded-sm bg-key text-sm font-semibold shadow-key">
-              {i + 1}
-            </span>
-            <span className="pt-0.5">{step}</span>
-          </li>
-        ))}
-      </ol>
-    </aside>
+      </aside>
+      {open && (
+        <Sheet label={`Put ${APP_NAME} on your home screen`} title={`${APP_NAME} on your home screen`} onClose={() => setOpen(false)}>
+          <p className="text-sm text-muted">It then opens like an app: one tap, the whole screen, no address bar.</p>
+          <ol className="mt-5 space-y-4 pb-4 text-base">
+            {steps.map((step, i) => (
+              <li key={i} className="flex gap-3">
+                <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-sm bg-key text-sm font-semibold text-accent shadow-key">
+                  {i + 1}
+                </span>
+                <span className="pt-1">{step}</span>
+              </li>
+            ))}
+          </ol>
+        </Sheet>
+      )}
+    </>
   );
 }

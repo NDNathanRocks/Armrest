@@ -120,7 +120,7 @@ describe("KeyPad", () => {
     }
     fireEvent.click(screen.getByRole("button", { name: "Key f11" }));
     fireEvent.click(screen.getByRole("button", { name: "Browser" }));
-    fireEvent.click(screen.getByRole("button", { name: "Full screen (F11)" }));
+    fireEvent.click(screen.getByRole("button", { name: "Fullscreen (F11)" }));
     expect(onKey.mock.calls).toEqual([
       ["f11", []],
       ["f11", []],

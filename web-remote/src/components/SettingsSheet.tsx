@@ -289,6 +289,10 @@ export function SettingsSheet({
           <ul className="space-y-2">
             {tvs.map((t) => (
               <li key={t.pairing.roomId} className="flex items-center gap-2">
+                <label className="field relative flex min-w-0 flex-1 items-center gap-2 pl-3.5 has-[input:focus-visible]:ring-2 has-[input:focus-visible]:ring-accent">
+                <span className="flex-none text-muted" aria-hidden>
+                  <Icon name="tv" size={18} />
+                </span>
                 <input
                   aria-label={`Name of ${t.label}`}
                   defaultValue={t.label}
@@ -301,8 +305,12 @@ export function SettingsSheet({
                     const name = e.target.value.trim();
                     if (name && name !== t.label) onRenameTv?.(t.pairing.roomId, name);
                   }}
-                  className="field min-w-0 flex-1 text-base"
+                  className="min-h-11 min-w-0 flex-1 bg-transparent text-base text-fg outline-none"
                 />
+                <span className="flex-none text-muted" aria-hidden>
+                  <Icon name="pencil" size={14} />
+                </span>
+                </label>
                 {t.pairing.roomId === currentRoom && <span className="flex-none text-xs font-medium text-accent">This one</span>}
               </li>
             ))}
@@ -310,7 +318,7 @@ export function SettingsSheet({
           <div className="mt-2 grid grid-cols-2 gap-2">
             {onInvite && (
               <button type="button" onClick={onInvite} className="press col-span-2 flex min-h-12 w-full items-center justify-center gap-2 rounded-key bg-accent shadow-key font-semibold text-ink">
-                Hand the remote to a friend
+                Invite a friend
               </button>
             )}
             {!(addingTv && onScan && onCode) && (
@@ -581,7 +589,7 @@ export function SettingsSheet({
             </Group>
           )}
 
-          <Group title="This phone" hint="Lock screen · rotation · app cache" icon="phone" open={open === "phone"} onToggle={() => toggle("phone")}>
+          <Group title="This phone" hint="Lock screen · rotation · newest version" icon="phone" open={open === "phone"} onToggle={() => toggle("phone")}>
             {onInstall && (
               <Row title="Install the app" detail="Puts the remote on your home screen: it opens full screen and faster, and stays paired.">
                 <button type="button" onClick={onInstall} className="press min-h-11 shrink-0 rounded-key bg-accent shadow-key px-4 text-sm font-semibold text-ink">
@@ -605,7 +613,7 @@ export function SettingsSheet({
             <div>
               <ResetCache />
               <p className="mt-1.5 px-1 text-xs text-muted">
-                {version ? `${agentLabel} ${version}. ` : ""}Reloads the newest version of this page. You stay paired and keep your favourites.
+                {version ? `${agentLabel} ${version}. ` : ""}Loads this page afresh, if something looks old or stuck. You stay paired and keep your favourites.
               </p>
             </div>
           </Group>
@@ -621,7 +629,7 @@ export function SettingsSheet({
                 {logProblem && <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-bad ring-2 ring-canvas" />}
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block text-base font-semibold">Activity log</span>
+                <span className="block text-base font-semibold">Activity</span>
                 <span className="block truncate text-xs text-muted">{logProblem ? "The last thing didn't work: see why" : "What this phone sent and what the TV did"}</span>
               </span>
               <span className="-rotate-90 text-muted" aria-hidden>
@@ -657,9 +665,9 @@ function ResetCache() {
   if (working) return <p className="waiting flex min-h-11 items-center justify-center text-sm text-muted" role="status">Reloading…</p>;
   return (
     <AskFirst
-      label="Reset app cache"
+      label="Get the newest version"
       question="Reload the newest version of this page?"
-      confirm="Yes, reset and reload"
+      confirm="Yes, reload"
       onConfirm={() => {
         setWorking(true);
         void resetAppCache();

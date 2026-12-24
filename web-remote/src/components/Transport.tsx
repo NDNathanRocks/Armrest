@@ -3,6 +3,8 @@ import { Icon, type IconName } from "./Icon";
 
 interface Props {
   playing: boolean;
+  /** Nothing is on: play is a key like the others, not the thing to press. */
+  idle?: boolean;
   disabled: boolean;
   onPress: (action: QuickAction) => void;
 }
@@ -16,7 +18,7 @@ const KEYS: readonly { action: QuickAction; label: string; icon: IconName; size?
 ];
 
 /** One row of moulded keys, like the middle of a real remote: play is the wide, lit one. */
-export function Transport({ playing, disabled, onPress }: Props) {
+export function Transport({ playing, idle = false, disabled, onPress }: Props) {
   return (
     <div className="grid grid-cols-[1fr_1fr_1.7fr_1fr_1fr] gap-2" role="group" aria-label="Transport">
       {KEYS.map((k) => {
@@ -28,7 +30,7 @@ export function Transport({ playing, disabled, onPress }: Props) {
             disabled={disabled}
             onClick={() => onPress(k.action)}
             aria-label={k.label}
-            className={`press keycap h-16 ${main ? "keycap-lit rounded-card" : "first:rounded-l-card last:rounded-r-card"}`}
+            className={`press keycap h-16 short:h-12 ${main ? `${idle ? "" : "keycap-lit"} rounded-card` : "first:rounded-l-card last:rounded-r-card"}`}
           >
             {main ? (
               <span key={playing ? "pause" : "play"} className="pop flex">

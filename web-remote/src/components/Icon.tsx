@@ -21,6 +21,7 @@ const PATHS: Record<string, ReactNode> = {
       <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
     </>
   ),
+  undo: <path d="M4 9h10a5 5 0 0 1 0 10h-3M8 5 4 9l4 4" />,
   send: <path d="M5 12h14M13 6l6 6-6 6" />,
   play: <polygon points="7,5 19,12 7,19" fill="currentColor" />,
   pause: (

@@ -76,6 +76,12 @@ export const CONNECT_TIMEOUT_MS = 10_000;
 /** Opening the app does not disturb a connect younger than this. */
 const FRESH_CONNECT_MS = 3_000;
 const QR_NO_ANSWER = "Couldn't reach the TV with that QR code. Scan the one on the TV now.";
+/** Every command is acknowledged at once, so this long without a word means a check is due... */
+export const HEARD_WITHIN_MS = 2_500;
+/** ...and this much more without a pong that the connection is dead. */
+export const PONG_WITHIN_MS = 2_500;
+/** Clocks closer than this are the same clock and a slow message. */
+const CLOCK_SLACK_MS = 2_000;
 /** Most text one paste sends, and the most one message holds (contracts.py InputTextPayload). */
 const MAX_PASTE = 2000;
 const TEXT_PART = 200;
@@ -95,6 +101,12 @@ export class RoomConnection {
   private connectTimer: ReturnType<typeof setTimeout> | null = null;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private heartbeatTimer: ReturnType<typeof setInterval> | null = null;
+  private watchTimer: ReturnType<typeof setTimeout> | null = null;
+  /** When the first command went out that nothing has been heard after. */
+  private unheardSince: number | null = null;
+  /** This phone's clock against the TV's: the smallest difference seen, as delays only add to it. */
+  private clockAhead = Infinity;
+  private clockTold = 0;
   /** ping id -> when it went out, to time the round trip when the pong names it (reply_to). */
   private pings = new Map<string, number>();
   /** Keys and text are numbered per connection when this TV can put them back in order. */
@@ -233,6 +245,8 @@ export class RoomConnection {
 
   private async handleMessage(data: unknown): Promise<void> {
     this.lastMessageAt = this.now();
+    this.unheardSince = null;
+    this.clearWatch();
     this.attempts = 0;
     this.handshakeFailures = 0;
     const msg = parseIncoming(data);
@@ -299,7 +313,17 @@ export class RoomConnection {
       const agent = msg.payload["agent" as keyof typeof msg.payload] as AgentInfo | null | undefined; // absent: an older PC
       this.orderedTyping = agent?.capabilities?.includes("ordered_typing") ?? false;
     }
+    if (msg.type === "state.snapshot" || msg.type === "state.patch") this.compareClocks(msg.ts);
     this.opts.dispatch({ type: "msg", msg });
+  }
+
+  private compareClocks(sentAtS: number): void {
+    if (!(sentAtS > 0)) return;
+    this.clockAhead = Math.min(this.clockAhead, this.now() - sentAtS * 1000);
+    const ahead = Math.abs(this.clockAhead) < CLOCK_SLACK_MS ? 0 : this.clockAhead;
+    if (Math.abs(ahead - this.clockTold) < 500) return;
+    this.clockTold = ahead;
+    this.opts.dispatch({ type: "clock", aheadMs: ahead });
   }
 
   /** The place of this key or text among those typed, for a TV that asks for it. */
@@ -318,6 +342,7 @@ export class RoomConnection {
   private handleClosed(): void {
     this.clearConnectTimer();
     this.stopHeartbeat();
+    this.giveUpUnheard();
     this.socket = null;
     if (this.mode.kind === "none") return;
     if (this.mode.kind === "code") {
@@ -383,6 +408,33 @@ export class RoomConnection {
     this.pings.set(id, this.now());
   }
 
+  /** A command went out. A phone that has just lost its network still says it is connected. */
+  private watch(): void {
+    this.unheardSince ??= this.now();
+    if (this.watchTimer !== null) return;
+    this.watchTimer = setTimeout(() => {
+      this.ping(); // the TV may be slow, but the way there answers at once
+      this.watchTimer = setTimeout(() => {
+        this.watchTimer = null;
+        this.giveUpUnheard();
+        this.forceReconnect();
+      }, PONG_WITHIN_MS);
+    }, HEARD_WITHIN_MS);
+  }
+
+  private clearWatch(): void {
+    if (this.watchTimer !== null) clearTimeout(this.watchTimer);
+    this.watchTimer = null;
+  }
+
+  /** What was sent and never heard of is not on its way any more: say so now, not in 45 s. */
+  private giveUpUnheard(): void {
+    this.clearWatch();
+    if (this.unheardSince === null) return;
+    this.opts.dispatch({ type: "lost", since: this.unheardSince, now: this.now() });
+    this.unheardSince = null;
+  }
+
   private stopHeartbeat(): void {
     if (this.heartbeatTimer !== null) clearInterval(this.heartbeatTimer);
     this.heartbeatTimer = null;
@@ -410,6 +462,15 @@ export class RoomConnection {
     } else if (this.now() - this.connectStartedAt > FRESH_CONNECT_MS) {
       this.forceReconnect(); // stuck connecting, perhaps on a network that is gone
     }
+  }
+
+  /** The phone itself says its network is gone: the socket would claim to be open for a minute. */
+  onOffline(): void {
+    if (this.mode.kind === "none" || !this.socket || this.socket.readyState > WS_OPEN) return;
+    if (!this.opened) return; // still connecting: the connect timer handles that
+    this.detachSocket(4000);
+    this.attempts = 0;
+    this.handleClosed();
   }
 
   onOnline(): void {
@@ -454,11 +515,13 @@ export class RoomConnection {
     return false;
   }
 
-  sendButton(action: QuickAction, args: Record<string, string | number | boolean> = {}): boolean {
+  /** ``undoUrl``: the page of a tab this closes, offered back once it is gone. */
+  sendButton(action: QuickAction, args: Record<string, string | number | boolean> = {}, undoUrl?: string): boolean {
     const commandId = uuid();
     const id = this.send("cmd.button", { command_id: commandId, idempotency_key: uuid(), action, args });
     if (!id) return this.notConnected();
-    this.opts.dispatch({ type: "sent", messageId: id, commandId, label: "Sending...", at: this.now() });
+    this.watch();
+    this.opts.dispatch({ type: "sent", messageId: id, commandId, label: "Sending...", at: this.now(), ...(undoUrl ? { undoUrl } : {}) });
     return true;
   }
 
@@ -467,6 +530,7 @@ export class RoomConnection {
     const commandId = uuid();
     const id = this.send("cmd.button", { command_id: commandId, idempotency_key: uuid(), action: "invite", args: {} });
     if (!id) return this.notConnected();
+    this.watch();
     this.opts.dispatch({ type: "sent", messageId: id, commandId, label: "Getting a code...", at: this.now() });
     this.opts.dispatch({ type: "invite_asked", commandId });
     return true;
@@ -491,6 +555,7 @@ export class RoomConnection {
     const commandId = uuid();
     const id = this.send("cmd.text", { command_id: commandId, idempotency_key: uuid(), text: trimmed });
     if (!id) return this.notConnected();
+    this.watch();
     this.opts.dispatch({ type: "sent", messageId: id, commandId, label: "Sending...", at: this.now(), text: trimmed });
     return true;
   }
@@ -544,6 +609,7 @@ export class RoomConnection {
       total_chunks: rec.chunks.length,
       duration_ms: rec.durationMs,
     });
+    this.watch();
     if (end) this.opts.dispatch({ type: "sent", messageId: end, commandId, label: "Listening...", at: this.now() });
     return true;
   }
@@ -555,7 +621,7 @@ export class RoomConnection {
     this.mode = { kind: "none" };
     this.clearTimers();
     this.detachSocket(1000);
-    this.opts.dispatch({ type: "toast", toast: { id: uuid(), kind: "error", text, mine: true } });
+    this.opts.dispatch({ type: "toast", toast: { id: uuid(), kind: "error", text, mine: true, code: true } });
     void this.start(null); // a saved pairing reconnects; with none the app shows the pairing page
   }
 
@@ -585,6 +651,7 @@ export class RoomConnection {
   private clearTimers(): void {
     this.clearReconnect();
     this.clearConnectTimer();
+    this.clearWatch();
     this.stopHeartbeat();
   }
 }

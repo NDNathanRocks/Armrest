@@ -107,6 +107,30 @@ export function recallAgent(roomId: string | null | undefined): AgentRoom | null
   return entry && typeof entry.daemon_version === "string" ? entry : null;
 }
 
+const GUEST_KEY = "cj.guest.v1";
+
+function readGuestRooms(): string[] {
+  try {
+    const raw: unknown = JSON.parse(localStorage.getItem(GUEST_KEY) ?? "[]");
+    return Array.isArray(raw) ? raw.filter((r): r is string => typeof r === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Was this phone a guest on that TV last time? The page is drawn that way until the TV answers. */
+export const recallGuest = (roomId: string | null | undefined): boolean => !!roomId && readGuestRooms().includes(roomId);
+
+export function rememberGuest(roomId: string, guest: boolean): void {
+  const rooms = readGuestRooms();
+  if (rooms.includes(roomId) === guest) return;
+  try {
+    localStorage.setItem(GUEST_KEY, JSON.stringify(guest ? [...rooms, roomId] : rooms.filter((r) => r !== roomId)));
+  } catch {
+    /* private mode */
+  }
+}
+
 export function abilitiesOf(room: { agent?: AgentInfo | null; daemon_version: string }): Abilities {
   const agent = room.agent;
   const caps: Set<string> = agent ? new Set(agent.capabilities ?? []) : legacyCapabilities(room.daemon_version);

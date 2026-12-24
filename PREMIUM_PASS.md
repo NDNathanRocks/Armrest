@@ -177,6 +177,29 @@ Severity: P0 broken or unsafe, P1 core flow wrong, P2 noticeable defect, P3 poli
 | X20 | P3 | executors/fakes.py | The practice run played films without a length, so nobody saw the seek bar there | a 42-minute film with a running clock; test | fixed |
 | X21 | P2 | TabList.tsx, SettingsSheet.tsx | WCAG 2.5.3: the spoken names of a TV tab and of "Activity log" left out words shown on them, so voice control missed them | the visible words are the name; axe: 0 findings on 6 screens in 8 themes | fixed |
 | X22 | P3 | README.md, docs | The docs said eight favourites and did not know cancelling timers; no notes for what comes after 0.9.0 | corrected; `docs/RELEASE_NOTES_NEXT.md` drafted | fixed |
+| Y1 | P2 | extension executor.ts | Saved pages could not be opened or removed from the phone on a TV with the extension: the phone names them by id, the extension looked at titles only | ids first; test with the phone's own words | fixed |
+| Y2 | P2 | infra apigw.py, relay_router.py | One throttled message to a healthy PC made the relay call it offline until it reconnected | only a closed connection clears it, else "try it again"; test (needs a relay deploy) | fixed |
+| Y3 | P2 | CommandBar.tsx | A failed command was sent again by itself when the mic had been tapped again | not given back while dictating; test | fixed |
+| Y4 | P3 | service.py | "Remove guests" could lock out a browser on the PC itself for good | the PC is never revoked, and an old entry is ignored; test | fixed |
+| Y5 | P3 | guard.py, local_api.py | A Wi-Fi neighbour's `.local` name pointed at 127.0.0.1 got the PC's own trust | such a page needs a token like any phone; test | fixed |
+| Y6 | P3 | service.py, extension service.ts | "Buy" had no limit: a rogue guest could open a hundred pages | one page per ten seconds; tests | fixed |
+| Y7 | P3 | extension service.ts, executor.ts | "Stop everything" waited up to 45 s behind a command that hung, which could still act later | runs at once and ends the other; tests | fixed |
+| Y8 | P3 | TimerList.tsx | A new timer first showed a wrong time ("5:33") | counted from its arrival; test | fixed |
+| Y9 | P3 | roomReducer.ts | Typed words were lost when the PC was offline, too busy or silent | given back in every case; test | fixed |
+| Y10 | P3 | App.tsx, roomReducer.ts, roomConnection.ts | A question asked from another tab was invisible; questions and timers trusted the phone's clock to match the PC's | goes to the Remote tab; counts from arrival; the clock difference is measured; tests | fixed |
+| Y11 | P3 | gemini.py, stt_engine.py | Waited once more after the last failed try (up to 4 s before the next AI) | no wait after the last; tests | fixed |
+| Y12 | P3 | command_queue.py, service.py | Phones showed "cancelled" and Python errors; a sleep timer looked like someone pressing Stop | plain sentences; "Sleep timer: Pause"; tests | fixed |
+| Y13 | P3 | tts.py | The Windows voice left a file and a running PowerShell behind when it was cut off | always cleaned up; test | fixed |
+| Y14 | P3 | vision_grounding.py, main.py | Reading the screen held up the touchpad, and always looked at the main screen | off the event loop; the screen from Settings; `mss.mss` (deprecated) replaced; test | fixed |
+| Y15 | P3 | TabList.tsx | The second of two tabs closed quickly came back for a moment | stays out of sight | fixed |
+| Y16 | P2 | roomConnection.ts, useRoomSocket.ts | A phone that lost its network said "Connected" for up to 73 s and "Sending" for 45 s | reacts to the phone's own "offline"; a press nobody answers is given up after 5 s; tests | fixed |
+| Y17 | P2 | Slider.tsx | Scrolling with a thumb on the volume or seek bar changed the volume or jumped in the film | only a sideways move or a tap counts; "Back to 25:43" after a far jump; tests | fixed |
+| Y18 | P2 | PairPanel.tsx | A code typed with 0, 1, I or O left Pair grey without a reason; a refused code was reported twice | says why; once, where you type; tests | fixed |
+| Y19 | P3 | Toasts.tsx, service.py, graph.py | Messages covered the keys in use and said "Done" or "Mute switched"; closing the wrong tab could not be undone | confirmations at the top; "Muted", "Showing ...", "Closed ..." with Undo; tests | fixed |
+| Y20 | P3 | HomeScreenGuide.tsx, QRScanner.tsx | The iPhone guide took 40 % of the first screen and contradicted "You only do this once" | one line, steps in a sheet, one promise | fixed |
+| Y21 | P3 | App.tsx, GuestWelcome.tsx, favorites.ts | A guest got a Keys page it could not use and favourites that close the owner's pages | a short welcome, its own favourites, no Keys; test | fixed |
+| Y22 | P3 | FriendsBar.tsx | Two friends were both "iPhone"; owners were not marked | own colour, numbers for namesakes, "Owner"; test | fixed |
+| Y23 | P3 | SiteTile.tsx, CommandBar.tsx, OpenLink.tsx, MiniPlayer.tsx, Unfold.tsx, tokens | A site had a different colour in each list; two rings around the command box; the slim bar cut keys in half; the page jumped when the last timer went; a white edge on the play key in light themes | one tile; one ring; a fade; folds away; softer edge | fixed |
 
 ## Decisions
 - **Design direction, "lamplight":** the app is used on a sofa in a dim room, so the remote is a dark green room with one warm lamp. The lamp's

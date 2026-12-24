@@ -60,6 +60,13 @@ def host_allowed(host_header: str) -> bool:
     return True
 
 
+def names_this_pc(host_header: str) -> bool:
+    """False for a DNS or ``.local`` name: anyone on the Wi-Fi can answer for a ``.local`` name and
+    point it at 127.0.0.1, so a page they serve could borrow this PC's own trust."""
+    name = hostname_of(host_header)
+    return host_allowed(host_header) and not name.endswith(".local")
+
+
 def origin_allowed(origin: str, host_header: str, allowed: frozenset[str]) -> bool:
     """Same-origin (Origin host:port equals the Host the request was sent to) or allow-listed."""
     if origin in allowed:

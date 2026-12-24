@@ -458,14 +458,6 @@ function Picker({
       title={creating ? "New button" : "Choose a button"}
       onClose={onClose}
       close={creating ? { label: "Back", onClick: () => setCreating(false) } : { label: "Close" }}
-      actions={
-        current &&
-        !creating && (
-          <button type="button" onClick={() => onPick(null)} className="press flex min-h-11 items-center gap-1.5 rounded-key px-3 text-sm font-medium text-bad">
-            <Icon name="trash" size={16} /> Remove
-          </button>
-        )
-      }
     >
         {onMove && !creating && (
           <div className="mb-4 grid grid-cols-2 gap-2" role="group" aria-label="Move this button">
@@ -484,6 +476,9 @@ function Picker({
               className="press keycap min-h-11 gap-1.5 rounded-key text-sm font-medium disabled:opacity-40"
             >
               Move later <Icon name="forward" size={16} />
+            </button>
+            <button type="button" onClick={() => onPick(null)} className="press keycap col-span-2 min-h-11 gap-1.5 rounded-key text-sm font-medium text-bad">
+              <Icon name="trash" size={16} /> Remove this button
             </button>
           </div>
         )}

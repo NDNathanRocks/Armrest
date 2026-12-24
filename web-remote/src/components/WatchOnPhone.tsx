@@ -28,19 +28,20 @@ export function WatchOnPhone({ tab, playing }: Props) {
     if (ownPosition?.is_playing && reportedAt.current) position += (Date.now() - reportedAt.current) / 1000;
     return continueUrl(tab.url, position);
   };
+  const here = window.matchMedia?.("(pointer: fine)").matches ? "computer" : window.matchMedia?.("(width >= 48rem)").matches ? "tablet" : "phone";
   const href = continueUrl(tab.url, ownPosition?.position_s ?? 0);
   if (!href) return null;
 
   return (
     <section
-      aria-label="Watch on this phone"
+      aria-label={`Watch on this ${here}`}
       className="card-surface rise flex items-center gap-3 rounded-card p-3"
     >
       <span className="flex h-10 w-10 flex-none items-center justify-center rounded-key bg-key text-accent shadow-key" aria-hidden>
         <Icon name="phoneIn" size={20} />
       </span>
       <div className="min-w-0 flex-1">
-        <p className="text-base font-semibold">Watch on this phone</p>
+        <p className="text-base font-semibold">Watch on this {here}</p>
         <p className="truncate text-xs text-muted">{tab.title || linkHost(tab.url)}</p>
       </div>
       <button

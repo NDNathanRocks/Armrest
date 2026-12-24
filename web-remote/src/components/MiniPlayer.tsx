@@ -28,7 +28,7 @@ export function MiniPlayer({ playing, shown, onPress, onOpen }: Props) {
       aria-label="Playback bar"
       inert={!shown}
       data-shown={shown}
-      className="tray fixed inset-x-0 bottom-0 z-30 mx-auto max-w-md px-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)]"
+      className="tray under-fade fixed inset-x-0 bottom-0 z-30 mx-auto max-w-md px-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)]"
     >
       <div className="flex items-center gap-2 rounded-card bg-key-2 p-2 pl-4 shadow-float">
         <button type="button" onClick={onOpen} aria-label={`${playing.title}: show all controls`} className="press flex min-h-11 min-w-0 flex-1 items-center gap-2.5 text-left">

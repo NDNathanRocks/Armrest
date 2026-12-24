@@ -425,7 +425,9 @@ async function tabAction(action: "tab_activate" | "tab_close", id: number): Prom
   }
   await publishTabs();
   if (polling) void poll();
-  return { ok: true, message: "" };
+  const title = (tab.title ?? "").trim() || "the tab";
+  const name = title.length <= 40 ? title : `${title.slice(0, 39).trimEnd()}…`;
+  return { ok: true, message: `${action === "tab_close" ? "Closed" : "Showing"} ${name}` };
 }
 
 async function poll(): Promise<void> {

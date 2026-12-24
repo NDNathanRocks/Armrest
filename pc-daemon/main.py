@@ -69,7 +69,7 @@ from pair_codes import PairCodes
 from platform_layer import platform_media_apps, platform_os
 from roles import RoleStore
 from room import RoomStore
-from service import CommandService
+from service import AT_THE_PC, SLEEP_TIMER, CommandService
 from shared_buttons import SharedButtonStore
 from stt_engine import STTEngine, build_stt_engine
 from telemetry import Telemetry
@@ -253,7 +253,7 @@ def build_runtime(settings: Settings, *, dry_run: bool) -> Runtime:
             telemetry=telemetry,
         )
         browser = EdgeCDP(settings.cdp_url, ensure_edge=watchdog.ensure_edge, prefs=prefs)
-        os_ctl, screen = platform_os(), MssScreen()
+        os_ctl, screen = platform_os(), MssScreen(settings.hud_screen_index)
         router, vlm = build_llms(settings)
         stt = build_stt_engine(settings, telemetry)
         room_store = RoomStore(settings.room_file)
@@ -281,7 +281,7 @@ def build_runtime(settings: Settings, *, dry_run: bool) -> Runtime:
                 CommandRequest(
                     command_id=new_id(),
                     idempotency_key=f"timer-{info.timer_id}",
-                    device_id="timer",
+                    device_id=SLEEP_TIMER,
                     kind="button",
                     action=action,  # type: ignore[arg-type]
                 )
@@ -408,7 +408,7 @@ async def amain(args: argparse.Namespace) -> None:
     if lan_auth is not None:
         rt.service.on_revoke = lan_auth.revoke
         rt.service.on_access_lost = rt.pair_codes.rotate
-        rt.service.revoked |= set(rt.room_store.identity.revoked)  # type: ignore[union-attr]
+        rt.service.revoked |= rt.room_store.identity.revoked - AT_THE_PC  # type: ignore[union-attr]
     app = create_app(
         rt.service,
         rt.telemetry,

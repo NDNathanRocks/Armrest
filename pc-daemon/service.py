@@ -234,6 +234,13 @@ ANSWER_GRACE_S = 1.0
 # Commands from this computer itself: the window above, and its own programs on the loopback
 # address (local_api). Phones cannot claim these ids: theirs come from the relay or lan_auth.
 AT_THE_PC = frozenset({THIS_PC, "local"})
+SLEEP_TIMER = "timer"  # main.py: what a timer that ran out presses
+SHOP_AGAIN_S = 10.0
+
+
+def tab_name(tab: TabEntry | None) -> str:
+    title = (tab.title if tab is not None else "").strip()
+    return "the tab" if not title else title if len(title) <= 40 else f"{title[:39].rstrip()}…"
 
 
 class CommandService:
@@ -297,6 +304,7 @@ class CommandService:
         self._letting_go: asyncio.Task[None] | None = None
         self._cloud_devices: list[DevicePresence] = []
         self.revoked: set[str] = set()
+        self._shop_opened = -SHOP_AGAIN_S
         # Counts what phones do over the Wi-Fi for the owner's stats (set by main; None: off)
         self.wifi_usage: WifiUsage | None = None
         self.activity = ActivityLog()  # recent commands for the Control Center (memory only)
@@ -369,6 +377,8 @@ class CommandService:
 
     def revoke_device(self, device_id: str) -> None:
         """Cut a phone off everywhere: LAN sockets, offline tokens and (via the bus) the relay."""
+        if device_id in AT_THE_PC:  # the PC can always control itself: there is nothing to cut off
+            return
         self.revoked.add(device_id)
         self.roles.forget(device_id)
         self.on_revoke(device_id)
@@ -434,6 +444,7 @@ class CommandService:
             d.device_id for d in self._known_devices() if self.roles.role(d.device_id) == "guest"
         }
         ids |= self.roles.guests  # a guest the relay has not listed this session
+        ids -= AT_THE_PC  # a browser on the PC itself is nobody's phone
         for device_id in sorted(ids):
             self.revoke_device(device_id)
         return len(ids)
@@ -441,7 +452,7 @@ class CommandService:
     def remove_other_phones(self, keep: str) -> int:
         """Cut off every phone but ``keep`` (the owner's phone asking): a clean slate."""
         ids = {d.device_id for d in self._known_devices()} | self.roles.everyone
-        ids.discard(keep)
+        ids -= AT_THE_PC | {keep}
         for device_id in sorted(ids):
             self.revoke_device(device_id)
         if keep and keep not in AT_THE_PC:  # asked for at the PC: the next phone is the owner
@@ -537,6 +548,16 @@ class CommandService:
             for r in replies
         ]
 
+    def _buy(self) -> str:
+        """Open the shop page on the TV. Any phone may ask, so tapping on opens no second page."""
+        if self.licence is None:
+            return "Already licensed."
+        now = time.monotonic()
+        if now - self._shop_opened < SHOP_AGAIN_S:
+            return "The shop page is already open on the TV."
+        self._shop_opened = now
+        return self.licence.buy()
+
     async def _dispatch(self, msg: Message, device_id: str) -> list[Message]:
         if device_id in self.revoked:
             return [self._error("revoked", "This phone was removed")]
@@ -548,8 +569,7 @@ class CommandService:
         if msg.type == "state.sync":
             return [self.state.snapshot_message()]
         if isinstance(msg, CmdButton) and msg.payload.action == "buy":
-            message = self.licence.buy() if self.licence is not None else "Already licensed."
-            self._publish_result(msg.payload.command_id, True, message)
+            self._publish_result(msg.payload.command_id, True, self._buy())
             return []
         if self.licence is not None and not self.licence.allows():
             return [self._error("trial_ended", self.licence.refusal())]
@@ -679,12 +699,14 @@ class CommandService:
         run = getattr(self._browser, name, None)
         if run is None:
             return [self._error("unsupported", "This TV can't list its tabs.")]
+        tab = next((t for t in self.state.state.tabs if t.id == tab_id), None)
+        said = f"{'Showing' if action == 'tab_activate' else 'Closed'} {tab_name(tab)}"
         try:
             result = await asyncio.wait_for(run(tab_id), 5.0)
         except Exception:
             log.warning("%s failed", name, exc_info=True)
             result = ActionResult(False, "dom", "The browser isn't answering.", "no_browser")
-        self._publish_result(command_id, result.ok, "" if result.ok else (result.error or ""))
+        self._publish_result(command_id, result.ok, said if result.ok else (result.error or ""))
         tabs = await self._open_tabs()
         if tabs is not None:
             self.state.update(tabs=tabs)
@@ -821,6 +843,8 @@ class CommandService:
     def _who(self, device_id: str) -> str:
         if device_id == THIS_PC:
             return "This PC"
+        if device_id == SLEEP_TIMER:
+            return "Sleep timer"
         name = next((d.name for d in self._known_devices() if d.device_id == device_id), "")
         return name or "A phone"
 
@@ -873,7 +897,11 @@ class CommandService:
             ack = self.queue.submit(req)
         if ack.status != "duplicate":  # a retried press is answered from cache: one line
             who = self._who(req.device_id)
-            self.activity.started(req.command_id, who, req.kind, req.action, req.text)
+            # a sleep timer pauses the film with the Stop button's action; nobody pressed Stop
+            action = (
+                "pause" if req.device_id == SLEEP_TIMER and req.action == "panic" else req.action
+            )
+            self.activity.started(req.command_id, who, req.kind, action, req.text)
         if ack.status == "rejected":
             why = "Too many commands at once" if ack.reason == "rate_limited" else "The TV is busy"
             self.activity.finished(req.command_id, False, why, None, 0.0)

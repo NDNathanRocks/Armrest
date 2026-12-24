@@ -26,7 +26,7 @@ export interface RoomSocketOptions {
 }
 
 export interface RoomActions {
-  sendButton(action: QuickAction, args?: Record<string, string | number | boolean>): boolean;
+  sendButton(action: QuickAction, args?: Record<string, string | number | boolean>, undoUrl?: string): boolean;
   /** Ask the PC for a pairing code to show a friend (answer: view.invite). */
   requestInvite(): boolean;
   closeInvite(): void;
@@ -77,11 +77,14 @@ export function useRoomSocket(options: RoomSocketOptions): { view: RoomView; act
     };
     const online = () => conn.onOnline();
     document.addEventListener("visibilitychange", wake);
+    const offline = () => conn.onOffline();
     window.addEventListener("online", online);
+    window.addEventListener("offline", offline);
     window.addEventListener("pageshow", wake);
     return () => {
       document.removeEventListener("visibilitychange", wake);
       window.removeEventListener("online", online);
+      window.removeEventListener("offline", offline);
       window.removeEventListener("pageshow", wake);
       conn.stop();
       connection.current = null;
@@ -104,7 +107,7 @@ export function useRoomSocket(options: RoomSocketOptions): { view: RoomView; act
 
   const actions = useMemo<RoomActions>(
     () => ({
-      sendButton: (a, args) => connection.current?.sendButton(a, args) ?? false,
+      sendButton: (a, args, undoUrl) => connection.current?.sendButton(a, args, undoUrl) ?? false,
       requestInvite: () => connection.current?.requestInvite() ?? false,
       closeInvite: () => dispatch({ type: "invite_closed" }),
       pairWith: (params) => void connection.current?.start(params),

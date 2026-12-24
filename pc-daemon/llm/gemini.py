@@ -67,7 +67,8 @@ class GeminiClient:
                 kind = _error_kind(resp)
                 if resp.status_code not in (429, 500, 502, 503, 504):
                     break
-            await self._sleep(min(1.0 * 2**attempt, 8.0))
+            if attempt + 1 < self._max_attempts:  # after the last try there is nothing to wait for
+                await self._sleep(min(1.0 * 2**attempt, 8.0))
         raise LLMError(f"gemini request failed: {last}", kind)
 
     def _parse(self, resp: httpx.Response) -> LLMReply:

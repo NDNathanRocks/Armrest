@@ -23,14 +23,20 @@ interface Props {
   children?: (state: SliderState) => ReactNode;
 }
 
+/** A finger never comes down quite still. */
+const SLOP_PX = 6;
+
 /**
  * A touch slider that works anywhere on the bar (like iOS Control Centre): press, drag, release.
- * Pointer capture keeps the drag alive when the finger leaves the bar, and `touch-none` stops the
- * page scrolling underneath. It is also a real ARIA slider for keyboards and screen readers.
+ * Pointer capture keeps the drag alive when the finger leaves the bar. A finger that lands here on
+ * its way up or down the page scrolls it and changes nothing: only a sideways move, or a tap, does.
+ * It is also a real ARIA slider for keyboards and screen readers.
  */
 export function Slider({ label, value, max, step = 1, disabled, valueText, onChange, onCommit, className = "", children }: Props) {
   const track = useRef<HTMLDivElement>(null);
   const [drag, setDrag] = useState<number | null>(null);
+  /** Where a finger came down that has not yet shown what it wants. */
+  const landed = useRef<{ x: number; y: number } | null>(null);
   const shown = drag ?? value;
   const fraction = max > 0 ? Math.max(0, Math.min(1, shown / max)) : 0;
 
@@ -45,7 +51,9 @@ export function Slider({ label, value, max, step = 1, disabled, valueText, onCha
     onChange(v);
   };
   const release = (e: PointerEvent) => {
-    if (drag === null) return;
+    const tapped = landed.current !== null;
+    landed.current = null;
+    if (drag === null && !tapped) return;
     const v = fromPointer(e);
     setDrag(null);
     onCommit(v);
@@ -76,15 +84,33 @@ export function Slider({ label, value, max, step = 1, disabled, valueText, onCha
       aria-valuetext={valueText}
       aria-disabled={disabled || undefined}
       data-dragging={drag !== null || undefined}
-      className={`touch-none select-none outline-none focus-visible:ring-2 focus-visible:ring-accent ${disabled ? "pointer-events-none opacity-40" : ""} ${className}`}
+      className={`touch-pan-y select-none outline-none focus-visible:ring-2 focus-visible:ring-accent ${disabled ? "pointer-events-none opacity-40" : ""} ${className}`}
       onPointerDown={(e) => {
         if (disabled) return;
+        if (e.pointerType === "touch") {
+          landed.current = { x: e.clientX, y: e.clientY };
+          return;
+        }
         e.currentTarget.setPointerCapture?.(e.pointerId);
         move(e);
       }}
-      onPointerMove={(e) => drag !== null && move(e)}
+      onPointerMove={(e) => {
+        const start = landed.current;
+        if (start) {
+          const across = Math.abs(e.clientX - start.x);
+          const along = Math.abs(e.clientY - start.y);
+          if (Math.max(across, along) < SLOP_PX) return;
+          landed.current = null;
+          if (along > across) return; // on its way past
+          e.currentTarget.setPointerCapture?.(e.pointerId);
+        } else if (drag === null) return;
+        move(e);
+      }}
       onPointerUp={release}
-      onPointerCancel={() => setDrag(null)}
+      onPointerCancel={() => {
+        landed.current = null;
+        setDrag(null); // the page took the finger to scroll
+      }}
       onKeyDown={nudge}
     >
       {children?.({ fraction, dragging: drag !== null })}

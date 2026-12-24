@@ -112,7 +112,7 @@ else the app needs an AI model ("the brain"). Without one you will hear *"My bra
 - **Turn the phone on its side** for a big touchpad on the left and the remote on the right, like a laptop. Prefer
   it upright? **Settings -> Lock to portrait** keeps the upright layout (and locks the screen where the phone allows
   it, which is the installed Android app).
-- **Hand the remote to a friend** (PC app 0.8.0 or later, owner phones). Tap **Invite a friend** at the bottom of
+- **Invite a friend** (PC app 0.8.0 or later, owner phones). Tap **Invite a friend** at the bottom of
   the Remote tab, or in Settings. Your phone shows a QR code and a short code: a friend scans it with their phone
   camera, types the code into Armrest, or you send them the link with **Share link**. A code works once and for about
   ten minutes. When a friend joins, the next code appears on its own.
@@ -205,7 +205,7 @@ Logs are in `%LOCALAPPDATA%\Armrest\logs`. They never contain pairing links or s
   for the Gemini key again. Installing an older version over a newer one asks first.
 - **Update notice:** once a day Armrest asks GitHub whether a newer release exists and shows "Armrest X is out" on
   the phone. It only tells you; nothing is downloaded or run for you. Turn it off with `ARMREST_UPDATE_CHECK=false`.
-- **Phone app problems after an update?** Settings -> **Reset app cache** reloads the newest page without un-pairing.
+- **Phone app problems after an update?** Settings -> This phone -> **Get the newest version** reloads the page without un-pairing.
   If the update adds features that need the cloud relay, the person who runs the relay must update it too.
 - **Uninstall:** Windows Settings -> Apps -> Armrest -> Uninstall. It asks whether to also delete your settings, paired
   phones and the TV browser profile.

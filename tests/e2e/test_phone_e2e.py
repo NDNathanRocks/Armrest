@@ -94,7 +94,7 @@ def test_button_mashing_never_freezes_the_page_and_reports_rate_limits(
     # and recovers: after the limiter refills, a press works again
     time.sleep(4)
     button.click()
-    expect(page.get_by_text("Mute switched", exact=True).first).to_be_visible(timeout=10_000)
+    expect(page.get_by_text("Muted", exact=True).first).to_be_visible(timeout=10_000)
     assert page.errors == []  # type: ignore[attr-defined]
 
 

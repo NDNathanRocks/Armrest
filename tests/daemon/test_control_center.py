@@ -156,7 +156,7 @@ def test_each_problem_offers_its_fix() -> None:
         licence_source="trial",
         phones_online=0,
     )
-    assert got["Internet relay"].fix == "reconnect"
+    assert got["Internet"].fix == "reconnect"
     assert got["TV browser"].fix == "open_browser"
     assert got["AI brain"].fix == "brain_key" and "free-form" in got["AI brain"].text
     assert got["Voice"].tone == "bad"

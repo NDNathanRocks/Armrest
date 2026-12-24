@@ -136,3 +136,13 @@ async def test_grounding_records_token_usage_in_telemetry() -> None:
     (span,) = [r for r in tele.recent() if r["name"] == "vlm.ground"]
     assert span["attributes"]["gen_ai.usage.input_tokens"] == 10
     assert span["attributes"]["gen_ai.usage.output_tokens"] == 5
+
+
+def test_the_picture_is_taken_of_the_screen_the_setting_names() -> None:
+    from executors.vision_grounding import tv_monitor
+
+    tv: dict[str, object] = {"left": -1920, "is_primary": False}
+    desk: dict[str, object] = {"left": 0, "is_primary": True}
+    assert tv_monitor([tv, desk], 0) is desk  # MSS may list the main screen last; Qt never does
+    assert tv_monitor([tv, desk], 1) is tv
+    assert tv_monitor([desk], 1) is desk  # the TV is unplugged

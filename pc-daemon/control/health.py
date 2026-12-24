@@ -62,17 +62,17 @@ def rows(
     elif accessibility:
         out.append(Row("Accessibility", "good", "Allowed: the touchpad and keyboard work."))
     if relay is None:
-        out.append(Row("Internet relay", "warn", "Not set up: phones work on this Wi-Fi only."))
+        out.append(Row("Internet", "warn", "Not set up: phones work on this Wi-Fi only."))
     elif relay == "up":
-        out.append(Row("Internet relay", "good", "Connected: phones work from anywhere."))
+        out.append(Row("Internet", "good", "Connected: phones work from anywhere."))
     elif relay == "rejected":
         out.append(
-            Row("Internet relay", "bad", "The relay refused this PC.", "reconnect", "Try again")
+            Row("Internet", "bad", "The phone service refused this PC.", "reconnect", "Try again")
         )
     else:
         out.append(
             Row(
-                "Internet relay",
+                "Internet",
                 "warn",
                 "Not connected. Phones on this Wi-Fi still work.",
                 "reconnect",
@@ -116,7 +116,12 @@ def rows(
     speech = {
         "loading": Row("Voice", "warn", "Loading the speech model..."),
         "ready": Row("Voice", "good", health.speech_detail or "Ready."),
-        "failed": Row("Voice", "bad", health.speech_detail or "Speech recognition failed."),
+        "failed": Row(
+            "Voice",
+            "bad",
+            health.speech_detail
+            or "Voice can't start. Restart the app, or add a free Groq key in Settings.",
+        ),
         "off": Row("Voice", "warn", "No speech recognition configured."),
     }[health.speech]
     out.append(speech)

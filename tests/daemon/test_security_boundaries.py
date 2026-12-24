@@ -388,3 +388,19 @@ async def test_unpaired_sockets_are_closed_in_time_and_capped(
     finally:
         server.should_exit = True
         await task
+
+
+def test_a_borrowed_local_name_gets_no_trust() -> None:
+    """Anyone on the Wi-Fi can answer for evil.local and point it at 127.0.0.1 (DNS rebinding)."""
+    from starlette.testclient import TestClient
+    from starlette.websockets import WebSocketDisconnect
+
+    rt = build_runtime(Settings(_env_file=None), dry_run=True)  # type: ignore[call-arg]
+    client = TestClient(create_app(rt.service, rt.telemetry), client=("127.0.0.1", 5000))
+    evil = {"host": "evil.local:8765", "origin": "http://evil.local:8765"}
+    assert client.get("/api/devices", headers=evil).status_code == 403
+    assert client.get("/api/metrics", headers=evil).status_code == 401
+    with pytest.raises(WebSocketDisconnect), client.websocket_connect("/ws", headers=evil) as ws:
+        ws.receive_text()
+    own = {"host": "127.0.0.1:8765"}
+    assert client.get("/api/devices", headers=own).status_code == 200

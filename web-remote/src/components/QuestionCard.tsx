@@ -1,4 +1,3 @@
-import { useEffect } from "react";
 import type { AskCard } from "../state/roomReducer";
 
 interface Props {
@@ -12,12 +11,6 @@ interface Props {
 
 /** The assistant needs one more detail: answer by voice, by tapping a choice, or by typing. */
 export function QuestionCard({ ask, disabled, listening, onAnswer, onDismiss }: Props) {
-  useEffect(() => {
-    const wait = Math.max(0, ask.expiresAt - Date.now());
-    const id = setTimeout(onDismiss, wait);
-    return () => clearTimeout(id);
-  }, [ask.id, ask.expiresAt, onDismiss]);
-
   return (
     <section aria-label="Question" className="space-y-3 card-surface rise rounded-card p-4 ring-2 ring-accent">
       <div className="flex items-start justify-between gap-3">

@@ -38,7 +38,7 @@ export function VolumeSlider({ level, muted, disabled, onLevel, onToggleMute }: 
   const icon: IconName = effective <= 0 ? "speakerMute" : effective < 50 ? "speakerLow" : "speakerHigh";
 
   return (
-    <section aria-label="Volume" className="card-surface flex items-center gap-3 rounded-card p-2 pr-4">
+    <section aria-label="Volume" className="card-surface flex items-center gap-3 rounded-card p-2 pr-4 short:p-1 short:pr-4">
       <button
         type="button"
         disabled={disabled}
@@ -47,7 +47,7 @@ export function VolumeSlider({ level, muted, disabled, onLevel, onToggleMute }: 
           onToggleMute();
         }}
         aria-label="Mute"
-        className="press keycap h-12 w-12 flex-none"
+        className="press keycap h-12 w-12 flex-none short:h-11"
       >
         <Icon name={icon} />
       </button>

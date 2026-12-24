@@ -1,21 +1,22 @@
+import { SiteTile } from "./SiteTile";
+
 /** One tap opens a streaming site on the TV ("open netflix" is understood by the PC itself, no AI). */
 export interface StreamingApp {
   name: string;
   /** What the PC is told; the PC's fast path knows every one of these (pc-daemon/agent/fastpath.py). */
   command: string;
-  color: string;
 }
 
 export const APPS: readonly StreamingApp[] = [
-  { name: "YouTube", command: "open youtube", color: "#ff3b30" },
-  { name: "Netflix", command: "open netflix", color: "#e50914" },
-  { name: "Prime Video", command: "open prime video", color: "#00a8e1" },
-  { name: "Disney+", command: "open disney plus", color: "#2f6bff" },
-  { name: "YT Music", command: "open youtube music", color: "#ff0033" },
-  { name: "Spotify", command: "open spotify", color: "#1ed760" },
-  { name: "Twitch", command: "open twitch", color: "#9146ff" },
-  { name: "Plex", command: "open plex", color: "#e5a00d" },
-  { name: "Crunchyroll", command: "open crunchyroll", color: "#f47521" },
+  { name: "YouTube", command: "open youtube" },
+  { name: "Netflix", command: "open netflix" },
+  { name: "Prime Video", command: "open prime video" },
+  { name: "Disney+", command: "open disney plus" },
+  { name: "YT Music", command: "open youtube music" },
+  { name: "Spotify", command: "open spotify" },
+  { name: "Twitch", command: "open twitch" },
+  { name: "Plex", command: "open plex" },
+  { name: "Crunchyroll", command: "open crunchyroll" },
 ];
 
 interface Props {
@@ -34,9 +35,9 @@ export function AppsRow({ disabled, onOpen }: Props) {
               disabled={disabled}
               onClick={() => onOpen(app.command)}
               aria-label={`Open ${app.name}`}
-              className="press keycap flex min-h-11 items-center gap-2 rounded-key px-4 text-sm font-semibold"
+              className="press keycap flex min-h-11 items-center gap-2.5 rounded-key pl-2 pr-4 text-sm font-semibold"
             >
-              <span aria-hidden className="size-2.5 rounded-full" style={{ background: app.color }} />
+              <SiteTile site={app.command} letter={app.name.charAt(0)} icon="tv" className="size-7 rounded-sm text-sm" />
               {app.name}
             </button>
           </li>

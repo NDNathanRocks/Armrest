@@ -16,6 +16,29 @@ export function initials(name: string): string {
   return (first + second).toUpperCase();
 }
 
+/**
+ * Most phones only say what they are, so two friends are both "iPhone": the second gets a number.
+ * In the order of their ids, which is the same on every phone looking at the list.
+ */
+export function phoneNames(devices: readonly DevicePresence[]): Map<string, string> {
+  const count = new Map<string, number>();
+  const names = new Map<string, string>();
+  for (const d of [...devices].sort((a, b) => (a.device_id < b.device_id ? -1 : 1))) {
+    const name = d.name.trim() || "Phone";
+    const n = (count.get(name.toLowerCase()) ?? 0) + 1;
+    count.set(name.toLowerCase(), n);
+    names.set(d.device_id, n > 1 ? `${name} ${n}` : name);
+  }
+  return names;
+}
+
+/** Each phone's own colour, dark enough for white letters in every theme. */
+export function phoneColour(deviceId: string): string {
+  let hash = 0;
+  for (const ch of deviceId) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
+  return `hsl(${(hash * 137) % 360} 48% 34%)`;
+}
+
 /** Phones that are not here now, before "Show more". */
 const AWAY_SHOWN = 3;
 
@@ -31,6 +54,7 @@ interface Props {
 export function FriendsBar({ devices, selfId, onInvite, onRole }: Props) {
   const [picked, setPicked] = useState<string | null>(null);
   const online = devices.filter((d) => d.online);
+  const names = phoneNames(devices);
   // phones that left long ago would bury the ones that are here: the latest few, then the rest on request
   const away = devices.filter((d) => !d.online).sort((a, b) => b.last_seen - a.last_seen);
   const [all, setAll] = useState(false);
@@ -69,18 +93,19 @@ export function FriendsBar({ devices, selfId, onInvite, onRole }: Props) {
                   onClick={() => setPicked(picked === d.device_id ? null : d.device_id)}
                   className={`press ${look} ${picked === d.device_id ? "ring-accent" : "ring-line"}`}
                 >
-                  <Person device={d} />
+                  <Person device={d} name={names.get(d.device_id) ?? d.name} />
                 </button>
               ) : (
                 <div className={`${look} ring-line`}>
-                  <Person device={d} self={self} />
+                  <Person device={d} name={names.get(d.device_id) ?? d.name} self={self} />
                 </div>
               )}
             </li>
             {chosen && chosen.device_id === d.device_id && (
               <li className="basis-full">
                 <RoleChoice
-                  device={chosen}
+                  guest={chosen.role === "guest"}
+                  name={names.get(chosen.device_id) ?? chosen.name}
                   onCancel={() => setPicked(null)}
                   onRole={(role) => {
                     setPicked(null);
@@ -104,36 +129,36 @@ export function FriendsBar({ devices, selfId, onInvite, onRole }: Props) {
   );
 }
 
-function Person({ device, self = false }: { device: DevicePresence; self?: boolean }) {
+function Person({ device, name, self = false }: { device: DevicePresence; name: string; self?: boolean }) {
+  const role = device.role === "guest" ? "Guest" : device.role === "owner" ? "Owner" : "";
   return (
     <>
-      <span className="relative flex h-7 w-7 flex-none items-center justify-center rounded-full bg-key-2 text-xs font-semibold" aria-hidden>
-        {initials(device.name)}
+      <span className="relative flex h-7 w-7 flex-none items-center justify-center rounded-full text-xs font-semibold text-[#fff]" style={{ background: phoneColour(device.device_id) }} aria-hidden>
+        {initials(name)}
         <span className={`absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full ring-2 ring-line ${device.online ? "bg-good" : "bg-muted"}`} />
       </span>
-      <span className="min-w-0 truncate" title={device.name}>
-        {device.name}
-      </span>
-      {self && <span className="flex-none text-xs text-muted">(you)</span>}
-      {device.role === "guest" && <span className="flex-none text-xs text-muted">Guest</span>}
+      <span className="min-w-0 truncate" title={name}>
+        {name}
+      </span>{" "}
+      {self && <span className="flex-none text-xs text-muted">(you)</span>}{" "}
+      {role && <span className={`flex-none text-xs ${role === "Owner" ? "font-semibold text-accent" : "text-muted"}`}>{role}</span>}{" "}
       <span className="sr-only">{device.online ? "online" : "offline"}</span>
     </>
   );
 }
 
-function RoleChoice({ device, onCancel, onRole }: { device: DevicePresence; onCancel: () => void; onRole: (role: "owner" | "guest") => void }) {
-  const guest = device.role === "guest";
+function RoleChoice({ guest, name, onCancel, onRole }: { guest: boolean; name: string; onCancel: () => void; onRole: (role: "owner" | "guest") => void }) {
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const quiet = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
     box.current?.scrollIntoView?.({ block: "nearest", behavior: quiet ? "auto" : "smooth" });
   }, []);
   return (
-    <div ref={box} className="fade scroll-mb-24 space-y-3 rounded-key p-3 ring-1 ring-line" role="group" aria-label={device.name}>
+    <div ref={box} className="fade scroll-mb-24 space-y-3 rounded-key p-3 ring-1 ring-line" role="group" aria-label={name}>
       <p className="text-sm">
         {guest
-          ? `${device.name} is a guest: playback, volume and voice. An owner also gets the touchpad, the keyboard and this TV's settings.`
-          : `${device.name} is an owner. A guest keeps playback, volume and voice, and loses the touchpad, the keyboard and this TV's settings.`}
+          ? `${name} is a guest: playback, volume and voice. An owner also gets the touchpad, the keyboard and this TV's settings.`
+          : `${name} is an owner. A guest keeps playback, volume and voice, and loses the touchpad, the keyboard and this TV's settings.`}
       </p>
       <div className="grid grid-cols-2 gap-2">
         <button type="button" onClick={onCancel} className="press keycap min-h-11 text-sm font-medium">

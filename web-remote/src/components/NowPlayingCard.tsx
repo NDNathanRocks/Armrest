@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { NowPlaying } from "../protocol";
 import { lookFor } from "../utils/lockScreen";
 import { createThrottle } from "../utils/throttle";
 import { Icon } from "./Icon";
+import { SiteTile } from "./SiteTile";
 import { Slider } from "./Slider";
 import { Track } from "./Track";
 
@@ -20,6 +21,10 @@ const SOURCES: Record<NowPlaying["source"] & string, string> = {
   other: "Browser",
 };
 
+/** A jump further than this can be taken back for a while. */
+const FAR_S = 60;
+const BACK_MS = 8000;
+
 interface Props {
   playing: NowPlaying | null;
   /** The TV tab's address, for the colour of a site that names no app. */
@@ -35,7 +40,7 @@ export function NowPlayingCard({ playing, pageUrl, pending, onSeek, stale = fals
   if (!playing) {
     return (
       // as tall as the playing card (one title line), so the keys below stay put when something starts
-      <section className="card-surface min-h-43 rounded-card p-4 short:min-h-0 short:p-3" aria-label="Now playing">
+      <section className="card-surface flex min-h-43 flex-col justify-center rounded-card p-4 short:min-h-0 short:p-3" aria-label="Now playing">
         <div className="flex items-center gap-3.5">
           <div className="flex size-[72px] flex-none items-center justify-center rounded-key bg-key text-accent shadow-key short:size-11" aria-hidden>
             <Icon name="lamp" size={34} />
@@ -45,7 +50,6 @@ export function NowPlayingCard({ playing, pageUrl, pending, onSeek, stale = fals
             <p className={`text-sm ${pending ? "text-accent" : "text-muted"}`}>{pending ?? "Say what you want to watch, or type it below."}</p>
           </div>
         </div>
-        <div aria-hidden className="well mt-[25px] h-2.5 rounded-full short:hidden" />
       </section>
     );
   }
@@ -54,24 +58,18 @@ export function NowPlayingCard({ playing, pageUrl, pending, onSeek, stale = fals
   return <PlayingBody key={playing.title} pageUrl={pageUrl} playing={playing} pending={pending} onSeek={onSeek} stale={stale} />;
 }
 
-/** No picture from the TV: the service's own colour and first letter, as in the PC window. */
+/** No picture from the TV: the service's own colour and first letter. */
 function AppTile({ playing, pageUrl }: { playing: NowPlaying; pageUrl?: string | null }) {
-  const look = lookFor(playing, "", pageUrl);
-  return (
-    <div
-      aria-hidden
-      className="flex size-[72px] flex-none items-center justify-center rounded-key text-3xl font-bold text-[#fff] shadow-key short:size-11 short:text-xl"
-      style={{ background: `radial-gradient(120% 120% at 50% 0%, ${look.tint}, color-mix(in oklab, ${look.tint} 22%, #0d1512) 82%)`, textShadow: "0 1px 3px rgb(0 0 0 / 0.5)" }}
-    >
-      {look.label ? look.label.charAt(0).toUpperCase() : <Icon name="tv" size={30} />}
-    </div>
-  );
+  const { label } = lookFor(playing, "", pageUrl);
+  return <SiteTile site={label} letter={label.charAt(0)} icon="tv" iconSize={30} className="size-[72px] rounded-key text-3xl shadow-key short:size-11 short:text-xl" />;
 }
 
 function PlayingBody({ playing, pageUrl, pending, onSeek, stale }: { playing: NowPlaying; pageUrl?: string | null; pending: string | null; onSeek?: (s: number) => void; stale: boolean }) {
   const [elapsed, setElapsed] = useState(0);
   const [broken, setBroken] = useState<string | null>(null); // a picture that would not load
   const [landed, setLanded] = useState<number | null>(null); // where you let go, until the PC reports back
+  const [left, setLeft] = useState<number | null>(null); // where a far jump started, to go back to
+  const from = useRef<number | null>(null);
   const isPlaying = playing.is_playing && !stale;
   // Each report from the PC restarts the local clock that moves the bar smoothly in between.
   const report = `${playing.position_s}|${playing.is_playing}`;
@@ -90,6 +88,11 @@ function PlayingBody({ playing, pageUrl, pending, onSeek, stale }: { playing: No
     const id = setTimeout(() => setLanded(null), 2500);
     return () => clearTimeout(id);
   }, [landed]);
+  useEffect(() => {
+    if (left === null) return;
+    const id = setTimeout(() => setLeft(null), BACK_MS);
+    return () => clearTimeout(id);
+  }, [left]);
 
   // A drag can pass many positions: send a few while moving, and the final one on release.
   const throttle = useMemo(() => createThrottle(() => undefined, 250), []);
@@ -139,10 +142,14 @@ function PlayingBody({ playing, pageUrl, pending, onSeek, stale }: { playing: No
             step={10}
             valueText={`${formatClock(now)} of ${formatClock(duration)}`}
             onChange={(v) => {
+              from.current ??= now;
               setLanded(v);
               throttle.push(v);
             }}
             onCommit={(v) => {
+              const start = from.current ?? now;
+              from.current = null;
+              setLeft(Math.abs(v - start) >= FAR_S ? start : null);
               setLanded(v);
               throttle.flush(v);
             }}
@@ -170,8 +177,22 @@ function PlayingBody({ playing, pageUrl, pending, onSeek, stale }: { playing: No
             <div className="h-full rounded-full bg-accent transition-transform duration-1000 ease-linear" style={{ transform: `translateX(${pct - 100}%)` }} />
           </div>
         )}
-        <p className={`${known && onSeek ? "-mt-1" : "mt-[15px]"} flex justify-between text-sm tabular-nums text-fg-2 short:hidden`}>
+        <p className={`${known && onSeek ? "-mt-1" : "mt-[15px]"} flex items-center justify-between text-sm tabular-nums text-fg-2 short:hidden`}>
           <span>{formatClock(now)}</span>
+          {left !== null && onSeek && (
+            <button
+              type="button"
+              onClick={() => {
+                setLanded(left);
+                setLeft(null);
+                throttle.flush(left);
+              }}
+              className="press pop -my-3 flex min-h-11 items-center gap-1.5 rounded-key px-3 font-semibold text-accent"
+            >
+              <Icon name="undo" size={14} />
+              Back to {formatClock(left)}
+            </button>
+          )}
           <span>{known ? `-${formatClock(Math.max(0, duration - now))}` : "--:--"}</span>
         </p>
       </div>

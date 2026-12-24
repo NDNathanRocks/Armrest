@@ -38,7 +38,7 @@ describe("the assistant's question", () => {
 });
 
 describe("QuestionCard", () => {
-  const card = { id: "a", question: "Which song?", choices: ["Thank U, Next", "7 rings"], listen: true, expiresAt: Date.now() + 60_000 };
+  const card = { id: "a", question: "Which song?", choices: ["Thank U, Next", "7 rings"], listen: true, expiresMs: 60_000 };
 
   it("shows the question and sends the tapped choice", () => {
     const onAnswer = vi.fn();

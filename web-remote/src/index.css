@@ -133,6 +133,9 @@ button:not(:disabled) {
     opacity: 0;
     transform: translateY(16px);
   }
+  .toast-top {
+    transform: translateY(-16px);
+  }
 }
 @media (width >= 48rem) {
   .sheet {
@@ -211,6 +214,19 @@ button:not(:disabled) {
     transform var(--t-move) var(--ease-out),
     opacity var(--t-quick) ease-out;
 }
+/* What scrolls under it fades out, so it never looks like it cuts a key in half. */
+.under-fade::before {
+  content: "";
+  position: absolute;
+  inset: -1.75rem 0 0;
+  z-index: -1;
+  background: linear-gradient(to top, var(--color-canvas) 60%, transparent);
+}
+@media (width >= 48rem) {
+  .under-fade::before {
+    content: none;
+  }
+}
 .tray[data-shown="false"] {
   transform: translateY(110%);
   opacity: 0;
@@ -236,7 +252,7 @@ button:not(:disabled) {
   opacity: 0;
 }
 @starting-style {
-  .unfold {
+  .unfold:not([data-still]) {
     grid-template-rows: 0fr;
     opacity: 0;
   }

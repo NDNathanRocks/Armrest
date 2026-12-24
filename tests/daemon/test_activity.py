@@ -10,6 +10,7 @@ from typing import Any
 import pytest
 
 from activity import MAX_ENTRIES, REASONS, ActivityLog, describe
+from command_queue import CommandRequest
 from contracts import FAIL_REASONS, CmdButton, CmdText, envelope
 from event_bus import EventBus
 from service import THIS_PC, CommandService
@@ -140,3 +141,14 @@ async def test_typed_commands_from_phones_are_listed_with_their_words(
     entry = svc.activity.entries()[0]
     assert entry.who == "A phone" and entry.what == "\u201cvolume to 30\u201d"
     assert THIS_PC != "d9"
+
+
+async def test_a_sleep_timer_is_not_a_phone_pressing_stop(svc: CommandService) -> None:
+    svc.submit(
+        CommandRequest(
+            command_id="z1", idempotency_key="z1", device_id="timer", kind="button", action="panic"
+        )
+    )
+    await until_done(svc)
+    entry = svc.activity.entries()[0]
+    assert (entry.who, entry.what) == ("Sleep timer", "Pause")

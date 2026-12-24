@@ -27,7 +27,8 @@ export function CommandBar({ disabled, voice, micMode, onSend, failed = null }: 
   const [seen, setSeen] = useState(failed?.id);
   if (failed && failed.id !== seen) {
     setSeen(failed.id);
-    if (!text) setText(failed.text);
+    // not while the keyboard is dictating: the old words would be sent again by themselves
+    if (!text && !voice.armed) setText(failed.text);
   }
   const input = useRef<HTMLInputElement | null>(null);
   const hold = micMode === "hold" && voice.engine !== "keyboard";
@@ -103,7 +104,11 @@ export function CommandBar({ disabled, voice, micMode, onSend, failed = null }: 
         className="flex items-center gap-1.5"
         onSubmit={(e) => {
           e.preventDefault();
-          if (onSend(text)) setText("");
+          if (onSend(text)) {
+            setText("");
+            // on a phone the keyboard goes, and what the TV answers can be seen
+            if (window.matchMedia?.("(pointer: coarse)").matches) input.current?.blur();
+          }
           voice.disarm();
         }}
       >
@@ -128,7 +133,7 @@ export function CommandBar({ disabled, voice, micMode, onSend, failed = null }: 
           aria-label="Type a command"
           enterKeyHint="send"
           autoCapitalize="none"
-          className="h-12 min-w-0 flex-1 rounded-key bg-transparent px-4 text-base text-fg placeholder:text-muted outline-none focus-visible:outline-none"
+          className="h-12 min-w-0 flex-1 rounded-key bg-transparent px-4 text-base text-fg placeholder:text-muted outline-none"
         />
         )}
         {hasText && !talking ? (
@@ -193,7 +198,7 @@ export function CommandBar({ disabled, voice, micMode, onSend, failed = null }: 
 
 function Pill({ children }: { children: React.ReactNode }) {
   return (
-    <div className="card-surface rounded-card p-1.5 focus-within:ring-2 focus-within:ring-accent" data-testid="command-pill">
+    <div className="card-surface rounded-card p-1.5 has-[input:focus-visible]:ring-2 has-[input:focus-visible]:ring-accent" data-testid="command-pill">
       {children}
     </div>
   );

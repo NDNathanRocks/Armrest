@@ -14,7 +14,7 @@ import logging
 import re
 import time
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, cast
 
 from langgraph.graph import END, StateGraph
@@ -778,7 +778,8 @@ def build_graph(deps: AgentDeps) -> Any:
             wanted = str(a.get("state", "toggle"))
             _, muted = await deps.os_ctl.get_volume()
             if wanted == "toggle" or (wanted == "on") != muted:
-                return await deps.os_ctl.press_media_key("mute")
+                pressed = await deps.os_ctl.press_media_key("mute")
+                return replace(pressed, observed={"muted": not muted})
             return ActionResult(True, "os")
         result = ActionResult(True, "os")
         for _ in range(max(1, min(int(a.get("repeat", 1)), 25))):
@@ -815,6 +816,7 @@ def build_graph(deps: AgentDeps) -> Any:
                     error=res.error,
                     reason=res.fallback_reason,
                     latency_ms=(time.perf_counter() - started) * 1000,
+                    observed=res.observed,
                 )
             )
             if res.ok:
@@ -966,9 +968,12 @@ def build_graph(deps: AgentDeps) -> Any:
         return VerifyResult(passed=passed, predicate=predicate, observed=observed)
 
     async def toggled_message(state: AgentState) -> str | None:
-        """Play/pause is one key: say which of the two it did. Only for the TV's own tab, which
-        answers at once; other apps report a moment later, too late to be sure."""
+        """Play/pause is one key, and so is mute: say which of the two it did. Play/pause only for
+        the TV's own tab, which answers at once; other apps report a moment later, too late to be
+        sure."""
         steps = state.plan.steps if state.plan is not None else []
+        if len(steps) == 1 and state.outcomes and "muted" in state.outcomes[-1].observed:
+            return "Muted" if state.outcomes[-1].observed["muted"] else "Sound on"
         if len(steps) != 1 or steps[0].args.get("key") != "play_pause":
             return None
         if not state.outcomes or state.outcomes[-1].tier not in ("dom", "js"):

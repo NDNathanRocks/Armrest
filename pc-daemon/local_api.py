@@ -21,6 +21,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, ValidationError
+from starlette.requests import HTTPConnection
 
 from command_queue import CommandRequest
 from contracts import (
@@ -39,7 +40,7 @@ from contracts import (
     parse_message,
 )
 from event_bus import BusEvent
-from guard import GuardMiddleware
+from guard import GuardMiddleware, names_this_pc
 from service import CommandService
 from telemetry import Telemetry
 
@@ -82,16 +83,24 @@ def _bearer(request: Request, token: str | None = Query(None)) -> str:
     header = request.headers.get("authorization", "")
     supplied = header[7:] if header.lower().startswith("bearer ") else token
     authenticate: Callable[[str | None, str | None], str] = request.app.state.authenticate
-    return authenticate(request.client.host if request.client else None, supplied)
+    return authenticate(caller(request), supplied)
 
 
 DeviceId = Annotated[str, Depends(_bearer)]
 
 
+def caller(conn: HTTPConnection) -> str | None:
+    """The caller's address, or None for a page on this PC that came in under a borrowed name
+    (guard.names_this_pc): it gets no more trust than a phone without a token."""
+    host = conn.client.host if conn.client else None
+    if host in LOOPBACK_HOSTS and not names_this_pc(conn.headers.get("host", "")):
+        return None
+    return host
+
+
 def _require_local(request: Request) -> None:
     """Owner-only actions: the request must really come from this PC (tokens are not enough)."""
-    host = request.client.host if request.client else None
-    if host not in LOOPBACK_HOSTS:
+    if caller(request) not in LOOPBACK_HOSTS:
         raise HTTPException(status_code=403, detail="only available on the PC itself")
 
 
@@ -319,7 +328,7 @@ def create_app(
             pass
         else:
             try:
-                device_id = authenticate(host, ws.query_params.get("token"))
+                device_id = authenticate(caller(ws), ws.query_params.get("token"))
             except HTTPException:
                 await ws.close(code=4401)
                 return

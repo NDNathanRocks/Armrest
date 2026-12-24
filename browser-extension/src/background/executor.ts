@@ -102,17 +102,19 @@ export type QrAction = "show" | "hide" | "toggle" | "reset" | "clear";
 export class Executor {
   constructor(private readonly env: Env) {}
 
-  async run(plan: Plan, from = ""): Promise<Outcome> {
+  /** ``signal``: someone pressed Stop, or it took too long; what is left of the plan is dropped. */
+  async run(plan: Plan, from = "", signal?: AbortSignal): Promise<Outcome> {
     let last: Outcome = done("Done");
     for (const step of plan.steps) {
-      last = await this.step(step, from);
+      if (signal?.aborted) return fail("Stopped");
+      last = await this.step(step, from, signal);
       if (!last.ok) return last;
     }
     this.env.refresh();
     return last;
   }
 
-  async step(step: Step, from = ""): Promise<Outcome> {
+  async step(step: Step, from = "", signal?: AbortSignal): Promise<Outcome> {
     const a = step.args;
     switch (step.op) {
       case "media_key":
@@ -132,12 +134,12 @@ export class Executor {
       case "fullscreen": {
         await this.env.windowFullscreen(true);
         const filled = await this.env.page("fill", true);
-        return done(filled ? "Fullscreen" : "Full screen (no video on this page)");
+        return done(filled ? "Fullscreen" : "Fullscreen (no video on this page)");
       }
       case "close_ad":
         return (await this.env.pageAny((x) => x === true, "skipAd")) ? done("Skipped the ad") : fail("No ad to skip right now.");
       case "navigate":
-        return this.navigate(a);
+        return this.navigate(a, signal);
       case "open_url": {
         const url = String(a["url"] ?? "");
         if (!sharedUrlAllowed(url)) return fail("That link can't be opened.");
@@ -259,7 +261,7 @@ export class Executor {
     return done(r.state === "off" ? "Subtitles off" : r.state === "on" ? `Subtitles on${language}` : "Subtitles switched");
   }
 
-  private async navigate(a: Record<string, ArgValue>): Promise<Outcome> {
+  private async navigate(a: Record<string, ArgValue>, signal?: AbortSignal): Promise<Outcome> {
     if (a["url"] !== undefined) {
       const url = String(a["url"]);
       if (!urlAllowed(url)) return fail("That site can't be opened from a phrase.");
@@ -273,6 +275,7 @@ export class Executor {
     await this.env.open(url);
     if (!a["play"]) return done(`Searching ${music ? "YouTube Music" : "YouTube"} for ${query}`);
     await this.env.waitForLoad();
+    if (signal?.aborted) return fail("Stopped"); // it must not start playing after Stop
     const played = await this.env.page("playFirstResult");
     return played ? done(`Playing ${query}`) : fail(`Found results for ${query}, but couldn't start one. Say "play the first one".`);
   }
@@ -366,6 +369,7 @@ export class Executor {
     } else {
       const name = String(a["name"] ?? "").toLowerCase();
       hit =
+        list.find((b) => b.id.toLowerCase() === name) ?? // the phone's Saved pages list names them by id
         list.find((b) => b.title.toLowerCase() === name) ??
         list.find((b) => b.title.toLowerCase().includes(name)) ??
         list.find((b) => hostOf(b.url).includes(name.replace(/\s+/g, "")));

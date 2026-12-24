@@ -11,6 +11,8 @@ interface Props {
   busy?: boolean;
   /** The code that was just refused: it stays in the field, to be put right. */
   refused?: string | null;
+  /** Why, when it was not the code's fault (the TV could not be reached). */
+  problem?: string | null;
   /** The code form opened or closed: the page around it can make room. */
   onTyping?: (typing: boolean) => void;
 }
@@ -19,7 +21,7 @@ interface Props {
  * Pair from inside the app: scan the TV's QR with the camera, or type the code under it. A
  * phone's camera app opens the QR in the browser, which an iPhone home-screen app never sees.
  */
-export function PairPanel({ onScan, onCode, busy = false, refused = null, onTyping }: Props) {
+export function PairPanel({ onScan, onCode, busy = false, refused = null, problem = null, onTyping }: Props) {
   const [mode, show] = useState<"buttons" | "scan" | "code">(refused ? "code" : "buttons");
   const setMode = (next: "buttons" | "scan" | "code") => {
     show(next);
@@ -39,7 +41,7 @@ export function PairPanel({ onScan, onCode, busy = false, refused = null, onTypi
     );
   }
   if (mode === "code") {
-    return <CodeForm busy={busy} refused={refused} onCode={onCode} onCancel={() => setMode("buttons")} />;
+    return <CodeForm busy={busy} refused={refused} problem={problem} onCode={onCode} onCancel={() => setMode("buttons")} />;
   }
   return (
     <div className="mt-5 grid gap-2">
@@ -70,10 +72,18 @@ export function formatCodeInput(typed: string): string {
   return raw.length > 4 ? `${raw.slice(0, 4)}-${raw.slice(4)}` : raw;
 }
 
-function CodeForm({ busy, refused, onCode, onCancel }: { busy: boolean; refused: string | null; onCode: (code: string) => void; onCancel: () => void }) {
+/** The TV never uses these: too easily taken for one another (pc-daemon/pair_codes.py). */
+const LOOKALIKES = /[01IO]/;
+
+function CodeForm({ busy, refused, problem, onCode, onCancel }: { busy: boolean; refused: string | null; problem: string | null; onCode: (code: string) => void; onCancel: () => void }) {
   const [text, setText] = useState(formatCodeInput(refused ?? ""));
   const code = normalizeCode(text);
   const wrong = refused !== null && text === formatCodeInput(refused);
+  const trouble = LOOKALIKES.test(text)
+    ? "Codes never use 0, 1, I or O. Look at that letter again: it may be a Q, D, L or J."
+    : wrong
+      ? (problem ?? "The TV did not accept this code. Compare it with the one on screen.")
+      : null;
   return (
     <form
       className="mt-5 grid grid-cols-1 gap-3"
@@ -94,14 +104,14 @@ function CodeForm({ busy, refused, onCode, onCancel }: { busy: boolean; refused:
           autoComplete="one-time-code"
           spellCheck={false}
           inputMode="text"
-          aria-invalid={wrong}
-          aria-describedby={wrong ? "code-refused" : undefined}
+          aria-invalid={trouble !== null}
+          aria-describedby={trouble ? "code-refused" : undefined}
           className="field h-16 w-full min-w-0 px-2 text-center text-[clamp(1.375rem,7.2vw,1.875rem)] font-semibold tabular-nums tracking-[0.12em]"
         />
       </label>
-      {wrong && (
-        <p id="code-refused" className="text-sm font-medium text-bad">
-          The TV did not accept this code. Compare it with the one on screen.
+      {trouble && (
+        <p id="code-refused" role="alert" className="text-sm font-medium text-bad">
+          {trouble}
         </p>
       )}
       <p className="text-xs text-muted">

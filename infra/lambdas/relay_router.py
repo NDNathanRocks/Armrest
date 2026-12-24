@@ -310,9 +310,14 @@ def _forward_to_pc(
 ) -> bool:
     room = store.get_room(room_id) or {}
     pc_conn = room.get("pc_connection_id")
-    if pc_conn and gw.send(str(pc_conn), stamp_sender(msg, room_id, device_id)):
-        return True
     if pc_conn:
+        delivery = gw.deliver(str(pc_conn), stamp_sender(msg, room_id, device_id))
+        if delivery == "ok":
+            return True
+        if delivery == "failed":  # a hiccup on the way: the PC is still there, so keep its line
+            text = "That didn't get through. Try it again."
+            _error(gw, conn_id, room_id, "not_delivered", text, True, msg["id"])
+            return False
         store.clear_pc_connection(room_id, str(pc_conn))
     _error(gw, conn_id, room_id, "pc_offline", "The PC is not connected", True, msg["id"])
     return False

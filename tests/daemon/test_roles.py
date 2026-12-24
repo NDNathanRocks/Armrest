@@ -400,3 +400,17 @@ def test_a_full_disk_does_not_stop_a_role_change(
     monkeypatch.setattr("roles.atomic_write_text", full)
     assert store.set_role("dev-a", "guest")
     assert store.role("dev-a") == "guest"
+
+
+async def test_removing_phones_never_locks_the_pc_itself_out(tmp_path: Path) -> None:
+    """A browser tab on the PC shows up as "local", which is not an owner's phone."""
+    service = build_runtime(Settings(_env_file=None), dry_run=True).service  # type: ignore[call-arg]
+    service.roles = RoleStore(tmp_path / "roles.json")
+    service.roles.start_over()
+    mine = DevicePresence(device_id="own", name="Owner", online=True, last_seen=time.time())
+    service.set_cloud_devices([mine])
+    service.device_connected("local", "This browser")
+    assert service.remove_guests() == 0
+    assert service.remove_other_phones("own") == 0
+    service.revoke_device("local")
+    assert service.revoked == set()

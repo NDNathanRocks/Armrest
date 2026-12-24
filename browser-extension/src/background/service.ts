@@ -20,6 +20,8 @@ import { within } from "./within";
 /** Longer than a slow page takes to load, with a step or two after it. */
 export const COMMAND_LIMIT_MS = 45_000;
 
+const SHOP_AGAIN_MS = 10_000;
+
 export type Role = "owner" | "guest";
 
 /** Burst immediate actions, refilled at `rate` per second (per phone). */
@@ -83,6 +85,9 @@ export class AgentService {
   private readonly sliders = new TokenBucket(12, 30);
   private readonly pointer = new TokenBucket(60, 150);
   private queue: Promise<void> = Promise.resolve();
+  /** The command at work now, for Stop to end. */
+  private running: AbortController | null = null;
+  private shopOpened = -Infinity;
   /** phone -> its keys and text, and the clock that runs while an earlier one is missing */
   private readonly typing = new Map<string, { line: TypingOrder<Envelope>; wait: ReturnType<typeof setTimeout> | null }>();
 
@@ -154,7 +159,10 @@ export class AgentService {
     const args = (p["args"] ?? {}) as Record<string, string | number | boolean>;
     if (action === "invite") return this.invite(commandId, from, msg.id);
     if (action === "buy") {
-      const message = await this.deps.buy();
+      // any phone may ask, so tapping on opens no second page
+      const again = performance.now() - this.shopOpened < SHOP_AGAIN_MS;
+      if (!again) this.shopOpened = performance.now();
+      const message = again ? "The shop page is already open on the TV." : await this.deps.buy();
       return [this.result(commandId, { ok: true, message }, performance.now())];
     }
     if (!this.deps.licence.allows()) return [this.error("trial_ended", this.deps.licence.refusal(), msg.id)];
@@ -201,7 +209,8 @@ export class AgentService {
     } catch {
       return [this.error("bad_message", "Unknown button", msg.id)];
     }
-    return this.enqueue(msg, from, commandId, plan, "");
+    // Stop does not wait its turn behind a page that hangs, like on the PC
+    return this.enqueue(msg, from, commandId, plan, "", action === "panic");
   }
 
   private async text(msg: Envelope, from: string, p: Record<string, unknown>): Promise<Envelope[]> {
@@ -221,22 +230,33 @@ export class AgentService {
     return this.enqueue(msg, from, commandId, plan, said);
   }
 
-  private enqueue(msg: Envelope, from: string, commandId: string, plan: Plan, heard: string): Envelope[] {
+  private enqueue(msg: Envelope, from: string, commandId: string, plan: Plan, heard: string, urgent = false): Envelope[] {
     if (this.deps.role(from) === "guest") {
       const why = guestRefusal(plan.steps);
       if (why) return [this.error("guest", why, msg.id)];
     }
     const started = performance.now();
-    this.queue = this.queue.then(async () => {
+    const run = async () => {
+      const stop = new AbortController();
+      if (!urgent) this.running = stop;
       let outcome: Outcome;
       try {
         // one page that never answers must not hold up every later command
-        outcome = await within(COMMAND_LIMIT_MS, () => this.deps.executor.run(plan, from));
+        outcome = await within(COMMAND_LIMIT_MS, () => this.deps.executor.run(plan, from, stop.signal), stop.signal);
       } catch (err) {
         outcome = describeFailure(err);
+      } finally {
+        stop.abort(); // given up on: it must not go on and act later
+        if (this.running === stop) this.running = null;
       }
       this.deps.publish(this.result(commandId, outcome, started, heard));
-    });
+    };
+    if (urgent) {
+      this.running?.abort();
+      void run();
+    } else {
+      this.queue = this.queue.then(run);
+    }
     return [this.ack(commandId, msg.id)];
   }
 
@@ -329,6 +349,7 @@ export function describeFailure(err: unknown): Outcome {
   if (reason === "restricted") return { ok: false, message: "Open a web page on the TV first: browsers don't let extensions control their own pages.", detail: "restricted" };
   if (reason === "no_tab") return { ok: false, message: "Open a browser window on the TV first.", detail: "no_tab" };
   if (reason === "page_busy") return { ok: false, message: "That page on the TV isn't answering. Try another tab.", detail: "page_busy" };
+  if (reason === "stopped") return { ok: false, message: "Stopped" };
   if (reason === "no_box") return { ok: false, message: "Tap a text box on the TV first, then type.", detail: "no_box" };
   if (reason === "input_off") return { ok: false, message: 'Turn on "Typing and clicks" in Armrest on the TV.', detail: "input_off" };
   if (/Cannot access|cannot be scripted|Missing host permission/i.test(reason)) return { ok: false, message: "Armrest isn't allowed on this page.", detail: "no_access" };

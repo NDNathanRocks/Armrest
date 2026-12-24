@@ -108,6 +108,7 @@ class StepOutcome(BaseModel):
     error: str | None = None
     reason: str | None = None  # the executor's failure code (ActionResult.fallback_reason)
     latency_ms: float
+    observed: dict[str, Any] = Field(default_factory=dict)  # ActionResult.observed
 
 
 class VerifyResult(BaseModel):

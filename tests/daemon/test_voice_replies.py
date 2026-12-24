@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import random
+import sys
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -18,6 +19,7 @@ from voice.player import NullPlayer
 from voice.replies import Phraser
 from voice.service import VoicePrefsStore, VoiceService, pref_message
 from voice.tts import (
+    VOICES,
     ElevenLabsProvider,
     Speech,
     TtsEngine,
@@ -25,6 +27,7 @@ from voice.tts import (
     TtsQuotaError,
     UsageLedger,
     VoiceSpec,
+    WindowsProvider,
 )
 
 # ------------------------------------------------------------------ phrasing
@@ -359,3 +362,13 @@ def test_louder_and_quieter_never_name_a_level_nobody_measured() -> None:
     p = phraser()
     for style in ("jarvis", "friendly", "brief"):
         assert not any("percent" in p.success(style, plan) for _ in range(8))
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows voices")
+def test_a_voice_that_is_too_slow_leaves_no_file_behind(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("tempfile.tempdir", str(tmp_path))
+    with pytest.raises(TtsError):
+        asyncio.run(WindowsProvider(timeout_s=0.05).synthesize("hi", VOICES["british_male"]))
+    assert list(tmp_path.glob("cj-tts-*")) == []

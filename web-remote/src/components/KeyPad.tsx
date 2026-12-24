@@ -49,7 +49,7 @@ export const SHORTCUTS: readonly Shortcut[] = [
   { label: "Zoom in", key: "=", mods: ["ctrl"], icon: "zoomIn", group: "View" },
   { label: "Zoom out", key: "-", mods: ["ctrl"], icon: "zoomOut", group: "View" },
   { label: "Reset zoom", key: "0", mods: ["ctrl"], icon: "zoomReset", group: "View" },
-  { label: "Full screen (F11)", key: "f11", mods: [], icon: "fullscreen", group: "View" },
+  { label: "Fullscreen (F11)", key: "f11", mods: [], icon: "fullscreen", group: "View" },
   { label: "Switch window", key: "tab", mods: ["alt"], icon: "windows", group: "View" },
 ];
 
@@ -101,6 +101,9 @@ function Key({
     timer.current = null;
   };
   useEffect(() => stop, []);
+  useEffect(() => {
+    if (disabled) stop(); // the connection went while it was held
+  }, [disabled]);
   return (
     <button
       type="button"
@@ -306,7 +309,7 @@ export function KeyPad({ onKey, disabled, mine }: Props) {
                   </Key>
                 ))}
               </div>
-              <p className="px-1 text-center text-xs text-muted">F5 reloads the page · F11 is the browser&apos;s full screen</p>
+              <p className="px-1 text-center text-xs text-muted">F5 reloads the page · F11 fills the screen with the browser</p>
             </div>
           )}
         </div>

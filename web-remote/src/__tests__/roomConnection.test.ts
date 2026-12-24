@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { CONNECT_TIMEOUT_MS, RoomConnection, type PairParams } from "../connection/roomConnection";
+import { CONNECT_TIMEOUT_MS, HEARD_WITHIN_MS, PONG_WITHIN_MS, RoomConnection, type PairParams } from "../connection/roomConnection";
 import { initialView, roomReducer, type RoomAction } from "../state/roomReducer";
 import { resolveEndpoint } from "../utils/config";
 import type { Pairing, PairingStorage } from "../utils/storage";
@@ -627,5 +627,61 @@ describe("a QR whose TV never answers (its room was deleted)", () => {
     r.advance(15_000);
     expect(FakeSocket.instances.length).toBeGreaterThan(tries);
     expect(r.unpaired).toEqual([]);
+  });
+});
+
+describe("a phone that loses its network", () => {
+  const online = async () => {
+    const r = setup();
+    await r.conn.start(null);
+    FakeSocket.last.open();
+    FakeSocket.last.receive(incoming("state.snapshot", { rev: 1 }));
+    return r;
+  };
+  const lost = (r: Rig) => r.actions.filter((a) => a.type === "lost");
+
+  it("says so the moment the phone notices, and comes back by itself", async () => {
+    const r = await online();
+    r.conn.onOffline();
+    expect(connections(r).at(-1)).toBe("offline");
+    expect(FakeSocket.last.closedWith).toBe(4000);
+    r.conn.onOnline();
+    FakeSocket.last.open();
+    expect(connections(r).at(-1)).toBe("online");
+    expect(lost(r)).toHaveLength(0); // nothing was on its way
+  });
+
+  it("a press nobody answers is given up after five seconds, not forty-five", async () => {
+    const r = await online();
+    r.advance(10);
+    const sock = FakeSocket.last;
+    r.conn.sendButton("play_pause");
+    r.advance(HEARD_WITHIN_MS);
+    expect(sock.types().at(-1)).toBe("ping"); // perhaps only the TV is slow
+    r.advance(PONG_WITHIN_MS);
+    expect(lost(r)).toHaveLength(1);
+    expect(FakeSocket.last).not.toBe(sock); // and a new connection is begun at once
+    const view = r.actions.reduce(roomReducer, initialView);
+    expect(view.pending).toEqual({});
+    expect(view.toasts.at(-1)?.text).toMatch(/lost its connection/);
+  });
+
+  it("a TV that is only slow is waited for", async () => {
+    const r = await online();
+    r.advance(10);
+    const sock = FakeSocket.last;
+    r.conn.sendText("play something hard to find");
+    r.advance(HEARD_WITHIN_MS);
+    sock.receive(incoming("pong", {}, { reply_to: String(sock.sent.at(-1)!["id"]) }));
+    r.advance(20_000);
+    expect(FakeSocket.last).toBe(sock);
+    expect(lost(r)).toHaveLength(0);
+  });
+
+  it("learns how far its own clock is ahead of the TV's", async () => {
+    const r = await online();
+    const at = (ts: number) => ({ ...incoming("state.patch", { rev: 2 }), ts });
+    FakeSocket.last.receive(at(1_000_000 / 1000 - 90)); // the phone runs 90 s fast
+    expect(r.actions.filter((a) => a.type === "clock").at(-1)).toMatchObject({ aheadMs: 90_000 });
   });
 });

@@ -337,7 +337,7 @@ describe("favourites", () => {
     expect(screen.getByRole("button", { name: "Mute" })).toBeDisabled();
     rerender(<Favorites abilities={legacyAbilities("0.4.0")} slots={["mute", "key_f11"]} connected keysAllowed={false} onSend={() => undefined} onChange={() => undefined} />);
     expect(screen.getByRole("button", { name: "Mute" })).toBeEnabled();
-    expect(screen.getByRole("button", { name: "Full screen (F11)" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Fullscreen (F11)" })).toBeDisabled();
   });
 
   it("builds a keyboard shortcut button, presses it, keeps it after a reload, and deletes it", () => {
@@ -612,7 +612,7 @@ describe("the remote page", () => {
     fireEvent.click(screen.getByRole("tab", { name: "Keys & shortcuts" }));
     const grid = screen.getByRole("region", { name: "My buttons" });
     expect(grid.querySelectorAll("button[aria-label]").length).toBeGreaterThanOrEqual(10);
-    fireEvent.click(screen.getByRole("button", { name: "Full screen (F11)" }));
+    fireEvent.click(screen.getByRole("button", { name: "Fullscreen (F11)" }));
     expect(sock.sent.at(-1)).toMatchObject({ type: "input.key", payload: { key: "f11" } });
   });
 
@@ -659,14 +659,14 @@ describe("the remote page", () => {
     expect(await screen.findByRole("group", { name: "Function keys" })).toBeInTheDocument();
   });
 
-  it("Reset app cache is in Settings and asks first", async () => {
+  it("Getting the newest version is in Settings and asks first", async () => {
     await pairedRemote("0.3.0");
     fireEvent.click(screen.getByRole("button", { name: "Settings" }));
     fireEvent.click(screen.getByRole("button", { name: /This phone/ }));
-    fireEvent.click(screen.getByRole("button", { name: "Reset app cache" }));
-    expect(screen.getByRole("button", { name: /Yes, reset and reload/ })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Get the newest version" }));
+    expect(screen.getByRole("button", { name: /Yes, reload/ })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-    expect(screen.getByRole("button", { name: "Reset app cache" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Get the newest version" })).toBeInTheDocument();
     expect(screen.getByText(/PC app 0\.3\.0/)).toBeInTheDocument();
   });
 
@@ -731,7 +731,7 @@ describe("the remote page", () => {
     expect(sock.sent.at(-1)).toMatchObject({ type: "cmd.text", payload: { text: "open netflix" } });
   });
 
-  it("a guest phone gets no touchpad or keyboard, and is told why", async () => {
+  it("a guest phone gets no touchpad and no Keys, and is told why", async () => {
     render(<App />);
     await waitFor(() => expect(FakeSocket.instances.length).toBe(1));
     const sock = FakeSocket.last;
@@ -748,9 +748,17 @@ describe("the remote page", () => {
       sock.receive(incoming("state.patch", { rev: 2, devices: [{ ...me, role: "guest" }] }));
     });
     expect(screen.queryByRole("region", { name: "Touchpad" })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("tab", { name: "Keys & shortcuts" }));
-    expect(screen.queryByRole("textbox", { name: "Type on the TV" })).not.toBeInTheDocument();
-    expect(screen.getByText(/This phone is a guest/)).toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "Keys & shortcuts" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Close tab" })).not.toBeInTheDocument(); // the owner's pages stay
+    expect(screen.getByRole("button", { name: "Skip ad" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "You're a guest here" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Got it" })); // said once for each TV
+    expect(screen.queryByRole("heading", { name: "You're a guest here" })).not.toBeInTheDocument();
+    await act(async () => {
+      sock.receive(incoming("state.patch", { rev: 3, devices: [{ ...me, role: "owner" }] }));
+    });
+    expect(screen.getByRole("tab", { name: "Keys & shortcuts" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Close tab" })).toBeInTheDocument();
   });
 
   it("shows no licence banner for a PC that sends none (paid, or older than 1.0.0)", async () => {

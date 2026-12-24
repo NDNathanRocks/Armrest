@@ -5,7 +5,7 @@ from collections.abc import AsyncIterator
 
 import pytest
 
-from command_queue import CommandQueue, CommandRequest, Priority
+from command_queue import BROKE, CommandQueue, CommandRequest, Priority
 from contracts import CmdResultPayload
 
 
@@ -163,7 +163,7 @@ async def test_emergency_cancels_inflight_agent_command() -> None:
         await drain(q, 2, results)
     finally:
         await q.stop()
-    assert results[0] == "cmd-slow:cancelled"
+    assert results[0] == "cmd-slow:Stopped"
     assert results[1] == "cmd-panic:ok"
 
 
@@ -196,7 +196,9 @@ async def test_handler_exception_does_not_kill_worker() -> None:
         return CmdResultPayload(command_id=req.command_id, ok=True, message="ok")
 
     results: list[str] = []
-    q = CommandQueue(handler, on_result=lambda r, s: results.append(f"{r.command_id}:{s.ok}"))
+    q = CommandQueue(
+        handler, on_result=lambda r, s: results.append(f"{r.command_id}:{s.ok}:{s.message}")
+    )
     await q.start()
     try:
         q.submit(make("bad"))
@@ -204,7 +206,8 @@ async def test_handler_exception_does_not_kill_worker() -> None:
         await drain(q, 2, results)
     finally:
         await q.stop()
-    assert results == ["cmd-bad:False", "cmd-good:True"]
+    # a person reads the message: no exception text in it
+    assert results == [f"cmd-bad:False:{BROKE}", "cmd-good:True:ok"]
 
 
 async def test_depth_and_position_reporting() -> None:

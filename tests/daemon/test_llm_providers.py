@@ -146,7 +146,7 @@ async def test_gemini_gives_up_and_does_not_retry_auth_errors() -> None:
     sleeps: list[float] = []
     with pytest.raises(LLMError, match="HTTP 429"):
         await gemini(httpx.MockTransport(lambda r: httpx.Response(429)), sleeps).complete("s", "u")
-    assert len(sleeps) == 3
+    assert len(sleeps) == 2  # the last try is not followed by a wait
     calls = [0]
 
     def forbidden(request: httpx.Request) -> httpx.Response:

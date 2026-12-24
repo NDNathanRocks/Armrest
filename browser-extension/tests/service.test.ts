@@ -136,7 +136,7 @@ describe("answering phones", () => {
     const replies = await s.handle(button("play_pause"), "dev-1");
     expect(replies.map((r) => [r.type, r.payload])).toEqual([["cmd.ack", { command_id: "c1", status: "accepted" }]]);
     await vi.waitFor(() => expect(published).toHaveLength(1));
-    expect(run).toHaveBeenCalledWith(expect.objectContaining({ steps: [expect.objectContaining({ op: "media_key" })] }), "dev-1");
+    expect(run).toHaveBeenCalledWith(expect.objectContaining({ steps: [expect.objectContaining({ op: "media_key" })] }), "dev-1", expect.any(AbortSignal));
     expect(published[0]!.payload).toMatchObject({ command_id: "c1", ok: true, message: "Paused" });
     expect(published[0]!.to).toBeUndefined();
   });
@@ -347,6 +347,56 @@ describe("a page that never answers", () => {
     await s.handle(button("play_pause"), "dev-1");
     await vi.advanceTimersByTimeAsync(COMMAND_LIMIT_MS + 10);
     expect(published.map((m) => (m.payload as { ok: boolean }).ok)).toEqual([false, true]);
+  });
+});
+
+describe("what the fifth review found", () => {
+  afterEach(() => vi.useRealTimers());
+
+  it("Stop does not wait behind a command that hangs, and ends it", async () => {
+    vi.useFakeTimers();
+    let signal: AbortSignal | undefined;
+    const run = vi.fn((_plan: unknown, _from: string, stop: AbortSignal) => {
+      if (run.mock.calls.length > 1) return Promise.resolve({ ok: true, message: "Paused" });
+      signal = stop;
+      return new Promise<never>(() => undefined);
+    });
+    const { d, published } = deps({ executor: { run } as unknown as Executor });
+    const s = new AgentService(d);
+    await s.handle(text("play lofi on youtube"), "dev-1");
+    await vi.advanceTimersByTimeAsync(10);
+    await s.handle(button("panic"), "dev-1");
+    await vi.advanceTimersByTimeAsync(10);
+    expect(signal?.aborted).toBe(true);
+    expect(published.map((m) => (m.payload as { message: string }).message).sort()).toEqual(["Paused", "Stopped"]);
+  });
+
+  it("nothing starts playing after Stop", async () => {
+    const { planText } = await import("../src/agent/fastpath");
+    const stop = new AbortController();
+    const env = fakeEnv({ waitForLoad: async () => stop.abort() });
+    const out = await new Executor(env).run(planText("play lofi on youtube")!, "", stop.signal);
+    expect(out).toMatchObject({ ok: false, message: "Stopped" });
+    expect(env.page).not.toHaveBeenCalledWith("playFirstResult");
+  });
+
+  it("tapping Buy again opens one page", async () => {
+    const buy = vi.fn(async () => "open");
+    const s = new AgentService(deps({ buy }).d);
+    for (let i = 0; i < 20; i++) await s.handle(button("buy"), "guest");
+    expect(buy).toHaveBeenCalledTimes(1);
+  });
+
+  it("a saved page opens and goes by its id, which is what the phone sends", async () => {
+    const { planText } = await import("../src/agent/fastpath");
+    const remove = vi.fn(async () => undefined);
+    const page = { id: "633ff36e-2be", title: "Lofi radio", url: "https://www.youtube.com/watch?v=x" };
+    const env = fakeEnv({ bookmarks: { list: () => [page], add: async (b) => ({ id: "b1", ...b }), remove } });
+    const ex = new Executor(env);
+    expect(await ex.run(planText("open my bookmark 633ff36e-2be")!)).toMatchObject({ ok: true });
+    expect(env.opened).toEqual([page.url]);
+    expect(await ex.run(planText("remove the bookmark 633ff36e-2be")!)).toMatchObject({ ok: true });
+    expect(remove).toHaveBeenCalledWith(page.id);
   });
 });
 

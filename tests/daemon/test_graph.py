@@ -225,6 +225,14 @@ async def test_volume_set_is_verified_against_the_os(env: AgentEnv) -> None:
     assert result.ok and env.os.volume == 30
 
 
+async def test_the_mute_button_says_which_way_it_went(env: AgentEnv) -> None:
+    press = CommandRequest(
+        command_id="m1", idempotency_key="m1", device_id="d1", kind="button", action="mute"
+    )
+    assert (await env.runner().run(press)).message == "Muted"
+    assert (await env.runner().run(press)).message == "Sound on"
+
+
 async def test_mute_is_state_aware_not_a_blind_toggle(env: AgentEnv) -> None:
     env.os.muted = True
     result = await env.runner().run(text("mute"))

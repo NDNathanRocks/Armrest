@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useReducer, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type CSSProperties } from "react";
 import { flushSync } from "react-dom";
 import { ConnectionBadge } from "./components/ConnectionBadge";
 import { FriendsBar } from "./components/FriendsBar";
@@ -9,7 +9,7 @@ import { KeyPad } from "./components/KeyPad";
 import { LogPanel } from "./components/LogPanel";
 import { NowPlayingCard } from "./components/NowPlayingCard";
 import { QRScanner, readPairCode, readPairParams, stripPairParams } from "./components/QRScanner";
-import type { PairParams } from "./connection/roomConnection";
+import { CODE_FAILED, type PairParams } from "./connection/roomConnection";
 import { SettingsSheet } from "./components/SettingsSheet";
 import { TabList } from "./components/TabList";
 import { ViewStage } from "./components/ViewStage";
@@ -23,9 +23,11 @@ import { TimerList } from "./components/TimerList";
 import { Toasts } from "./components/Toasts";
 import { TouchPad } from "./components/TouchPad";
 import { TypeMode } from "./components/TypeMode";
+import { Unfold } from "./components/Unfold";
 import { InviteSheet } from "./components/InviteSheet";
 import { Transport } from "./components/Transport";
 import { VolumeSlider } from "./components/VolumeSlider";
+import { GuestWelcome } from "./components/GuestWelcome";
 import { HomeScreenGuide } from "./components/HomeScreenGuide";
 import { InstallBanner } from "./components/InstallBanner";
 import { useInstallOffer } from "./hooks/useInstallOffer";
@@ -41,7 +43,7 @@ import { loadMicMode, saveMicMode, type MicMode } from "./hooks/useVoice";
 import { selectDevices, selectPcOnline } from "./state/roomReducer";
 import { arrowKeys } from "./utils/arrowKeys";
 import { resolveEndpoint } from "./utils/config";
-import { loadFavorites, saveFavorites, shareArgs, type CustomButton, type Fav, type Grid } from "./utils/favorites";
+import { GUEST_FAVORITES, hasOwnFavorites, loadFavorites, saveFavorites, shareArgs, type CustomButton, type Fav, type Grid } from "./utils/favorites";
 import { tap } from "./utils/haptics";
 import { dismissGuide, guideDismissed, isStandalone, wantsHomeScreenGuide } from "./utils/install";
 import { bannerDismissed, dismissBanner } from "./utils/installPrompt";
@@ -49,7 +51,7 @@ import { clearSharedLink, linkHost, readSharedLink } from "./utils/links";
 import { loadRecents, rememberCommand } from "./utils/recents";
 import { browserPairingStorage, storedRoomId, type Pairing } from "./utils/storage";
 import { forgetTv, loadTvs, rememberTv, renameTv, type Tv } from "./utils/tvs";
-import { CURRENT_PC, abilitiesOf, recallAgent, rememberAgent } from "./utils/capabilities";
+import { CURRENT_PC, abilitiesOf, recallAgent, recallGuest, rememberAgent, rememberGuest } from "./utils/capabilities";
 import { applyTheme, followSystem, loadTheme, saveTheme, type ThemeChoice } from "./utils/theme";
 import { GetTheApp } from "./components/GetTheApp";
 import { applyPortraitLock, loadPortraitLock, loadTab, savePortraitLock, saveTab, useLandscape, type Tab } from "./utils/layout";
@@ -77,12 +79,13 @@ export default function App() {
   // keeps --vvh / --kb on <html> for the dock and Type mode; the numbers drive Type mode's exit
   const viewport = useViewport();
   const [self, setSelf] = useState<Pairing | null>(null);
-  const [tab, setTab] = useState<Tab>(loadTab);
+  const [chosenTab, setTab] = useState<Tab>(loadTab);
   const [logOpen, setLogOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [recents, setRecents] = useState<string[]>(loadRecents);
   const [micMode, setMicMode] = useState<MicMode>(loadMicMode);
   const [favorites, setFavorites] = useState<(string | null)[]>(() => loadFavorites("remote"));
+  const [ownFavorites, setOwnFavorites] = useState(hasOwnFavorites);
   const [keyFavorites, setKeyFavorites] = useState<(string | null)[]>(() => loadFavorites("keys"));
   const [dismissedUpdate, setDismissedUpdate] = useState<string | null>(null);
   const [tvs, setTvs] = useState<Tv[]>(loadTvs);
@@ -141,11 +144,18 @@ export default function App() {
   const progress = Object.values(view.pending).at(-1) ?? null;
   const lastIsError = view.log.at(-1)?.level === "error";
   // A guest phone (set on the PC) gets media, volume and voice: no touchpad, keys or PC settings.
-  const guest = view.room.devices.find((d) => d.device_id === self?.deviceId)?.role === "guest";
   // Windows app, Mac app or browser extension: show what this TV's agent can do (an older PC by
   // its version), and on the extension say where whole-computer features live.
   // Until this TV answers, draw the controls it had last time (not a guess that swaps later).
   const roomId = self?.roomId ?? storedRoomId();
+  const guest = view.hasSnapshot ? view.room.devices.find((d) => d.device_id === self?.deviceId)?.role === "guest" : recallGuest(roomId);
+  const roleKnown = view.hasSnapshot && self !== null;
+  useEffect(() => {
+    if (roleKnown && roomId) rememberGuest(roomId, guest);
+  }, [roleKnown, roomId, guest]);
+  // The Keys are the owner's: a guest is not shown a page it cannot use.
+  const tabs = guest ? TABS.filter((t) => t.id !== "keys") : TABS;
+  const tab = tabs.some((t) => t.id === chosenTab) ? chosenTab : "remote";
   const abilities = abilitiesOf(view.hasSnapshot ? view.room : (recallAgent(roomId) ?? CURRENT_PC));
   const agentSeen = view.hasSnapshot ? view.room : null;
   useEffect(() => {
@@ -240,7 +250,13 @@ export default function App() {
     else if (send.kind === "key") actions.sendKey(send.key, send.mods);
     else actions.sendText(send.text);
   };
+  /** "Undo" after closing a tab: its page again, in a tab of its own. */
+  const reopenTab = (url: string) => {
+    tap();
+    if (actions.sendButton("new_tab")) actions.sendButton("open_url", { url });
+  };
   const changeGrid = (grid: Grid) => (next: (string | null)[]) => {
+    if (grid === "remote") setOwnFavorites(true);
     (grid === "keys" ? setKeyFavorites : setFavorites)(next);
     saveFavorites(next, grid);
   };
@@ -302,11 +318,13 @@ export default function App() {
     typeInput.current?.blur();
     typeModeDispatch({ type: "leave" });
   };
+  const clockAheadMs = view.clockAheadMs;
+  const tvNow = useCallback(() => Date.now() - clockAheadMs, [clockAheadMs]);
   const padNote = linkNote(endpoint.transport, view.rttMs);
   // the extension's pointer lives inside the TV's browser tab, not on the whole screen
   const pageNote = [pageOnly ? "The pointer works inside the TV's browser tab." : null, padNote].filter(Boolean).join(" ") || null;
   // Slide the new tab in from the side it sits on.
-  const tabIndex = TABS.findIndex((t) => t.id === tab);
+  const tabIndex = tabs.findIndex((t) => t.id === tab);
   const [lastIndex, setLastIndex] = useState(tabIndex);
   const from = tabIndex >= lastIndex ? "8px" : "-8px";
   const chooseTab = (next: Tab) => {
@@ -323,6 +341,21 @@ export default function App() {
   useEffect(() => {
     voiceRef.current = voice; // always the latest, without reading a ref while rendering
   });
+  // The card is on the Remote tab: a question asked from another tab brings you to it.
+  const question = view.ask;
+  const { dismissAsk } = actions;
+  const asked = question?.id ?? null;
+  const askedMs = question?.expiresMs ?? 0;
+  const [answered, setAnswered] = useState<string | null>(null);
+  if (asked !== answered) {
+    setAnswered(asked);
+    if (asked !== null) setTab("remote");
+  }
+  useEffect(() => {
+    if (asked === null) return;
+    const gone = setTimeout(dismissAsk, askedMs);
+    return () => clearTimeout(gone);
+  }, [asked, askedMs, dismissAsk]);
   useEffect(() => {
     if (askId === null) return;
     const open = setTimeout(() => {
@@ -342,16 +375,17 @@ export default function App() {
   const update = view.room.update_available;
   const licence = view.room.license; // absent: paid, or a PC older than 1.0.0
   const inputOff =
-    !guest && !hasInput && abilities.kind === "extension" ? (
+    !hasInput && abilities.kind === "extension" ? (
       <GetTheApp detail={`Move the pointer and type anywhere on the computer, or turn on "Typing and clicks" in the ${APP_NAME} extension on the TV for its browser tab.`} />
     ) : (
       <p className="card-surface rounded-card p-4 text-sm text-muted">
-        {guest
-          ? "This phone is a guest: the touchpad and keyboard are for the TV owner's phones. If it is yours, make it an owner from your other phone, or on the PC's Phones page."
-          : `The TV owner turned off the touchpad and keyboard in ${APP_NAME} on the ${abilities.kind === "extension" ? "TV" : "PC"}.`}
+        The TV owner turned off the touchpad and keyboard in {APP_NAME} on the {abilities.kind === "extension" ? "TV" : "PC"}.
       </p>
     );
   const live = paired && view.connection !== "rejected";
+  // a phone with no TV reads what is wrong with its code in the form, not twice
+  const toasts = live ? view.toasts : view.toasts.filter((t) => !t.code);
+  const remoteFavorites = guest && !ownFavorites ? GUEST_FAVORITES : favorites;
   // House lights (index.css .lamp): waiting low before pairing, off while the TV is out of reach,
   // up when it answers, and low again while a film plays.
   const nowPlaying = view.room.now_playing;
@@ -448,13 +482,13 @@ export default function App() {
         pairing={pairingNow}
         onScan={pairWith}
         onCode={pairWithCode}
+        problem={view.codeProblem === CODE_FAILED ? null : view.codeProblem}
         onRetry={actions.retry}
       />
 
       {showGuide && (
         <HomeScreenGuide
-          paired={paired}
-          owner={!guest && abilities.has("phone_roles")}
+          owner={paired && !guest && abilities.has("phone_roles")}
           onDismiss={() => {
             dismissGuide();
             setShowGuide(false);
@@ -471,6 +505,8 @@ export default function App() {
           }}
         />
       )}
+
+      {live && guest && view.hasSnapshot && roomId && <GuestWelcome key={roomId} roomId={roomId} />}
 
       {shared && (
         <aside className="card-surface rise flex items-center gap-3 rounded-card p-3 text-sm" role="status" aria-label="Shared link">
@@ -534,13 +570,13 @@ export default function App() {
           )}
 
           <div className="tabs-bar sticky top-0 z-20 -my-2 pb-2 pt-[calc(env(safe-area-inset-top)+0.5rem)]" data-stuck={!headSeen}>
-          <nav role="tablist" aria-label="Views" onKeyDown={arrowKeys} className="well relative grid grid-cols-3 rounded-bed p-1 md:mx-auto md:w-full md:max-w-md">
+          <nav role="tablist" aria-label="Views" onKeyDown={arrowKeys} className="well relative grid auto-cols-fr grid-flow-col rounded-bed p-1 md:mx-auto md:w-full md:max-w-md">
             <span
               aria-hidden
-              className="tab-pill absolute inset-y-1 left-1 w-[calc((100%-0.5rem)/3)] rounded-key bg-key shadow-key"
-              style={{ transform: `translateX(${tabIndex * 100}%)` }}
+              className="tab-pill absolute inset-y-1 left-1 rounded-key bg-key shadow-key"
+              style={{ width: `calc((100% - 0.5rem) / ${tabs.length})`, transform: `translateX(${tabIndex * 100}%)` }}
             />
-            {TABS.map((t) => (
+            {tabs.map((t) => (
               <button
                 key={t.id}
                 type="button"
@@ -559,7 +595,7 @@ export default function App() {
           </div>
 
           <ViewStage key={tab}>
-          <div id="view" role="tabpanel" aria-label={TABS[tabIndex]?.aria} className={`view ${twoColumn ? "flex flex-col gap-4 short:gap-3" : columns}`} style={{ "--from": from } as CSSProperties}>
+          <div id="view" role="tabpanel" aria-label={tabs[tabIndex]?.aria} className={`view ${twoColumn ? "flex flex-col gap-4 short:gap-3" : columns}`} style={{ "--from": from } as CSSProperties}>
             {tab === "remote" && (
               <>
               <div className={column}>
@@ -585,6 +621,7 @@ export default function App() {
                 <div ref={keysRef}>
                   <Transport
                     playing={view.room.now_playing?.is_playing === true}
+                    idle={!view.room.now_playing}
                     disabled={!connected}
                     onPress={(action) => {
                       tap();
@@ -617,9 +654,12 @@ export default function App() {
                 )}
                 {/* while typing, the Type mode field is the only text field (one keyboard target) */}
                 {!typing && <CommandBar disabled={!connected} voice={voice} micMode={micMode} onSend={sendTyped} failed={view.failed} />}
-                {!view.room.now_playing && <Suggestions disabled={!connected} recents={recents} onSend={sendCommand} />}
+                <Unfold open={!view.room.now_playing} inColumn>
+                  <Suggestions disabled={!connected} recents={recents} onSend={sendCommand} />
+                </Unfold>
                 <TimerList
                   timers={view.room.timers}
+                  now={tvNow}
                   disabled={!connected}
                   onCancel={abilities.has("timer_cancel") ? (id) => void actions.sendButton("timer_cancel", { timer_id: id }) : undefined}
                 />
@@ -627,7 +667,7 @@ export default function App() {
               {/* landscape on a phone: the touchpad is already the left half of the screen */}
               {inputAllowed && !twoColumn && <div className={`${column} md:row-span-2 md:h-full`}>{pad("full")}</div>}
               <div className={column}>
-                <Favorites rows slots={favorites} connected={connected} keysAllowed={inputAllowed} abilities={abilities} onSend={sendFavorite} onChange={changeGrid("remote")} {...gallery} />
+                <Favorites rows slots={remoteFavorites} connected={connected} keysAllowed={inputAllowed} abilities={abilities} onSend={sendFavorite} onChange={changeGrid("remote")} {...gallery} />
               </div>
               <div className="md:col-span-2">
                 <FriendsBar
@@ -648,7 +688,10 @@ export default function App() {
                     tabs={view.room.tabs}
                     disabled={!connected}
                     onShow={(id) => actions.sendButton("tab_activate", { tab_id: id })}
-                    onClose={(id) => actions.sendButton("tab_close", { tab_id: id })}
+                    onClose={(id) => {
+                      const url = view.room.tabs.find((t) => t.id === id)?.url;
+                      actions.sendButton("tab_close", { tab_id: id }, canShare && url && /^https?:/.test(url) ? url : undefined);
+                    }}
                     onNewTab={() => actions.sendButton("new_tab")}
                   />
                 ) : (
@@ -716,7 +759,7 @@ export default function App() {
           }}
         />
       )}
-      <Toasts raised={miniShown || outOfReach} toasts={view.toasts} onDismiss={actions.dismiss} onSuggest={sendCommand} />
+      <Toasts raised={miniShown || outOfReach} toasts={toasts} onDismiss={actions.dismiss} onSuggest={sendCommand} onUndo={reopenTab} />
       {typing && (
         <TypeMode
           disabled={!connected}

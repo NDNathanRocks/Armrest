@@ -124,7 +124,18 @@ const LOOKS: readonly { match: RegExp; look: ArtLook }[] = [
   { match: /disney/i, look: { label: "Disney+", tint: "#3d6bff" } },
   { match: /twitch/i, look: { label: "Twitch", tint: "#a970ff" } },
   { match: /apple/i, look: { label: "Apple", tint: "#fa2d48" } },
+  { match: /plex/i, look: { label: "Plex", tint: "#e5a00d" } },
+  { match: /crunchyroll/i, look: { label: "Crunchyroll", tint: "#f47521" } },
 ];
+
+/** A site's own colour, the same wherever it is drawn; one made from its name when it is not known. */
+export function siteTint(name: string): string {
+  const known = LOOKS.find((l) => l.match.test(name.replace(/^music\./, "youtube music ")));
+  if (known) return known.look.tint;
+  let hash = 0;
+  for (const ch of name) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
+  return `hsl(${hash % 360} 55% 52%)`;
+}
 
 /** The art's background: the same dark room as the app. */
 const NIGHT = THEME_COLOR.dark;

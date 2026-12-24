@@ -77,7 +77,7 @@ export const LIBRARY: readonly Fav[] = [
   action("next_tab", "Tab right", "Browser", "tabRight", "next_tab"),
   action("scroll_up", "Scroll up", "Browser", "up", "scroll_up"),
   action("scroll_down", "Scroll down", "Browser", "down", "scroll_down"),
-  key("key_f11", "Full screen (F11)", "f11", "fullscreen"),
+  key("key_f11", "Fullscreen (F11)", "f11", "fullscreen"),
   key("key_esc", "Escape", "esc"),
   key("key_space", "Space", "space"),
   key("key_enter", "Enter", "enter"),
@@ -118,6 +118,20 @@ export const DEFAULT_FAVORITES: readonly (string | null)[] = [
   "sleep_display",
   "reload",
   "next_tab",
+];
+
+/** What a guest may do and a friend on the sofa wants: nothing that closes the owner's pages. */
+export const GUEST_FAVORITES: readonly (string | null)[] = [
+  "fullscreen",
+  "subtitles",
+  "skip_ad",
+  "mute",
+  "exit_fullscreen",
+  "scroll_up",
+  "scroll_down",
+  "back",
+  "say_speed_up",
+  "say_speed_normal",
 ];
 
 const byId = new Map(LIBRARY.map((f) => [f.id, f]));
@@ -321,6 +335,14 @@ export const gridGrows = (grid: Grid): boolean => grid === "keys";
  * topped up from the defaults it does not hold yet). A growing grid: at least SLOTS and at most
  * MAX_SLOTS, with the trailing empties dropped. Anything unreadable falls back to the defaults.
  */
+export function hasOwnFavorites(grid: Grid = "remote"): boolean {
+  try {
+    return localStorage.getItem(STORAGE_KEYS[grid]) !== null;
+  } catch {
+    return false;
+  }
+}
+
 export function loadFavorites(grid: Grid = "remote"): (string | null)[] {
   try {
     const raw = JSON.parse(localStorage.getItem(STORAGE_KEYS[grid]) ?? "null");

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { TabEntry } from "../contracts.gen";
 import { useListMotion } from "../hooks/useListMotion";
 import { Icon } from "./Icon";
+import { SiteTile } from "./SiteTile";
 
 interface Props {
   tabs: TabEntry[];
@@ -23,26 +24,9 @@ export function tabHost(url: string): string {
   }
 }
 
-/**
- * A letter tile in a colour of its own per site, so tabs are told apart at a glance. Drawn here
- * rather than fetching each site's icon: that would tell a third party which sites are open.
- */
-function SiteTile({ url, title }: { url: string; title: string }) {
+function siteLetter(url: string): string {
   const host = tabHost(url);
-  const label = (host.split(".").at(-2) ?? host ?? title).trim() || title.trim();
-  let hash = 0;
-  for (const ch of host || title) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
-  const hue = hash % 360;
-  return (
-    <span
-      aria-hidden
-      className="flex size-10 flex-none items-center justify-center rounded-key text-base font-bold uppercase"
-      // one dark shade per hue: white reads on all of them, in every theme
-      style={host ? { background: `hsl(${hue} 42% 32%)`, color: "#fff" } : { background: "var(--color-key-2)" }}
-    >
-      {host ? label.charAt(0) : <Icon name="plus" size={16} />}
-    </span>
-  );
+  return (host.split(".").at(-2) ?? host).charAt(0);
 }
 
 /**
@@ -61,7 +45,8 @@ export function TabList({ tabs, disabled, onShow, onClose, onNewTab }: Props) {
   if (seen !== signature) {
     setSeen(signature);
     setChosen(null);
-    setClosing(new Set());
+    // a second tab closed just after the first is still in this list: it stays out of sight
+    setClosing(new Set([...closing].filter((id) => tabs.some((t) => t.id === id))));
   }
   useEffect(() => {
     if (chosen === null && closing.size === 0) return;
@@ -117,7 +102,7 @@ export function TabList({ tabs, disabled, onShow, onClose, onNewTab }: Props) {
                   }}
                   className="press flex min-h-16 min-w-0 flex-1 items-center gap-3 py-2.5 pl-4 pr-1 text-left disabled:opacity-40"
                 >
-                  <SiteTile url={url} title={name} />
+                  <SiteTile site={tabHost(url)} letter={siteLetter(url)} icon="plus" className="size-10 rounded-key text-base" />
                   <span className="min-w-0 flex-1">
                     <span className={`block truncate text-base ${active ? "font-semibold text-fg" : "font-medium text-fg"}`}>{name}</span>{" "}
                     <span className="flex items-center gap-1.5 truncate text-xs text-muted">

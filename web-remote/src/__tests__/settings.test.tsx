@@ -228,7 +228,7 @@ describe("settings layout", () => {
   it("opens the activity log from Settings (it is no longer in the header)", async () => {
     await openSettings();
     expect(screen.queryByRole("button", { name: /^Log/ })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: /Activity log/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Activity/ }));
     expect(screen.queryByRole("dialog", { name: "Settings" })).toBeNull();
     expect(screen.getByRole("dialog", { name: /log/i })).toBeInTheDocument();
   });

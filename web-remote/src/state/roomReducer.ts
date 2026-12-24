@@ -62,6 +62,10 @@ export interface Toast {
   suggest?: { label: string; text: string };
   /** This needs the desktop app (the TV runs the browser extension): link to where to get it. */
   getApp?: boolean;
+  /** A tab this phone just closed: "Undo" opens its page again. */
+  undoUrl?: string;
+  /** A pairing code or QR that did not work: a phone without a TV reads this in the form itself. */
+  code?: boolean;
 }
 
 /** "Hand the remote to a friend": the TV's one-use pairing code, as this phone shows it. */
@@ -80,7 +84,8 @@ export interface AskCard {
   choices: string[];
   /** Open the mic by itself: only after a spoken command. */
   listen: boolean;
-  expiresAt: number;
+  /** How long it stays open, counted from its arrival: the phone's clock may not match the PC's. */
+  expiresMs: number;
 }
 
 export interface RoomView {
@@ -116,6 +121,12 @@ export interface RoomView {
   textOf: Record<string, string>;
   /** The last words the TV could do nothing with, for the command bar to give back. */
   failed: { id: string; text: string } | null;
+  /** command_id -> the page of the tab it closes, for "Undo". */
+  undoOf: Record<string, string>;
+  /** Why the last pairing code did not work, until the next try. */
+  codeProblem: string | null;
+  /** How far this phone's clock is ahead of the TV's, in ms (timers are in the TV's time). */
+  clockAheadMs: number;
   /** Recent requests for a pairing code: their answers belong to the invite sheet, never a toast. */
   invites: string[];
   /** Newest last. Bounded; shown by the Log button so problems can be debugged from the couch. */
@@ -125,8 +136,11 @@ export interface RoomView {
 export type RoomAction =
   | { type: "connection"; connection: Connection; at?: number }
   | { type: "clear_log" }
-  | { type: "sent"; messageId: string; commandId?: string; label?: string; at?: number; text?: string }
+  | { type: "sent"; messageId: string; commandId?: string; label?: string; at?: number; text?: string; undoUrl?: string }
   | { type: "expire"; now: number; maxAgeMs: number }
+  /** The connection died before anything sent since then was heard: those commands are gone. */
+  | { type: "lost"; since: number; now: number }
+  | { type: "clock"; aheadMs: number }
   | { type: "msg"; msg: Incoming }
   | { type: "toast"; toast: Toast }
   | { type: "dismiss"; id: string }
@@ -192,6 +206,9 @@ export const initialView: RoomView = {
   commandOf: {},
   textOf: {},
   failed: null,
+  undoOf: {},
+  codeProblem: null,
+  clockAheadMs: 0,
   invites: [],
   log: [],
 };
@@ -257,8 +274,22 @@ function settle(view: RoomView, commandId: string): RoomView {
   return { ...view, pending: omit(view.pending, commandId), pendingAt: omit(view.pendingAt, commandId) };
 }
 
+/** These commands will get no answer: stop waiting, say so, and give typed words back. */
+function giveUp(view: RoomView, ids: string[], now: number, why: { id: string; said: string; text: string; detail: string }): RoomView {
+  if (ids.length === 0) return view;
+  const failed = ids.reduce<RoomView["failed"]>((kept, id) => gaveUp({ ...view, failed: kept }, id, why.id), view.failed);
+  return withLog(
+    {
+      ...ids.reduce(settle, view),
+      failed,
+      toasts: pushToast(view.toasts, { id: why.id, kind: "error", text: why.said, mine: true }),
+    },
+    { id: why.id, at: now, level: "error", text: why.text, detail: why.detail },
+  );
+}
+
 /** A plain "Paused" makes way for the next one; a problem or a question stays until read. */
-const passing = (t: Toast): boolean => t.kind !== "error" && !t.suggest && !t.getApp;
+const passing = (t: Toast): boolean => t.kind !== "error" && !t.suggest && !t.getApp && !t.undoUrl;
 
 function pushToast(toasts: Toast[], toast: Toast): Toast[] {
   const next = toast.text.trim() ? toast : { ...toast, text: toast.kind === "error" ? "That didn't work" : "Done" };
@@ -300,7 +331,8 @@ export function roomReducer(view: RoomView, action: RoomAction): RoomView {
       return { ...view, rttMs: view.rttMs === null ? action.ms : Math.round(view.rttMs * 0.6 + action.ms * 0.4) };
     case "connection": {
       if (action.connection === view.connection) return view;
-      const next = { ...view, connection: action.connection };
+      const retried = action.connection === "connecting" || action.connection === "online";
+      const next = { ...view, connection: action.connection, codeProblem: retried ? null : view.codeProblem };
       return withLog(next, {
         id: `conn-${action.at ?? 0}-${action.connection}`,
         at: action.at ?? 0,
@@ -309,7 +341,13 @@ export function roomReducer(view: RoomView, action: RoomAction): RoomView {
       });
     }
     case "toast":
-      return { ...view, toasts: pushToast(view.toasts, action.toast) };
+      return {
+        ...view,
+        codeProblem: action.toast.code ? action.toast.text : view.codeProblem,
+        toasts: pushToast(view.toasts, action.toast),
+      };
+    case "clock":
+      return { ...view, clockAheadMs: action.aheadMs };
     case "dismiss_ask":
       return { ...view, ask: null };
     case "dismiss":
@@ -329,7 +367,9 @@ export function roomReducer(view: RoomView, action: RoomAction): RoomView {
       if (action.commandId) commandOf[action.messageId] = action.commandId;
       const textOf = Object.fromEntries(Object.entries(view.textOf).filter(([id]) => id in pending));
       if (action.commandId && action.text) textOf[action.commandId] = action.text;
-      return { ...view, sent, commandOf, textOf, pending, pendingAt };
+      const undoOf = Object.fromEntries(Object.entries(view.undoOf).filter(([id]) => id in pending));
+      if (action.commandId && action.undoUrl) undoOf[action.commandId] = action.undoUrl;
+      return { ...view, sent, commandOf, textOf, undoOf, pending, pendingAt };
     }
     case "expire": {
       // The PC answers within ~25 s (its hard ceiling). A command still pending long after that
@@ -337,33 +377,21 @@ export function roomReducer(view: RoomView, action: RoomAction): RoomView {
       const stale = Object.keys(view.pending).filter(
         (id) => (view.pendingAt[id] ?? action.now) < action.now - action.maxAgeMs,
       );
-      if (stale.length === 0) return view;
-      let pending = view.pending;
-      let pendingAt = view.pendingAt;
-      for (const id of stale) {
-        pending = omit(pending, id);
-        pendingAt = omit(pendingAt, id);
-      }
-      return withLog(
-        {
-          ...view,
-          pending,
-          pendingAt,
-          toasts: pushToast(view.toasts, {
-            id: `expired-${action.now}`,
-            kind: "error",
-            text: "No answer from the PC - check the TV and try again",
-            mine: true,
-          }),
-        },
-        {
-          id: `expired-${action.now}`,
-          at: action.now,
-          level: "error",
-          text: "No answer from the PC",
-          detail: "The command was sent but no result came back. The PC may be asleep, or Armrest closed.",
-        },
-      );
+      return giveUp(view, stale, action.now, {
+        id: `expired-${action.now}`,
+        said: "No answer from the PC - check the TV and try again",
+        text: "No answer from the PC",
+        detail: "The command was sent but no result came back. The PC may be asleep, or Armrest closed.",
+      });
+    }
+    case "lost": {
+      const gone = Object.keys(view.pending).filter((id) => (view.pendingAt[id] ?? 0) >= action.since);
+      return giveUp(view, gone, action.now, {
+        id: `lost-${action.now}`,
+        said: "This phone lost its connection. Check the TV before you try again.",
+        text: "Not delivered",
+        detail: "Nothing was heard after sending it, so the connection was started again.",
+      });
     }
     case "msg":
       return reduceMessage(view, action.msg);
@@ -426,7 +454,7 @@ function reduceMessage(view: RoomView, msg: Incoming): RoomView {
               question: ask.question,
               choices: ask.choices ?? [],
               listen: ask.listen ?? false,
-              expiresAt: msgTime(msg) + (ask.expires_s ?? 60) * 1000,
+              expiresMs: (ask.expires_s ?? 60) * 1000,
             }
           : null;
       const next = {
@@ -443,6 +471,7 @@ function reduceMessage(view: RoomView, msg: Incoming): RoomView {
           // only the phone that asked is offered the follow-up, not its friends
           ...(mine && suggest ? { suggest: { label: suggest.label, text: suggest.text } } : {}),
           ...(mine && !ok && detail === "needs_app" ? { getApp: true } : {}),
+          ...(ok && view.undoOf[command_id] ? { undoUrl: view.undoOf[command_id] } : {}),
         }),
       };
       if (!mine) return next;
@@ -460,7 +489,7 @@ function reduceMessage(view: RoomView, msg: Incoming): RoomView {
       const command = msg.reply_to === null ? undefined : view.commandOf[msg.reply_to];
       if (command !== undefined && !(command in view.pending)) return view; // already answered
       if (command === undefined && msg.payload.code === "rate_limited") return view; // touchpad bursts: noise, not news
-      if (command !== undefined) view = settle(view, command);
+      if (command !== undefined) view = { ...settle(view, command), failed: gaveUp(view, command, msg.id) };
       if (msg.payload.code === "guest_present" || (msg.payload.code === "guest" && view.inviteAsked !== null)) {
         // the invite sheet says why, instead of a toast each time it would ask again
         return { ...view, inviteAsked: null, invite: null, inviteBlocked: msg.payload.message };
@@ -480,7 +509,8 @@ function reduceMessage(view: RoomView, msg: Incoming): RoomView {
         connection: "rejected",
         toasts: pushToast(view.toasts, { id: msg.id, kind: "error", text: "Pairing failed: scan the QR code again", mine: true }),
       };
-    case "pair.granted":
+    case "pair.granted": // what was said about the last code no longer matters
+      return { ...view, codeProblem: null, toasts: view.toasts.filter((t) => !t.code) };
     case "pong":
       return view; // handled by the connection layer
   }

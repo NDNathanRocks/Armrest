@@ -43,7 +43,7 @@ export function LogPanel({ entries, onClear, onClose }: Props) {
   return (
     <Sheet
       label="Log"
-      title="What happened"
+      title="Activity"
       onClose={onClose}
       tall
       close={{ label: "Close", name: "Close log" }}

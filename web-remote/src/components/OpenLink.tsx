@@ -30,7 +30,7 @@ export function OpenLink({ disabled, onOpen }: Props) {
   return (
     <form
       aria-label="Open a link on the TV"
-      className="card-surface rounded-card p-3"
+      className="card-surface rounded-card p-3 has-[input:focus-visible]:ring-2 has-[input:focus-visible]:ring-accent"
       onSubmit={(e) => {
         e.preventDefault();
         open(link);

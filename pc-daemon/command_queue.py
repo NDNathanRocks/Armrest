@@ -21,6 +21,10 @@ from contracts import CmdResultPayload, QuickAction
 
 log = logging.getLogger(__name__)
 
+# What the phone and the TV read; the log has the details.
+STOPPED = "Stopped"
+BROKE = "Something went wrong on the PC. Try that again."
+
 
 class Priority(IntEnum):
     EMERGENCY = 0
@@ -166,14 +170,14 @@ class CommandQueue:
                     if self._worker_cancelled():
                         raise
                     result = CmdResultPayload(
-                        command_id=req.command_id, ok=False, message="cancelled", reason="cancelled"
+                        command_id=req.command_id, ok=False, message=STOPPED, reason="cancelled"
                     )
-                except Exception as exc:  # handler bugs must never kill the worker
+                except Exception:  # handler bugs must never kill the worker
                     log.exception("command handler failed: %s", req.command_id)
                     result = CmdResultPayload(
                         command_id=req.command_id,
                         ok=False,
-                        message=f"internal error: {exc}",
+                        message=BROKE,
                         reason="internal_error",
                     )
             finally:
