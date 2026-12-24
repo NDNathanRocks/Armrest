@@ -20,15 +20,15 @@ function list(over: Partial<Parameters<typeof TabList>[0]> = {}) {
 describe("the TV's tab list", () => {
   it("marks the tab on screen and shows another with a tap", () => {
     const p = list();
-    expect(screen.getByRole("button", { name: "Blinding Lights, on the TV now" })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("button", { name: "Blinding Lights On screen music.youtube.com" })).toHaveAttribute("aria-current", "page");
     expect(screen.getByText("music.youtube.com")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Show New tab on the TV" })).toBeTruthy(); // a blank tab still has a name
-    fireEvent.click(screen.getByRole("button", { name: "Blinding Lights, on the TV now" }));
+    expect(screen.getByRole("button", { name: "New tab Empty tab show on the TV" })).toBeTruthy(); // a blank tab still has a name
+    fireEvent.click(screen.getByRole("button", { name: "Blinding Lights On screen music.youtube.com" }));
     expect(p.onShow).not.toHaveBeenCalled(); // already there
-    fireEvent.click(screen.getByRole("button", { name: "Show Inbox on the TV" }));
+    fireEvent.click(screen.getByRole("button", { name: "Inbox mail.example.com show on the TV" }));
     expect(p.onShow).toHaveBeenCalledWith("B");
     // chosen at once, before the TV answers
-    expect(screen.getByRole("button", { name: "Inbox, on the TV now" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Inbox On screen mail.example.com" })).toBeTruthy();
   });
 
   it("closes a tab, hiding it straight away, and opens a new one", () => {
@@ -92,7 +92,7 @@ describe("the Browse tab", () => {
 
   it("lists the TV's tabs on a PC that can, and switches with a tap", async () => {
     const sock = await open({ kind: "windows", name: "Armrest for Windows", capabilities: ["tabs", "tab_list", "bookmarks"] });
-    fireEvent.click(screen.getByRole("button", { name: "Show Inbox on the TV" }));
+    fireEvent.click(screen.getByRole("button", { name: "Inbox mail.example.com show on the TV" }));
     const sent = sock.sent.filter((m) => m["type"] === "cmd.button");
     expect(sent.at(-1)?.["payload"]).toMatchObject({ action: "tab_activate", args: { tab_id: "B" } });
   });

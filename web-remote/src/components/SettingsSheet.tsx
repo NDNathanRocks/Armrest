@@ -614,7 +614,6 @@ export function SettingsSheet({
             <button
               type="button"
               onClick={onLog}
-              aria-label={logProblem ? "Activity log (there was a problem)" : "Activity log"}
               className="press-soft flex min-h-14 w-full items-center gap-3 card-surface rounded-card px-4 py-3 text-left"
             >
               <span className="relative flex h-9 w-9 flex-none items-center justify-center rounded-key bg-key text-accent shadow-key" aria-hidden>

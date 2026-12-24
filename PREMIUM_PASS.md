@@ -175,6 +175,7 @@ Severity: P0 broken or unsafe, P1 core flow wrong, P2 noticeable defect, P3 poli
 | X18 | P3 | control/window.py, qt_common.py | The licence page was one loose line; the setup pages were plain | a card; the phone's lamplight on every setup page | fixed |
 | X19 | P3 | NowPlayingCard.tsx, App.tsx | On a small phone on its side, play was below the first screen | a compact card under 420 px of height; e2e | fixed |
 | X20 | P3 | executors/fakes.py | The practice run played films without a length, so nobody saw the seek bar there | a 42-minute film with a running clock; test | fixed |
+| X21 | P2 | TabList.tsx, SettingsSheet.tsx | WCAG 2.5.3: the spoken names of a TV tab and of "Activity log" left out words shown on them, so voice control missed them | the visible words are the name; axe: 0 findings on 6 screens in 8 themes | fixed |
 
 ## Decisions
 - **Design direction, "lamplight":** the app is used on a sofa in a dim room, so the remote is a dark green room with one warm lamp. The lamp's
@@ -186,8 +187,9 @@ Severity: P0 broken or unsafe, P1 core flow wrong, P2 noticeable defect, P3 poli
 - **Reviews:** differential-review found nothing above low (D3, D4). /code-review (high) found C1-C7, all confirmed in the code and fixed with tests.
 - **Fresh full reviews (G2):** the first (28ac0d6) found six P2, the second (09adbcb) two (N1, N2) and ten P3 (N5-N14); all fixed. The third (8878a9d) found six P2 (V1-V6) and eleven P3; one of those (V7) is counted as P2 here because a guest could do it. All fixed but V16. A fourth checks the fixes.
 - **/simplify** ran inline: one slider bar, motion curves in the tokens (678edcf). **Party test:** a host and three phones, one drops out, the PC restarts.
-- **Measured on this PC** (baseline bdc262a / now): startup median 2.79 / 1.91 s, memory 117.9 / 117.4 MB, idle CPU 1.57 / 1.54 % of one core
-  (6 paired runs of 75 s). Lighthouse phone app, mobile and desktop: 100 performance, 100 accessibility. axe: 0 findings on 6 screens in 8 themes.
+- **Measured on this PC** (baseline bdc262a / f4f90ca and later): startup median 1.89 / 1.89 s (12 alternating pairs), memory 118.0 / 118.4 MB, idle CPU
+  0.59 / 0.59 % of one core (4 pairs of 25 s). Lighthouse phone app, get and privacy pages, mobile and desktop: 100 performance, 100 accessibility.
+  axe: 0 findings on 6 screens in 8 themes. Frames: 95 % within 4.3 ms; on a CPU slowed four times, within 8.2 ms.
 - Tests changed because behaviour did: overlay sample points (the status card moved in from the TV's edge), the installer data list (now also the typeface and
   marks, with a check on file kinds), the phone's order of controls and in-page questions.
 - The pending tray and notification work was committed first, on its own (bdc262a), so it stays reviewable.

@@ -103,13 +103,13 @@ export function TabList({ tabs, disabled, onShow, onClose, onNewTab }: Props) {
             const active = t.id === activeId;
             const url = t.url ?? "";
             const name = t.title || tabHost(url) || "New tab";
+            const site = tabHost(url) || "Empty tab";
             return (
               <li key={t.id} className={`relative flex items-center ${active ? "bg-accent/10" : ""}`}>
                 <button
                   type="button"
                   disabled={disabled}
                   aria-current={active ? "page" : undefined}
-                  aria-label={active ? `${name}, on the TV now` : `Show ${name} on the TV`}
                   onClick={() => {
                     if (active) return;
                     setChosen(t.id);
@@ -119,10 +119,11 @@ export function TabList({ tabs, disabled, onShow, onClose, onNewTab }: Props) {
                 >
                   <SiteTile url={url} title={name} />
                   <span className="min-w-0 flex-1">
-                    <span className={`block truncate text-base ${active ? "font-semibold text-fg" : "font-medium text-fg"}`}>{name}</span>
+                    <span className={`block truncate text-base ${active ? "font-semibold text-fg" : "font-medium text-fg"}`}>{name}</span>{" "}
                     <span className="flex items-center gap-1.5 truncate text-xs text-muted">
-                      {active && <span className="flex-none rounded-full bg-accent px-1.5 py-px text-xs font-semibold text-ink">On screen</span>}
-                      <span className="truncate">{tabHost(url) || "Empty tab"}</span>
+                      {active && <span className="flex-none rounded-full bg-accent px-1.5 py-px text-xs font-semibold text-ink">On screen</span>}{" "}
+                      <span className="truncate">{site}</span>{" "}
+                      {!active && <span className="sr-only">show on the TV</span>}
                     </span>
                   </span>
                 </button>
