@@ -213,6 +213,8 @@ class _AudioBuffer:
     idempotency_key: str = ""
     mime: str = ""
     begun: bool = False  # audio.begin seen
+    asked_by: str | None = None  # the id of audio.begin: what an error about it answers
+    refused: tuple[str, str] | None = None  # error code and words: later parts are ignored
     expected: int | None = None  # total_chunks from audio.end, once seen
     duration_ms: int = 0
     deadline: asyncio.TimerHandle | None = None  # fires if parts are still missing after end
@@ -729,7 +731,8 @@ class CommandService:
         replies: list[Message] = []
         for msg in due:
             for reply in await self._handle_input(msg, device_id):
-                replies.append(reply.model_copy(update={"reply_to": msg.id}))
+                to = device_id if _addressable(device_id) else None
+                replies.append(reply.model_copy(update={"reply_to": msg.id, "to": to}))
         return replies
 
     def _watch_typing(self, device_id: str, line: TypingOrder[InputKey | InputText]) -> None:
@@ -752,8 +755,7 @@ class CommandService:
 
         async def type_it(due: list[InputKey | InputText]) -> None:
             for reply in await self._type(due, device_id):
-                to = device_id if _addressable(device_id) else None
-                self.bus.publish(reply.model_copy(update={"to": to}))
+                self.bus.publish(reply)
 
         self._spawn(type_it(line.give_up()))
 
@@ -936,7 +938,7 @@ class CommandService:
     def _audio_progress(self, key: tuple[str, str]) -> None:
         """Process the recording once begin, every chunk and end are in; else wait (bounded)."""
         buf = self._audio.get(key)
-        if buf is None or buf.expected is None:
+        if buf is None or buf.expected is None or buf.refused:
             return  # audio.end not seen yet: nothing to decide
         # (the count first: "expected" is whatever the phone said, and may be enormous)
         complete = len(buf.chunks) == buf.expected and all(
@@ -960,7 +962,14 @@ class CommandService:
         if self._stt is None:
             return [self._error("stt_unavailable", "Voice is not available on this PC")]
         buf = self._audio_slot(device_id, p.command_id)
+        if buf.refused and buf.asked_by is None:  # a bad part overtook this: now it has an asker
+            buf.asked_by = msg.id
+            return self._refused(buf)
+        if buf.refused:  # the same command recorded afresh
+            self._drop_audio((device_id, p.command_id))
+            buf = self._audio_slot(device_id, p.command_id)
         buf.idempotency_key, buf.mime, buf.begun = p.idempotency_key, p.mime, True
+        buf.asked_by = msg.id
         self.bus.publish(
             envelope(
                 CmdAck, self.room_id, CmdAckPayload(command_id=p.command_id, status="accepted")
@@ -972,19 +981,35 @@ class CommandService:
     def _audio_chunk(self, msg: AudioChunk, device_id: str) -> list[Message]:
         p = msg.payload
         key = (device_id, p.command_id)
+        buf = self._audio_slot(device_id, p.command_id)
+        if buf.refused:
+            return []
         try:
             data = base64.b64decode(p.b64, validate=True)
         except (binascii.Error, ValueError):
-            self._drop_audio(key)
-            return [self._error("bad_audio", "Audio chunk was not valid base64")]
-        buf = self._audio_slot(device_id, p.command_id)
+            return self._refuse_audio(buf, "bad_audio", "The recording arrived damaged")
         buf.size += len(data)
         if buf.size > MAX_AUDIO_BYTES:
-            self._drop_audio(key)
-            return [self._error("too_large", "Recording too long")]
+            return self._refuse_audio(buf, "too_large", "Recording too long")
         buf.chunks[p.seq] = data
         self._audio_progress(key)
         return []
+
+    def _refuse_audio(self, buf: _AudioBuffer, code: str, why: str) -> list[Message]:
+        buf.refused = (code, why)
+        buf.chunks.clear()
+        if buf.deadline is not None:
+            buf.deadline.cancel()
+        return self._refused(buf)
+
+    def _refused(self, buf: _AudioBuffer) -> list[Message]:
+        """Answers audio.begin, as phones do not keep track of the parts; before that has come,
+        the bad part itself (handle_envelope fills in its id)."""
+        if buf.refused is None:
+            return []
+        to = buf.device_id if _addressable(buf.device_id) else None
+        error = self._error(*buf.refused, reply_to=buf.asked_by)
+        return [error.model_copy(update={"to": to})]
 
     def _audio_end(self, msg: AudioEnd, device_id: str) -> list[Message]:
         p = msg.payload

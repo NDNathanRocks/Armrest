@@ -144,6 +144,8 @@ class HudViewModel:
             self._seen_state = True
         elif event_type == "state.patch":
             self._apply_state(payload, announce=True)
+        elif event_type == "cmd.ack" and payload.get("status") == "rejected":
+            self._progress.pop(str(payload.get("command_id", "")), None)  # no result will follow
         elif event_type == "cmd.result":
             self._progress.pop(str(payload.get("command_id", "")), None)
             message = str(payload.get("message", "")).strip()

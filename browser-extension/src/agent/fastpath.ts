@@ -180,16 +180,15 @@ function planPageActions(t: string): Plan | null {
   }
   const engines = "(google|bing|duckduckgo|edge|the web|the internet)";
   for (const pattern of [
-    String.raw`(?:search|look up|find)(?: for)? (.+?) (?:on|in|with|using) ${engines}`,
-    String.raw`(?:search|look up) ${engines} for (.+)`,
-    String.raw`google (.+)`,
+    String.raw`(?:search|look up|find)(?: for)? (?<q>.+?) (?:on|in|with|using) (?<e>${engines})`,
+    String.raw`(?:search|look up) (?<e>${engines}) for (?<q>.+)`,
+    String.raw`(?<e>google) (?<q>.+)`,
   ]) {
     m = full(pattern, t);
     if (m) {
-      const groups = m.slice(1).filter((x): x is string => x !== undefined);
-      const named = groups.filter((x) => x in ENGINE_NAMES);
-      const query = groups.find((x) => !(x in ENGINE_NAMES))!.trim();
-      const engine = named.length ? ENGINE_NAMES[named[0]!]! : "google";
+      // by name: "google edge" looks for "edge", though that is an engine's word too
+      const query = m.groups!["q"]!.trim();
+      const engine = ENGINE_NAMES[m.groups!["e"]!]!;
       return plan("browser.navigate", [step("web_search", { query, engine })], { query });
     }
   }

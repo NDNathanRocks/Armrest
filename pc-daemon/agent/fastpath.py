@@ -180,15 +180,14 @@ def _plan_page_actions(t: str) -> IntentPlan | None:
         )
     engines = r"(google|bing|duckduckgo|edge|the web|the internet)"
     for pattern in (
-        rf"(?:search|look up|find)(?: for)? (.+?) (?:on|in|with|using) {engines}",
-        rf"(?:search|look up) {engines} for (.+)",
-        r"google (.+)",
+        rf"(?:search|look up|find)(?: for)? (?P<q>.+?) (?:on|in|with|using) (?P<e>{engines})",
+        rf"(?:search|look up) (?P<e>{engines}) for (?P<q>.+)",
+        r"(?P<e>google) (?P<q>.+)",
     ):
         m = re.fullmatch(pattern, t)
-        if m:
-            named = [g for g in m.groups() if g in _ENGINE_NAMES]
-            query = next(g for g in m.groups() if g not in _ENGINE_NAMES).strip()
-            engine = _ENGINE_NAMES[named[0]] if named else "google"
+        if m:  # by name: "google edge" looks for "edge", though that is an engine's word too
+            query = m["q"].strip()
+            engine = _ENGINE_NAMES[m["e"]]
             return _plan(
                 Intent.NAVIGATE,
                 [ActionStep(op="web_search", args={"query": query, "engine": engine})],

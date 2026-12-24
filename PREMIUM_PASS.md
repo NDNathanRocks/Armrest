@@ -137,6 +137,24 @@ Severity: P0 broken or unsafe, P1 core flow wrong, P2 noticeable defect, P3 poli
 | V18 | P3 | control/window.py, wizard.py, qt_common.py | PC Help page, set-up wizard and drop-downs looked unfinished | rows with a line of help each, "Step 1 of 5", a drawn arrow | fixed |
 | V19 | P3 | extension Qr.tsx, setup.tsx | The QR's corners touched the card edge; the code broke over two lines | full quiet zone, no wrap | fixed |
 | V20 | P3 | tests/e2e_support.py | A test app that started slowly was left running for ever | stopped; 60 s to start on a busy PC | fixed |
+| W1 | P2 | voice/replies.py | "Volume is now 0 percent" spoken after every second volume change | the phrase no longer names a level nobody measured; test | fixed |
+| W2 | P3 | service.py | V9 missed numbered typing: friends still saw that error | addressed to its phone; test | fixed |
+| W3 | P3 | local_api.py | Events meant for one phone went to every Wi-Fi phone | left out of the other streams; test | fixed |
+| W4 | P3 | roomConnection.ts | A new QR code was given up on after one hiccup when the saved TV had been failing | each start counts afresh; test | fixed |
+| W5 | P3 | cloud_relay_client.py | A message full of accents grew past the PC's limit at the relay and cut the TV off | the PC accepts what the relay can make of 32 KB | fixed |
+| W6 | P3 | fastpath.py, fastpath.ts | "google edge", "search google for bing" ended in an internal error | query and engine read by name; shared test phrases | fixed |
+| W7 | P3 | hud/viewmodel.py | "Listening..." stayed on the TV when a recording was turned away | cleared; test | fixed |
+| W8 | P3 | control/wizard.py | Setup silently dropped a missing or cut-short Gemini key | says so on that step; test | fixed |
+| W9 | P3 | control/qt_common.py, window.py | One wrong number in config.env kept the window from opening | the default, as in the app itself; test | fixed |
+| W10 | P3 | control/window.py, wizard.py | A file Windows would not write failed without a word | said; diagnostics are copied anyway; test | fixed |
+| W11 | P3 | crash_reports.py | Mac home folders and names with a space kept (part of) the name | removed; test | fixed |
+| W12 | P3 | NowPlayingCard.tsx | A picture the page may not load left an empty box | the TV icon | fixed |
+| W13 | P3 | dashboard/index.html | Made-up numbers stayed, without their label, when the real ones could not be read | hidden, only the reason shows; e2e test | fixed |
+| W14 | P3 | brain.py | On a Mac, Ollama was never started (a Windows-only option) | per system; test. Real Mac: not tried | fixed |
+| W15 | P3 | service.py | "Recording too long" answered a part phones do not track | answers the recording; tests | fixed |
+| W16 | P3 | extension tv.tsx | The pairing screen could close itself when Chrome restarted the worker | waits for the relay's list | fixed |
+| W17 | P3 | extension tv.ts, players.ts | Play/pause acted on every frame: one player stopped, another started | one player chosen; test | fixed |
+| W18 | P3 | docs/store | The promo tile still had the old blue design; the popup picture was cut off | made by the same script as the rest | fixed |
 
 ## Decisions
 - **Design direction, "lamplight":** the app is used on a sofa in a dim room, so the remote is a dark green room with one warm lamp. The lamp's
@@ -153,7 +171,7 @@ Severity: P0 broken or unsafe, P1 core flow wrong, P2 noticeable defect, P3 poli
 - Tests changed because behaviour did: overlay sample points (the status card moved in from the TV's edge), the installer data list (now also the typeface and
   marks, with a check on file kinds), the phone's order of controls and in-page questions.
 - The pending tray and notification work was committed first, on its own (bdc262a), so it stays reviewable.
-- **Held back on purpose** (official docs checked 2026-12-23): sentry-sdk 3 (its defaults collect more about the user), TypeScript 7
+- **Held back on purpose** (official docs checked 2026-12-23): tokenizers 1.0 (faster-whisper needs `<1`), sentry-sdk 3 (its defaults collect more about the user), TypeScript 7
   (typescript-eslint supports below 6.1), PyAV 19 (breaks faster-whisper 1.2 voice decoding), @types/node 26 (we run Node 24). `npm outdated`
   lists jsdom 29 as "latest" while 30.1.3 is installed.
 - **insecure-defaults:** its Workflow tool is not in this session, so its six reference sweeps were done by hand. Nothing to fix except P1.

@@ -23,7 +23,8 @@ log = logging.getLogger(__name__)
 
 _URL = re.compile(r"\b(?:https?|wss?)://\S+", re.I)
 _EMAIL = re.compile(r"\b[\w.+-]+@[\w-]+\.[\w.-]+\b")
-_USER_PATH = re.compile(r"(?i)([A-Z]:[\\/]+Users[\\/]+)[^\\/\s'\"]+")
+# Windows, Mac and Linux homes; the name may hold spaces, so it ends at the next separator
+_USER_PATH = re.compile(r"(?i)([A-Z]:[\\/]+Users[\\/]+|/(?:Users|home)/)[^\\/'\"\r\n]+")
 _TOKEN = re.compile(r"\b[A-Za-z0-9_\-]{24,}\b")
 _ALLOWED_TOP_LEVEL = frozenset(
     {

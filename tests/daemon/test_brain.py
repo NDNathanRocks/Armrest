@@ -161,3 +161,18 @@ async def test_gives_up_when_ollama_never_comes_up() -> None:
         poll_s=0.05,
     )
     assert status.state == "not_running"
+
+
+@pytest.mark.parametrize("system", ["win32", "darwin"])
+def test_ollama_is_started_the_way_each_system_allows(
+    system: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import brain
+
+    seen: dict[str, object] = {}
+    monkeypatch.setattr(brain.sys, "platform", system)
+    monkeypatch.setattr(brain.subprocess, "Popen", lambda _args, **kw: seen.update(kw))
+    brain.start_ollama(Path("ollama"))
+    # Python refuses creationflags anywhere but on Windows
+    assert bool(seen["creationflags"]) == (system == "win32")
+    assert seen["start_new_session"] == (system != "win32")

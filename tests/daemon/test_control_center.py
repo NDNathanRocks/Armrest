@@ -931,3 +931,64 @@ def test_saving_while_the_tv_is_off_keeps_its_screen(qapp, tmp_path: Path) -> No
     assert window.save_settings(restart=False) == ["ARMREST_SUBTITLE_LANG"]
     window.discard_settings()
     assert window.form_values()["ARMREST_HUD_SCREEN_INDEX"] == "7"
+
+
+@pytest.mark.gui
+def test_the_wizard_says_so_when_the_gemini_key_is_missing_or_cut_short(  # type: ignore[no-untyped-def]
+    qapp, tmp_path: Path
+) -> None:
+    from control.wizard import WelcomeWizard
+
+    wizard = WelcomeWizard(FakeBackend(tmp_path), on_finished=lambda: None)
+    wizard.show()
+    while wizard.currentPage() is not wizard._brain_page:
+        wizard.next()
+    wizard.use_gemini.setChecked(True)
+    for key in ("", "oops"):
+        wizard.gemini_key.setText(key)
+        wizard.next()
+        assert wizard.currentPage() is wizard._brain_page
+        assert wizard.key_problem.isVisible() and wizard.key_problem.text()
+    wizard.use_none.click()
+    assert not wizard.key_problem.isVisible()
+    wizard.next()
+    assert wizard.currentPage() is not wizard._brain_page
+    wizard._pair_timer.stop()
+    wizard.hide()
+
+
+@pytest.mark.gui
+def test_a_wrong_number_in_the_settings_file_does_not_keep_the_window_shut(  # type: ignore[no-untyped-def]
+    qapp, tmp_path: Path
+) -> None:
+    from control.window import ControlWindow
+
+    backend = FakeBackend(tmp_path)
+    backend.config_path.write_text(
+        "ARMREST_HUD_SCREEN_INDEX=tv\nARMREST_HUD_BADGE_HIDE_S=never\n", encoding="utf-8"
+    )
+    window = ControlWindow(backend)
+    values = window.form_values()
+    assert values["ARMREST_HUD_SCREEN_INDEX"] == "0"
+    assert values["ARMREST_HUD_BADGE_HIDE_S"].isdigit()
+
+
+@pytest.mark.gui
+def test_a_file_windows_will_not_write_is_said_and_the_diagnostics_still_copied(  # type: ignore[no-untyped-def]
+    qapp, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from PySide6.QtGui import QGuiApplication
+
+    from control.window import ControlWindow
+
+    def denied(*_a: object, **_k: object) -> None:
+        raise PermissionError(13, "Permission denied")
+
+    window = ControlWindow(FakeBackend(tmp_path))
+    monkeypatch.setattr(settings_file, "save", denied)
+    assert window.save_settings(restart=False) == []
+    assert "would not let" in window.saved_note.text()
+    monkeypatch.setattr(Path, "write_text", denied)
+    window.save_diagnostics()
+    assert "copied" in window._help_note.text()
+    assert QGuiApplication.clipboard().text() == window.backend.diagnostics()

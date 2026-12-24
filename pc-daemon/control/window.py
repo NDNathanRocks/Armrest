@@ -54,6 +54,7 @@ from control.qt_common import (
     ControlBackend,
     app_icon,
     app_icon_pixmap,
+    number,
     qr_pixmap,
     show_screen,
     spawn,
@@ -994,7 +995,7 @@ class ControlWindow(QWidget):
             spin = QDoubleSpinBox()
             spin.setDecimals(0)
             spin.setRange(field.minimum or 0, field.maximum or 1e6)
-            spin.setValue(float(value or field.default))
+            spin.setValue(number(value, field.default))
             return spin
         edit = QLineEdit(value)
         if field.kind == "secret":
@@ -1025,7 +1026,11 @@ class ControlWindow(QWidget):
         if any(problems.values()):
             self.saved_note.setText("Fix the highlighted settings first.")
             return []
-        changed = settings_file.save(self.backend.config_path, values)
+        try:
+            changed = settings_file.save(self.backend.config_path, values)
+        except OSError as exc:
+            self.saved_note.setText(f"Windows would not let {APP_NAME} save this: {exc.strerror}.")
+            return []
         self._saved_form = values
         if not changed:
             self.saved_note.setText("Nothing changed.")
@@ -1166,10 +1171,16 @@ class ControlWindow(QWidget):
         folder = folder if folder.is_dir() else Path.home()
         path = folder / f"{APP_NAME}-diagnostics-{dt.datetime.now():%Y%m%d-%H%M}.txt"
         text = self.backend.diagnostics()
-        path.write_text(text, encoding="utf-8")
         clipboard = QGuiApplication.clipboard()
         if clipboard is not None:
             clipboard.setText(text)
+        try:
+            path.write_text(text, encoding="utf-8")
+        except OSError:  # Windows can keep apps out of Documents ("controlled folder access")
+            self._help_note.setText(
+                f"{folder} could not be written to. The text is copied: paste it into your message."
+            )
+            return path
         self._help_note.setText(f"Saved to {path} and copied. Nothing private is in it.")
         return path
 

@@ -2,8 +2,9 @@
  * "The TV": the active tab of the browser window shown last (like the desktop app, commands
  * follow manual tab switches). The page library is injected on demand and called by name.
  */
-import type { Lib, LibCall, LibResult } from "../site/lib";
+import type { Lib, LibCall, LibResult, PageSnapshot } from "../site/lib";
 import { LIB_VERSION } from "../site/lib";
+import { choosePlayers, type MediaAction } from "./players";
 import { allow_next as allowNext, allow_prev as allowPrev, netflixSeek as netflixSeekInPage } from "../site/snippets.gen.js";
 
 export class NoPageError extends Error {
@@ -96,8 +97,23 @@ export async function callAnyFrame<K extends keyof Lib>(
   ...[name, ...args]: Extract<LibCall, [K, ...unknown[]]>
 ): Promise<LibResult<K> | null> {
   const tab = await targetTab();
-  await ensureLib(tab.id!, true);
-  const results = await chrome.scripting.executeScript({ target: { tabId: tab.id!, allFrames: true }, func: runner, args: [name, args] });
+  const tabId = tab.id!;
+  await ensureLib(tabId, true);
+  let target: chrome.scripting.InjectionTarget = { tabId, allFrames: true };
+  let given: unknown[] = args;
+  if (name === "media") {
+    const shots = await chrome.scripting.executeScript({ target, func: runner, args: ["snapshot", []] });
+    const players = shots.flatMap(({ frameId, result }) => {
+      const shot = result as PageSnapshot | null | undefined;
+      return shot && shot.is_playing !== null ? [{ frameId, playing: shot.is_playing, durationS: shot.duration_s || 0 }] : [];
+    });
+    const chosen = choosePlayers(players, args[0] as MediaAction);
+    if (chosen) {
+      target = { tabId, frameIds: chosen.frameIds };
+      given = [chosen.action];
+    }
+  }
+  const results = await chrome.scripting.executeScript({ target, func: runner, args: [name, given] });
   results.sort((a, b) => (a.frameId === 0 ? -1 : b.frameId === 0 ? 1 : 0));
   for (const r of results) if (r.result !== null && r.result !== undefined && useful(r.result as LibResult<K>)) return r.result as LibResult<K>;
   return null;

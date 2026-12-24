@@ -108,6 +108,14 @@ def _revokes(event: BusEvent, device_id: str) -> bool:
         return False
 
 
+def _for_another(event: BusEvent, device_id: str | None) -> bool:
+    """True if this event is addressed to one phone ("to"), and it is not this one."""
+    if '"to"' not in event.data:  # nearly every event: no need to read it
+        return False
+    to = json.loads(event.data).get("to")
+    return to is not None and to != device_id
+
+
 UI_PAGES = frozenset({"Remote", "Status", "Activity", "Phones", "Settings", "Licence", "Help"})
 
 
@@ -276,7 +284,8 @@ def create_app(
                     seen = resume_from
                     for old in bus.replay_since(resume_from):
                         seen = old.seq
-                        yield old.to_sse()
+                        if not _for_another(old, device):
+                            yield old.to_sse()
                 while True:
                     try:
                         event = await _next_event(queue, keepalive_s, stopping)
@@ -292,6 +301,8 @@ def create_app(
                         yield BusEvent(bus.last_seq, "state.snapshot", dump_message(fresh)).to_sse()
                     if event.seq > seen:
                         seen = event.seq
+                        if _for_another(event, device):
+                            continue
                         yield event.to_sse()
 
         return StreamingResponse(stream(), media_type="text/event-stream", headers=SSE_HEADERS)
@@ -340,7 +351,8 @@ def create_app(
                         return
                     if bus.consume_lag(queue):  # missed events: resend full state first
                         await ws.send_text(dump_message(service.state.snapshot_message()))
-                    await ws.send_text(event.data)
+                    if not _for_another(event, device_id):
+                        await ws.send_text(event.data)
 
         def start_session(did: str) -> None:
             nonlocal pump_task

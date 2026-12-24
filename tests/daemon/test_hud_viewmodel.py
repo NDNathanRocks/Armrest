@@ -337,3 +337,11 @@ class TestStatusBadgeFades:
         vm, clock = make(badge_hide_s=0)
         clock.now += 3600
         assert vm.frame().status_opacity == 1.0
+
+
+def test_a_recording_that_was_refused_does_not_keep_the_tv_listening() -> None:
+    vm, _clock = make()
+    vm.handle_event("agent.progress", {"command_id": "c1", "node": "stt", "status": "start"})
+    assert vm._progress
+    vm.handle_event("cmd.ack", {"command_id": "c1", "status": "rejected"})
+    assert not vm._progress

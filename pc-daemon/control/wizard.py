@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import sys
 from collections.abc import Callable
 
@@ -23,8 +24,10 @@ from PySide6.QtWidgets import (
 from brand import APP_NAME, GEMINI_KEY_URL, TAGLINE
 from control import settings_file
 from control.qt_common import STYLE, ControlBackend, app_icon, qr_pixmap, show_screen, spawn
-from design import GOOD
+from design import BAD, GOOD
 from look import load_fonts
+
+log = logging.getLogger(__name__)
 
 
 def _text(text: str, muted: bool = False) -> QLabel:
@@ -246,8 +249,32 @@ class WelcomeWizard(QWizard):
         self.gemini_key.setText(existing)
         (self.use_gemini if existing else self.use_none).setChecked(True)
         layout.addWidget(self.brain_note)
+        self.key_problem = _text("")
+        self.key_problem.setStyleSheet(f"color: {BAD};")
+        self.key_problem.setVisible(False)
+        layout.addWidget(self.key_problem)
+        self.gemini_key.textEdited.connect(lambda _t: self.key_problem.setVisible(False))
+        self.brain_group.buttonClicked.connect(lambda _b: self.key_problem.setVisible(False))
         layout.addStretch(1)
+        self._brain_page = page
         return page
+
+    def validateCurrentPage(self) -> bool:  # noqa: N802 - Qt's name
+        """Next on the AI step: a key that is missing or cut short is said now, not discovered
+        weeks later when a spoken command fails."""
+        if self.currentPage() is self._brain_page and self.use_gemini.isChecked():
+            key = self.gemini_key.text().strip()
+            problem = (
+                settings_file.validate("ARMREST_GEMINI_API_KEY", key)
+                if key
+                else "Paste your key here, or choose Skip for now."
+            )
+            if problem:
+                self.key_problem.setText(problem)
+                self.key_problem.setVisible(True)
+                self.gemini_key.setFocus()
+                return False
+        return bool(super().validateCurrentPage())
 
     def _privacy(self) -> QWizardPage:
         page, layout = _page(
@@ -328,7 +355,11 @@ class WelcomeWizard(QWizard):
         self._pair_timer.stop()
         if sys.platform == "darwin":
             self._login_item.set_enabled(self.start_at_login.isChecked())
-        changed = settings_file.save(self.backend.config_path, self.choices())
+        try:
+            changed = settings_file.save(self.backend.config_path, self.choices())
+        except OSError:  # the app works without; Settings says why when tried there
+            log.warning("the setup choices could not be saved", exc_info=True)
+            changed = []
         self._on_finished()
         if changed:
             QTimer.singleShot(300, self.backend.restart)

@@ -82,7 +82,7 @@ PHRASES: dict[str, dict[str, tuple[str, ...]]] = {
         "brief": ("previous",),
     },
     "volume": {
-        "jarvis": ("volume adjusted", "volume is now {level} percent"),
+        "jarvis": ("volume adjusted", "the volume is changed"),
         "friendly": ("volume changed", "how's that"),
         "brief": ("volume",),
     },

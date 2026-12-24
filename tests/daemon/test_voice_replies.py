@@ -351,3 +351,11 @@ async def test_say_stop_talking_through_the_agent(tmp_path: Path) -> None:
     result = await env.runner().run(request("stop talking"))
     assert result.ok and result.message == "Voice replies off"
     assert changes[-1].enabled is False
+
+
+def test_louder_and_quieter_never_name_a_level_nobody_measured() -> None:
+    plan = plan_text("volume up")
+    assert plan is not None
+    p = phraser()
+    for style in ("jarvis", "friendly", "brief"):
+        assert not any("percent" in p.success(style, plan) for _ in range(8))

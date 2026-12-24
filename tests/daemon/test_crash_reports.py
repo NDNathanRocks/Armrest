@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -114,3 +115,13 @@ def test_an_event_keeps_only_what_helps_fix_the_bug() -> None:
     frame = clean["exception"]["values"][0]["stacktrace"]["frames"][0]
     assert frame["function"] == "run" and "vars" not in frame
     assert clean["contexts"] == {"os": {"name": "Windows"}}
+
+
+def test_names_in_home_folders_are_removed_on_every_system() -> None:
+    for path in (
+        r"C:\Users\Jane Doe\AppData\x.py",
+        "/Users/jane doe/Library/x.py",
+        "/home/jane/x.py",
+        r"bad file 'C:\\Users\\Jane Doe\\x.py'",
+    ):
+        assert not re.search("jane|doe", crash_reports.scrub_text(path), re.I), path

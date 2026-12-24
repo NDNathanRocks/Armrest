@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
+import math
 from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Any, Protocol
@@ -266,10 +268,20 @@ def qr_pixmap(text: str, size: int = 220) -> QPixmap:
     return pix
 
 
+def number(value: str, default: str = "0") -> float:
+    """A number from config.env. One written by hand may be anything: then it is the default, as
+    for the app itself (config.py), and the window still opens to put it right."""
+    for text in (value, default):
+        with contextlib.suppress(ValueError):
+            if math.isfinite(found := float(text)):
+                return found
+    return 0.0
+
+
 def show_screen(combo: QComboBox, value: str) -> None:
     """Choose the TV's screen in a list of the screens there are. One that is off or unplugged
     now stays the choice: saving another setting must not move the overlay to another screen."""
-    wanted = int(float(value or 0))
+    wanted = int(number(value))
     if combo.count() == 0:
         for i, screen in enumerate(QGuiApplication.screens()):
             size = screen.size()

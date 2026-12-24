@@ -73,6 +73,9 @@ PHONE_MESSAGES = (
 )
 # PC -> relay messages the relay itself acts on: sent even when no phone is online.
 RELAY_CONTROL_TYPES = frozenset({"device.revoke", "room.delete"})
+# A phone's message is at most 32 KB, but the relay writes "\u00e9" for "é": six bytes for two, or
+# for one of an emoji's halves. One that grew must not end the connection for everyone.
+MAX_INCOMING = 256 * 1024
 # Buttons answered only once the browser did
 SLOW_BUTTONS = frozenset({"seek_to", "tab_activate", "tab_close"})
 # The lists a phone can do without the end of, and the end it misses least: the oldest saved
@@ -244,7 +247,7 @@ class CloudRelayClient:
         }
         room_id = ident.room_id
         async with connect(
-            self._endpoint(), additional_headers=headers, open_timeout=10, max_size=64 * 1024
+            self._endpoint(), additional_headers=headers, open_timeout=10, max_size=MAX_INCOMING
         ) as ws:
             self._ws = ws
             self._revoke_said.clear()

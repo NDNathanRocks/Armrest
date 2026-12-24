@@ -27,8 +27,8 @@ function Tv() {
   }, []);
 
   useEffect(() => {
-    if (!status) return;
-    const ids = new Set(status.devices.map((d) => d.device_id));
+    if (!status?.devicesKnown) return; // Chrome restarted the worker: an empty list means nothing
+    const ids = new Set([...(seen.current ?? []), ...status.devices.map((d) => d.device_id)]);
     if (seen.current) {
       const fresh = status.devices.find((d) => !seen.current!.has(d.device_id));
       if (fresh) {

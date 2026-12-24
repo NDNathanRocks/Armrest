@@ -114,6 +114,8 @@ export class RoomConnection {
   async start(params: PairParams | null): Promise<void> {
     const gen = ++this.generation;
     this.clearTimers();
+    this.attempts = 0; // failures with another TV or an older QR code do not count against this one
+    this.handshakeFailures = 0;
     const saved = params ? null : await this.opts.storage.load();
     if (gen !== this.generation) return; // stopped (or restarted by StrictMode) while loading
     if (params) {
@@ -147,8 +149,6 @@ export class RoomConnection {
   /** Another TV became the saved pairing: drop this room's state and connect to that one in place. */
   async restart(): Promise<void> {
     this.stop();
-    this.attempts = 0;
-    this.handshakeFailures = 0;
     this.pings.clear();
     this.opts.dispatch({ type: "reset" });
     await this.start(null);

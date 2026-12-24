@@ -269,3 +269,17 @@ async def test_a_listener_from_before_a_restart_misses_nothing(live: Live) -> No
             async with asyncio.timeout(3):
                 while '"volume":77' not in (await sse.frame()).get("data", "").replace(" ", ""):
                     pass
+
+
+async def test_an_error_for_one_phone_stays_off_the_other_phones_on_the_network(live: Live) -> None:
+    from contracts import ErrorMsg, ErrorPayload, envelope
+
+    room, bus = live.rt.service.room_id, live.rt.service.bus
+    payload = ErrorPayload(code="input_failed", message="for one phone")
+    async with httpx.AsyncClient() as client, client.stream("GET", f"{live.url}/events") as r:
+        stream = Sse(r)
+        await stream.until("state.snapshot")
+        bus.publish(envelope(ErrorMsg, room, payload).model_copy(update={"to": "someone-else"}))
+        bus.publish(envelope(ErrorMsg, room, ErrorPayload(code="x", message="for everyone")))
+        seen = await stream.until("error")
+    assert "for everyone" in seen[-1]["data"]

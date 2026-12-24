@@ -49,6 +49,7 @@ export function NowPlayingCard({ playing, pending, onSeek, stale = false }: Prop
 
 function PlayingBody({ playing, pending, onSeek, stale }: { playing: NowPlaying; pending: string | null; onSeek?: (s: number) => void; stale: boolean }) {
   const [elapsed, setElapsed] = useState(0);
+  const [broken, setBroken] = useState<string | null>(null); // a picture that would not load
   const [landed, setLanded] = useState<number | null>(null); // where you let go, until the PC reports back
   const isPlaying = playing.is_playing && !stale;
   // Each report from the PC restarts the local clock that moves the bar smoothly in between.
@@ -86,8 +87,9 @@ function PlayingBody({ playing, pending, onSeek, stale }: { playing: NowPlaying;
   return (
     <section className="card-surface rise rounded-card p-4" aria-label="Now playing">
       <div className="relative flex gap-3.5">
-        {playing.thumbnail_url ? (
-          <img src={playing.thumbnail_url} alt="" className={`h-[72px] flex-none rounded-key object-cover shadow-key ${wideArt ? "w-32" : "w-[72px]"}`} referrerPolicy="no-referrer" />
+        {playing.thumbnail_url && playing.thumbnail_url !== broken ? (
+          // most sites' pictures are not allowed here (public/_headers), or have expired
+          <img src={playing.thumbnail_url} onError={() => setBroken(playing.thumbnail_url ?? null)} alt="" className={`h-[72px] flex-none rounded-key object-cover shadow-key ${wideArt ? "w-32" : "w-[72px]"}`} referrerPolicy="no-referrer" />
         ) : (
           <div className="flex size-[72px] flex-none items-center justify-center rounded-key bg-key text-accent shadow-key" aria-hidden>
             <Icon name={playing.app || playing.source === "ytmusic" ? "note" : "tv"} size={30} />

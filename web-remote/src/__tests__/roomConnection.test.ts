@@ -225,6 +225,22 @@ describe("reconnecting", () => {
     expect(FakeSocket.instances).toHaveLength(count + 1); // still tries every 15 s
   });
 
+  it("a new QR code gets its own three tries, whatever the saved TV did before", async () => {
+    const r = setup();
+    await r.conn.start(null);
+    for (let i = 0; i < 3; i++) {
+      FakeSocket.last.drop(1006);
+      r.advance(30_000);
+    }
+    await r.conn.start({ roomId: "newRoom12345", secret: "s".repeat(32) });
+    const count = FakeSocket.instances.length;
+    FakeSocket.last.drop(1006); // one hiccup
+    await Promise.resolve(); // (giving up would read the saved pairing first)
+    r.advance(1000);
+    expect(FakeSocket.instances).toHaveLength(count + 1); // tried again
+    expect(FakeSocket.last.url).toContain("newRoom12345");
+  });
+
   it("onVisible reconnects immediately when the socket died while the phone slept", async () => {
     const r = setup();
     await r.conn.start(null);

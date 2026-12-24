@@ -114,3 +114,21 @@ def test_a_link_cannot_send_the_key_anywhere_but_a_relay(
     assert page.url == SITE
     assert "Sample data" in page.locator("#banner").inner_text()
     assert seen == []
+
+
+def test_made_up_numbers_are_gone_when_the_real_ones_cannot_be_read(
+    phone: PhoneFactory, tmp_path: Path
+) -> None:
+    build(tmp_path / "site")
+    page = phone()
+    serve(page, tmp_path / "site", [])
+    page.goto(SITE)
+    page.wait_for_function("() => document.getElementById('t-cmds').textContent !== ''")
+    page.route(f"{STATS}**", lambda route: route.fulfill(status=401))
+    page.evaluate(
+        "([url, token]) => { localStorage.setItem(KEY, JSON.stringify({ url, token })); load(); }",
+        [STATS, KEY],
+    )
+    page.wait_for_selector("#banner .banner.error")
+    assert "refused" in page.locator("#banner").inner_text()
+    assert not page.locator("#t-cmds").is_visible()

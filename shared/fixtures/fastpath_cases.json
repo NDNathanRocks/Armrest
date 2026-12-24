@@ -4110,6 +4110,60 @@
      }
     ]
    }
+  },
+  {
+   "text": "google edge",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "query": "edge"
+    },
+    "steps": [
+     {
+      "op": "web_search",
+      "args": {
+       "query": "edge",
+       "engine": "google"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "search google for bing",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "query": "bing"
+    },
+    "steps": [
+     {
+      "op": "web_search",
+      "args": {
+       "query": "bing",
+       "engine": "google"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "search for google on bing",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "query": "google"
+    },
+    "steps": [
+     {
+      "op": "web_search",
+      "args": {
+       "query": "google",
+       "engine": "bing"
+      }
+     }
+    ]
+   }
   }
  ],
  "buttons": [

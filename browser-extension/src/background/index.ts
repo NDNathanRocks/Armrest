@@ -467,6 +467,7 @@ async function status(): Promise<UiStatus> {
     pairingUrl: pairingUrl(APP_URL, id),
     code: relay.status === "up" ? await codes.shown() : null,
     devices: state.current.devices ?? [],
+    devicesKnown: knownDevices !== null,
     pageAccess: await hasPageAccess(),
     pageInput: await inputAllowed(),
     crashReports: crash.enabled,

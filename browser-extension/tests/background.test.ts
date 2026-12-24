@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { IdentityStore } from "../src/background/identity";
 import { DRAG_SILENCE_MS, IDLE_DETACH_MS, INPUT_KEY, PageInput, STEP_LIMIT_MS } from "../src/background/input";
+import { choosePlayers } from "../src/background/players";
 import { MemoryStore } from "../src/background/store";
 import { SleepTimers, TOO_LATE_S } from "../src/background/timers";
 import type { TimerInfo } from "../src/protocol";
@@ -183,5 +184,18 @@ describe("the touchpad and keyboard", () => {
     await input.detach();
     expect(sent.at(-1)?.type).toBe("mouseReleased");
     expect(IDLE_DETACH_MS).toBeGreaterThan(DRAG_SILENCE_MS);
+  });
+});
+
+describe("which player play / pause is for", () => {
+  const main = { frameId: 0, playing: true, durationS: 3600 };
+  const advert = { frameId: 7, playing: false, durationS: 30 };
+
+  it("pausing never starts the second player, and playing starts the main one only", () => {
+    expect(choosePlayers([advert, main], "toggle")).toEqual({ action: "pause", frameIds: [0] });
+    expect(choosePlayers([advert, { ...main, playing: false }], "toggle")).toEqual({ action: "play", frameIds: [0] });
+    expect(choosePlayers([main, { ...advert, playing: true }], "pause")).toEqual({ action: "pause", frameIds: [0, 7] });
+    expect(choosePlayers([advert, main], "play")).toEqual({ action: "play", frameIds: [0] });
+    expect(choosePlayers([], "toggle")).toBeNull();
   });
 });

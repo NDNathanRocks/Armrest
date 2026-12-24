@@ -131,3 +131,14 @@ async def test_errors_go_to_the_phone_that_asked_only(svc: CommandService) -> No
     svc.remote_input_enabled = False
     (error,) = await svc.handle_envelope(text("x"), "dev-1")
     assert isinstance(error, ErrorMsg) and error.to == "dev-1"
+
+
+async def test_a_numbered_key_that_fails_is_told_to_its_own_phone_only(
+    svc: CommandService, env: AgentEnv, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def refused(value: str) -> ActionResult:
+        return ActionResult(False, "os", error="no")
+
+    monkeypatch.setattr(env.os, "type_text", refused)
+    (error,) = await svc.handle_envelope(text("x", 0), "dev-1")
+    assert isinstance(error, ErrorMsg) and error.to == "dev-1"
