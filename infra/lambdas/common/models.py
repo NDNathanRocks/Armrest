@@ -125,6 +125,7 @@ QUICK_ACTIONS = frozenset(
         "button_unshare",
         "set_role",
         "phone_remove",
+        "set_name",
         "timer_cancel",
     }
 )

@@ -323,7 +323,7 @@ function giveUp(view: RoomView, ids: string[], now: number, why: { id: string; s
 export const passing = (t: Toast): boolean => t.kind !== "error" && !t.suggest && !t.getApp && !t.undoTab && !t.undoSay && !t.news;
 
 /** Buttons whose effect this phone shows by itself: the key, the slider or the list changes. */
-const SHOWS_ITSELF = new Set(["mute", "vol_up", "vol_down", "tab_activate", "timer_cancel", "set_role", "phone_remove"]);
+const SHOWS_ITSELF = new Set(["mute", "vol_up", "vol_down", "tab_activate", "timer_cancel", "set_role", "phone_remove", "set_name"]);
 /** The same, while there is something playing to show it on. */
 const SHOWS_ON_PLAYER = new Set(["play_pause", "seek_fwd_10", "seek_back_10"]);
 /** The TV's words for it. */
@@ -473,7 +473,7 @@ function reduceMessage(view: RoomView, msg: Incoming): RoomView {
       const say = left.length === 1 ? timerAgain(left[0]!, msgTime(msg)) : undefined;
       if (say) {
         // the news that a friend stopped it may have come first
-        const told = view.toasts.map((t) => (t.by && !t.undoSay && t.text === TIMER_CANCELLED ? { ...t, undoSay: say } : t));
+        const told = view.toasts.map((t) => ((t.by || t.typed) && !t.undoSay && t.text === TIMER_CANCELLED ? { ...t, undoSay: say } : t));
         view = { ...view, toasts: told, gone: { say, at: msgTime(msg) } };
       }
       return { ...view, room: normalizeRoom(merged), needsSync: view.needsSync || rev > view.room.rev + 1 };
@@ -523,7 +523,7 @@ function reduceMessage(view: RoomView, msg: Incoming): RoomView {
       const pending = omit(view.pending, command_id);
       const pendingAt = omit(view.pendingAt, command_id);
       const typed = mine ? view.textOf[command_id] : undefined;
-      const stopped = theirs && message === TIMER_CANCELLED && view.gone && Math.abs(msgTime(msg) - view.gone.at) < GONE_MS ? view.gone.say : undefined;
+      const stopped = (theirs || typed) && message === TIMER_CANCELLED && view.gone && Math.abs(msgTime(msg) - view.gone.at) < GONE_MS ? view.gone.say : undefined;
       const card: AskCard | null =
         mine && ask
           ? {

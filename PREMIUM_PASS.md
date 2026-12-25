@@ -376,6 +376,19 @@ Severity: P0 broken or unsafe, P1 core flow wrong, P2 noticeable defect, P3 poli
 | AP5 | P3 | App.tsx | A command typed with a space after it never reached Recent. | Compared as it is sent. | fixed |
 | AP6 | P3 | graph.py | "Mute" without a sound output said "something went wrong". | "This PC has no sound output right now." | fixed |
 | AP7 | P3 | timerAgain.ts | Undo of a timer called "The oven" sent words the PC does not understand. | Such a timer comes back without its name. | fixed |
+| AQ1 | P2 | fastpath.py, fastpath.ts, llm/fake.py | (Tenth scoring, 612e47f) "Play X on Netflix" played a YouTube video of that name in practice mode, and was refused without an AI. | It opens that site and searches there; "something on Netflix" opens it. | fixed |
+| AQ2 | P2 | graph.py, executor.ts | "What's playing" said nothing was, beside a paused film. | "Paused: Dune". | fixed |
+| AQ3 | P2 | App.tsx, index.css | On its side, the Keys tab's down key lay under the small player and was dead; the fade above that bar took taps everywhere. | No small player beside the touchpad's keys; the fade takes no taps. | fixed |
+| AQ4 | P2 | roles.py, service.py, service.ts, FriendsBar.tsx, Welcome.tsx, NameForm.tsx | Friends were "iPhone", "iPhone 6", "iPhone 7". | A phone can say whose it is, from its own chip, the welcome or Settings; it tells every TV (part of feature 1). | fixed |
+| AQ5 | P2 | fastpath, App.tsx, useLastUndo.ts, roomReducer.ts | "Timer 5 minutes for pizza", "remind me in 10 minutes" and "undo" were refused; a timer cancelled in words had no Undo. | All understood; Undo there too. | fixed |
+| AQ6 | P3 | timerAgain.ts | Undo rounded a timer's time. | Exact to the second. | fixed |
+| AQ7 | P3 | graph.py, executor.ts | "Sleep timer: pausing in 20 minu…" was cut off. | "Pausing in 20 minutes". | fixed |
+| AQ8 | P3 | HomeScreenGuide.tsx | On an iPhone the home-screen app pairs as a second phone, which the owner must make an owner. | accepted: iOS gives it its own storage, and a code that hands out ownership is a risk for a few taps | accepted |
+| AQ9 | P3 | MiniPlayer.tsx | Heavy shadow in light. | The card's shadow and a hairline. | fixed |
+| AQ10 | P3 | OpenLink.tsx | "That doesn't look like a web link" stayed. | It goes, and offers to search for the words. | fixed |
+| AQ11 | P3 | TouchPad.tsx | The hint broke in the middle of a gesture. | It breaks between them only. | fixed |
+| AQ12 | P3 | App.tsx | The first page slid in from the side. | Only a change of tab does. | fixed |
+| AQ13 | P3 | fakes.py | "Next" changed nothing in practice mode. | The next title plays. | fixed |
 
 ## Decisions
 - **Design direction, "lamplight":** the app is used on a sofa in a dim room, so the remote is a dark green room with one warm lamp. The lamp's
@@ -403,12 +416,13 @@ Severity: P0 broken or unsafe, P1 core flow wrong, P2 noticeable defect, P3 poli
   Declined: asking each friend for a name on joining. The relay keeps the name given at pairing, and a form before the remote costs more than it gives.
 - **Fourteenth full review (G2, 0b93e0e):** one P1, one P2 and two P3, all in the newest commit; AO1-AO4 answer them.
 - **Fifteenth full review (G2, 612e47f):** two P2 and five P3; AP1-AP7 answer them.
+- **Tenth G8 scoring (612e47f): failed on clarity only** (8.5, 7.5, 8, 8.5, 8.5, 8). AQ1-AQ13 answer it. A name is offered on joining, never asked: the remote must work at once.
 - **Ninth G8 scoring (dbd2731): failed** (8, 7.5, 7.5, 8, 9, 7.5). AN1-AN14 answer it. Accepted: two steps of the PC's setup stay mostly empty; one thing is asked at a time.
 - The anonymous usage counts know the new "timer cancelled" button only after the relay is deployed; the button itself does not need the relay.
 - **The version stays 0.9.0.** 0.9.0 was cut on 2026-12-13, so a release of this branch needs a new number, and 1.0.0 would start the trial and
   licences. That is a business decision, left to the owner.
 
 ## Features added (max 3)
-1. **Owners manage phones from their phone** (tap a friend under "Connected"): make them an owner or a guest, or remove them. Needed for F2: every iPhone that uses the home-screen app pairs twice, and the fix must not send its owner to the PC. Old PCs do not list `phone_roles`, so the phone shows names only there.
+1. **Owners manage phones from their phone** (tap a friend under "Connected"): make them an owner or a guest, or remove them; and each phone can say whose it is. Needed for F2: every iPhone that uses the home-screen app pairs twice, and the fix must not send its owner to the PC. Old PCs do not list `phone_roles`, so the phone shows names only there.
 2. **Timers can be cancelled** (a cross on each timer, or "cancel the timer"). A sleep timer you cannot stop shuts the film off: the flow was half a flow. PC and extension; older PCs do not list `timer_cancel`, so the phone shows no cross.
 3. **Undo**: a tab closed from the phone can be brought back for a few seconds ("Undo"), and a far jump in a film taken back ("Back to 25:43"). Both are one thumb's slip on a phone in the dark, and neither could be repaired from the sofa. Older PCs do not list `tab_reopen`, so the phone shows no Undo there.

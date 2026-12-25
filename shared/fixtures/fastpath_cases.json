@@ -6339,6 +6339,189 @@
      }
     ]
    }
+  },
+  {
+   "text": "timer 5 minutes for pizza",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 5.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 5.0,
+       "label": "Pizza",
+       "action": "notify"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "set a timer for 10 minutes called pasta",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 10.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 10.0,
+       "label": "Pasta",
+       "action": "notify"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "set a timer called pasta for 10 minutes",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 10.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 10.0,
+       "label": "Pasta",
+       "action": "notify"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "set a 10 minute timer for the pizza",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 10.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 10.0,
+       "label": "Pizza",
+       "action": "notify"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "timer 5 minutes for me",
+   "plan": null
+  },
+  {
+   "text": "timer for 20 minutes to 5",
+   "plan": null
+  },
+  {
+   "text": "remind me in 10 minutes",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 10.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 10.0,
+       "label": "10 minutes",
+       "action": "notify"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "remind me in 10 minutes to check the oven",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 10.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 10.0,
+       "label": "Check the oven",
+       "action": "notify"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "remind me to check the oven in 10 minutes",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 10.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 10.0,
+       "label": "Check the oven",
+       "action": "notify"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "remind me to call mum and dad in 10 minutes",
+   "plan": null
+  },
+  {
+   "text": "wake me up in half an hour",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 30.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 30.0,
+       "label": "30 minutes",
+       "action": "notify"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "cancel the check the oven timer",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "timer_cancel",
+      "args": {
+       "label": "check the oven"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "cancel the music and the timer",
+   "plan": null
   }
  ],
  "without_ai": [
@@ -6632,7 +6815,28 @@
   },
   {
    "text": "play stranger things on netflix",
-   "plan": null
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "site": "netflix",
+     "query": "stranger things"
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "url": "https://www.netflix.com/"
+      },
+      "expect": "navigated"
+     },
+     {
+      "op": "page_search",
+      "args": {
+       "query": "stranger things"
+      }
+     }
+    ]
+   }
   },
   {
    "text": "play lofi and then fullscreen",
@@ -6915,6 +7119,99 @@
        "play": true
       },
       "expect": "video_playing"
+     }
+    ]
+   }
+  },
+  {
+   "text": "play bohemian rhapsody on spotify",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "site": "spotify",
+     "query": "bohemian rhapsody"
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "url": "https://open.spotify.com/"
+      },
+      "expect": "navigated"
+     },
+     {
+      "op": "page_search",
+      "args": {
+       "query": "bohemian rhapsody"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "watch dune on netflix",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "site": "netflix",
+     "query": "dune"
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "url": "https://www.netflix.com/"
+      },
+      "expect": "navigated"
+     },
+     {
+      "op": "page_search",
+      "args": {
+       "query": "dune"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "play the office on prime video",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "site": "prime video",
+     "query": "the office"
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "url": "https://www.primevideo.com/"
+      },
+      "expect": "navigated"
+     },
+     {
+      "op": "page_search",
+      "args": {
+       "query": "the office"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "play something on netflix",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "site": "netflix"
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "url": "https://www.netflix.com/"
+      },
+      "expect": "navigated"
      }
     ]
    }

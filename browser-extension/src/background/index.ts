@@ -40,6 +40,9 @@ let devices: DevicePresence[] = [];
 let names: Names = {};
 let knownDevices: Set<string> | null = null;
 let roles: Roles = { of: {}, adopted: false };
+/** What a phone asked to be called ("Nick"), and what it calls itself ("iPhone"). */
+let called: Record<string, string> = {};
+let given: Record<string, string> = {};
 let bookmarks: Bookmark[] = [];
 let lastTvTab: number | null = null;
 const ui = new Set<chrome.runtime.Port>();
@@ -116,10 +119,11 @@ function onPresence(everyone: DevicePresence[], revoked: string[], removed: stri
   const ids = new Set(list.map((d) => d.device_id));
   if (knownDevices && [...ids].some((i) => !knownDevices!.has(i))) void codes.rotate(); // a phone just paired: that code is used up
   knownDevices = ids;
-  const called = nameAll(names, list);
-  names = called.names;
-  devices = called.list;
-  if (called.changed) void chrome.storage.local.set({ "names.v1": names });
+  given = Object.fromEntries(list.map((d) => [d.device_id, d.name]));
+  const named = nameAll(names, list.map((d) => ({ ...d, name: called[d.device_id] ?? d.name })));
+  names = named.names;
+  devices = named.list;
+  if (named.changed) void chrome.storage.local.set({ "names.v1": names });
   const met = meet(roles, ids);
   if (met) void saveRoles(met);
   if (revoked.length) void identity.addRevoked(revoked);
@@ -143,6 +147,18 @@ async function setRole(id: string, role: Role): Promise<void> {
   publishDevices();
 }
 
+/** A phone says whose it is; "" is the phone's own name again. */
+async function setName(id: string, name: string): Promise<string> {
+  called = Object.fromEntries(Object.entries({ ...called, [id]: name }).filter(([, said]) => said));
+  await chrome.storage.local.set({ "called.v1": called });
+  const named = nameAll(names, devices.map((d) => ({ ...d, name: called[d.device_id] ?? given[d.device_id] ?? d.name })));
+  names = named.names;
+  devices = named.list;
+  await chrome.storage.local.set({ "names.v1": names });
+  publishDevices();
+  return devices.find((d) => d.device_id === id)?.name ?? name;
+}
+
 /** Cut a phone off: the relay refuses it from now on, and it must scan a new QR to come back. */
 async function revokeDevice(id: string): Promise<void> {
   relay.send(envelope("device.revoke", roomId, { device_id: id }));
@@ -150,6 +166,10 @@ async function revokeDevice(id: string): Promise<void> {
   const of = { ...roles.of };
   delete of[id];
   await saveRoles({ ...roles, of });
+  if (called[id]) {
+    called = Object.fromEntries(Object.entries(called).filter(([d]) => d !== id));
+    await chrome.storage.local.set({ "called.v1": called });
+  }
   devices = devices.filter((d) => d.device_id !== id);
 }
 
@@ -252,10 +272,11 @@ async function open(url: string, opts: { newTab?: boolean; site?: boolean } = {}
 
 // --------------------------------------------------------------------------- saved pages, timers
 async function loadSaved(): Promise<void> {
-  const got = await chrome.storage.local.get(["bookmarks.v1", "roles.v1", "roles.adopted.v1", "names.v1", "crash.v1", "sharedButtons.v1"]);
+  const got = await chrome.storage.local.get(["bookmarks.v1", "roles.v1", "roles.adopted.v1", "names.v1", "called.v1", "crash.v1", "sharedButtons.v1"]);
   bookmarks = Array.isArray(got["bookmarks.v1"]) ? got["bookmarks.v1"] : [];
   sharedButtons = loadShared(got["sharedButtons.v1"]);
   names = (got["names.v1"] as Names | undefined) ?? {};
+  called = (got["called.v1"] as Record<string, string> | undefined) ?? {};
   roles = { of: (got["roles.v1"] as Record<string, Role> | undefined) ?? {}, adopted: got["roles.adopted.v1"] === true };
   crash.enabled = got["crash.v1"] === true;
   state.update({ bookmarks, shared_buttons: asState(sharedButtons) });
@@ -375,6 +396,7 @@ const service = new AgentService({
   executor,
   role: (id) => roleOf(roles, id),
   setRole,
+  setName,
   removePhone: async (id) => {
     await removePhone(id);
     pushStatus();

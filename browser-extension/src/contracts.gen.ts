@@ -108,7 +108,8 @@ export type Action =
   | "tab_reopen"
   | "timer_cancel"
   | "set_role"
-  | "phone_remove";
+  | "phone_remove"
+  | "set_name";
 export type CommandId = string;
 export type IdempotencyKey = string;
 export type ReplyTo3 = string | null;
@@ -326,6 +327,7 @@ export type Capabilities = (
   | "tab_reopen"
   | "shared_buttons"
   | "phone_remove"
+  | "phone_names"
   | "phone_roles"
   | "bookmarks"
   | "timers"

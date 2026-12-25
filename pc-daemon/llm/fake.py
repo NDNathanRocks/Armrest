@@ -6,6 +6,7 @@ import json
 import re
 from dataclasses import dataclass, field
 
+from agent.fastpath import plan_without_ai
 from llm.base import LLMError, LLMReply
 
 
@@ -40,6 +41,8 @@ class DryRunRouter:
     async def complete(self, system: str, user: str) -> LLMReply:
         m = re.search(r"Utterance:\s*(.*)", user)
         text = (m.group(1) if m else user).strip().lower()
+        if (plan_ := plan_without_ai(text)) is not None:  # as the app does without an AI
+            return LLMReply(text=plan_.model_dump_json(), system="fake", model="dry-run-router")
         play = re.match(
             r"(?:play|put on)\s+(.+?)(?:\s+on\s+(youtube music|youtube|yt music))?$", text
         )

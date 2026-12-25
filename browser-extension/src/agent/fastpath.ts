@@ -622,7 +622,9 @@ export function planWithoutAi(utterance: string): Plan | null {
   const service = what.replace(/^the /, "");
   if (Object.hasOwn(OPEN_URLS, service) || Object.hasOwn(SITE_URLS, service)) return planSite(`open ${service}`); // "watch netflix": the place, not a video about it
   const elsewhere = byLengthDesc(Object.keys(OPEN_URLS).map(pyEscape)).join("|");
-  if (new RegExp(String.raw` (?:on|from|in|with) (?:${elsewhere})$`).test(what)) return null; // YouTube is not what was asked for
+  const there = full(String.raw`(.+) (?:on|from|in|with) (${elsewhere})`, what);
+  if (there && full(NOT_A_NAME, g(there, 1)!)) return planSite(`open ${g(there, 2)}`); // "something on netflix": choose there
+  if (there) return planPageActions(`search ${g(there, 1)} on ${g(there, 2)}`); // YouTube is not what was asked for: that site's own search
   return planSite(`play ${what} on youtube`);
 }
 
@@ -902,6 +904,21 @@ function planSingle(utterance: string): Plan | null {
   if (k) return timer(g(k, 1)!, "pause");
   k = full(String.raw`${setUp}?(?:a |an |my )?(?!(?:${OFF}|the|new|another)\b)([a-z]+(?: [a-z]+)?) timer (?:for |of )(${LENGTH})`, t);
   if (k) return timer(g(k, 2)!, "notify", g(k, 1)!); // "set a pasta timer for 12 minutes"
+  // "... for pizza", "... called pasta"; "for me" names nothing
+  const called =
+    String.raw`(?:(?:the|my|a|an|some) )?(?!(?:${OFF}|the|new|another|sleep|me|us|now|it|this|that)\b)` +
+    String.raw`(?!.*\b(?:and|then|timer)\b)([a-z]+(?: [a-z]+){0,3})`;
+  const nameIt = "(?:for|called|named|labell?ed)";
+  k =
+    full(String.raw`${setUp}?(?:a |an |my |the )?(?:new |another )?timer (?:for |of )?(${LENGTH}) ${nameIt} ${called}`, t) ??
+    full(String.raw`${setUp}?(?:a |an )?(${LENGTH}) timer ${nameIt} ${called}`, t);
+  if (k) return timer(g(k, 1)!, "notify", g(k, 2)); // "set a timer for 10 minutes called pasta", "timer 5 minutes for pizza"
+  k =
+    full(String.raw`${setUp}?(?:a |an |my )?(?:new |another )?timer (?:called|named) ${called} for (${LENGTH})`, t) ??
+    full(String.raw`remind (?:me|us) to ${called} in (${LENGTH})`, t);
+  if (k) return timer(g(k, 2)!, "notify", g(k, 1)); // "set a timer called pasta for 10 minutes"
+  k = full(String.raw`(?:remind|wake|tell) (?:me|us)(?: up)? in (${LENGTH})(?: to ${called})?`, t);
+  if (k) return timer(g(k, 1)!, "notify", g(k, 2));
   k = full(String.raw`(?:for )?(\d.*(?:minutes?|mins?|hours?|hrs?).*)`, t);
   if (k && full(LENGTH, g(k, 1)!)) return timer(g(k, 1)!, "notify"); // a length alone: nothing else takes one
 
@@ -912,7 +929,7 @@ function planSingle(utterance: string): Plan | null {
   if (full(String.raw`${off} (?:(?:the|my|that) )?(?:sleep )?timer`, t)) return cancelTimer(asleep);
   k = full(String.raw`${off} (?:(?:the|my|that) )?(${LENGTH})( sleep)? timer`, t);
   if (k) return cancelTimer({ label: length(g(k, 1)!)?.name ?? g(k, 1)!, ...(g(k, 2) ? { kind: "sleep" } : {}) });
-  k = full(String.raw`${off} (?:(?:the|my|that) )?([a-z0-9]+(?: [a-z0-9]+)?) timer`, t);
+  k = full(String.raw`${off} (?:(?:the|my|that) )?(?!.*\b(?:and|then)\b)([a-z0-9]+(?: [a-z0-9]+){0,3}) timer`, t);
   if (k) return cancelTimer({ label: g(k, 1)! }); // "cancel the pasta timer"
 
   const qr = String.raw`(?:the |a |my )?(?:pairing )?qr(?: code)?(?: on (?:the )?(?:tv|screen))?`;

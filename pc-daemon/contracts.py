@@ -76,6 +76,9 @@ QuickAction = Literal[
     # PC 1.0.0+ (capability "phone_remove"), args: device_id. A phone that forgets this TV takes
     # itself off its list; an owner's phone can take any other off. Applied at once.
     "phone_remove",
+    # PC 1.0.0+ (capability "phone_names"), args: name. What this phone is called on this TV
+    # ("Nick" instead of "iPhone 2"); "" is the phone's own name again. Applied at once.
+    "set_name",
 ]
 
 PointerAction = Literal[
@@ -261,6 +264,7 @@ Capability = Literal[
     "tab_reopen",  # the tab_reopen button: undo closing a tab
     "shared_buttons",  # RoomState.shared_buttons and the buttons_share / button_unshare buttons
     "phone_remove",  # the phone_remove button: a phone leaves, or an owner takes one off the list
+    "phone_names",  # the set_name button: a phone says whose it is
     "phone_roles",  # the set_role button: an owner's phone makes another an owner or a guest
     "bookmarks",
     "timers",
@@ -387,6 +391,13 @@ class CmdButtonPayload(_Model):
                 or not 0 < len(device_id) <= 64
             ):
                 raise ValueError("set_role needs only device_id and role (owner or guest)")
+            return self
+        if self.action == "set_name":
+            name = self.args.get("name")
+            if set(self.args) != {"name"} or not isinstance(name, str) or len(name) > 40:
+                raise ValueError("set_name needs only a name of at most 40 characters")
+            if not all(c.isprintable() for c in name):
+                raise ValueError("a name is plain text")
             return self
         if self.action == "phone_remove":
             device_id = self.args.get("device_id")

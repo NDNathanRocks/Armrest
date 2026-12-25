@@ -16,7 +16,8 @@ Armrest is published by [PUBLISHER NAME], [CITY, COUNTRY]. Contact: [SUPPORT EMA
 ## What stays on your computer (the Windows and Mac app)
 
 - Your settings (`config.env`), including any API keys you add yourself.
-- This TV's pairing identity, the list of paired phones and their roles (owner or guest).
+- This TV's pairing identity, the list of paired phones, their roles (owner or guest) and the names people gave
+  themselves on them.
 - Saved pages, spoken-reply preferences and the last few commands (so "do that again" works).
 - Buttons an owner's phone shared with this TV (what each button does, its name and the name of the phone that
   shared it), so every phone of this TV can copy them.
@@ -37,7 +38,7 @@ screen) are processed on your PC. Nothing in this list leaves your PC unless a s
 ## The browser extension
 
 The extension keeps everything it needs in the browser's own extension storage on that computer: this TV's pairing
-identity, paired phones and their roles, saved pages, shared buttons, timers, your crash-report choice and any
+identity, paired phones, their roles and names, saved pages, shared buttons, timers, your crash-report choice and any
 licence key. Removing
 the extension deletes it all.
 
@@ -56,7 +57,7 @@ the extension deletes it all.
 
 ## What stays on your phone
 
-The phone's pairing token for each TV, your favourite buttons, the TV names you choose and recent commands, in your
+The phone's pairing token for each TV, your favourite buttons, your name if you add one, the TV names you choose and recent commands, in your
 browser's storage. "Forget this phone" in the app's settings removes them.
 
 ## The cloud relay
@@ -69,7 +70,8 @@ States, Ohio region). The relay:
   It does not store them;
 - stores this TV's random room ID and scrambled (hashed) versions of its pairing secret and PC key. These are
   deleted 400 days after the PC last connected;
-- stores each phone's random ID, the device name the phone reports (such as "iPhone") and when it was last seen.
+- stores each phone's random ID, the name the phone gives (such as "iPhone", or the name you typed on it before
+  pairing) and when it was last seen.
   These are deleted 200 days after the phone was last seen;
 - keeps the network connection records for at most 3 hours, and short-lived records used to stop a command from
   running twice for 15 minutes;

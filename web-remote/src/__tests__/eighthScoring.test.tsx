@@ -108,7 +108,7 @@ it("a finished timer is announced once", () => {
 it("a cancelled timer can be started again with the time it had left", () => {
   const at = (action: string, label: string, left: number) => timerAgain({ timer_id: "x", action, label, ends_at: 1000 + left }, 1_000_000);
   expect(at("notify", "Pasta", 432)).toBe("set a pasta timer for 432 seconds");
-  expect(at("notify", "10 minutes", 545)).toBe("timer 9 minutes");
+  expect(at("notify", "10 minutes", 545)).toBe("timer 9 minutes and 5 seconds");
   expect(at("notify", "10 minutes", 45)).toBe("timer 45 seconds");
   expect(at("pause", "30 minutes", 1500)).toBe("sleep timer 25 minutes");
   expect(at("shutdown", "Shutting down", 60)).toBeUndefined();

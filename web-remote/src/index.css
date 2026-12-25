@@ -381,6 +381,12 @@ button:not(:disabled) {
     transform var(--t-move) var(--ease-out),
     opacity var(--t-quick) ease-out;
 }
+/* A row that goes on past the edge fades into it. The page margin only: the last one is whole. */
+@media (width < 48rem) {
+  .row-fade {
+    mask-image: linear-gradient(to right, transparent, #000 1rem, #000 calc(100% - 1rem), transparent);
+  }
+}
 /* What scrolls under it fades out, so it never looks like it cuts a key in half. */
 .under-fade::before {
   content: "";
@@ -388,6 +394,7 @@ button:not(:disabled) {
   inset: -1.75rem 0 0;
   z-index: -1;
   background: linear-gradient(to top, var(--color-canvas) 60%, transparent);
+  pointer-events: none;
 }
 @media (width >= 48rem) and (height >= 30rem) {
   .under-fade::before {

@@ -19,6 +19,7 @@ the trial and licences.
 - **Undo a closed tab**, and go back after a far jump in a film. When a guest stops a timer, the owner can undo that too.
 - **The room comes alive.** When a film starts, its picture opens like a curtain and the lamp comes up, on the phone and
   on the TV. When a friend joins for the first time, the TV greets them by name.
+- **Say who you are.** Tap *Add your name*, and the TV and your friends see "Nick" instead of "iPhone 2".
 - The TV shows the volume or the time while someone moves a slider.
 - **Friends join as guests** with playback, volume, tabs and voice. An owner taps a friend's name under *Connected* to make
   them an owner. When someone joins, your phone says so. Guests get a short
@@ -34,6 +35,10 @@ the trial and licences.
 - When a timer ends, every phone says so.
 - Half a command is enough: say "timer", "volume" or just "netflix". With several timers running, "cancel the timer"
   asks which one.
+- **"Play Stranger Things on Netflix"** opens Netflix and searches there, also without the AI helper. The search waits until
+  the site is ready.
+- Timers take a name in any order: "timer 5 minutes for pizza", "remind me in 10 minutes to check the oven". Say or type
+  "undo" to take back the last thing.
 - Ask "what's playing?" or "what can you do?".
 - **Opening Netflix no longer costs you your film.** The film is paused and keeps its tab, and a site that is open already
   comes on screen instead of loading again.
@@ -41,14 +46,14 @@ the trial and licences.
   play the news".
 - "Recent" keeps only commands that worked, and never one that turns the PC off.
 - Messages no longer cover the buttons of an open page, and the page no longer jumps when a phone joins.
-- On its side, the phone keeps play and volume at hand on every tab.
+- On its side, the phone keeps play and volume at hand while you browse, and all arrow keys can be reached.
 - Friends who have left are folded away under *Connected*.
 - In the PC window, *Phones* says who is an owner and who is a guest, with a button to change it.
 - Text on the TV is larger, for the sofa.
 - Pausing no longer turns the film's clock back a few seconds.
 - A guest's phone keeps playing its own music. Lock-screen controls are there for guests too: switch them on in Settings.
 - Scanning the TV's QR code again no longer turns an owner into a guest, and a phone that forgets a TV leaves its list.
-- Say "pause in 10 minutes" or "set a pasta timer for 12 minutes".
+- Say "pause in 10 minutes".
 - A pairing code that is refused stays in its field, with the reason, so you can put it right.
 - A command that could not be sent goes back into its field with "Try again".
 - When the TV cannot be reached, the phone shows what it played last, and ways to go on.
@@ -63,6 +68,8 @@ the trial and licences.
 
 ## Safer
 
+- Saved pages, shared buttons and a licence key are never lost when another program (a virus scanner, OneDrive) holds their
+  file as the PC starts.
 - Guests stay guests when the PC restarts while another program holds the app's files.
 - A phone removed while the PC was offline is really removed: the PC asks again until it is.
 - A new pairing code replaces the older one at once (with the relay's new version).

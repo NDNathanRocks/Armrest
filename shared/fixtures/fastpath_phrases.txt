@@ -450,3 +450,16 @@ play it on youtube
 play two and a half men
 search seven samurai
 cancel the ten minute timer
+timer 5 minutes for pizza
+set a timer for 10 minutes called pasta
+set a timer called pasta for 10 minutes
+set a 10 minute timer for the pizza
+timer 5 minutes for me
+timer for 20 minutes to 5
+remind me in 10 minutes
+remind me in 10 minutes to check the oven
+remind me to check the oven in 10 minutes
+remind me to call mum and dad in 10 minutes
+wake me up in half an hour
+cancel the check the oven timer
+cancel the music and the timer

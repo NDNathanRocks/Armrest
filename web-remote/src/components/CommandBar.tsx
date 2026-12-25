@@ -152,7 +152,7 @@ export function CommandBar({ disabled, voice, micMode, onSend, failed = null, an
               <span className="flex-none text-good" aria-hidden>
                 <Icon name="check" size={20} />
               </span>
-              <span className="truncate">{answer.text}</span>
+              <span className="line-clamp-2 min-w-0 leading-tight">{answer.text}</span>
             </p>
           )}
         </div>

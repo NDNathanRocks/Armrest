@@ -43,7 +43,7 @@ export function MiniPlayer({ playing, shown, level, muted, onPress, onOpen, dock
       data-shown={shown}
       className={`tray under-fade z-30 ${docked ? "sticky bottom-0 mt-auto pb-[calc(env(safe-area-inset-bottom)+0.75rem)]" : "fixed inset-x-0 bottom-0 mx-auto max-w-md px-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)]"}`}
     >
-      <div className="flex items-center gap-2 rounded-card bg-key-2 p-2 pl-4 shadow-float">
+      <div className="flex items-center gap-2 rounded-card bg-key-2 p-2 pl-4 shadow-card ring-1 ring-line">
         <button type="button" onClick={onOpen} aria-label={`${playing.title}: show all controls`} className="press flex min-h-11 min-w-0 flex-1 items-center gap-2.5 text-left">
           <span className={`eq flex-none text-accent ${playing.is_playing && shown ? "eq-on" : ""}`} aria-hidden>
             <i />

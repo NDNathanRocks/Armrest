@@ -40,6 +40,7 @@ class RoleStore:
         # What each phone is called here: (the name it gave, that name or "iPhone 2"). Kept, so a
         # friend who joins later never renames the ones who were here first.
         self._labels: dict[str, tuple[str, str]] = {}
+        self._called: dict[str, str] = {}  # what a phone asked to be called ("Nick")
         # True until the PC first hears which phones are paired. A roles.json from before owners
         # were recorded (or none at all) means every phone paired so far was an owner.
         self._adopting = True
@@ -64,11 +65,13 @@ class RoleStore:
                     str(d): (str(given), str(label))
                     for d, (given, label) in data.get("labels", {}).items()
                 }
+            with contextlib.suppress(ValueError, AttributeError, TypeError):
+                self._called = {str(d): str(name) for d, name in data.get("called", {}).items()}
 
     def start_over(self) -> None:
         """A brand-new room: no phone is paired, and the first one to pair is the owner."""
         self._guests, self._owners, self._wifi, self._adopting = set(), set(), {}, False
-        self._labels = {}
+        self._labels, self._called = {}, {}
         self._save()
 
     def close(self) -> None:
@@ -106,7 +109,7 @@ class RoleStore:
 
     def label(self, device_id: str, name: str) -> str:
         """The phone's name, with a number when another phone here already has it."""
-        given = name.strip() or "Phone"
+        given = self._called.get(device_id) or name.strip() or "Phone"
         had = self._labels.get(device_id)
         if had is not None and had[0] == given:
             return had[1]
@@ -118,6 +121,14 @@ class RoleStore:
         self._labels[device_id] = (given, label)
         self._save()
         return label
+
+    def call(self, device_id: str, name: str) -> None:
+        """The phone says whose it is; "" is the phone's own name again."""
+        if name := " ".join(name.split()):
+            self._called[device_id] = name
+        else:
+            self._called.pop(device_id, None)
+        self._save()
 
     def saw_on_wifi(self, device_id: str, name: str, when: float) -> None:
         self._wifi[device_id] = (name, when)
@@ -160,6 +171,7 @@ class RoleStore:
     def forget(self, device_id: str) -> None:
         """A removed phone keeps no role behind (if it ever pairs again, it is new)."""
         named = self._labels.pop(device_id, None) is not None
+        named |= self._called.pop(device_id, None) is not None
         if named or device_id in self.everyone:
             self._wifi.pop(device_id, None)
             self._guests.discard(device_id)
@@ -173,6 +185,7 @@ class RoleStore:
             "guests": sorted(self._guests),
             "wifi": self._wifi,
             "labels": self._labels,
+            "called": self._called,
         }
         if not self._adopting:  # until then the phones paired so far are owners, unrecorded
             data["owners"] = sorted(self._owners)

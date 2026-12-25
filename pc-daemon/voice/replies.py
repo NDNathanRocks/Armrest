@@ -287,8 +287,10 @@ def _clause(step: ActionStep, plan: IntentPlan) -> Clause | None:
 
 def clauses_for(plan: IntentPlan) -> list[Clause]:
     found: list[Clause] = []
-    for step in plan.steps:
+    for step, after in zip(plan.steps, [*plan.steps[1:], None], strict=True):
         clause = _clause(step, plan)
+        if after is not None and after.op == "page_search" and step.op == "navigate":
+            continue  # going there is part of searching there
         if clause is not None and clause not in found:
             found.append(clause)
     return found

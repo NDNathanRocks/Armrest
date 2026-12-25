@@ -330,7 +330,7 @@ def timer_message(args: dict[str, str | int | float | bool]) -> str:
     """What was set, so a misheard number is noticed now and not when it goes off."""
     span, label = how_long(float(args["minutes"])), str(args.get("label", ""))
     if args.get("action") == "pause":
-        return f"Sleep timer: pausing in {span}"
+        return f"Pausing in {span}"
     if not label or label == "timer" or label[0].isdigit():
         return f"Timer set for {span}"
     return f"{label} timer set for {span}"
@@ -441,7 +441,9 @@ def success_message(plan: IntentPlan) -> str:
         if step.op == "web_search":
             return f"Searching the web for {step.args.get('query', 'that')}"
         if step.op == "page_search":
-            return f"Searched for {step.args.get('query', 'that')}"
+            site = str(plan.slots.get("site") or "")
+            where = f"{SITE_NAMES.get(site) or site.title()} " if site else ""
+            return f"Searched {where}for {step.args.get('query', 'that')}"
     if plan.intent is Intent.MEDIA_PLAY:
         if any(s.op == "click_item" for s in plan.steps):
             return "Opened it"
@@ -898,6 +900,10 @@ def build_graph(deps: AgentDeps) -> Any:
                 said = f"{app.display_title}, in {app.app}"
             elif snap.is_playing:
                 said = f"{sanitize_untrusted(snap.title, 200)}"
+            elif app is not None and not snap.duration_s:
+                said = f"Paused: {app.display_title}, in {app.app}"
+            elif snap.duration_s and snap.title:
+                said = f"Paused: {sanitize_untrusted(snap.title, 200)}"
             else:
                 said = "Nothing is playing right now"
             return ActionResult(True, "dom", observed={"say": said})

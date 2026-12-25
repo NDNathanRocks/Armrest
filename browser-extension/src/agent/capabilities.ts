@@ -24,6 +24,7 @@ export const EXTENSION_CAPABILITIES: Capability[] = [
   "tab_reopen",
   "shared_buttons",
   "phone_remove",
+  "phone_names",
   "phone_roles",
   "bookmarks",
   "timers",

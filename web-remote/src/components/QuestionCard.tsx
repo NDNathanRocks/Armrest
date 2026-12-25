@@ -30,7 +30,7 @@ export function QuestionCard({ ask, disabled, listening, onAnswer, onDismiss }: 
       </div>
       {listening && <p className="-mt-2 text-xs text-bad short:hidden">Listening for your answer…</p>}
       {ask.choices.length > 0 && (
-        <ul className={`no-scrollbar -mx-4 grid auto-cols-max grid-flow-col gap-2 overflow-x-auto px-4 short:-mx-2 short:grid-rows-1 short:px-2 ${rows}`}>
+        <ul className={`no-scrollbar row-fade -mx-4 grid auto-cols-max grid-flow-col gap-2 overflow-x-auto px-4 short:-mx-2 short:grid-rows-1 short:px-2 ${rows}`}>
           {ask.choices.map((choice) => (
             <li key={choice}>
               <button

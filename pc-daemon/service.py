@@ -618,6 +618,8 @@ class CommandService:
                 return self._handle_shared(button.command_id, button.action, button.args, device_id)
             if button.action == "set_role":
                 return self._handle_role(button.command_id, button.args, device_id)
+            if button.action == "set_name":
+                return self._handle_name(button.command_id, str(button.args["name"]), device_id)
             if button.action in ("tab_activate", "tab_close", "tab_reopen"):
                 return await self._handle_tab(
                     button.command_id, button.action, str(button.args["tab_id"]), device_id
@@ -728,6 +730,21 @@ class CommandService:
             device_id,
         )
         return []
+
+    def _handle_name(self, command_id: str, name: str, device_id: str) -> list[Message]:
+        """Any phone names itself, never another. Two of one name are told apart as before."""
+        if not self._limiter.allow(device_id):
+            return [self._error("rate_limited", "Slow down", retryable=True)]
+        phone = next((d for d in self._known_devices() if d.device_id == device_id), None)
+        if phone is None or device_id in AT_THE_PC:
+            return [self._error("not_a_phone", "Only a paired phone has a name here.")]
+        self.roles.call(device_id, name)
+        self._push_devices()
+        label = next(d.name for d in self._known_devices() if d.device_id == device_id)
+        said = f"You're {label} here now"
+        payload = CmdResultPayload(command_id=command_id, ok=True, message=said, by=device_id)
+        reply = envelope(CmdResult, self.room_id, payload)  # friends see the name, not this
+        return [reply.model_copy(update={"to": device_id}) if _addressable(device_id) else reply]
 
     def _handle_leave(self, command_id: str, leaving: str, device_id: str) -> list[Message]:
         """A phone that forgets this TV takes itself off the list; an owner's phone can take off

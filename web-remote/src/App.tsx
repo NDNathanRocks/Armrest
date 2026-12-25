@@ -41,6 +41,7 @@ import { useOnline } from "./hooks/useOnline";
 import { useInView } from "./hooks/useInView";
 import { useInstant } from "./hooks/useInstant";
 import { timeIsUp, useTimersDone } from "./hooks/useTimersDone";
+import { useLastUndo } from "./hooks/useLastUndo";
 import { useLockScreen } from "./hooks/useLockScreen";
 import { useSpeech } from "./hooks/useSpeech";
 import { useViewport } from "./hooks/useViewport";
@@ -62,6 +63,7 @@ import { GetTheApp } from "./components/GetTheApp";
 import { applyPortraitLock, loadPortraitLock, loadTab, savePortraitLock, saveTab, useLandscape, type Tab } from "./utils/layout";
 import { clearLaunchAction, readLaunchAction } from "./utils/launch";
 import { linkNote } from "./utils/linkQuality";
+import { isCalled, loadMyName, saveMyName } from "./utils/myName";
 import { timerAgain } from "./utils/timerAgain";
 import { typeModeOff, typeModeReducer } from "./utils/typeMode";
 
@@ -302,7 +304,18 @@ export default function App() {
     const next = rememberCommand(worked.text);
     setTimeout(() => setRecents(next), 0);
   }, [worked]);
+  const lastUndo = useLastUndo(view.toasts);
   const sendTyped = (text: string) => {
+    if (/^\s*undo(?: (?:that|it|this))?[.!]?\s*$/i.test(text)) {
+      const last = lastUndo();
+      if (!last) actions.notify("Nothing to undo right now.");
+      else {
+        actions.dismiss(last.id);
+        if (last.undoTab) reopenTab(last.undoTab);
+        else if (last.undoSay) sendCommand(last.undoSay);
+      }
+      return true;
+    }
     const sent = sendCommand(text);
     if (sent) typedHere.current.add(text.trim().slice(0, 500)); // as it is sent
     return sent;
@@ -383,6 +396,23 @@ export default function App() {
     typeInput.current?.blur();
     typeModeDispatch({ type: "leave" });
   };
+  // Whose phone this is. Said once here, and to every TV it meets that does not call it that yet.
+  const [myName, setMyName] = useState(loadMyName);
+  const canName = abilities.has("phone_names") && view.hasSnapshot;
+  const changeName = (name: string) => {
+    tap();
+    const mine = saveMyName(name);
+    setMyName(mine);
+    if (!mine) actions.sendButton("set_name", { name: "" });
+  };
+  const calledHere = devices.find((d) => d.device_id === self?.deviceId)?.name;
+  const toldName = useRef("");
+  useEffect(() => {
+    if (!connected || !canName || !myName || calledHere === undefined || isCalled(calledHere, myName)) return;
+    if (toldName.current === `${roomId} ${myName}`) return; // on its way
+    toldName.current = `${roomId} ${myName}`;
+    actions.sendButton("set_name", { name: myName });
+  }, [connected, canName, myName, calledHere, roomId, actions]);
   const clockAheadMs = view.clockAheadMs;
   const tvNow = useCallback(() => Date.now() - clockAheadMs, [clockAheadMs]);
   // (a PC that knows "phone_remove" also lists its shutdown among the timers)
@@ -393,8 +423,8 @@ export default function App() {
   const pageNote = [pageOnly ? "The pointer works inside the TV's browser tab." : null, padNote].filter(Boolean).join(" ") || null;
   // Slide the new tab in from the side it sits on.
   const tabIndex = tabs.findIndex((t) => t.id === tab);
-  const [lastIndex, setLastIndex] = useState(tabIndex);
-  const from = tabIndex >= lastIndex ? "28px" : "-28px";
+  const [lastIndex, setLastIndex] = useState<number | null>(null);
+  const from = lastIndex === null ? "0px" : tabIndex >= lastIndex ? "28px" : "-28px"; // (the first one is just there)
   const chooseTab = (next: Tab) => {
     setLastIndex(tabIndex);
     setTab(next);
@@ -529,7 +559,7 @@ export default function App() {
   const inHeader = !twoColumn && atTop && !sheetOpen && !(paired && tvs.length > 1);
   const glancing = inHeader && toasts.some(isGlance);
   // (on a phone on its side it stands in its own column, where the keys are a short scroll away)
-  const miniShown = live && connected && !typing && nowPlaying !== null && (tab !== "remote" || (!twoColumn && !keysSeen));
+  const miniShown = live && connected && !typing && nowPlaying !== null && (tab === "remote" ? !twoColumn && !keysSeen : !(twoColumn && tab === "keys")); // (beside the touchpad the arrows need all the height)
   // From a tablet up, a view is two columns; on a phone they follow each other. In both, the first
   // column is what the TV is doing and how to tell it something.
   const columns = "grid grid-cols-1 gap-4 md:grid-cols-2 md:items-start md:gap-5";
@@ -669,6 +699,7 @@ export default function App() {
               if (roomId) markWelcomed(roomId);
               setWelcomedRoom(roomId);
             }}
+            onName={canName && !myName ? changeName : undefined}
           />
         </Unfold>
       </div>
@@ -849,6 +880,8 @@ export default function App() {
                   selfId={self?.deviceId ?? null}
                   unknown={!connected || !selectPcOnline(view)}
                   onInvite={canInvite ? () => setInviteOpen(true) : undefined}
+                  onName={canName ? changeName : undefined}
+                  myName={myName}
                   onRole={abilities.has("phone_roles") && !guest ? (id, role) => void actions.sendButton("set_role", { device_id: id, role }) : undefined}
                   onRemove={abilities.has("phone_remove") && !guest ? (id) => void actions.sendButton("phone_remove", { device_id: id }) : undefined}
                 />
@@ -903,7 +936,7 @@ export default function App() {
               </div>
               <div className={`${column} xl:contents`}>
                 <div className={column}>
-                {canShare && <OpenLink disabled={!connected} onOpen={openLink} />}
+                {canShare && <OpenLink disabled={!connected} onOpen={openLink} onSearch={(words) => sendCommand(`search the web for ${words}`)} />}
                 {hasApps && <AppsRow disabled={!connected} onOpen={sendCommand} />}
                 </div>
                 <BookmarkList items={view.room.bookmarks} disabled={!connected} canSave={!abilities.has("tab_list") || !!view.room.tab} onCommand={sendCommand} />
@@ -984,6 +1017,7 @@ export default function App() {
           tvs={tvs}
           currentRoom={self?.roomId ?? null}
           guest={guest}
+          myName={canName ? { name: myName, change: changeName } : undefined}
           onRenameTv={(roomId, label) => setTvs(renameTv(roomId, label))}
           shutdownMs={abilities.has("phone_remove") ? shutdownMs : undefined}
           onPower={canPower ? (action) => actions.sendButton(action) : undefined}

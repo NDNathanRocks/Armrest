@@ -329,3 +329,17 @@ async def test_a_slip_of_the_thumb_is_read_over_when_the_ai_has_no_idea(env: Age
     env.router.replies = [unknown, unknown]
     assert (await env.runner().run(text("puase"))).message == "Paused"
     assert not (await env.runner().run(text("florble the wibble", key="k2"))).ok
+
+
+async def test_a_paused_film_is_not_nothing(env: AgentEnv) -> None:
+    env.browser.snap = env.browser.snap.model_copy(
+        update={"title": "Dune", "is_playing": False, "duration_s": 600.0}
+    )
+    assert (await env.runner().run(text("what's playing"))).message == "Paused: Dune"
+
+
+async def test_a_title_on_a_named_site_is_searched_for_there(env: AgentEnv) -> None:
+    env.router.replies = [LLMError("down")]
+    result = await env.runner().run(text("play stranger things on netflix"))
+    assert result.ok and result.message == "Searched Netflix for stranger things"
+    assert "netflix.com" in env.browser.snap.url

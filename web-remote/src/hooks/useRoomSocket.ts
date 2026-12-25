@@ -9,6 +9,7 @@ import { uuid, type Modifier, type PointerAction, type QuickAction } from "../pr
 import { initialView, roomReducer, type RoomView } from "../state/roomReducer";
 import type { Recording } from "../utils/audioRecorder";
 import type { Endpoint } from "../utils/config";
+import { loadMyName } from "../utils/myName";
 import { browserPairingStorage, guessDeviceName, type Pairing, type PairingStorage } from "../utils/storage";
 
 /** The PC's own hard ceiling per command is 25 s; allow slack for slow networks. */
@@ -70,7 +71,9 @@ export function useRoomSocket(options: RoomSocketOptions): { view: RoomView; act
       storage: latest.current.storage ?? browserPairingStorage,
       dispatch,
       createSocket: latest.current.createSocket ?? browserSocketFactory,
-      deviceName: latest.current.deviceName ?? guessDeviceName(),
+      get deviceName() {
+        return latest.current.deviceName ?? (loadMyName() || guessDeviceName());
+      },
       known: (roomId) => latest.current.known?.(roomId) ?? null,
       onPaired: (p) => latest.current.onPaired?.(p),
       onRestored: (p) => latest.current.onRestored?.(p),

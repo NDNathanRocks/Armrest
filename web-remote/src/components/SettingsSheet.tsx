@@ -12,6 +12,7 @@ import type { PairParams } from "../connection/roomConnection";
 import { AskFirst } from "./AskFirst";
 import { thisDevice } from "../utils/thisDevice";
 import { Icon } from "./Icon";
+import { NameForm } from "./NameForm";
 import { Sheet } from "./Sheet";
 import { PairPanel } from "./PairPanel";
 import { Unfold } from "./Unfold";
@@ -58,6 +59,8 @@ interface Props {
   onMicMode: (mode: MicMode) => void;
   onUnpair: () => void;
   onClose: () => void;
+  /** What this TV calls the person with this phone (it lists "phone_names"). */
+  myName?: { name: string; change: (name: string) => void };
   /** Every TV this phone paired with (rename here; scan another TV's QR to add one). */
   tvs?: Tv[];
   currentRoom?: string | null;
@@ -288,6 +291,7 @@ export function SettingsSheet({
   tvs = [],
   currentRoom = null,
   onRenameTv,
+  myName,
   guest = false,
   onPower,
   onScan,
@@ -619,7 +623,14 @@ export function SettingsSheet({
             </Group>
           )}
 
-          <Group title={`This ${thisDevice()}`} hint="Lock screen · rotation · newest version" icon="phone" open={open === "phone"} onToggle={() => toggle("phone")}>
+          <Group title={`This ${thisDevice()}`} hint={myName ? "Your name · lock screen · rotation" : "Lock screen · rotation · newest version"} icon="phone" open={open === "phone"} onToggle={() => toggle("phone")}>
+            {myName && (
+              <div className="space-y-2">
+                <p className="text-base font-medium">Your name</p>
+                <p className="text-sm text-muted">What friends and the TV call you.</p>
+                <NameForm key={myName.name} name={myName.name} disabled={disabled} onName={myName.change} />
+              </div>
+            )}
             {onInstall && (
               <Row title="Install the app" detail="Puts the remote on your home screen: it opens full screen and faster, and stays paired.">
                 <button type="button" onClick={onInstall} className="press min-h-11 shrink-0 rounded-key bg-accent shadow-key px-4 text-sm font-semibold text-ink">

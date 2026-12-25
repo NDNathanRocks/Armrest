@@ -27,7 +27,7 @@ interface Props {
 export function AppsRow({ disabled, onOpen }: Props) {
   return (
     <section aria-label="Apps" className="rise -mx-4 md:mx-0">
-      <ul className="no-scrollbar flex gap-2 overflow-x-auto px-4 pb-2 md:grid md:grid-cols-3 md:px-0 md:pb-0">
+      <ul className="no-scrollbar row-fade flex gap-2 overflow-x-auto px-4 pb-2 md:grid md:grid-cols-3 md:px-0 md:pb-0">
         {APPS.map((app) => (
           <li key={app.name} className="shrink-0">
             <button

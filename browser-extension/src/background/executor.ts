@@ -219,14 +219,16 @@ export class Executor {
         if (!(minutes <= MAX_TIMER_MIN)) return fail("Timers can run for up to 24 hours");
         await this.env.timer(minutes, String(a["label"]), a["action"] === "pause" ? "pause" : "notify");
         const [span, name] = [howLong(minutes), String(a["label"])];
-        if (a["action"] === "pause") return done(`Sleep timer: pausing in ${span}`);
+        if (a["action"] === "pause") return done(`Pausing in ${span}`);
         return done(!name || /^\d/.test(name) ? `Timer set for ${span}` : `${name} timer set for ${span}`);
       }
       case "ask":
         return ask(String(a["question"]), String(a["choices"]).split("|"));
       case "whats_playing": {
-        const snap = await this.env.pageAny((x) => x.is_playing === true, "snapshot");
-        return done(snap?.is_playing ? snap.title || "Something without a name" : "Nothing is playing right now");
+        const snap =
+          (await this.env.pageAny((x) => x.is_playing === true, "snapshot")) ?? (await this.env.pageAny((x) => !!x.duration_s, "snapshot"));
+        const title = snap?.title || "Something without a name";
+        return done(snap?.is_playing ? title : snap?.duration_s ? `Paused: ${title}` : "Nothing is playing right now");
       }
       case "qr_control":
       {

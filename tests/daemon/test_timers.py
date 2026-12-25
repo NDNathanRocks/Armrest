@@ -144,7 +144,7 @@ async def test_cancel_the_timer_asks_which_when_several_run() -> None:
     ]
     assert said == [
         "Pasta timer set for 12 minutes",
-        "Sleep timer: pausing in 1 hour 30 minutes",
+        "Pausing in 1 hour 30 minutes",
         "Timer set for 1 minute",
     ]
     asked = await say(4, "cancel the timer")
@@ -180,7 +180,7 @@ async def test_the_sleep_timer_is_not_any_timer() -> None:
     none = await say(2, "cancel the sleep timer")
     assert (none.ok, none.message) == (False, "There is no sleep timer.")
     one = await say(3, "set a sleep timer for 1 hour and 30 minutes")
-    assert one.message == "Sleep timer: pausing in 1 hour 30 minutes"
+    assert one.message == "Pausing in 1 hour 30 minutes"
     assert [(t.label, t.action) for t in timers.list()] == [
         ("Pasta", "notify"),
         ("1 hour 30 minutes", "pause"),
@@ -207,7 +207,7 @@ async def test_a_typed_answer_belongs_to_the_question() -> None:
         )
 
     assert (await say(1, "set a sleep timer")).ask is not None
-    assert (await say(2, "45 minutes")).message == "Sleep timer: pausing in 45 minutes"
+    assert (await say(2, "45 minutes")).message == "Pausing in 45 minutes"
     assert (await say(3, "45 minutes")).message == "Timer set for 45 minutes"  # nothing was asked
     assert (await say(4, "volume")).ask is not None
     assert (await say(5, "35")).message == "Volume 35%"

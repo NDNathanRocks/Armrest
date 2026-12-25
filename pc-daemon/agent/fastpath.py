@@ -745,8 +745,11 @@ def plan_without_ai(utterance: str) -> IntentPlan | None:
     if (service := m.group(1).removeprefix("the ")) in _OPEN_URLS or service in _SITE_URLS:
         return _plan_site(f"open {service}")  # "watch netflix": the place, not a video about it
     elsewhere = "|".join(re.escape(n) for n in sorted(_OPEN_URLS, key=len, reverse=True))
-    if re.search(rf" (?:on|from|in|with) (?:{elsewhere})$", m.group(1)):
-        return None  # YouTube is not what was asked for
+    there = re.fullmatch(rf"(.+) (?:on|from|in|with) ({elsewhere})", m.group(1))
+    if there:  # YouTube is not what was asked for: that site's own search
+        if _NOT_A_NAME.fullmatch(there.group(1)):  # "something on netflix": choose there
+            return _plan_site(f"open {there.group(2)}")
+        return _plan_page_actions(f"search {there.group(1)} on {there.group(2)}")
     return _plan_site(f"play {m.group(1)} on youtube")
 
 
@@ -1099,6 +1102,28 @@ def _plan_single(utterance: str) -> IntentPlan | None:
     )
     if m:  # "set a pasta timer for 12 minutes"
         return _timer(m.group(2), "notify", m.group(1))
+    called = (  # "... for pizza", "... called pasta"; "for me" names nothing
+        rf"(?:(?:the|my|a|an|some) )?(?!(?:{_OFF}|the|new|another|sleep|me|us|now|it|this|that)\b)"
+        r"(?!.*\b(?:and|then|timer)\b)([a-z]+(?: [a-z]+){0,3})"
+    )
+    name_it = r"(?:for|called|named|labell?ed)"
+    m = re.fullmatch(  # "set a timer for 10 minutes called pasta", "timer 5 minutes for pizza"
+        rf"{set_up}?(?:a |an |my |the )?(?:new |another )?timer (?:for |of )?({_LENGTH})"
+        rf" {name_it} {called}",
+        t,
+    ) or re.fullmatch(rf"{set_up}?(?:a |an )?({_LENGTH}) timer {name_it} {called}", t)
+    if m:
+        return _timer(m.group(1), "notify", m.group(2))
+    m = re.fullmatch(  # "set a timer called pasta for 10 minutes"
+        rf"{set_up}?(?:a |an |my )?(?:new |another )?timer (?:called|named) {called}"
+        rf" for ({_LENGTH})",
+        t,
+    ) or re.fullmatch(rf"remind (?:me|us) to {called} in ({_LENGTH})", t)
+    if m:
+        return _timer(m.group(2), "notify", m.group(1))
+    m = re.fullmatch(rf"(?:remind|wake|tell) (?:me|us)(?: up)? in ({_LENGTH})(?: to {called})?", t)
+    if m:
+        return _timer(m.group(1), "notify", m.group(2) or "")
     m = re.fullmatch(r"(?:for )?(\d.*(?:minutes?|mins?|hours?|hrs?).*)", t)
     if m and re.fullmatch(_LENGTH, m.group(1)):  # a length alone: nothing else takes one
         return _timer(m.group(1), "notify")
@@ -1118,7 +1143,11 @@ def _plan_single(utterance: str) -> IntentPlan | None:
         length = _length(m.group(1))
         label = length[1] if length else m.group(1)
         return _cancel_timer(label=label, **({"kind": "sleep"} if m.group(2) else {}))
-    m = re.fullmatch(rf"{off} (?:(?:the|my|that) )?([a-z0-9]+(?: [a-z0-9]+)?) timer", t)
+    m = re.fullmatch(
+        rf"{off} (?:(?:the|my|that) )?(?!.*\b(?:and|then)\b)"
+        r"([a-z0-9]+(?: [a-z0-9]+){0,3}) timer",
+        t,
+    )
     if m:  # "cancel the pasta timer"
         return _cancel_timer(label=m.group(1))
 
@@ -1204,7 +1233,7 @@ def plan_button(
         raise ValueError("invite is handled by the service (pairing codes), never by the agent")
     if action in (
         *("tab_activate", "tab_close", "tab_reopen"),
-        *("buttons_share", "button_unshare", "set_role", "phone_remove"),
+        *("buttons_share", "button_unshare", "set_role", "phone_remove", "set_name"),
     ):
         raise ValueError(f"{action} is handled by the service, never by the agent")
     if action == "timer_cancel":

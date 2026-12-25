@@ -13,6 +13,7 @@ from config import Settings
 from contracts import (
     CmdButton,
     CmdButtonPayload,
+    CmdResult,
     DevicePresence,
     ErrorMsg,
     InputKey,
@@ -488,3 +489,36 @@ def test_a_file_held_by_another_program_does_not_make_guests_owners(
     monkeypatch.setattr(Path, "read_text", read_text)
     store = RoleStore(path)
     assert not held and store.role("g") == "guest" and store.role("o") == "owner"
+
+
+async def test_a_phone_says_whose_it_is(env: AgentEnv, tmp_path: Path) -> None:
+    service = service_for(env, tmp_path)
+    for i in ("a1", "b2"):
+        service.device_connected(i, "iPhone")
+
+    async def call(who: str, name: str) -> list[Message]:
+        cmd = CmdButtonPayload(
+            command_id="c", idempotency_key="k", action="set_name", args={"name": name}
+        )
+        return await service.handle_envelope(envelope(CmdButton, "r1", cmd), who)
+
+    def names() -> list[str]:
+        return [d.name for d in service.state.state.devices]
+
+    assert names() == ["iPhone", "iPhone 2"]
+    (said,) = await call("b2", "  Nick ")
+    assert isinstance(said, CmdResult) and said.payload.message == "You're Nick here now"
+    assert said.to == "b2"  # its friends see the name in the list
+    await call("a1", "nick")
+    assert sorted(names()) == ["Nick", "nick 2"]  # two of one name are told apart
+    service.device_connected("b2", "iPhone")  # it still says "iPhone" when it comes back
+    assert "Nick" in names()
+    assert RoleStore(tmp_path / "roles.json").label("b2", "iPhone") == "Nick"
+    await call("b2", "")
+    assert "Nick" not in names() and "iPhone" in names()
+    assert isinstance((await call("nobody", "Nick"))[0], ErrorMsg)
+    for bad in ("x" * 41, "a\nb", "a\u202eb"):
+        with pytest.raises(ValueError):
+            CmdButtonPayload(
+                command_id="c", idempotency_key="k", action="set_name", args={"name": bad}
+            )

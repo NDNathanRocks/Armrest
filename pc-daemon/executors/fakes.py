@@ -289,6 +289,7 @@ class PracticeBrowser(FakeBrowser):
     """What `--dry-run` shows: a film with a length, whose clock runs while it plays."""
 
     LENGTH_S = 42 * 60.0
+    UP_NEXT = ("Rainy night drive", "Slow Sunday mix", "City lights at dusk")
 
     def __init__(self) -> None:
         super().__init__()
@@ -320,6 +321,14 @@ class PracticeBrowser(FakeBrowser):
         title = "YouTube" if name == "youtube" else name.capitalize()
         self.snap = BrowserSnapshot(title=title, tab_count=self.snap.tab_count)
         return await super().navigate(url, to_search=to_search)
+
+    async def media_command(self, cmd: MediaCommand) -> ActionResult:
+        done = await super().media_command(cmd)
+        if done.ok and cmd in ("next", "prev"):
+            here = self.UP_NEXT.index(self.snap.title) if self.snap.title in self.UP_NEXT else -1
+            title = self.UP_NEXT[(here + (1 if cmd == "next" else -1)) % len(self.UP_NEXT)]
+            self.snap = self.snap.model_copy(update={"title": title, "is_playing": True})
+        return done
 
     async def browser_action(self, action: str) -> ActionResult:
         tabs = await self.tab_list()

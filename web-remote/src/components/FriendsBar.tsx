@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import type { DevicePresence } from "../protocol";
 import { Icon } from "./Icon";
+import { NameForm } from "./NameForm";
 
 /** The first thing a reader sees as one letter: an emoji family is one, not half of a code pair. */
 function firstLetter(word: string): string {
@@ -45,6 +46,12 @@ export function phoneColour(name: string): string {
   return `oklch(0.45 0.09 ${((hash % 360) + number * 137) % 360})`;
 }
 
+/** What a chip opens may start below the edge. */
+function intoView(box: HTMLElement | null): void {
+  const quiet = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  box?.scrollIntoView?.({ block: "nearest", behavior: quiet ? "auto" : "smooth" });
+}
+
 /** Phones that are not here now, before "Show more". */
 const AWAY_SHOWN = 1;
 
@@ -59,9 +66,13 @@ interface Props {
   onRemove?: (id: string) => void;
   /** An owner's phone can make another an owner or a guest (the TV lists "phone_roles"). */
   onRole?: (deviceId: string, role: "owner" | "guest") => void;
+  /** Your own phone can say whose it is (the TV lists "phone_names"). */
+  onName?: (name: string) => void;
+  /** What you are called now; "" while the phone only says what it is. */
+  myName?: string;
 }
 
-export function FriendsBar({ devices, selfId, unknown = false, onInvite, onRole, onRemove }: Props) {
+export function FriendsBar({ devices, selfId, unknown = false, onInvite, onRole, onRemove, onName, myName = "" }: Props) {
   const [picked, setPicked] = useState<string | null>(null);
   const online = devices.filter((d) => d.online);
   const names = phoneNames(devices);
@@ -100,14 +111,15 @@ export function FriendsBar({ devices, selfId, unknown = false, onInvite, onRole,
           const look = `flex min-h-11 max-w-full items-center gap-2 rounded-full bg-surface py-1 pl-2 pr-4 text-left text-sm ring-1 ${d.online && !unknown ? "text-fg" : "text-muted"}`;
           return (
             <li key={d.device_id} className="max-w-full">
-              {onRole && !self && d.role ? (
+              {(self ? onName : onRole && d.role) ? (
                 <button
                   type="button"
                   aria-expanded={picked === d.device_id}
                   onClick={() => setPicked(picked === d.device_id ? null : d.device_id)}
                   className={`press ${look} ${picked === d.device_id ? "ring-accent" : "ring-line"}`}
                 >
-                  <Person device={d} name={names.get(d.device_id) ?? d.name} unknown={unknown} />
+                  <Person device={d} name={names.get(d.device_id) ?? d.name} self={self} unknown={unknown} />
+                  {self && !myName && <span className="flex flex-none items-center gap-1 text-xs font-medium text-fg-2"><Icon name="pencil" size={12} />Add your name</span>}
                 </button>
               ) : (
                 <div className={`${look} ring-line`}>
@@ -127,6 +139,21 @@ export function FriendsBar({ devices, selfId, unknown = false, onInvite, onRole,
       </ul>
       </div>
       ))}
+      {onName && picked !== null && picked === selfId && (
+        <div ref={intoView} className="fade scroll-mb-24 space-y-2 rounded-key p-3 ring-1 ring-line">
+          <p className="text-sm">Friends and the TV will see this name.</p>
+          <NameForm
+            name={myName}
+            focus
+            disabled={unknown}
+            onCancel={() => setPicked(null)}
+            onName={(name) => {
+              setPicked(null);
+              onName(name);
+            }}
+          />
+        </div>
+      )}
       {chosen && (
         <RoleChoice
           key={chosen.device_id}
@@ -171,11 +198,6 @@ function Person({ device, name, self = false, unknown }: { device: DevicePresenc
 
 function RoleChoice({ guest, name, onCancel, onRole, onRemove }: { guest: boolean; name: string; onCancel: () => void; onRemove?: () => void; onRole: (role: "owner" | "guest") => void }) {
   const [asking, setAsking] = useState(false);
-  const box = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const quiet = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-    box.current?.scrollIntoView?.({ block: "nearest", behavior: quiet ? "auto" : "smooth" });
-  }, []);
   // the question takes the place of the choice: under it, it would open behind the bar at the bottom
   if (asking && onRemove) {
     return (
@@ -193,7 +215,7 @@ function RoleChoice({ guest, name, onCancel, onRole, onRemove }: { guest: boolea
     );
   }
   return (
-    <div ref={box} className="fade scroll-mb-24 space-y-3 rounded-key p-3 ring-1 ring-line" role="group" aria-label={name}>
+    <div ref={intoView} className="fade scroll-mb-24 space-y-3 rounded-key p-3 ring-1 ring-line" role="group" aria-label={name}>
       <p className="text-sm">
         {guest
           ? `${name} is a guest: playback, volume, tabs and voice. An owner also gets the touchpad, the keyboard and this TV's settings.`

@@ -194,7 +194,13 @@ export function TouchPad({ onPointer, disabled, variant = "full", keepFocus, onT
         <i ref={glowSpot} className="pad-glow" aria-hidden />
         {!hinted && (
           <p className="pointer-events-none absolute inset-0 flex items-center justify-center px-6 text-center text-sm leading-relaxed">
-            <span className="rounded-key bg-key px-3 py-1.5 text-fg-2">Drag to move · tap to click · two fingers to scroll or right-click · hold then drag to select</span>
+            <span className="flex max-w-md flex-wrap justify-center gap-x-4 rounded-key bg-key px-4 py-2">
+              {["Drag to move", "Tap to click", "Two fingers to scroll or right-click", "Hold, then drag to select"].map((how) => (
+                <span key={how} className="whitespace-nowrap text-fg-2">
+                  {how}
+                </span>
+              ))}
+            </span>
           </p>
         )}
         {linkNote && (

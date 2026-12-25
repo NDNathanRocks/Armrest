@@ -112,6 +112,7 @@ function deps(over: Partial<ServiceDeps> = {}) {
     executor: { run } as unknown as Executor,
     role: (id) => (id === "guest" ? "guest" : "owner"),
     setRole: vi.fn(async () => undefined),
+    setName: vi.fn(async (_id: string, name: string) => name),
     removePhone: vi.fn(async () => undefined),
     licence: { allows: () => true, refusal: () => "Trial ended" },
     buy: async () => "The Armrest website is open on the TV.",
@@ -314,7 +315,7 @@ describe("running plans in the browser", () => {
     const { planText } = await import("../src/agent/fastpath");
     expect((await ex.run(planText("timer")!)).ask?.choices).toContain("Timer 10 minutes");
     expect(await ex.run(planText("volume 400")!)).toMatchObject({ ok: true, ask: { question: "The volume goes from 0 to 100. How loud?" } });
-    expect((await ex.run(planText("sleep timer 90 minutes")!)).message).toBe("Sleep timer: pausing in 1 hour 30 minutes");
+    expect((await ex.run(planText("sleep timer 90 minutes")!)).message).toBe("Pausing in 1 hour 30 minutes");
     expect((await ex.run(planText("set a pasta timer for 1 minute")!)).message).toBe("Pasta timer set for 1 minute");
     const which = await ex.run(planText("cancel the timer")!);
     expect(which.ask).toEqual({ question: "Which timer?", choices: ["Cancel the Pasta timer", "Cancel the 10 minutes timer", "Cancel all timers"] });

@@ -52,6 +52,8 @@ export interface ServiceDeps {
   executor: Executor;
   role: (deviceId: string) => Role;
   setRole: (deviceId: string, role: Role) => Promise<void>;
+  /** What a phone wants to be called; the name it got ("Nick 2" when there is a Nick). */
+  setName: (deviceId: string, name: string) => Promise<string>;
   removePhone: (deviceId: string) => Promise<void>;
   licence: { allows(): boolean; refusal(): string };
   buy: () => Promise<string>;
@@ -185,6 +187,7 @@ export class AgentService {
       const out = await this.deps.slider(action as "volume_set" | "seek_to", value);
       return out.ok ? [] : [this.error(action === "seek_to" ? "seek_failed" : "volume_failed", out.message, msg.id)];
     }
+    if (action === "set_name") return this.setName(msg, from, commandId, args);
     if (action === "set_role") return this.setRole(msg, from, commandId, args);
     if (action === "buttons_share" || action === "button_unshare") {
       // owners only: a guest must not slip a button named "Pause" that does something else onto
@@ -295,6 +298,17 @@ export class AgentService {
     }
     await this.deps.setRole(other.device_id, role);
     return [this.result(from, commandId, { ok: true, message: `${other.name} is now ${role === "owner" ? "an owner" : "a guest"}` }, started)];
+  }
+
+  /** Any phone names itself, never another. */
+  private async setName(msg: Envelope, from: string, commandId: string, args: Record<string, string | number | boolean>): Promise<Envelope[]> {
+    if (!this.buttons.allow(from)) return [this.error("rate_limited", "Slow down", msg.id, true)];
+    const name = args["name"];
+    if (typeof name !== "string" || name.length > 40 || /\p{C}/u.test(name)) return [this.error("bad_message", "A name is needed", msg.id)];
+    if (!this.deps.onlineDevices().some((d) => d.device_id === from)) return [this.error("not_a_phone", "Only a paired phone has a name here.", msg.id)];
+    const started = performance.now();
+    const label = await this.deps.setName(from, name.trim().replace(/\s+/g, " "));
+    return [this.result(from, commandId, { ok: true, message: `You're ${label} here now` }, started, "", PHONE_ID.test(from) ? from : undefined)];
   }
 
   /** A phone that forgets this TV takes itself off the list; an owner's phone can take off any other. */
