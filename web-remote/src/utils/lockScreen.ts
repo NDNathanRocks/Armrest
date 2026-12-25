@@ -27,11 +27,13 @@ export type LockSend = (action: LockAction, args?: { position_s: number }) => vo
 /** How far the lock screen's seek buttons jump: the TV's seek_back_10 / seek_fwd_10. */
 export const SEEK_STEP_S = 10;
 
-export function loadLockScreen(): boolean {
+/** What was chosen on this phone; null: nothing yet. */
+export function loadLockScreen(): boolean | null {
   try {
-    return localStorage.getItem(KEY) !== "0";
+    const saved = localStorage.getItem(KEY);
+    return saved === null ? null : saved !== "0";
   } catch {
-    return true;
+    return null;
   }
 }
 

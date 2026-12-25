@@ -245,6 +245,40 @@ button:not(:disabled) {
   animation: joined 3s var(--ease-out) both;
 }
 
+/* The TV is yours: the lamp in the room goes on, with the flicker of an old bulb. Once per TV. */
+@keyframes lamp-on {
+  0%,
+  18% {
+    opacity: 0;
+  }
+  24% {
+    opacity: 0.55;
+  }
+  32% {
+    opacity: 0.1;
+  }
+}
+[data-room="waking"] .room-light,
+[data-room="waking"] .room-shade {
+  animation: lamp-on 900ms var(--ease-out) 250ms both;
+}
+
+/* A timer ran out: its bell rings, twice. */
+@keyframes ring {
+  15%,
+  55% {
+    transform: rotate(14deg);
+  }
+  35%,
+  75% {
+    transform: rotate(-14deg);
+  }
+}
+.ring-bell {
+  transform-origin: 50% 10%;
+  animation: ring 420ms ease-in-out 200ms 2;
+}
+
 /* Held at the top edge, the tabs get the page's own colour behind them: nothing shows through. */
 .tabs-bar::before {
   content: "";
@@ -410,8 +444,13 @@ button:not(:disabled) {
 @media (prefers-reduced-motion: reduce) {
   .rise,
   .pop,
-  .joined {
+  .joined,
+  [data-room="waking"] .room-light {
     animation-name: fade;
+  }
+  .ring-bell,
+  [data-room="waking"] .room-shade {
+    animation: none;
   }
   .view,
   .view .rise {

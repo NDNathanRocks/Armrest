@@ -14,7 +14,7 @@ export function Welcome({ guest, onDone }: { guest: boolean; onDone: () => void 
         </h2>
         <p className="text-sm text-muted">
           {guest
-            ? "Play, pause, turn it up, switch tabs, or say what to watch. The touchpad, the keyboard and the settings are the owner's."
+            ? "Play, pause, turn it up, switch tabs, or say what to watch. The owner keeps the touchpad, the keyboard and this TV's settings."
             : "You're the owner. Friends who scan the code join as guests: playback, volume, tabs and voice."}
         </p>
       </div>

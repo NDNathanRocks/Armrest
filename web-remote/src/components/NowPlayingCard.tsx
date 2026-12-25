@@ -2,9 +2,11 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { NowPlaying } from "../protocol";
 import { lookFor } from "../utils/lockScreen";
 import { createThrottle } from "../utils/throttle";
+import { usePlayClock } from "../hooks/usePlayClock";
 import { Icon } from "./Icon";
-import { SiteTile } from "./SiteTile";
+import { Room } from "./Room";
 import { Slider } from "./Slider";
+import { Still } from "./Still";
 import { Track } from "./Track";
 
 export function formatClock(totalSeconds: number): string {
@@ -36,19 +38,24 @@ interface Props {
   onSeek?: (seconds: number) => void;
   /** The TV cannot be reached: this is what it played last, so nothing may look live. */
   stale?: boolean;
+  /** This phone has just got its TV: the lamp in the room goes on. */
+  fresh?: boolean;
 }
 
-export function NowPlayingCard({ playing, pageUrl, pending, jump, onSeek, stale = false }: Props) {
+export function NowPlayingCard({ playing, pageUrl, pending, jump, onSeek, stale = false, fresh = false }: Props) {
   if (!playing) {
     return (
       // as tall as the playing card (one title line), so the keys below stay put when something starts
       <section className="card-surface flex min-h-43 flex-col justify-center rounded-card p-4 short:min-h-0 short:p-3" aria-label="Now playing">
+        <div className="relative mb-2 min-h-12 flex-1 short:hidden">
+          <Room resting={stale ? "dark" : fresh ? "waking" : "lit"} />
+        </div>
         <div className="flex items-center gap-3.5">
-          <div className="flex size-[72px] flex-none items-center justify-center rounded-key bg-key text-accent shadow-key short:size-11" aria-hidden>
-            <Icon name="lamp" size={34} />
+          <div className="hidden size-11 flex-none items-center justify-center rounded-key bg-key text-accent shadow-key short:flex" aria-hidden>
+            <Icon name="lamp" size={24} />
           </div>
-          <div className="min-w-0 flex-1">
-            <p className="text-lg font-semibold">Nothing playing</p>
+          <div className="min-w-0 flex-1 text-center short:text-left">
+            <p className="text-lg font-semibold leading-snug">Nothing playing</p>
             <p className={`text-sm ${pending ? "text-accent" : "text-muted"}`}>{pending ?? "Say what you want to watch, or type it below."}</p>
           </div>
         </div>
@@ -60,31 +67,13 @@ export function NowPlayingCard({ playing, pageUrl, pending, jump, onSeek, stale 
   return <PlayingBody key={playing.title} jump={jump} pageUrl={pageUrl} playing={playing} pending={pending} onSeek={onSeek} stale={stale} />;
 }
 
-/** No picture from the TV: the service's own colour and first letter. */
-function AppTile({ playing, pageUrl }: { playing: NowPlaying; pageUrl?: string | null }) {
-  const { label } = lookFor(playing, "", pageUrl);
-  return <SiteTile site={label} letter={label.charAt(0)} icon="tv" iconSize={30} className="size-[72px] rounded-key text-3xl shadow-key short:size-11 short:text-xl" />;
-}
-
 function PlayingBody({ playing, pageUrl, pending, jump, onSeek, stale }: { jump?: { by: number; n: number }; playing: NowPlaying; pageUrl?: string | null; pending: string | null; onSeek?: (s: number) => void; stale: boolean }) {
-  const [elapsed, setElapsed] = useState(0);
   const [broken, setBroken] = useState<string | null>(null); // a picture that would not load
   const [landed, setLanded] = useState<number | null>(null); // where you let go, until the PC reports back
   const [left, setLeft] = useState<number | null>(null); // where a far jump started, to go back to
   const from = useRef<number | null>(null);
   const isPlaying = playing.is_playing && !stale;
-  // Each report from the PC restarts the local clock that moves the bar smoothly in between.
-  const report = `${playing.position_s}|${playing.is_playing}`;
-  const [lastReport, setLastReport] = useState(report);
-  if (report !== lastReport) {
-    setLastReport(report);
-    setElapsed(0);
-  }
-  useEffect(() => {
-    if (!isPlaying) return;
-    const id = setInterval(() => setElapsed((e) => e + 1), 1000);
-    return () => clearInterval(id);
-  }, [isPlaying]);
+  const since = usePlayClock(playing.position_s ?? 0, !!playing.is_playing, stale);
   useEffect(() => {
     if (landed === null) return;
     const id = setTimeout(() => setLanded(null), 2500);
@@ -105,7 +94,7 @@ function PlayingBody({ playing, pageUrl, pending, jump, onSeek, stale }: { jump?
 
   const duration = playing.duration_s ?? 0;
   const known = Number.isFinite(duration) && duration > 0;
-  const clock = Math.min(known ? duration : Infinity, (playing.position_s ?? 0) + elapsed);
+  const clock = Math.min(known ? duration : Infinity, since);
   const now = landed ?? clock;
   const [jumped, setJumped] = useState(jump?.n ?? 0);
   if (jump && jump.n !== jumped) {
@@ -113,6 +102,8 @@ function PlayingBody({ playing, pageUrl, pending, jump, onSeek, stale }: { jump?
     setLanded(Math.max(0, Math.min(known ? duration : Infinity, now + jump.by)));
   }
   const wideArt = playing.source === "youtube" && !playing.app; // video stills are 16:9, covers are square
+  const artSize = `h-[72px] flex-none rounded-key object-cover shadow-key short:h-11 ${wideArt ? "w-32 short:w-20" : "w-[72px] short:w-11"}`;
+  const look = lookFor(playing, "", pageUrl);
   const pct = known ? Math.min(100, (now / duration) * 100) : 0;
 
   return (
@@ -120,9 +111,9 @@ function PlayingBody({ playing, pageUrl, pending, jump, onSeek, stale }: { jump?
       <div className="relative flex gap-3.5">
         {playing.thumbnail_url && playing.thumbnail_url !== broken ? (
           // most sites' pictures are not allowed here (public/_headers), or have expired
-          <img src={playing.thumbnail_url} onError={() => setBroken(playing.thumbnail_url ?? null)} alt="" className={`h-[72px] flex-none rounded-key object-cover shadow-key short:h-11 ${wideArt ? "w-32 short:w-20" : "w-[72px] short:w-11"}`} referrerPolicy="no-referrer" />
+          <img src={playing.thumbnail_url} onError={() => setBroken(playing.thumbnail_url ?? null)} alt="" className={artSize} referrerPolicy="no-referrer" />
         ) : (
-          <AppTile playing={playing} pageUrl={pageUrl} />
+          <Still tint={look.tint} letter={look.label.charAt(0)} className={artSize} />
         )}
         <div className="min-w-0 flex-1">
           <p key={playing.title} className="swap line-clamp-2 break-words text-lg font-semibold leading-snug text-fg short:line-clamp-1 short:text-base">{playing.title}</p>

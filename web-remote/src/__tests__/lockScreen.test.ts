@@ -48,9 +48,9 @@ const setup = (refuse: string[] = []) => {
 };
 
 describe("lock-screen controls", () => {
-  it("is on until switched off, and remembers the choice", () => {
+  it("remembers the choice, and that there was none", () => {
     localStorage.clear();
-    expect(loadLockScreen()).toBe(true);
+    expect(loadLockScreen()).toBeNull();
     saveLockScreen(false);
     expect(loadLockScreen()).toBe(false);
     saveLockScreen(true);

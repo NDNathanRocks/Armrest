@@ -257,8 +257,9 @@ def extract_json(text: str) -> str:
     return fenced[start : end + 1]
 
 
+VOLUME_LOOK_S = 0.04
+NOT_CAUGHT = "Sorry, I did not catch that. Try “pause”, “play lofi” or “what can you do?”."
 ONE_STEP_WORDS = {
-    "timer_start": "Timer set",
     "timer_cancel": "Timer cancelled",
     "close_ad": "Skipped the ad",
     "sleep_display": "Screen off",
@@ -300,6 +301,39 @@ SITE_NAMES = {  # as the services write themselves
 }
 
 
+def how_long(minutes: float) -> str:
+    """0.5 -> "30 seconds", 90 -> "1 hour 30 minutes"."""
+    left, said = round(minutes * 60), []
+    for size, name in ((3600, "hour"), (60, "minute"), (1, "second")):
+        count, left = divmod(left, size)
+        if count:
+            said.append(f"{count} {name}{'' if count == 1 else 's'}")
+    return " ".join(said)
+
+
+def timer_message(args: dict[str, str | int | float | bool]) -> str:
+    """What was set, so a misheard number is noticed now and not when it goes off."""
+    span, label = how_long(float(args["minutes"])), str(args.get("label", ""))
+    if args.get("action") == "pause":
+        return f"Sleep timer: pausing in {span}"
+    if not label or label == "timer" or label[0].isdigit():
+        return f"Timer set for {span}"
+    return f"{label} timer set for {span}"
+
+
+def which_timer(plan: IntentPlan, timers: TimerService | None) -> IntentPlan:
+    """ "Cancel the timer" while several run: ask, instead of stopping someone's sleep timer."""
+    step = plan.steps[0] if len(plan.steps) == 1 else None
+    if step is None or step.op != "timer_cancel" or step.args or timers is None:
+        return plan
+    labels = [t.label for t in timers.list() if t.timer_id != SHUTDOWN_TIMER]
+    if len(labels) < 2:
+        return plan
+    choices = [*dict.fromkeys(f"Cancel the {label} timer" for label in labels[:5])]
+    ask = {"question": "Which timer?", "choices": "|".join([*choices, "Cancel all timers"])}
+    return plan.model_copy(update={"steps": [ActionStep(op="ask", args={**ask})]})
+
+
 def success_message(plan: IntentPlan) -> str:
     for step in plan.steps:
         if step.op == "voice_pref":
@@ -338,6 +372,10 @@ def success_message(plan: IntentPlan) -> str:
             }.get(str(step.args.get("action")), "Done")
         if step.op == "timer_cancel" and step.args.get("timer_id") == SHUTDOWN_TIMER:
             return "Shutdown cancelled"
+        if step.op == "timer_cancel" and step.args.get("every"):
+            return "Timers cancelled"
+        if step.op == "timer_start" and len(plan.steps) == 1:
+            return timer_message(step.args)
         if step.op == "open_url":
             return "Opened your link on the TV"
     several = written_message(plan)
@@ -548,7 +586,7 @@ def build_graph(deps: AgentDeps) -> Any:
         reply: str | None = None
         ask: dict[str, Any] | None = None
         if plan is not None:
-            plan, reply, ask = split_reply(plan)
+            plan, reply, ask = split_reply(which_timer(plan, deps.timers))
         if plan is not None and (reply or ask):  # the assistant is talking: no confidence gate
             words = reply or (ask or {}).get("question") or ""
             update: dict[str, Any] = {"plan": plan, "reply": reply, "ask": ask}
@@ -564,7 +602,7 @@ def build_graph(deps: AgentDeps) -> Any:
             return {
                 "plan": plan,
                 "status": "failed",
-                "final_message": "Sorry, I did not catch that. Try “pause” or “play lofi”.",
+                "final_message": NOT_CAUGHT,
             }
         return {"plan": plan, "status": "executing"}
 
@@ -769,14 +807,34 @@ def build_graph(deps: AgentDeps) -> Any:
         if op == "timer_cancel":
             if deps.timers is None:
                 return ActionResult(False, "os", "timers unavailable")
-            timer_id = str(a.get("timer_id", ""))
+            timer_id, label = str(a.get("timer_id", "")), str(a.get("label", "")).lower()
             if timer_id == SHUTDOWN_TIMER:
                 return await set_power("cancel_shutdown")
+            if label:
+                named = [
+                    t.timer_id
+                    for t in deps.timers.list()
+                    if t.timer_id != SHUTDOWN_TIMER
+                    and t.label.lower().removesuffix("s") == label.removesuffix("s")
+                ]
+                if not named:
+                    return ActionResult(False, "os", f"There is no {label} timer.", "unsupported")
+                timer_id = named[0]
             stopped = deps.timers.cancel(timer_id) if timer_id else deps.timers.cancel_all() > 0
             if stopped:
                 return ActionResult(True, "os")
             gone = "That timer is already over." if timer_id else "There is no timer to cancel."
             return ActionResult(False, "os", gone, "unsupported")
+        if op == "whats_playing":
+            snap = await deps.browser.snapshot()
+            app = await deps.media_apps.current() if deps.media_apps is not None else None
+            if app is not None and app.is_playing and not snap.is_playing:
+                said = f"{app.display_title}, in {app.app}"
+            elif snap.is_playing:
+                said = f"{sanitize_untrusted(snap.title, 200)}"
+            else:
+                said = "Nothing is playing right now"
+            return ActionResult(True, "dom", observed={"say": said})
         if op == "choose":
             return await choose_best(str(a.get("goal", "")).strip())
         if op == "click_item":
@@ -798,6 +856,26 @@ def build_graph(deps: AgentDeps) -> Any:
                 return ActionResult(False, "dom", ONLY_MEDIA_CLICKS, "blocked")
             return ActionResult(False, "dom", "vision-only step", "vision_only")
         return ActionResult(False, "dom", NOT_ABLE, "unsupported")
+
+    async def level_now() -> tuple[int, bool] | None:
+        try:
+            return await deps.os_ctl.get_volume()
+        except Exception:  # no sound output: the keys still did what they could
+            return None
+
+    async def settled_level(was: tuple[int, bool]) -> tuple[int, bool] | None:
+        """The volume keys work a moment after they are pressed: wait until the level has moved
+        and stands still, but not for long (at 0 or 100 it does not move)."""
+        last = await level_now()
+        for _ in range(6):
+            if last is None or last[0] in (0, 100):
+                break
+            await asyncio.sleep(VOLUME_LOOK_S)
+            now = await level_now()
+            if now == last and now != was:
+                break
+            last = now
+        return last
 
     async def run_media_key(a: dict[str, str | int | float | bool]) -> ActionResult:
         key = str(a["key"])
@@ -838,11 +916,15 @@ def build_graph(deps: AgentDeps) -> Any:
                 pressed = await deps.os_ctl.press_media_key("mute")
                 return replace(pressed, observed={"muted": not muted})
             return ActionResult(True, "os")
+        was = await level_now() if key in ("vol_up", "vol_down") else None
         result = ActionResult(True, "os")
         for _ in range(max(1, min(int(a.get("repeat", 1)), 25))):
             result = await deps.os_ctl.press_media_key(key)  # type: ignore[arg-type]
             if not result.ok:
-                break
+                return result
+        if was is not None and (now := await settled_level(was)) is not None:
+            said = f"Volume {now[0]}%{', still muted' if now[1] else ''}"
+            return replace(result, observed={**result.observed, "say": said})
         return result
 
     @node("dom_executor")
@@ -1029,6 +1111,8 @@ def build_graph(deps: AgentDeps) -> Any:
         the TV's own tab, which answers at once; other apps report a moment later, too late to be
         sure."""
         steps = state.plan.steps if state.plan is not None else []
+        if len(steps) == 1 and state.outcomes and "say" in state.outcomes[-1].observed:
+            return str(state.outcomes[-1].observed["say"])
         if len(steps) == 1 and state.outcomes and "muted" in state.outcomes[-1].observed:
             return "Muted" if state.outcomes[-1].observed["muted"] else "Sound on"
         if len(steps) != 1 or steps[0].args.get("key") != "play_pause":

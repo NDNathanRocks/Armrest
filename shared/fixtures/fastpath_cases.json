@@ -104,7 +104,22 @@
   },
   {
    "text": "30 minutes",
-   "plan": null
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 30.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 30.0,
+       "label": "30 minutes",
+       "action": "notify"
+      }
+     }
+    ]
+   }
   },
   {
    "text": "A new tab",
@@ -504,7 +519,21 @@
   },
   {
    "text": "YouTube Music",
-   "plan": null
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "site": "youtube music"
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "url": "https://music.youtube.com/"
+      },
+      "expect": "navigated"
+     }
+    ]
+   }
   },
   {
    "text": "```not json```",
@@ -3962,17 +3991,15 @@
   {
    "text": "volume at 250",
    "plan": {
-    "intent": "volume",
-    "slots": {
-     "level": 100
-    },
+    "intent": "system",
+    "slots": {},
     "steps": [
      {
-      "op": "volume_set",
+      "op": "ask",
       "args": {
-       "level": 100
-      },
-      "expect": "volume_set"
+       "question": "The volume goes from 0 to 100. How loud?",
+       "choices": "Volume 20|Volume 40|Volume 60|Volume 80|Mute"
+      }
      }
     ]
    }
@@ -4212,7 +4239,9 @@
     "steps": [
      {
       "op": "timer_cancel",
-      "args": {}
+      "args": {
+       "every": true
+      }
      }
     ]
    }
@@ -4225,7 +4254,9 @@
     "steps": [
      {
       "op": "timer_cancel",
-      "args": {}
+      "args": {
+       "every": true
+      }
      }
     ]
    }
@@ -4343,6 +4374,535 @@
        "label": "Tea",
        "action": "notify"
       }
+     }
+    ]
+   }
+  },
+  {
+   "text": "netflix",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "site": "netflix"
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "url": "https://www.netflix.com/"
+      },
+      "expect": "navigated"
+     }
+    ]
+   }
+  },
+  {
+   "text": "YouTube",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "site": "youtube"
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "url": "https://www.youtube.com/"
+      },
+      "expect": "navigated"
+     }
+    ]
+   }
+  },
+  {
+   "text": "youtube music",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "site": "youtube music"
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "url": "https://music.youtube.com/"
+      },
+      "expect": "navigated"
+     }
+    ]
+   }
+  },
+  {
+   "text": "spotify please",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "site": "spotify"
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "url": "https://open.spotify.com/"
+      },
+      "expect": "navigated"
+     }
+    ]
+   }
+  },
+  {
+   "text": "max",
+   "plan": null
+  },
+  {
+   "text": "what's playing",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "whats_playing",
+      "args": {}
+     }
+    ]
+   }
+  },
+  {
+   "text": "what is this playing right now",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "whats_playing",
+      "args": {}
+     }
+    ]
+   }
+  },
+  {
+   "text": "what can you do",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "ask",
+      "args": {
+       "question": "Say or type things like these:",
+       "choices": "Play lofi on YouTube|Pause|Volume 30|Open Netflix|Turn on subtitles|Set a sleep timer for 30 minutes"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "help",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "ask",
+      "args": {
+       "question": "Say or type things like these:",
+       "choices": "Play lofi on YouTube|Pause|Volume 30|Open Netflix|Turn on subtitles|Set a sleep timer for 30 minutes"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "set a timer",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "ask",
+      "args": {
+       "question": "How long should it run?",
+       "choices": "Timer 5 minutes|Timer 10 minutes|Timer 20 minutes|Timer 30 minutes|Timer 1 hour"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "timer",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "ask",
+      "args": {
+       "question": "How long should it run?",
+       "choices": "Timer 5 minutes|Timer 10 minutes|Timer 20 minutes|Timer 30 minutes|Timer 1 hour"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "start a new timer",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "ask",
+      "args": {
+       "question": "How long should it run?",
+       "choices": "Timer 5 minutes|Timer 10 minutes|Timer 20 minutes|Timer 30 minutes|Timer 1 hour"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "sleep timer",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "ask",
+      "args": {
+       "question": "Pause the TV in how long?",
+       "choices": "Sleep timer 15 minutes|Sleep timer 30 minutes|Sleep timer 45 minutes|Sleep timer 1 hour|Sleep timer 2 hours"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "volume",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "ask",
+      "args": {
+       "question": "How loud?",
+       "choices": "Volume 20|Volume 40|Volume 60|Volume 80|Mute"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "set the volume",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "ask",
+      "args": {
+       "question": "How loud?",
+       "choices": "Volume 20|Volume 40|Volume 60|Volume 80|Mute"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "volume 400",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "ask",
+      "args": {
+       "question": "The volume goes from 0 to 100. How loud?",
+       "choices": "Volume 20|Volume 40|Volume 60|Volume 80|Mute"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "volume 101",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "ask",
+      "args": {
+       "question": "The volume goes from 0 to 100. How loud?",
+       "choices": "Volume 20|Volume 40|Volume 60|Volume 80|Mute"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "turn it down a bit",
+   "plan": {
+    "intent": "volume",
+    "slots": {},
+    "steps": [
+     {
+      "op": "media_key",
+      "args": {
+       "key": "vol_down",
+       "repeat": 2
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "turn it up a little",
+   "plan": {
+    "intent": "volume",
+    "slots": {},
+    "steps": [
+     {
+      "op": "media_key",
+      "args": {
+       "key": "vol_up",
+       "repeat": 2
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "a bit louder",
+   "plan": {
+    "intent": "volume",
+    "slots": {},
+    "steps": [
+     {
+      "op": "media_key",
+      "args": {
+       "key": "vol_up",
+       "repeat": 2
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "much quieter",
+   "plan": {
+    "intent": "volume",
+    "slots": {},
+    "steps": [
+     {
+      "op": "media_key",
+      "args": {
+       "key": "vol_down",
+       "repeat": 10
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "turn the volume down slightly",
+   "plan": {
+    "intent": "volume",
+    "slots": {},
+    "steps": [
+     {
+      "op": "media_key",
+      "args": {
+       "key": "vol_down",
+       "repeat": 2
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "make it louder",
+   "plan": {
+    "intent": "volume",
+    "slots": {},
+    "steps": [
+     {
+      "op": "media_key",
+      "args": {
+       "key": "vol_up",
+       "repeat": 5
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "raise it",
+   "plan": {
+    "intent": "volume",
+    "slots": {},
+    "steps": [
+     {
+      "op": "media_key",
+      "args": {
+       "key": "vol_up",
+       "repeat": 5
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "turn up",
+   "plan": {
+    "intent": "volume",
+    "slots": {},
+    "steps": [
+     {
+      "op": "media_key",
+      "args": {
+       "key": "vol_up",
+       "repeat": 5
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "10 minutes",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 10.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 10.0,
+       "label": "10 minutes",
+       "action": "notify"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "for 2 hours",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 120
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 120,
+       "label": "2 hours",
+       "action": "notify"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "cancel the timer",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "timer_cancel",
+      "args": {}
+     }
+    ]
+   }
+  },
+  {
+   "text": "cancel all timers",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "timer_cancel",
+      "args": {
+       "every": true
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "cancel all the timers",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "timer_cancel",
+      "args": {
+       "every": true
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "stop my timers",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "timer_cancel",
+      "args": {
+       "every": true
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "cancel the pasta timer",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "timer_cancel",
+      "args": {
+       "label": "pasta"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "cancel the 10 minutes timer",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "timer_cancel",
+      "args": {
+       "label": "10 minutes"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "stop the sleep timer",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "timer_cancel",
+      "args": {}
      }
     ]
    }
@@ -4609,14 +5169,14 @@
    "plan": {
     "intent": "media.play",
     "slots": {
-     "query": "one more time by daft punk",
+     "query": "one more timer by daft punk",
      "site": "youtube"
     },
     "steps": [
      {
       "op": "navigate",
       "args": {
-       "query": "one more time by daft punk",
+       "query": "one more timer by daft punk",
        "source": "youtube",
        "play": true
       },
@@ -4660,6 +5220,116 @@
   {
    "text": "make me a sandwich",
    "plan": null
+  },
+  {
+   "text": "paly somthing funny on yotube",
+   "plan": {
+    "intent": "media.play",
+    "slots": {
+     "query": "somthing funny",
+     "site": "youtube"
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "query": "somthing funny",
+       "source": "youtube",
+       "play": true
+      },
+      "expect": "video_playing"
+     }
+    ]
+   }
+  },
+  {
+   "text": "puase",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "media_key",
+      "args": {
+       "key": "pause"
+      },
+      "expect": "paused"
+     }
+    ]
+   }
+  },
+  {
+   "text": "open netflx",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "site": "netflix"
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "url": "https://www.netflix.com/"
+      },
+      "expect": "navigated"
+     }
+    ]
+   }
+  },
+  {
+   "text": "volme 30",
+   "plan": {
+    "intent": "volume",
+    "slots": {
+     "level": 30
+    },
+    "steps": [
+     {
+      "op": "volume_set",
+      "args": {
+       "level": 30
+      },
+      "expect": "volume_set"
+     }
+    ]
+   }
+  },
+  {
+   "text": "plan a party",
+   "plan": null
+  },
+  {
+   "text": "netfilx",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "site": "netflix"
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "url": "https://www.netflix.com/"
+      },
+      "expect": "navigated"
+     }
+    ]
+   }
+  },
+  {
+   "text": "subtitels on",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "subtitles",
+      "args": {
+       "state": "on"
+      }
+     }
+    ]
+   }
   }
  ],
  "buttons": [

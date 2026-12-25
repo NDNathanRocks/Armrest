@@ -234,6 +234,7 @@ export default function App() {
   const lockScreen = useLockScreen({
     playing: view.room.now_playing,
     connected,
+    guest: view.hasSnapshot ? guest : null,
     pcOnline: selectPcOnline(view),
     page: view.room.tab ?? null,
     send: (action, args) => actions.sendButton(action, args),
@@ -452,7 +453,9 @@ export default function App() {
   // What the TV answered to words from this phone is said where they were typed, while that is in
   // sight; everything else that passes by goes into the header.
   const [boxRef, boxSeen] = useInView();
-  const answer = tab === "remote" && boxSeen && !settingsOpen && !inviteOpen && !logOpen ? view.toasts.findLast((t) => t.typed && isGlance(t)) : undefined;
+  const atBox = tab === "remote" && boxSeen && !settingsOpen && !inviteOpen && !logOpen;
+  const answer = atBox ? view.toasts.findLast((t) => t.typed && isGlance(t)) : undefined;
+  const trouble = atBox ? view.toasts.findLast((t) => t.typed && t.kind === "error" && !t.suggest && !t.getApp) : undefined;
   const nowPlaying = useMemo(() => reportedPlaying && { ...reportedPlaying, is_playing: isPlaying }, [reportedPlaying, isPlaying]);
   const [jump, setJump] = useState({ by: 0, n: 0 });
   /** A button that shows what it does at once, and lets the TV catch up. */
@@ -464,7 +467,7 @@ export default function App() {
   };
   useTimersDone(view.room.timers, roomId, tvNow, (t) => {
     tap(80);
-    actions.notify(timeIsUp(t), true, true);
+    actions.notify(timeIsUp(t), "bell", true);
   });
   const lights = !live ? "low" : !connected ? "off" : nowPlaying?.is_playing ? "low" : "up";
   const typing = typeMode.on && live && inputAllowed;
@@ -485,7 +488,7 @@ export default function App() {
   const [keysRef, keysSeen] = useInView();
   const [headRef, headSeen] = useInView(); // scrolled away: the tabs hold on to the top edge
   const outOfReach = live && view.connection === "unreachable";
-  const toasts = (live ? view.toasts : view.toasts.filter((t) => !t.code)).filter((t) => typing || t !== answer).map((t) => (t.offline && outOfReach ? { ...t, quiet: true } : t));
+  const toasts = (live ? view.toasts : view.toasts.filter((t) => !t.code)).filter((t) => typing || (t !== answer && t !== trouble)).map((t) => (t.offline && outOfReach ? { ...t, quiet: true } : t));
   // A passing word ("Paused") takes the app's name's place in the header, while that is in sight
   const [headerSpot, setHeaderSpot] = useState<HTMLElement | null>(null);
   const sheetOpen = settingsOpen || inviteOpen || logOpen;
@@ -499,6 +502,16 @@ export default function App() {
   // column is what the TV is doing and how to tell it something.
   const columns = "grid grid-cols-1 gap-4 md:grid-cols-2 md:items-start md:gap-5";
   const column = "flex min-w-0 flex-col gap-4 md:gap-5 short:gap-3";
+  const guide = (
+    <HomeScreenGuide
+      owner={paired && !guest && abilities.has("phone_roles")}
+      wide={!paired}
+      onDismiss={() => {
+        dismissGuide();
+        setShowGuide(false);
+      }}
+    />
+  );
   const typeEntry = (
     <button
       type="button"
@@ -595,28 +608,7 @@ export default function App() {
         phoneOffline={phoneOffline}
       />}
 
-      <div className="contents short:hidden">{/* tips wait until the phone is upright */}
-      {showGuide && !waking && !welcome && !twoColumn && (connected || (view.connection === "idle" && pairParams === null)) && (
-        <HomeScreenGuide
-          owner={paired && !guest && abilities.has("phone_roles")}
-          wide={!paired}
-          onDismiss={() => {
-            dismissGuide();
-            setShowGuide(false);
-          }}
-        />
-      )}
-
-      {install.available && connected && !installHidden && !showGuide && (
-        <InstallBanner
-          onInstall={() => void install.install().then((done) => done && setInstallHidden(true))}
-          onDismiss={() => {
-            dismissBanner();
-            setInstallHidden(true);
-          }}
-        />
-      )}
-      </div>
+      {showGuide && !live && !waking && view.connection === "idle" && pairParams === null && <div className="contents short:hidden">{guide}</div>}
 
       {/* on its side there is no room above the keys: it waits until the phone is upright */}
       {welcome && !twoColumn && roomId && (
@@ -742,6 +734,7 @@ export default function App() {
                   pending={progress}
                   onSeek={canSlide && connected ? (s) => actions.sendSlider("seek_to", s) : undefined}
                   stale={!connected || !selectPcOnline(view)}
+                  fresh={welcome}
                 />
                 <div ref={keysRef}>
                   <Transport
@@ -778,7 +771,7 @@ export default function App() {
                   </div>
                 )}
                 {/* while typing, the Type mode field is the only text field (one keyboard target) */}
-                {!typing && <div ref={boxRef}><CommandBar answer={answer} onAnswered={actions.dismiss} disabled={!connected} voice={voice} micMode={micMode} onSend={sendTyped} failed={view.failed} /></div>}
+                {!typing && <div ref={boxRef}><CommandBar answer={answer} trouble={trouble} onAnswered={actions.dismiss} disabled={!connected} voice={voice} micMode={micMode} onSend={sendTyped} failed={view.failed} /></div>}
                 <Unfold open={!view.room.now_playing} inColumn>
                   <Suggestions disabled={!connected} recents={recents.filter((r) => !Object.values(view.textOf).includes(r))} onSend={sendCommand} />
                 </Unfold>
@@ -788,6 +781,22 @@ export default function App() {
                   disabled={!connected}
                   onCancel={abilities.has("timer_cancel") ? (id) => void actions.sendButton("timer_cancel", { timer_id: id }) : undefined}
                 />
+                {/* below the controls: it may come and go without moving them. On its side a phone has no room. */}
+                {connected && !twoColumn && (
+                  <div className="contents short:hidden">
+                    {showGuide ? (
+                      !welcome && guide
+                    ) : install.available && !installHidden ? (
+                      <InstallBanner
+                        onInstall={() => void install.install().then((done) => done && setInstallHidden(true))}
+                        onDismiss={() => {
+                          dismissBanner();
+                          setInstallHidden(true);
+                        }}
+                      />
+                    ) : null}
+                  </div>
+                )}
               </div>
               {/* landscape on a phone: the touchpad is already the left half of the screen */}
               {inputAllowed && !twoColumn && <div className={`${column} md:row-span-2 md:h-full`}>{pad("full")}</div>}
@@ -798,6 +807,7 @@ export default function App() {
                 <FriendsBar
                   devices={devices}
                   selfId={self?.deviceId ?? null}
+                  unknown={!connected || !selectPcOnline(view)}
                   onInvite={canInvite ? () => setInviteOpen(true) : undefined}
                   onRole={abilities.has("phone_roles") && !guest ? (id, role) => void actions.sendButton("set_role", { device_id: id, role }) : undefined}
                   onRemove={abilities.has("phone_remove") && !guest ? (id) => void actions.sendButton("phone_remove", { device_id: id }) : undefined}
@@ -875,6 +885,8 @@ export default function App() {
         <MiniPlayer
           playing={nowPlaying}
           shown={miniShown}
+          level={view.room.volume}
+          muted={isMuted}
           onPress={(action) => {
             tap();
             press(action);

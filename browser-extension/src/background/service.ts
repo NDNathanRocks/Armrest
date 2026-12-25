@@ -117,6 +117,7 @@ export class AgentService {
       detail: (outcome.detail ?? "").slice(0, 400),
       by: from.slice(0, 64),
       ...(outcome.suggest ? { suggest: outcome.suggest } : {}),
+      ...(outcome.ask ? { ask: outcome.ask } : {}),
     };
     return envelope("cmd.result", this.deps.roomId(), payload, to ? { to } : {});
   }
@@ -229,7 +230,7 @@ export class AgentService {
     if (!plan) {
       const outcome: Outcome = {
         ok: false,
-        message: "I know the simple phrases here, like \"pause\", \"open netflix\" or \"search cats on youtube\". Get the Armrest app on the computer for the full assistant.",
+        message: "I know the simple phrases here: ask \"what can you do?\" to see some. Get the Armrest app on the computer for the full assistant.",
         detail: "needs_app",
       };
       return [this.ack(commandId, msg.id), this.result(from, commandId, outcome, performance.now(), said)];

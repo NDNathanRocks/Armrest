@@ -12,6 +12,8 @@ export const RECONNECT_GRACE_MS = 2 * 60_000;
 interface Options {
   playing: NowPlaying | null;
   connected: boolean;
+  /** A guest's phone, as the TV says; null: not known yet. */
+  guest: boolean | null;
   /** The TV's PC is on (room.pc_online). */
   pcOnline: boolean;
   /** The page on the TV, shown when nothing is playing. */
@@ -22,8 +24,10 @@ interface Options {
 }
 
 /** The lock-screen player setting, and the player itself while it is on and connected. */
-export function useLockScreen({ playing, connected, pcOnline, page, send, makePlayer = browserLockScreenPlayer }: Options) {
-  const [enabled, setEnabled] = useState(loadLockScreen);
+export function useLockScreen({ playing, connected, guest, pcOnline, page, send, makePlayer = browserLockScreenPlayer }: Options) {
+  const [chosen, setChosen] = useState(loadLockScreen);
+  // It stops the phone's own music, so a guest has to ask for it. Not known yet: wait.
+  const enabled = chosen ?? guest === false;
   const supported = lockScreenSupported();
   const player = useRef<LockScreenPlayer | null>(null);
   const stopTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -76,7 +80,7 @@ export function useLockScreen({ playing, connected, pcOnline, page, send, makePl
   }, [playing, page?.title, page?.url, connected, pcOnline]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const choose = (on: boolean) => {
-    setEnabled(on);
+    setChosen(on);
     saveLockScreen(on);
   };
   return { enabled, supported, choose };

@@ -149,7 +149,7 @@ async def test_malformed_router_json_gets_one_repair_retry(env: AgentEnv) -> Non
     env.router.replies = ["I think you want music!", "still not json"]
     result = await env.runner().run(text("do the thing"))
     assert not result.ok and result.message == (
-        "Sorry, I did not catch that. Try “pause” or “play lofi”."
+        "Sorry, I did not catch that. Try “pause”, “play lofi” or “what can you do?”."
     )
     assert len(env.router.calls) == 2
     assert "invalid" in env.router.calls[1][1]  # second call is the repair prompt
@@ -179,7 +179,7 @@ async def test_unknown_intent_is_a_polite_failure(env: AgentEnv) -> None:
 
 async def test_llm_outage_is_reported(env: AgentEnv) -> None:
     env.router.replies = [LLMError("down")]
-    result = await env.runner().run(text("play something nice"))
+    result = await env.runner().run(text("put on the one with the cat"))
     assert not result.ok and "Set up AI brain" in result.message
 
 
@@ -194,7 +194,7 @@ async def test_a_slow_brain_is_cut_off_at_the_router_budget(
         await asyncio.sleep(5)
 
     env.router.complete = slow  # type: ignore[method-assign]
-    result = await env.runner().run(text("play something nice"))
+    result = await env.runner().run(text("put on the one with the cat"))
     assert not result.ok and "took too long" in result.message
 
 
@@ -296,3 +296,29 @@ async def test_words_that_are_not_on_the_page_are_reported_without_a_reload(env:
     result = await env.runner().run(text("click on Season 9"))
     assert not result.ok and "season 9" in result.message
     assert not UNTOUCHED & set(env.browser.calls)
+
+
+async def test_louder_says_how_loud_it_is_now(env: AgentEnv) -> None:
+    env.os.volume, env.os.muted = 40, True
+    result = await env.runner().run(text("louder"))
+    assert result.ok and result.message == "Volume 50%"  # the keys unmute, as they do in Windows
+    env.os.volume = 98
+    assert (await env.runner().run(text("a bit louder", key="k2"))).message == "Volume 100%"
+    asked = await env.runner().run(text("volume 400", key="k3"))
+    assert asked.ok and asked.ask is not None and "0 to 100" in asked.ask.question
+    assert env.os.volume == 100
+
+
+async def test_whats_playing_is_answered_without_an_ai(env: AgentEnv) -> None:
+    env.router.replies = [LLMError("down")] * 3
+    env.browser.snap = env.browser.snap.model_copy(update={"is_playing": True, "title": "Lofi"})
+    assert (await env.runner().run(text("what's playing"))).message == "Lofi"
+    env.browser.snap = env.browser.snap.model_copy(update={"is_playing": False})
+    idle = await env.runner().run(text("what is playing?", key="k2"))
+    assert idle.ok and idle.message == "Nothing is playing right now"
+
+
+async def test_a_slip_of_the_thumb_is_read_over_when_the_ai_is_down(env: AgentEnv) -> None:
+    env.router.replies = [LLMError("down")]
+    result = await env.runner().run(text("puase"))
+    assert result.ok and result.message == "Paused"

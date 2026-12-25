@@ -90,7 +90,7 @@ Tip: add the page to your phone's home screen (Share -> Add to Home Screen) so i
   [console.groq.com](https://console.groq.com) and set `ARMREST_GROQ_API_KEY=gsk_...` to do voice in the cloud.
 
 **Free-form commands.** "pause", "volume to 30", "new tab", "play episode 5", "search for ..." work immediately. For anything
-else the app needs an AI model ("the brain"). Without one you will hear *"My brain is not set up on this PC yet"*.
+else the app needs an AI model ("the brain"). Without one you will hear *"That needs the AI helper, which is not set up on this PC"*.
 
 - *Cloud, fastest (recommended):* get a free key at [aistudio.google.com/apikey](https://aistudio.google.com/apikey) and paste it
   into the installer's "AI brain" page, or add `ARMREST_GEMINI_API_KEY=...` to your settings file. Nothing to download.
@@ -221,8 +221,8 @@ Tap **Log** at the top of the phone app first: it shows what the PC heard and wh
 | The phone stays on **Connecting...** | Open the link in Chrome to rule out a Safari quirk; check the PC has internet; look at `daemon.log` for `cloud relay: up` |
 | **"Recording was incomplete"** | Update both the PC app and the cloud relay to the latest version |
 | Voice says it couldn't hear you | On a phone, voice is the keyboard's dictation: check the keyboard's mic works in other apps. From a desktop browser the Log shows `heard:`; first use downloads the model, so wait. Try `ARMREST_STT_DEVICE=cpu` or a Groq key |
-| **"My brain is not set up"** / **"missing its model"** | Run **Set up AI brain** from the Start menu, or add a Gemini key (see *Free-form commands* above) |
-| **"My brain took too long"** | The local model is slow on a CPU. Add a Gemini key, or use a smaller model: `ARMREST_OLLAMA_TEXT_MODEL=qwen2.5:1.5b` (faster, understands less) |
+| **"That needs the AI helper, which is not set up"** / **"missing its model"** | Run **Set up AI brain** from the Start menu, or add a Gemini key (see *Free-form commands* above) |
+| **"The AI helper took too long"** | The local model is slow on a CPU. Add a Gemini key, or use a smaller model: `ARMREST_OLLAMA_TEXT_MODEL=qwen2.5:1.5b` (faster, understands less) |
 | It misunderstands a command | The Log shows what it heard. Free-form commands need the AI brain (above) |
 | Fullscreen doesn't work | Tap it twice (ad pages swallow the first click). The Log shows what failed. If Edge's tab strip still shows, use **Touchpad -> F11** or say "press F11" |
 | Edge doesn't open / commands do nothing | Close every Edge window and restart Armrest; it owns the TV browser on debug port 9222 |

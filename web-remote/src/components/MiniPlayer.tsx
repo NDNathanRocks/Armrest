@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { NowPlaying, QuickAction } from "../protocol";
 import { Icon } from "./Icon";
 
@@ -6,16 +6,27 @@ interface Props {
   playing: NowPlaying;
   /** The big keys are out of sight: slide in. */
   shown: boolean;
+  /** How loud the TV is: said for a moment after a press on Quieter or Louder. */
+  level: number;
+  muted: boolean;
   onPress: (action: QuickAction) => void;
   /** Back to the full controls. */
   onOpen: () => void;
 }
 
+const LEVEL_MS = 1800;
+
 /**
  * Pause and volume, always in reach: a slim bar that comes up only while something plays and the
  * real keys are scrolled away or on another tab.
  */
-export function MiniPlayer({ playing, shown, onPress, onOpen }: Props) {
+export function MiniPlayer({ playing, shown, level, muted, onPress, onOpen }: Props) {
+  const [turned, setTurned] = useState(0); // counts the presses, so each one starts the moment again
+  useEffect(() => {
+    if (!turned) return;
+    const id = setTimeout(() => setTurned(0), LEVEL_MS);
+    return () => clearTimeout(id);
+  }, [turned]);
   const [here, setHere] = useState(false); // on the page from the first time it is needed
   if (shown && !here) setHere(true);
   if (!here) return null;
@@ -37,10 +48,19 @@ export function MiniPlayer({ playing, shown, onPress, onOpen }: Props) {
             <i />
             <i />
           </span>
-          <span className="truncate text-sm font-semibold">{playing.title}</span>
+          {turned ? (
+            <span className="swap truncate text-sm font-semibold tabular-nums">
+              Volume {level}%{muted ? ", muted" : ""}
+            </span>
+          ) : (
+            <span className="truncate text-sm font-semibold">{playing.title}</span>
+          )}
         </button>
         {keys.map(([action, label, icon]) => (
-          <button key={action} type="button" aria-label={label} onClick={() => onPress(action)} className="press flex size-11 flex-none items-center justify-center rounded-key text-fg">
+          <button key={action} type="button" aria-label={label} onClick={() => {
+              setTurned((n) => n + 1);
+              onPress(action);
+            }} className="press flex size-11 flex-none items-center justify-center rounded-key text-fg">
             <Icon name={icon} size={20} />
           </button>
         ))}

@@ -3,11 +3,14 @@ import { formatElapsed, type MicMode } from "../hooks/useVoice";
 import { AUTO_SEND_MS, type Speech } from "../hooks/useSpeech";
 import { MAX_RECORDING_MS } from "../utils/audioRecorder";
 import { Icon } from "./Icon";
+import { Unfold } from "./Unfold";
 import { VoiceMeter } from "./VoiceMeter";
 
 const UNKNOWN = () => null;
 /** "Opened Netflix": how long it stays in the field. */
 const ANSWER_MS = 2600;
+/** What went wrong: until it is read, or the words are changed. */
+const TROUBLE_MS = 9000;
 
 interface Props {
   /** The connection is not up: typing still works, sending and the mic do not. */
@@ -20,6 +23,8 @@ interface Props {
   /** What the TV did with the last words: said right here, where the eyes are. */
   answer?: { id: string; text: string };
   onAnswered?: (id: string) => void;
+  /** Why the last words did nothing: said right under them. */
+  trouble?: { id: string; text: string };
 }
 
 /**
@@ -27,7 +32,7 @@ interface Props {
  * (until 0.8.0 it was a dock pinned over the bottom of the screen, which got in the way), stays
  * one row tall until you talk, and only then grows into a short "listening" panel.
  */
-export function CommandBar({ disabled, voice, micMode, onSend, failed = null, answer, onAnswered }: Props) {
+export function CommandBar({ disabled, voice, micMode, onSend, failed = null, answer, onAnswered, trouble }: Props) {
   const [text, setText] = useState("");
   const [seen, setSeen] = useState(failed?.id);
   /** The words in the field are the ones that did not work, untouched so far: saying it another
@@ -41,6 +46,8 @@ export function CommandBar({ disabled, voice, micMode, onSend, failed = null, an
       setReturned(true);
     }
   }
+  const [lastTrouble, setLastTrouble] = useState(trouble?.text); // still there while it folds away
+  if (trouble && trouble.text !== lastTrouble) setLastTrouble(trouble.text);
   const input = useRef<HTMLInputElement | null>(null);
   const hold = micMode === "hold" && voice.engine !== "keyboard";
   const micLabel = voice.engine === "keyboard" ? "Dictate with the keyboard" : hold ? "Hold to talk" : "Tap to talk";
@@ -61,16 +68,18 @@ export function CommandBar({ disabled, voice, micMode, onSend, failed = null, an
   }, [pending, disabled, text]);
 
   const talking = voice.active;
-  const answerId = answer?.id;
+  const said = trouble ?? answer;
+  const answerId = said?.id;
+  const stay = trouble ? TROUBLE_MS : ANSWER_MS;
   const answered = useRef(onAnswered);
   useEffect(() => {
     answered.current = onAnswered;
   });
   useEffect(() => {
     if (!answerId) return;
-    const id = setTimeout(() => answered.current?.(answerId), ANSWER_MS);
+    const id = setTimeout(() => answered.current?.(answerId), stay);
     return () => clearTimeout(id);
-  }, [answerId]);
+  }, [answerId, stay]);
   const panel = talking && (
         <div className={hold ? "px-3 pb-2 pt-3" : "p-3"} role="group" aria-label="Listening">
           <div className="flex items-center justify-between">
@@ -157,6 +166,7 @@ export function CommandBar({ disabled, voice, micMode, onSend, failed = null, an
             if (voice.armed && next.length === text.length + 1) voice.disarm();
             setText(next);
             setReturned(false);
+            if (trouble) onAnswered?.(trouble.id);
           }}
           onFocus={(e) => returned && e.currentTarget.select()}
           onBlur={() => {
@@ -178,6 +188,7 @@ export function CommandBar({ disabled, voice, micMode, onSend, failed = null, an
             onClick={() => {
               setText("");
               setReturned(false);
+              if (trouble) onAnswered?.(trouble.id);
             }}
             className="press flex size-11 flex-none items-center justify-center rounded-key text-muted"
           >
@@ -240,6 +251,16 @@ export function CommandBar({ disabled, voice, micMode, onSend, failed = null, an
           </button>
         )}
       </form>
+      <div aria-live="assertive">
+        <Unfold open={!!trouble}>
+          <p className="flex items-start gap-2 px-3 pb-2 pt-1 text-sm text-fg">
+            <span className="mt-px flex-none text-bad" aria-hidden>
+              <Icon name="alert" size={18} />
+            </span>
+            {lastTrouble}
+          </p>
+        </Unfold>
+      </div>
     </Pill>
   );
 }

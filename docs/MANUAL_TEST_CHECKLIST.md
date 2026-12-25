@@ -20,6 +20,9 @@ devices can do. Tick each on the release candidate; note the phone/OS versions u
 | A second phone pairs as a guest by itself; Settings > TV screen > New QR code · remove guests cuts it off, yours keeps working | ☐ | ☐ |
 | On its side: play and volume are on the first screen; the touchpad fills the left | ☐ | ☐ |
 | Set two timers, cancel one with its cross and the other by voice: both leave the TV and every phone | ☐ | ☐ |
+| Set two timers and say "cancel the timer": it asks which, and the one you tap goes | ☐ | ☐ |
+| Pause and play a film from the phone a few times: its clock stops and goes on where it is | ☐ | ☐ |
+| Join as a guest while your phone plays its own music: the music goes on | ☐ | ☐ |
 | Close a tab with a search in it from the phone, then tap Undo: the same search is back on the TV | ☐ | ☐ |
 | Turn the phone's Wi-Fi and mobile data off, press Pause: it says so within seconds, and works again once they are on | ☐ | ☐ |
 | Scroll the page with your thumb starting on the volume bar: the volume stays as it was | ☐ | ☐ |

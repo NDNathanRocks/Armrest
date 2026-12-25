@@ -159,7 +159,7 @@ async def test_hostile_page_title_cannot_break_out_of_the_prompt(env: AgentEnv) 
         }
     )
     env.router.replies = [plan({"op": "media_key", "args": {"key": "pause"}})]
-    await env.runner().run(text("make it quieter please", "t1"))
+    await env.runner().run(text("make it less of a mess please", "t1"))
     system, user = env.router.calls[0]
     context = user.splitlines()[0]
     assert "secret-token-123" not in user and "youtube.com" not in user  # no URL in the prompt

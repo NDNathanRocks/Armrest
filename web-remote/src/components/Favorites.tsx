@@ -133,6 +133,13 @@ export function Favorites({
   const liftTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const liftedRef = useRef(false); // read by the native touchmove listener below
   const grid = useRef<HTMLDivElement>(null);
+  const box = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!editing) return;
+    // "Edit" may be at the bottom edge, with everything it opens out of sight below
+    const quiet = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    box.current?.scrollIntoView?.({ block: "nearest", behavior: quiet ? "auto" : "smooth" });
+  }, [editing]);
   const clearLift = () => {
     if (liftTimer.current) clearTimeout(liftTimer.current);
     liftTimer.current = null;
@@ -247,7 +254,7 @@ export function Favorites({
   };
 
   return (
-    <section aria-label={title} className="space-y-2.5">
+    <section ref={box} aria-label={title} className="scroll-mb-24 scroll-mt-20 space-y-2.5">
       <div className={`flex items-center ${quietTitle ? "-mt-1 justify-end" : "justify-between"}`}>
         <h2 className={quietTitle ? "sr-only" : "heading"}>{title}</h2>
         <button

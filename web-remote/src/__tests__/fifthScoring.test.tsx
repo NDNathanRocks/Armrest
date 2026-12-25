@@ -85,7 +85,7 @@ it("what a friend did stays a short word with their name, however long the title
   const toast: Toast = { id: "t", kind: "ok", text: long, mine: false, by: "p2" };
   expect(isGlance(toast)).toBe(true);
   render(<Toasts toasts={[toast]} names={new Map([["p2", "iPhone 2"]])} onDismiss={vi.fn()} />);
-  expect(screen.getByRole("listitem")).toHaveTextContent(/^I2iPhone 2: Playing a very long/);
+  expect(screen.getByRole("listitem")).toHaveTextContent(/^IiPhone 2: Playing a very long/);
 });
 
 it("the shutdown's own row says it all: no advice about words beside a button", () => {

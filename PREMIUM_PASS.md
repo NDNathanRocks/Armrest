@@ -297,6 +297,20 @@ Severity: P0 broken or unsafe, P1 core flow wrong, P2 noticeable defect, P3 poli
 | AI2 | P3 | graph.py | The same check refused names in other scripts and names the app had put right ("you tube") | compared in any script; tests | fixed |
 | AI3 | P3 | index.ts | Extension: a phone removed from an owner's phone could pair again with the code it had seen | removing a phone replaces the code wherever it is done; test | fixed |
 | AI4 | P2 | fastpath.py, fastpath.ts, graph.py | (Every advertised phrase run through the real runner) "Play lofi", which the setup promises without an AI and the app itself suggests, answered "My brain is not set up" | when no AI answers, "play …" plays what YouTube finds, on the PC and in the extension; what points at the page ("the second one") still says what is missing; shared cases and tests | fixed |
+| AJ1 | P2 | usePlayClock.ts, NowPlayingCard.tsx | (Seventh scoring) Pause turned the clock back to the TV's last report, and after a reconnect it showed an old time | the clock stops and goes on where it is, small steps back are not shown, time goes on while the TV is out of reach; tests | fixed |
+| AJ2 | P2 | fastpath.py, fastpath.ts, graph.py, executor.ts | Half a command ("timer", "volume", "what can you do"), a site's bare name, "what's playing" and "a bit louder" needed an AI | they are answered by the PC and the extension themselves: a question with choices to tap, or the thing itself; shared cases | fixed |
+| AJ3 | P2 | graph.py, executor.ts | "Cancel the timer" with several running stopped all of them, someone's sleep timer too | it asks which; "cancel all timers" and "cancel the pasta timer" work; the answer says what was set; tests | fixed |
+| AJ4 | P2 | CommandBar.tsx, App.tsx | Why typed words did nothing was said at the bottom edge, far from them | under the words, until they are changed; test | fixed |
+| AJ5 | P3 | fastpath.py, fastpath.ts | "Volume 400" set 100; without an AI "puase" was not understood | it asks for 0 to 100; one slipped letter in a known word is read over when no AI answers; shared cases | fixed |
+| AJ6 | P3 | VolumeSlider.tsx, MiniPlayer.tsx, graph.py | Muted showed 0%; "louder" did not say how loud | "Muted" with the level kept; the slim bar and the answer say the level; tests | fixed |
+| AJ7 | P3 | useLockScreen.ts | A guest's own music stopped when they joined (lock-screen controls on by default) | off for a guest until they switch it on, unchanged for owners; test | fixed |
+| AJ8 | P3 | FriendsBar.tsx | Initials like "P(", and "Connected · 3" with green dots while nothing was connected | letters only; "Phones" without dots; tests | fixed |
+| AJ9 | P3 | Still.tsx, Room.tsx, Icon.tsx, index.css | Plain spots: no picture, nothing playing, first pairing, a timer's end | a film still in the site's colour; the room with its TV off; its lamp flickers on for a new TV; a bell that rings | fixed |
+| AJ10 | P3 | tv_overlay.py, look.py | The TV's pairing card was a white box | the app's sign, what it is for, the code on its own tile, lamplight | fixed |
+| AJ11 | P3 | wizard.py, qt_common.py | The setup ended on a bright "Finish" with no phone paired; a screen was called NE160QDM-NZ5 | "Pair later" until a phone is there; "Screen 1 (main)"; tests | fixed |
+| AJ12 | P3 | Favorites.tsx, SettingsSheet.tsx, App.tsx | Edit opened below the edge; with reduced motion a settings group jumped late; the home-screen tip pushed the controls down | scrolled into view; at once; the tip stands below the controls | fixed |
+| AJ13 | P3 | fakes.py | The practice run stepped 25 points per "louder" and kept Netflix's address | as Windows does: 2 a key; the address follows | fixed |
+| AJ14 | P3 | (kept) | A passing word covers a sheet's title for two seconds | kept: anywhere else it would cover a control | accepted |
 
 ## Decisions
 - **Design direction, "lamplight":** the app is used on a sofa in a dim room, so the remote is a dark green room with one warm lamp. The lamp's

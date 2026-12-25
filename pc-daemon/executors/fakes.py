@@ -84,6 +84,8 @@ class FakeBrowser:
         self._log(f"search_and_play:{source}:{query}" if play else f"search:{source}:{query}")
         if not self.search_ok:
             return ActionResult(False, "dom", "no result", "selector_timeout")
+        site = "music.youtube.com" if source == "ytmusic" else "www.youtube.com"
+        self.snap = self.snap.model_copy(update={"url": f"https://{site}/"})
         if not play:
             self.snap = self.snap.model_copy(
                 update={"title": query, "source": "ytmusic" if source == "ytmusic" else "youtube"}
@@ -325,9 +327,9 @@ class FakeOS:
     async def press_media_key(self, key: MediaKey) -> ActionResult:
         self.keys.append(key)
         if key == "vol_up":
-            self.volume = min(100, self.volume + 5)
+            self.volume, self.muted = min(100, self.volume + 2), False  # as Windows does
         elif key == "vol_down":
-            self.volume = max(0, self.volume - 5)
+            self.volume, self.muted = max(0, self.volume - 2), False
         elif key == "mute":
             self.muted = not self.muted
         return ActionResult(True, "os")

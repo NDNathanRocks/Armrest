@@ -213,7 +213,7 @@ function Group({
       const below = el.getBoundingClientRect().bottom - page.getBoundingClientRect().bottom + 24;
       const room = el.getBoundingClientRect().top - page.getBoundingClientRect().top - 12;
       if (below > 0) page.scrollBy({ top: Math.min(below, room), behavior: quiet ? "auto" : "smooth" });
-    }, 230);
+    }, quiet ? 0 : 230);
     return () => clearTimeout(later);
   }, [open]);
   return (
@@ -421,7 +421,7 @@ export function SettingsSheet({
 
         {guest && (
           <p className="mt-6 card-surface rounded-card p-4 text-sm text-muted">
-            This phone is a guest: the TV&apos;s voice, browsing and QR settings are for the owner&apos;s phones.
+            You&apos;re a guest on this TV. How it talks, its browser and its code are set on the owner&apos;s phone.
           </p>
         )}
 

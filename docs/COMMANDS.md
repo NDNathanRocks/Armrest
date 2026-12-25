@@ -31,7 +31,9 @@ You can chain several: *"mute, new tab and play lofi on YouTube"*.
 | Say | What happens |
 |---|---|
 | "volume 30" · "set the volume to 30 percent" | Exact volume |
-| "volume up" · "louder" · "volume down" · "quieter" | Steps |
+| "volume up" · "louder" · "volume down" · "quieter" | Steps, and says how loud it is now |
+| "a bit louder" · "turn it down a little" · "a lot quieter" | Smaller or bigger steps |
+| "volume" | Asks how loud |
 | "mute" · "unmute" | Mute on or off |
 
 ## Screen
@@ -110,15 +112,23 @@ of the phone that taps it.
 |---|---|
 | "set a timer for 10 minutes" | A countdown on the TV |
 | "sleep timer 30 minutes" | Pauses the video when the time is up |
-| "cancel the timer" · "stop all timers" | Stops every running timer (the cross beside a timer on the phone stops just that one) |
+| "timer" · "sleep timer" | Asks how long, with lengths to tap |
+| "cancel the timer" · "cancel the pasta timer" · "cancel all timers" | Stops the timer (with several running it asks which), the one you name, or all of them |
 | "pair a friend" · "show the QR code" | Shows the pairing code on the TV |
 | "hide the QR code" · "reset the QR code" | Hides it, or makes a new one: old codes stop working and guest phones are removed |
 | "remove every other phone" | A new QR code, and every phone but yours is removed (owners only) |
 | "stop talking" · "voice replies on" · "use the Aurora voice" · "be brief" | Spoken replies from the TV (also in the phone's Settings) |
 
+## Questions
+
+| Say | What happens |
+|---|---|
+| "what can you do" · "help" | A few things to say, each one a button |
+| "what's playing" | The title |
+
 ## The AI helper
 
-Without it, *"play lofi"* plays what YouTube finds. Anything else, such as *"put on the one with the cat"* or *"play the pilot"*, goes to the AI helper. It reads the
+Without it, *"play lofi"* plays what YouTube finds, and small typing slips (*"puase"*) are read over. Anything else, such as *"put on the one with the cat"* or *"play the pilot"*, goes to the AI helper. It reads the
 items on the current page and picks one. It stays on the site you're watching unless you say *search*, *YouTube* or
 *music*. It remembers your last few requests for about 30 minutes, so *"do that again in a new tab"* works. When it
 isn't sure, it asks and gives you choices to tap.

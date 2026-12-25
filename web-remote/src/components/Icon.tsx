@@ -215,6 +215,7 @@ const PATHS: Record<string, ReactNode> = {
       <path d="M8 11V8a4 4 0 0 1 8 0v3" />
     </>
   ),
+  bell: <path d="M6 16.500V11a6 6 0 0 1 12 0v5.500l1.500 2h-15zM10 21h4" />,
   link: <path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" />,
   share: <path d="M12 4v11M8 8l4-4 4 4M5 13v6h14v-6" />,
   chat: <path d="M5 5h14v10H10l-4 4v-4H5z" />,

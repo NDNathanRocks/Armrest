@@ -10,7 +10,8 @@ import { sharedUrlAllowed, urlAllowed } from "../agent/policy";
 import languages from "../agent/languages.gen.json";
 import type { Item } from "../site/snippets.gen.js";
 import type { Lib, LibCall, LibResult } from "../site/lib";
-import type { Bookmark } from "../protocol";
+import type { AskPrompt } from "../contracts.gen";
+import type { Bookmark, TimerInfo } from "../protocol";
 import { CannotSave } from "./savedPages";
 
 export interface TabInfo {
@@ -39,6 +40,7 @@ export interface Env {
     remove(id: string): Promise<void>;
   };
   timer(minutes: number, label: string, action: "pause" | "notify"): Promise<void>;
+  timers(): TimerInfo[];
   /** Stop one timer, or all of them without an id. False when there was none. */
   cancelTimer(id?: string): Promise<boolean>;
   /** "reset" also cuts off guest phones; "clear" every phone but ``asker``. */
@@ -52,6 +54,7 @@ export interface Outcome {
   message: string;
   detail?: string;
   suggest?: { label: string; text: string };
+  ask?: AskPrompt;
 }
 
 const APP = "the Armrest app";
@@ -62,6 +65,19 @@ const needsApp = (what: string): Outcome => ({
 });
 const fail = (message: string, detail?: string): Outcome => ({ ok: false, message, ...(detail ? { detail } : {}) });
 const done = (message: string): Outcome => ({ ok: true, message });
+const ask = (question: string, choices: string[]): Outcome => ({ ok: true, message: question, ask: { question, choices: choices as AskPrompt["choices"] } });
+
+/** 0.5 -> "30 seconds", 90 -> "1 hour 30 minutes". */
+export function howLong(minutes: number): string {
+  let left = Math.round(minutes * 60);
+  const said: string[] = [];
+  for (const [size, name] of [[3600, "hour"], [60, "minute"], [1, "second"]] as const) {
+    const count = Math.floor(left / size);
+    left %= size;
+    if (count) said.push(`${count} ${name}${count === 1 ? "" : "s"}`);
+  }
+  return said.join(" ");
+}
 
 const NAMES: Record<string, string[]> = languages.names;
 const hostOf = (url: string): string => {
@@ -167,14 +183,32 @@ export class Executor {
       case "bookmark":
         return this.bookmark(a);
       case "timer_cancel": {
-        const id = String(a["timer_id"] ?? "");
-        if (await this.env.cancelTimer(id || undefined)) return done("Timer cancelled");
+        let id = String(a["timer_id"] ?? "");
+        const running = this.env.timers();
+        const label = String(a["label"] ?? "").toLowerCase();
+        if (label) {
+          const same = (s: string) => s.toLowerCase().replace(/s$/, "") === label.replace(/s$/, "");
+          id = running.find((t) => same(t.label))?.timer_id ?? "";
+          if (!id) return fail(`There is no ${label} timer.`);
+        } else if (!id && !a["every"] && running.length > 1) {
+          const choices = new Set(running.slice(0, 5).map((t) => `Cancel the ${t.label} timer`));
+          return ask("Which timer?", [...choices, "Cancel all timers"]);
+        }
+        if (await this.env.cancelTimer(id || undefined)) return done(a["every"] ? "Timers cancelled" : "Timer cancelled");
         return fail(id ? "That timer is already over." : "There is no timer to cancel.");
       }
       case "timer_start": {
         const minutes = Number(a["minutes"]);
         await this.env.timer(minutes, String(a["label"]), a["action"] === "pause" ? "pause" : "notify");
-        return done(a["action"] === "pause" ? `Sleep timer: pausing in ${a["label"]}` : `Timer set for ${a["label"]}`);
+        const [span, name] = [howLong(minutes), String(a["label"])];
+        if (a["action"] === "pause") return done(`Sleep timer: pausing in ${span}`);
+        return done(!name || /^\d/.test(name) ? `Timer set for ${span}` : `${name} timer set for ${span}`);
+      }
+      case "ask":
+        return ask(String(a["question"]), String(a["choices"]).split("|"));
+      case "whats_playing": {
+        const snap = await this.env.pageAny((x) => x.is_playing === true, "snapshot");
+        return done(snap?.is_playing ? snap.title || "Something without a name" : "Nothing is playing right now");
       }
       case "qr_control":
       {

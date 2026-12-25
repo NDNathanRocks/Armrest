@@ -530,11 +530,16 @@ def test_the_wizard_saves_the_choices_and_marks_setup_done(qapp, tmp_path: Path)
     wizard.use_gemini.setChecked(True)
     wizard.gemini_key.setText("AIzaSyExample123")
     wizard.crash_reports.setChecked(True)
+    from PySide6.QtWidgets import QWizard
+
+    last = wizard.button(QWizard.WizardButton.FinishButton)
+    assert last.text() == "Pair later" and not last.property("lead")  # nothing is finished yet
     assert not wizard.check_paired()
     backend.phones.append(
         DevicePresence(device_id="d3", name="Ana's phone", online=True, last_seen=time.time())
     )
     assert wizard.check_paired() and "Ana's phone" in wizard.pair_note.text()
+    assert last.text() == "Finish" and last.property("lead")
     done = wizard.page(wizard.pageIds()[-1])
     assert done.findChild(QLabel, "title").text() == "You're all set"  # no longer "Scan the code"
     assert "Ana's phone" in done.findChild(QLabel, "subtitle").text()
@@ -1072,3 +1077,18 @@ def test_the_setups_room_lights_up_step_by_step(qapp: object, tmp_path: Path) ->
     assert seen[-1]["tv"] == pytest.approx(1.0)
     assert all(step["phone"] == DIM for step in seen)  # that light is for a phone that paired
     wizard.close()
+
+
+def test_a_screen_is_called_something_a_person_knows(monkeypatch: pytest.MonkeyPatch) -> None:
+    from types import SimpleNamespace
+
+    from control import qt_common
+
+    panel = SimpleNamespace(name=lambda: "NE160QDM-NZ5")
+    tv, code = (
+        SimpleNamespace(name=lambda: "LG TV"),
+        SimpleNamespace(name=lambda: "\\\\.\\DISPLAY2"),
+    )
+    monkeypatch.setattr(qt_common.QGuiApplication, "primaryScreen", lambda: panel)
+    names = [qt_common.screen_name(i, s) for i, s in enumerate((panel, tv, code))]  # type: ignore[arg-type]
+    assert names == ["Screen 1 (main)", "Screen 2: LG TV", "Screen 3"]

@@ -17,6 +17,7 @@ from PySide6.QtGui import (
     QPainter,
     QPaintEvent,
     QPen,
+    QRadialGradient,
 )
 from PySide6.QtWidgets import QWidget
 
@@ -25,7 +26,7 @@ from brand import APP_NAME
 from hud.qr import qr_matrix
 from hud.viewmodel import TOAST_FADE_S as TOAST_OUT_S
 from hud.viewmodel import HudFrame, HudViewModel, QrCard, ToastItem
-from look import font, load_fonts
+from look import font, load_fonts, paint_mark
 
 TONES = {
     "good": QColor(design.GOOD),
@@ -58,12 +59,14 @@ INK = QColor(design.CANVAS)
 
 # QR card geometry in px at 1080p (scaled by screen height). Big on purpose: it must scan from the
 # sofa, and it disappears as soon as someone is paired.
-QR_CARD = 460
+QR_TILE = 480  # the white square the code stands on
+QR_EDGE = 26  # the card around it
+QR_CARD = QR_TILE + 2 * QR_EDGE
 QR_MARGIN = design.TV_MARGIN
-QR_PAD = 24
-QR_HEAD = 56  # the app's name
-QR_CAPTION = 62  # "Scan to pair"
-QR_CODE_LINES = 134  # "No camera? Open", the address, and the code
+QR_PAD = 12  # on top of the code's own white border (hud/qr.py)
+QR_HEAD = 138  # the app's name, and what this is for
+QR_CAPTION = 66  # "Scan to pair"
+QR_CODE_LINES = 138  # "No camera? Open", the address, and the code
 
 
 class TvOverlay(QWidget):
@@ -151,9 +154,9 @@ class TvOverlay(QWidget):
         outer, margin, caption = QR_CARD * s, QR_MARGIN * s, lines * s
         return QRectF(
             self.width() - margin - outer,
-            self.height() - margin - outer - caption,
+            self.height() - margin - QR_TILE * s - caption,
             outer,
-            outer + caption,
+            QR_TILE * s + caption,
         )
 
     def qr_layout(self) -> tuple[QRect, int] | None:
@@ -163,13 +166,12 @@ class TvOverlay(QWidget):
             return None
         n = len(self._matrix(card.url))
         s = self._scale()
-        outer, pad = int(QR_CARD * s), int(QR_PAD * s)
-        area = outer - 2 * pad
+        area = int((QR_TILE - 2 * QR_PAD) * s)
         module = max(1, area // n)
         size = module * n
         rect = self._qr_card_rect()
-        x = int(rect.x()) + pad + (area - size) // 2
-        y = int(rect.y() + QR_HEAD * s) + pad + (area - size) // 2
+        x = int(rect.x() + (QR_EDGE + QR_PAD) * s) + (area - size) // 2
+        y = int(rect.y() + (QR_HEAD + QR_PAD) * s) + (area - size) // 2
         return QRect(x, y, size, size), module
 
     def _matrix(self, url: str) -> list[list[bool]]:
@@ -321,31 +323,50 @@ class TvOverlay(QWidget):
             return
         rect, module = layout
         card_rect = self._qr_card_rect()
+        x, w, y = card_rect.x(), card_rect.width(), card_rect.y()
+        round_ = design.RADIUS_SHEET * s
+        self._card(p, card_rect, round_, s)
         p.setPen(Qt.PenStyle.NoPen)
+        lamp = QRadialGradient(QPointF(x + w / 2, y), w * 0.75)  # lamplight from above
+        for at, alpha in ((0.0, 70), (1.0, 0)):
+            shade = QColor(LAMP)
+            shade.setAlpha(alpha)
+            lamp.setColorAt(at, shade)
+        p.setBrush(lamp)
+        p.drawRoundedRect(card_rect, round_, round_)
         p.setBrush(WHITE)
-        p.drawRoundedRect(card_rect, design.RADIUS_SHEET * s, design.RADIUS_SHEET * s)
+        tile = QRectF(x + QR_EDGE * s, y + QR_HEAD * s, QR_TILE * s, QR_TILE * s)
+        p.drawRoundedRect(tile, design.RADIUS_BED * s, design.RADIUS_BED * s)
         p.setBrush(INK)
         for r, row in enumerate(self._matrix(card.url)):
             for c, dark in enumerate(row):
                 if dark:
                     p.drawRect(rect.x() + c * module, rect.y() + r * module, module, module)
-        p.setPen(INK)
-        x, w, y = card_rect.x(), card_rect.width(), card_rect.y()
         mid = Qt.AlignmentFlag.AlignCenter
 
-        def line(top: float, height: float, face: QFont, text: str) -> None:
+        def line(top: float, height: float, face: QFont, text: str, ink: QColor = TEXT) -> None:
             p.setFont(face)
+            p.setPen(ink)
             p.drawText(QRectF(x, top, w, height), mid, text)
 
-        line(y + 14 * s, QR_HEAD * s, font(design.TV_TEXT * s, QFont.Weight.Bold), APP_NAME)
-        y += (QR_HEAD + QR_CARD - QR_PAD / 2) * s
+        name = font(design.TV_TEXT * s, QFont.Weight.Bold)
+        mark, gap = 46 * s, 14 * s
+        name_w = QFontMetrics(name).horizontalAdvance(APP_NAME) + 4
+        left = x + (w - mark - gap - name_w) / 2
+        paint_mark(p, left, y + 24 * s, mark)
+        p.setFont(name)
+        p.setPen(TEXT)
+        beside = QRectF(left + mark + gap, y + 24 * s, name_w, mark)
+        p.drawText(beside, Qt.AlignmentFlag.AlignVCenter, APP_NAME)
+        line(y + 80 * s, 40 * s, font(design.TV_LABEL * s), "Your phone is the remote", TEXT_2)
+        y += (QR_HEAD + QR_TILE + 12) * s
         line(y, 44 * s, font(design.TV_CAPTION * s, QFont.Weight.Bold), card.caption)
         if card.code:  # no camera: the address and the code, both read from the sofa
-            line(y + 48 * s, 34 * s, font(24 * s), "No camera? Type this code at")
-            line(y + 82 * s, 40 * s, font(design.TV_CAPTION * s, SEMI), site_of(card.url))
+            line(y + 44 * s, 34 * s, font(24 * s), "No camera? Type this code at", TEXT_2)
+            line(y + 76 * s, 40 * s, font(design.TV_CAPTION * s, SEMI), site_of(card.url))
             spaced = font(44 * s, QFont.Weight.Bold)
             spaced.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, 3 * s)
-            line(y + 122 * s, 60 * s, spaced, card.code)
+            line(y + 114 * s, 60 * s, spaced, card.code, LAMP)
 
 
 def site_of(url: str) -> str:

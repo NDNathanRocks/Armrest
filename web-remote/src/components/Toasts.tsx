@@ -147,7 +147,16 @@ function ToastItem({ toast, onDismiss, onSuggest, onUndo }: ItemProps) {
     // taps go through it to what is underneath
     return (
       <li className={`toast grid min-h-13 w-full place-items-center break-words rounded-bed bg-key-2 px-5 py-3 text-center text-sm font-semibold text-fg shadow-float ${toast.news ? "ring-2 ring-accent" : ""}`}>
-        {toast.text}
+        {toast.bell ? (
+          <span className="flex items-center gap-3">
+            <span className="ring-bell flex-none text-accent" aria-hidden>
+              <Icon name="bell" size={24} />
+            </span>
+            <span className="min-w-0 text-base">{toast.text}</span>
+          </span>
+        ) : (
+          toast.text
+        )}
       </li>
     );
   }

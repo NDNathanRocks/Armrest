@@ -65,6 +65,10 @@ export class SleepTimers {
     });
   }
 
+  running(): TimerInfo[] {
+    return this.list;
+  }
+
   /** Stop one timer (or all of them) before it ends; false when there is none. */
   async cancel(id?: string): Promise<boolean> {
     let found = false;

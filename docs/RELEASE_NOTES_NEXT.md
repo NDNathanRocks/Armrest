@@ -30,6 +30,11 @@ the trial and licences.
 - Play, pause, mute and the 10-second keys answer at once, also on a slow connection.
 - What the TV did with your words is said right where you typed them.
 - When a timer ends, every phone says so.
+- Half a command is enough: say "timer", "volume" or just "netflix". With several timers running, "cancel the timer"
+  asks which one.
+- Ask "what's playing?" or "what can you do?".
+- Pausing no longer turns the film's clock back a few seconds.
+- A guest's phone keeps playing its own music. Lock-screen controls are there for guests too: switch them on in Settings.
 - Scanning the TV's QR code again no longer turns an owner into a guest, and a phone that forgets a TV leaves its list.
 - Say "pause in 10 minutes" or "set a pasta timer for 12 minutes".
 - A pairing code that is refused stays in its field, with the reason, so you can put it right.

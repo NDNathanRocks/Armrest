@@ -5,7 +5,7 @@ import asyncio
 import pytest
 
 from command_queue import CommandRequest
-from contracts import CmdButtonPayload, TimerInfo
+from contracts import CmdButtonPayload, CmdResultPayload, TimerInfo
 from support import make_env
 from timers import TimerService
 
@@ -110,20 +110,59 @@ async def test_a_timer_can_be_cancelled_by_button_and_all_of_them_by_voice() -> 
     assert await press(2, first.timer_id) == (False, "That timer is already over.")
     assert len(timers.list()) == 2  # an old button never stops the others
 
-    async def say(n: int) -> tuple[bool, str]:
+    async def say(n: int, words: str = "cancel the timer") -> tuple[bool, str]:
         result = await env.runner().run(
             _command(
                 command_id=f"s{n}",
                 idempotency_key=f"t{n}",
                 kind="text",
-                text="cancel the timer",
+                text=words,
             )
         )
         return result.ok, result.message
 
-    assert await say(1) == (True, "Timer cancelled")
+    assert await say(1, "cancel all timers") == (True, "Timers cancelled")
     assert timers.list() == []
     assert await say(2) == (False, "There is no timer to cancel.")
+
+
+async def test_cancel_the_timer_asks_which_when_several_run() -> None:
+    env = make_env()
+    timers = env.deps.timers = TimerService(lambda info: asyncio.sleep(0))
+    runner = env.runner()
+
+    async def say(n: int, words: str) -> CmdResultPayload:
+        return await runner.run(
+            _command(command_id=f"c{n}", idempotency_key=f"k{n}", kind="text", text=words)
+        )
+
+    said = [
+        (await say(1, "set a pasta timer for 12 minutes")).message,
+        (await say(2, "sleep timer 90 minutes")).message,
+        (await say(3, "timer 1 minute")).message,
+    ]
+    assert said == [
+        "Pasta timer set for 12 minutes",
+        "Sleep timer: pausing in 1 hour 30 minutes",
+        "Timer set for 1 minute",
+    ]
+    asked = await say(4, "cancel the timer")
+    assert asked.ok and asked.ask is not None and asked.ask.question == "Which timer?"
+    assert asked.ask.choices == [
+        "Cancel the 1 minute timer",  # the next to go off first
+        "Cancel the Pasta timer",
+        "Cancel the 90 minutes timer",
+        "Cancel all timers",
+    ]
+    assert len(timers.list()) == 3  # asking stops nothing
+    for n, choice in enumerate(asked.ask.choices[1:3]):
+        assert (await say(10 + n, choice)).message == "Timer cancelled"
+    assert [t.label for t in timers.list()] == ["1 minute"]
+    gone = await say(20, "cancel the pasta timer")
+    assert not gone.ok and gone.message == "There is no pasta timer."
+    assert (
+        await say(21, "cancel the timer")
+    ).ok and timers.list() == []  # the only one: no question
 
 
 @pytest.mark.parametrize("args", [{}, {"timer_id": ""}, {"timer_id": 3}, {"timer_id": "a", "x": 1}])

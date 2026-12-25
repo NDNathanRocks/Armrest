@@ -10,7 +10,9 @@ function firstLetter(word: string): string {
 }
 
 export function initials(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
+  const words = name.replace(/[()[\]{}"'#.,]/g, " ").split(/\s+/).filter(Boolean);
+  // "iPhone (2)" is an I: the number is in the name beside it, and in the colour
+  const parts = words.some((w) => !/^\d+$/.test(w)) ? words.filter((w) => !/^\d+$/.test(w)) : words;
   const first = firstLetter(parts[0] ?? "?");
   const second = parts.length > 1 ? firstLetter(parts[parts.length - 1] ?? "") : "";
   return (first + second).toUpperCase();
@@ -49,6 +51,8 @@ const AWAY_SHOWN = 3;
 interface Props {
   devices: DevicePresence[];
   selfId: string | null;
+  /** The TV cannot be reached: who is there now is not known. */
+  unknown?: boolean;
   /** Show "Invite" (an owner's phone, PC 0.8.0+): opens the invite QR on this phone. */
   onInvite?: () => void;
   /** ...and take one off the TV's list (the TV lists "phone_remove"). */
@@ -57,7 +61,7 @@ interface Props {
   onRole?: (deviceId: string, role: "owner" | "guest") => void;
 }
 
-export function FriendsBar({ devices, selfId, onInvite, onRole, onRemove }: Props) {
+export function FriendsBar({ devices, selfId, unknown = false, onInvite, onRole, onRemove }: Props) {
   const [picked, setPicked] = useState<string | null>(null);
   const online = devices.filter((d) => d.online);
   const names = phoneNames(devices);
@@ -73,7 +77,7 @@ export function FriendsBar({ devices, selfId, onInvite, onRole, onRemove }: Prop
     <section aria-label="Connected friends" className="space-y-2">
       <div className="flex items-center justify-between gap-2">
         <h2 className="heading">
-          Connected · {online.length}
+          {unknown ? "Phones" : `Connected · ${online.length}`}
         </h2>
         {onInvite && (
           <button
@@ -89,7 +93,7 @@ export function FriendsBar({ devices, selfId, onInvite, onRole, onRemove }: Prop
       <ul className="flex flex-wrap gap-2">
         {listed.map((d) => {
           const self = d.device_id === selfId;
-          const look = `flex min-h-11 max-w-full items-center gap-2 rounded-full bg-surface py-1 pl-2 pr-4 text-left text-sm ring-1 ${d.online ? "text-fg" : "text-muted"}`;
+          const look = `flex min-h-11 max-w-full items-center gap-2 rounded-full bg-surface py-1 pl-2 pr-4 text-left text-sm ring-1 ${d.online && !unknown ? "text-fg" : "text-muted"}`;
           return (
             <li key={d.device_id} className="max-w-full">
               {onRole && !self && d.role ? (
@@ -99,11 +103,11 @@ export function FriendsBar({ devices, selfId, onInvite, onRole, onRemove }: Prop
                   onClick={() => setPicked(picked === d.device_id ? null : d.device_id)}
                   className={`press ${look} ${picked === d.device_id ? "ring-accent" : "ring-line"}`}
                 >
-                  <Person device={d} name={names.get(d.device_id) ?? d.name} />
+                  <Person device={d} name={names.get(d.device_id) ?? d.name} unknown={unknown} />
                 </button>
               ) : (
                 <div className={`${look} ring-line`}>
-                  <Person device={d} name={names.get(d.device_id) ?? d.name} self={self} />
+                  <Person device={d} name={names.get(d.device_id) ?? d.name} self={self} unknown={unknown} />
                 </div>
               )}
             </li>
@@ -141,20 +145,20 @@ export function FriendsBar({ devices, selfId, onInvite, onRole, onRemove }: Prop
   );
 }
 
-function Person({ device, name, self = false }: { device: DevicePresence; name: string; self?: boolean }) {
+function Person({ device, name, self = false, unknown }: { device: DevicePresence; name: string; self?: boolean; unknown: boolean }) {
   const role = device.role === "guest" ? "Guest" : device.role === "owner" ? "Owner" : "";
   return (
     <>
       <span className="relative flex h-7 w-7 flex-none items-center justify-center rounded-full text-xs font-semibold text-[#fff]" style={{ background: phoneColour(name) }} aria-hidden>
         {initials(name)}
-        <span className={`absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full ring-2 ring-line ${device.online ? "bg-good" : "bg-muted"}`} />
+        {!unknown && <span className={`absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full ring-2 ring-line ${device.online ? "bg-good" : "bg-muted"}`} />}
       </span>
       <span className="min-w-0 truncate" title={name}>
         {name}
       </span>{" "}
       {self && <span className="flex-none text-xs text-muted">(you)</span>}{" "}
       {role && <span className={`flex-none text-xs ${role === "Owner" ? "font-semibold text-accent" : "text-muted"}`}>{role}</span>}{" "}
-      {device.online ? <span className="sr-only">online</span> : <span className="flex-none text-xs text-muted">away</span>}
+      {unknown ? null : device.online ? <span className="sr-only">online</span> : <span className="flex-none text-xs text-muted">away</span>}
     </>
   );
 }

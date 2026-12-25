@@ -257,6 +257,7 @@ function fakeEnv(over: Partial<Env> = {}): Env & { opened: string[] } {
     inputAllowed: async () => false,
     bookmarks: { list: () => [], add: async (b) => ({ id: "b1", ...b }), remove: async () => undefined },
     timer: vi.fn(async () => undefined),
+    timers: () => [],
     cancelTimer: vi.fn(async () => true),
     qr: vi.fn(async () => undefined),
     refresh: () => undefined,
@@ -281,6 +282,33 @@ describe("running plans in the browser", () => {
     expect((await ex.run(planText("volume 40")!)).message).toBe("Volume 40%");
     expect((await ex.run(planText("spanish subtitles")!)).message).toBe("Subtitles on (spanish)");
     expect((await ex.run(planText("skip ahead 2 minutes")!)).message).toBe("Skipped ahead 2 minutes");
+  });
+
+  it("half a command gets a question back, and says what a timer was set to", async () => {
+    const running = ["Pasta", "10 minutes"].map((label, i) => ({ timer_id: `t${i}`, label, ends_at: 1, action: "notify" as const }));
+    const env = fakeEnv({ timers: () => running });
+    const ex = new Executor(env);
+    const { planText } = await import("../src/agent/fastpath");
+    expect((await ex.run(planText("timer")!)).ask?.choices).toContain("Timer 10 minutes");
+    expect(await ex.run(planText("volume 400")!)).toMatchObject({ ok: true, ask: { question: "The volume goes from 0 to 100. How loud?" } });
+    expect((await ex.run(planText("sleep timer 90 minutes")!)).message).toBe("Sleep timer: pausing in 1 hour 30 minutes");
+    expect((await ex.run(planText("set a pasta timer for 1 minute")!)).message).toBe("Pasta timer set for 1 minute");
+    const which = await ex.run(planText("cancel the timer")!);
+    expect(which.ask).toEqual({ question: "Which timer?", choices: ["Cancel the Pasta timer", "Cancel the 10 minutes timer", "Cancel all timers"] });
+    expect(env.cancelTimer).not.toHaveBeenCalled();
+    await ex.run(planText(which.ask!.choices![1]!)!);
+    expect(env.cancelTimer).toHaveBeenLastCalledWith("t1");
+    expect((await ex.run(planText("cancel the egg timer")!)).message).toBe("There is no egg timer.");
+    await ex.run(planText(which.ask!.choices![2]!)!);
+    expect(env.cancelTimer).toHaveBeenLastCalledWith(undefined);
+  });
+
+  it("says what is playing", async () => {
+    const { planText } = await import("../src/agent/fastpath");
+    const plan = planText("what's playing?")!;
+    expect((await new Executor(fakeEnv()).run(plan)).message).toBe("Nothing is playing right now");
+    const pageAny = (async () => ({ is_playing: true, title: "Lofi beats" })) as unknown as Env["pageAny"];
+    expect((await new Executor(fakeEnv({ pageAny })).run(plan)).message).toBe("Lofi beats");
   });
 
   it("whole-computer requests point to the app instead of failing silently", async () => {

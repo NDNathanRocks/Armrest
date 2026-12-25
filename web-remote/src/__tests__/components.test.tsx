@@ -227,7 +227,7 @@ describe("NowPlayingCard", () => {
     expect(screen.getByText("YouTube · Last seen playing")).toBeInTheDocument();
     expect(screen.getByText("1:03")).toBeInTheDocument();
     rerender(<NowPlayingCard playing={playing} pending={null} />);
-    expect(screen.getByText("1:03")).toBeInTheDocument(); // no jump back before the TV reports
+    expect(screen.getByText("1:12")).toBeInTheDocument(); // the film went on: no old time, and no jump back
   });
 
   it("empty state", () => {

@@ -86,8 +86,7 @@ class WelcomeWizard(QWizard):
             (QWizard.WizardButton.CancelButton, "Set up later"),
         ):
             self.setButtonText(which, text)
-        for which in (QWizard.WizardButton.NextButton, QWizard.WizardButton.FinishButton):
-            self.button(which).setProperty("lead", True)  # Qt keeps its own object names
+        self.button(QWizard.WizardButton.NextButton).setProperty("lead", True)  # Qt keeps its names
         self.button(QWizard.WizardButton.CancelButton).setProperty("quiet", True)
         load_fonts()
         self.setStyleSheet(STYLE)
@@ -128,7 +127,16 @@ class WelcomeWizard(QWizard):
         if frame is not None and (inside := frame.layout()) is not None:
             inside.setContentsMargins(0, 0, 0, 0)  # the lamplight reaches the window's edge
         self.currentIdChanged.connect(self._light_room)
+        self._show_finish(paired=False)
         self.finished.connect(lambda _code: self.finish_setup())
+
+    def _show_finish(self, *, paired: bool) -> None:
+        """Bright, and called Finish, once there is something finished."""
+        self.setButtonText(QWizard.WizardButton.FinishButton, "Finish" if paired else "Pair later")
+        button = self.button(QWizard.WizardButton.FinishButton)
+        button.setProperty("lead", paired)
+        button.style().unpolish(button)
+        button.style().polish(button)
 
     def _light_room(self, page_id: int) -> None:
         ids = self.pageIds()
@@ -383,6 +391,7 @@ class WelcomeWizard(QWizard):
                 )
                 self.pair_note.setStyleSheet(f"color: {GOOD}; font-size: 14pt; font-weight: 600;")
                 self._celebrate()
+                self._show_finish(paired=True)
                 self.room.show_done(1.0)
             return True
         return False

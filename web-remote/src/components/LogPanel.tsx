@@ -69,7 +69,7 @@ export function LogPanel({ entries, names, onClear, onClose }: Props) {
       }
     >
       {newestFirst.length === 0 ? (
-        <p className="mt-10 text-center text-sm text-muted">Nothing yet. Commands and problems will show up here.</p>
+        <p className="mt-10 text-center text-sm text-muted">Nothing yet since you opened this page. What you ask for and what the TV did is listed here.</p>
       ) : (
         <ul className="divide-y divide-line">
           {newestFirst.map((e) => (

@@ -32,10 +32,10 @@ export function VolumeSlider({ level, muted, disabled, onLevel, onToggleMute }: 
     return () => clearTimeout(id);
   }, [held]);
   const shown = held ? held.value : level;
-  const effective = muted && !held ? 0 : shown;
+  const off = muted && !held;
 
   const lastTick = useRef(-1);
-  const icon: IconName = effective <= 0 ? "speakerMute" : effective < 50 ? "speakerLow" : "speakerHigh";
+  const icon: IconName = off || shown <= 0 ? "speakerMute" : shown < 50 ? "speakerLow" : "speakerHigh";
 
   return (
     <section aria-label="Volume" className="card-surface flex items-center gap-3 rounded-card p-2 pr-4 short:p-1 short:pr-4">
@@ -57,7 +57,7 @@ export function VolumeSlider({ level, muted, disabled, onLevel, onToggleMute }: 
         max={100}
         step={1}
         disabled={disabled}
-        valueText={`${Math.round(effective)} percent${muted ? ", muted" : ""}`}
+        valueText={`${Math.round(shown)} percent${muted ? ", muted" : ""}`}
         onChange={(v) => {
           const r = Math.round(v);
           setHeld({ value: r, until: Date.now() + HOLD_MS });
@@ -74,10 +74,10 @@ export function VolumeSlider({ level, muted, disabled, onLevel, onToggleMute }: 
         }}
         className="relative h-11 flex-1 cursor-pointer"
       >
-        {({ fraction, dragging }) => <Track fraction={muted && !held ? 0 : fraction} dragging={dragging} height={28} rest={6} glide="180ms ease-out" />}
+        {({ fraction, dragging }) => <Track fraction={fraction} off={off} dragging={dragging} height={28} rest={6} glide="180ms ease-out" />}
       </Slider>
-      <output aria-live="off" className="w-12 flex-none text-right text-base font-semibold tabular-nums text-fg">
-        {Math.round(effective)}%
+      <output aria-live="off" className={`w-13 flex-none text-right font-semibold tabular-nums ${off ? "text-sm text-fg-2" : "text-base text-fg"}`}>
+        {off ? "Muted" : `${Math.round(shown)}%`}
       </output>
     </section>
   );

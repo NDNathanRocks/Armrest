@@ -147,13 +147,16 @@ describe("the slim bar", () => {
 
   it("is not there until it is needed, then only while the big keys are away", () => {
     const onPress = vi.fn();
-    const props = { playing, onPress, onOpen: vi.fn() };
+    const props = { playing, onPress, onOpen: vi.fn(), level: 40, muted: false };
     const { rerender } = render(<MiniPlayer {...props} shown={false} />);
     expect(screen.queryByText("Lofi")).toBeNull();
     rerender(<MiniPlayer {...props} shown />);
     fireEvent.click(screen.getByRole("button", { name: "Pause" }));
     fireEvent.click(screen.getByRole("button", { name: "Louder" }));
     expect(onPress.mock.calls).toEqual([["play_pause"], ["vol_up"]]);
+    expect(screen.getByText("Volume 40%")).toBeInTheDocument();
+    rerender(<MiniPlayer {...props} level={50} shown />); // the TV has said how loud it is by now
+    expect(screen.getByText("Volume 50%")).toBeInTheDocument();
     rerender(<MiniPlayer {...props} shown={false} />);
     expect(screen.getByLabelText("Playback bar")).toHaveAttribute("inert");
   });

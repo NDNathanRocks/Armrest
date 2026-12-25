@@ -353,6 +353,7 @@ const env: Env = {
   inputAllowed,
   bookmarks: bookmarkStore,
   timer: (minutes, label, action) => timers.start(minutes, label, action),
+  timers: () => timers.running(),
   cancelTimer: (id) => timers.cancel(id),
   qr,
   refresh: () => setTimeout(() => void poll(), 600),

@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from PySide6.QtCore import QRectF, Qt
-from PySide6.QtGui import QBrush, QColor, QGuiApplication, QIcon, QImage, QPainter, QPixmap
+from PySide6.QtGui import QBrush, QColor, QGuiApplication, QIcon, QImage, QPainter, QPixmap, QScreen
 from PySide6.QtWidgets import QComboBox
 
 from activity import Entry
@@ -40,7 +40,7 @@ from design import (
 )
 from hud.qr import qr_matrix
 from licensing import Licence
-from look import FAMILIES, asset
+from look import FAMILIES, asset, paint_mark
 
 log = logging.getLogger(__name__)
 
@@ -238,21 +238,7 @@ def app_icon_pixmap(size: int = 64) -> QPixmap:
     pix.fill(Qt.GlobalColor.transparent)
     p = QPainter(pix)
     p.setRenderHint(QPainter.RenderHint.Antialiasing)
-    p.setPen(Qt.PenStyle.NoPen)
-    p.setBrush(QColor(CANVAS))
-    p.drawRoundedRect(QRectF(0, 0, size, size), size * 0.225, size * 0.225)
-    h = size * 0.74
-    w = h * 0.54
-    cx, y0 = size / 2, (size - h) / 2
-    p.setBrush(QColor(ACCENT))
-    p.drawRoundedRect(QRectF(cx - w / 2, y0, w, h), w * 0.3, w * 0.3)
-    p.setBrush(QColor(INK))
-    r = w * 0.24
-    p.drawEllipse(QRectF(cx - r, y0 + h * 0.27 - r, 2 * r, 2 * r))
-    r = w * 0.1
-    for by in (y0 + h * 0.62, y0 + h * 0.8):
-        for bx in (cx - w * 0.2, cx + w * 0.2):
-            p.drawEllipse(QRectF(bx - r, by - r, 2 * r, 2 * r))
+    paint_mark(p, 0, 0, size)
     p.end()
     return pix
 
@@ -297,6 +283,15 @@ def number(value: str, default: str = "0") -> float:
     return 0.0
 
 
+def screen_name(index: int, screen: QScreen) -> str:
+    """ "Screen 2: LG TV". A laptop's own panel only has a part number, and that helps nobody."""
+    name = screen.name().strip()
+    telling = " " in name or (name.isalpha() and len(name) > 2)
+    if screen == QGuiApplication.primaryScreen():
+        return f"Screen {index + 1}: {name} (main)" if telling else f"Screen {index + 1} (main)"
+    return f"Screen {index + 1}: {name}" if telling else f"Screen {index + 1}"
+
+
 def show_screen(combo: QComboBox, value: str) -> None:
     """Choose the TV's screen in a list of the screens there are. One that is off or unplugged
     now stays the choice: saving another setting must not move the overlay to another screen."""
@@ -304,7 +299,7 @@ def show_screen(combo: QComboBox, value: str) -> None:
     if combo.count() == 0:
         for i, screen in enumerate(QGuiApplication.screens()):
             size = screen.size()
-            combo.addItem(f"Screen {i + 1}: {screen.name()} ({size.width()}x{size.height()})", i)
+            combo.addItem(f"{screen_name(i, screen)}, {size.width()} x {size.height()}", i)
     if combo.findData(wanted) < 0:
         combo.addItem(f"Screen {wanted + 1} (not connected now)", wanted)
     combo.setCurrentIndex(combo.findData(wanted))

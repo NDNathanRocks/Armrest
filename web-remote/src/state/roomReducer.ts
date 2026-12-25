@@ -80,6 +80,8 @@ export interface Toast {
   offline?: boolean;
   /** About this phone itself ("You're an owner now"): stays, whatever the others are doing. */
   news?: boolean;
+  /** A timer ran out. */
+  bell?: boolean;
 }
 
 /** "Hand the remote to a friend": the TV's one-use pairing code, as this phone shows it. */
@@ -516,7 +518,7 @@ function reduceMessage(view: RoomView, msg: Incoming): RoomView {
           ...(mine && suggest ? { suggest: { label: suggest.label, text: suggest.text } } : {}),
           ...(mine && !ok && detail === "needs_app" ? { getApp: true } : {}),
           ...(ok && view.undoOf[command_id] ? { undoTab: view.undoOf[command_id] } : {}),
-          ...(mine && ok && command_id in view.textOf ? { typed: true } : {}),
+          ...(mine && command_id in view.textOf ? { typed: true } : {}),
           ...(theirs ? { by } : {}),
           ...(ok && ((mine && showsItself(view, command_id)) || countsDown(view, message)) ? { quiet: true } : {}),
         }),
