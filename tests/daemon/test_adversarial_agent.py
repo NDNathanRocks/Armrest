@@ -196,3 +196,33 @@ def test_user_said_matches_whole_words_only() -> None:
     assert not user_said("play", "open display settings")
     assert not user_said("season 1", "click on season 12")
     assert not user_said("", "click on it")
+    assert user_said("Skip Intro", "could you skip the intro for me")
+    assert user_said(
+        "\u0421\u043c\u043e\u0442\u0440\u0435\u0442\u044c",
+        "click \u0441\u043c\u043e\u0442\u0440\u0435\u0442\u044c",
+    )
+    assert not user_said("Confirm the payment", "what is this payment")
+
+
+@pytest.mark.parametrize(
+    ("said", "clicked"),
+    [
+        ("skip intro", "Skip Intro"),
+        ("skip the intro", "Skip Intro"),
+        ("please skip this recap", "Skip Recap"),
+        ("skip the credits", "Skip Credits"),
+        ("skip the opening", "Skip Opening"),
+        ("next episode", "Next Episode"),
+        ("play the next episode", "Next Episode"),
+        ("click on you tube", "youtube"),
+        ("click \u7d9a\u304d\u3092\u8aad\u3080", "\u7d9a\u304d\u3092\u8aad\u3080"),
+    ],
+)
+async def test_what_the_fast_path_clicks_gets_past_the_click_gate(
+    env: AgentEnv, said: str, clicked: str
+) -> None:
+    await env.runner().run(text(said, "skip"))
+    assert any(clicked in c for c in env.browser.calls if c.startswith("click_text")), (
+        env.browser.calls
+    )
+    assert env.router.calls == []

@@ -293,6 +293,9 @@ Severity: P0 broken or unsafe, P1 core flow wrong, P2 noticeable defect, P3 poli
 | AH7 | P3 | useListMotion.ts, Sheet.tsx, index.css | Small jumps: a closed tab cut off the row below it, a closing sheet folded its open section, a new title began blank | the card shrinks with its rows, the sheet stays as it was, the title starts half visible; test | fixed |
 | AH8 | P3 | Toasts.tsx | "Did not catch that" came as a heavy red bar | a calm card with a red mark | fixed |
 | AH9 | P3 | Mark.tsx | The app's sign was missing on the phone | the lit remote beside the name | fixed |
+| AI1 | P2 | graph.py | (Eleventh review) "Skip the intro" (and recap, credits, opening) never worked on the PC: the check that a click was asked for wanted the button's exact words | what the fast path planned came from the user's words and passes; a model's plan is still checked, little words aside; every such phrase is tested through the gate | fixed |
+| AI2 | P3 | graph.py | The same check refused names in other scripts and names the app had put right ("you tube") | compared in any script; tests | fixed |
+| AI3 | P3 | index.ts | Extension: a phone removed from an owner's phone could pair again with the code it had seen | removing a phone replaces the code wherever it is done; test | fixed |
 
 ## Decisions
 - **Design direction, "lamplight":** the app is used on a sofa in a dim room, so the remote is a dark green room with one warm lamp. The lamp's

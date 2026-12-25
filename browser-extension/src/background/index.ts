@@ -153,6 +153,13 @@ async function revokeDevice(id: string): Promise<void> {
   devices = devices.filter((d) => d.device_id !== id);
 }
 
+/** One phone taken off the list, from this browser or from an owner's phone. */
+async function removePhone(id: string): Promise<void> {
+  await revokeDevice(id);
+  await codes.rotate(); // a code it may have seen stops working
+  publishDevices();
+}
+
 // --------------------------------------------------------------------------- the TV page
 async function tabInfo(): Promise<TabInfo | null> {
   const tab = await tvTab();
@@ -358,8 +365,7 @@ const service = new AgentService({
   role: (id) => roleOf(roles, id),
   setRole,
   removePhone: async (id) => {
-    await revokeDevice(id);
-    publishDevices();
+    await removePhone(id);
     pushStatus();
   },
   licence,
@@ -536,9 +542,7 @@ async function onUi(req: UiRequest): Promise<void> {
       await setRole(req.id, req.role);
       break;
     case "revoke":
-      await revokeDevice(req.id);
-      await codes.rotate();
-      publishDevices();
+      await removePhone(req.id);
       break;
     case "reset-qr":
       await qr("reset");

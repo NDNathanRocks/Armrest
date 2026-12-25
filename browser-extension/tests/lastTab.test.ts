@@ -53,3 +53,17 @@ it("hiding the QR never closes the browser with its last tab", async () => {
   expect(windowClosed).toBe(false);
   expect(s.sent.filter((m: any) => m.type === "cmd.result").at(-1).payload.message).toBe("QR code toggled");
 });
+
+it("a phone removed from an owner's phone takes the pairing code it saw with it", async () => {
+  const s = socks[0]; // the same browser, still connected
+  const phone = (id: string) => ({ device_id: id, name: id, online: true, last_seen: 0 });
+  s.onmessage({ data: env("presence", "relay", { devices: [phone("own"), phone("friend")] }) });
+  await wait();
+  const codes = () => s.sent.filter((m: any) => m.type === "pair.code").map((m: any) => m.payload.code_hash);
+  const before = codes();
+  s.onmessage({ data: env("cmd.button", "own", { command_id: crypto.randomUUID(), action: "phone_remove", args: { device_id: "friend" } }) });
+  await wait();
+  expect(s.sent.filter((m: any) => m.type === "device.revoke").map((m: any) => m.payload.device_id)).toEqual(["friend"]);
+  expect(codes()).toHaveLength(before.length + 1);
+  expect(codes().at(-1)).not.toBe(before.at(-1));
+});

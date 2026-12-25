@@ -160,11 +160,24 @@ _NEVER_MIND = re.compile(r"^(?:never ?mind|forget it|cancel(?: that)?|no thanks?
 _FORGET = re.compile(r"^(?:forget (?:that|everything|all of that)|clear (?:your )?memory)$", re.I)
 
 
+def _words(text: str) -> list[str]:
+    """In any script, without the little words: "skip the intro" names "Skip Intro"."""
+    return [w for w in re.findall(r"\w+", text.lower()) if w not in ("the", "this", "a", "an")]
+
+
+def may_click(step: ActionStep, plan: IntentPlan | None, utterance: str) -> bool:
+    """The fast path's labels are the user's own words, or ours for what they asked ("next
+    episode"); only a model's have to be held against what was said."""
+    if plan is not None and plan.source == "fastpath":
+        return True
+    return user_said(str(step.args.get("text", "")), utterance)
+
+
 def user_said(text: str, utterance: str) -> bool:
     """A click by words is only trusted when the user actually said those words, so a page (or a
     confused model) can never make us click something the user did not name."""
-    words = re.findall(r"[a-z0-9]+", text.lower())
-    spoken = " " + " ".join(re.findall(r"[a-z0-9]+", utterance.lower())) + " "
+    words = _words(text)
+    spoken = f" {' '.join(_words(utterance))} "
     return bool(words) and f" {' '.join(words)} " in spoken  # whole words, not "play" in "display"
 
 
@@ -612,7 +625,12 @@ def build_graph(deps: AgentDeps) -> Any:
             return ActionResult(True, "os")
         return await deps.browser.open_saved(found.url)
 
-    async def run_step(step: ActionStep, utterance: str = "", issued_by: str = "") -> ActionResult:
+    async def run_step(
+        step: ActionStep,
+        utterance: str = "",
+        issued_by: str = "",
+        plan: IntentPlan | None = None,
+    ) -> ActionResult:
         a = step.args
         op = step.op
         if op == "navigate":
@@ -648,7 +666,7 @@ def build_graph(deps: AgentDeps) -> Any:
             return await deps.browser.close_tab()
         if op == "click_text":
             wanted = str(a.get("text", "")).strip()
-            if not user_said(wanted, utterance):
+            if not may_click(step, plan, utterance):
                 return ActionResult(False, "dom", "I only click on words you say", "blocked")
             return await deps.browser.click_text(wanted)
         if op == "web_search":
@@ -840,7 +858,7 @@ def build_graph(deps: AgentDeps) -> Any:
             step = steps[cursor]
             started = time.perf_counter()
             with tele.span("executor.step", attributes={"cj.op": step.op}) as step_span:
-                res = await run_step(step, state.utterance, state.issued_by)
+                res = await run_step(step, state.utterance, state.issued_by, state.plan)
                 step_span.set_attribute("cj.tier", res.tier)
                 if not res.ok:
                     step_span.set_attribute("cj.fallback_reason", res.fallback_reason)
@@ -922,7 +940,7 @@ def build_graph(deps: AgentDeps) -> Any:
                     "final_message": NO_SUBTITLES,
                 }
         elif not (
-            step.op == "click_text" and user_said(str(step.args.get("text", "")), state.utterance)
+            step.op == "click_text" and may_click(step, state.plan, state.utterance)
         ) and not on_media_site((await deps.browser.snapshot()).url):
             res = ActionResult(False, "vision", ONLY_MEDIA_CLICKS, "blocked")
         else:
