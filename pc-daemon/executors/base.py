@@ -55,7 +55,10 @@ class Screenshot:
 
 
 class Browser(Protocol):
-    async def navigate(self, url: str) -> ActionResult: ...
+    async def navigate(self, url: str, *, to_search: bool = False) -> ActionResult:
+        """``to_search``: a search on that site follows, so its own front page must be shown."""
+        ...
+
     async def search_and_play(
         self, query: str, source: str, *, play: bool = True
     ) -> ActionResult: ...

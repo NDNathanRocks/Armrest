@@ -365,6 +365,10 @@ Severity: P0 broken or unsafe, P1 core flow wrong, P2 noticeable defect, P3 poli
 | AN13 | P3 | control/window.py, room-wide.svg | The PC's Status picture was cropped; the Guest tick box did not say what it did. | The whole picture; the role in words, with Make owner / Make guest. | fixed |
 | AN14 | P3 | tv_overlay.py, viewmodel.py, index.css | The moments that matter (a film starts, a friend arrives) looked like any message. | The lamp comes up for both, on the TV and on the phone; the film's picture opens like a curtain. | fixed |
 | AN15 | P2 | roles.py | If another program held roles.json for a moment as the PC started, it read as "no roles", and every guest became an owner. | It is read again for up to 2 s. | fixed |
+| AO1 | P1 | executor.ts, index.ts | (Fourteenth review, 0b93e0e) In the extension "open Netflix" did nothing from the QR page or a new tab, and "in a new tab" always failed. | The look for a film never stops the opening; tests with a page Armrest cannot reach. | fixed |
+| AO2 | P2 | edge_cdp.py, graph.py, executor.ts | "Search Netflix for X" went to a film open in another tab and found no search box. | When a search follows, the site's front page is opened. | fixed |
+| AO3 | P3 | edge_cdp.py, index.ts | "Open Netflix" said twice flipped between two Netflix tabs. | It stays in the tab that shows the site; music or a preview on its front page goes on. | fixed |
+| AO4 | P3 | viewmodel.py, main.py | After each start the TV greeted known phones as new friends. | Only a phone the PC has never met is greeted. | fixed |
 
 ## Decisions
 - **Design direction, "lamplight":** the app is used on a sofa in a dim room, so the remote is a dark green room with one warm lamp. The lamp's
@@ -390,6 +394,7 @@ Severity: P0 broken or unsafe, P1 core flow wrong, P2 noticeable defect, P3 poli
 - **Secret scan:** 14 patterns over all 1,856 objects in git history, no hits (gitleaks is not installed).
 - **Fourth full review (G2):** one P2 (W1) and the P3s W2-W18, all fixed. **First G8 scoring: failed** (6 to 7.5 of 10, 27 remarks); X1-X15 answer them.
   Declined: asking each friend for a name on joining. The relay keeps the name given at pairing, and a form before the remote costs more than it gives.
+- **Fourteenth full review (G2, 0b93e0e):** one P1, one P2 and two P3, all in the newest commit; AO1-AO4 answer them.
 - **Ninth G8 scoring (dbd2731): failed** (8, 7.5, 7.5, 8, 9, 7.5). AN1-AN14 answer it. Accepted: two steps of the PC's setup stay mostly empty; one thing is asked at a time.
 - The anonymous usage counts know the new "timer cancelled" button only after the relay is deployed; the button itself does not need the relay.
 - **The version stays 0.9.0.** 0.9.0 was cut on 2026-12-13, so a release of this branch needs a new number, and 1.0.0 would start the trial and

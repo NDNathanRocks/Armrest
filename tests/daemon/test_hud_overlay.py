@@ -282,6 +282,7 @@ def test_a_film_that_starts_and_a_friend_who_joins_come_up_in_lamplight(qapp: QA
     bob = {"device_id": "b", "name": "Bob", "online": True, "last_seen": 1, "role": "guest"}
     vm.handle_event("state.snapshot", {"devices": [me]})
     vm.handle_event("cmd.result", {"command_id": "c", "ok": True, "message": "Playing Dune"})
+    vm.new_phone("Bob")  # the PC has never met this one
     vm.handle_event("state.patch", {"devices": [me, bob]})
     film, friend = vm.frame().toasts
     assert (film.moment, film.name, film.detail) == ("film", "Dune", "Now playing")
@@ -315,3 +316,12 @@ def test_a_phone_has_the_colour_and_the_letters_it_has_on_the_phones() -> None:
         assert initials(name) == letters
     assert phone_colour("iPhone") != phone_colour("iPhone 2")
     assert phone_colour("iPhone 2") == phone_colour("iPhone (2)")
+
+
+def test_a_phone_the_pc_knows_is_not_greeted_as_new_after_a_start() -> None:
+    vm = HudViewModel(cloud_url=lambda: URL, lan_url=lambda: None)
+    me = {"device_id": "a", "name": "Ana", "online": True, "last_seen": 1, "role": "owner"}
+    vm.handle_event("state.snapshot", {"devices": []})
+    vm.handle_event("state.patch", {"devices": [me]})
+    (toast,) = vm.frame().toasts
+    assert (toast.text, toast.moment) == ("Ana connected", None)

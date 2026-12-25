@@ -103,8 +103,14 @@ class HudViewModel:
         self._timers: list[dict[str, Any]] = []
         self._devices: dict[str, dict[str, Any]] = {}
         self._seen_state = False
+        self._first_timers: set[str] = set()  # paired just now, not greeted yet
 
     # ------------------------------------------------------------------ inputs
+
+    def new_phone(self, name: str) -> None:
+        """The PC has met this phone for the first time (one it knows is not greeted again after
+        every start): when it comes online the TV says who sat down."""
+        self._first_timers.add(name)
 
     def touch(self) -> None:
         """A phone did something: bring the status pill back for another while."""
@@ -199,7 +205,6 @@ class HudViewModel:
         if "timers" in payload:
             self._timers = list(payload["timers"])
         if "devices" in payload:
-            known = set(self._devices)
             before = {i for i, d in self._devices.items() if d.get("online")}
             self._devices = {d["device_id"]: d for d in payload["devices"]}
             after = {i for i, d in self._devices.items() if d.get("online")}
@@ -207,9 +212,10 @@ class HudViewModel:
                 for device_id in sorted(after - before):
                     device = self._devices[device_id]
                     name = str(device.get("name") or "A phone")
-                    if device_id in known:
+                    if name not in self._first_timers:
                         self.toast(f"{name} connected", "info")
-                    else:  # the first time here: a friend sat down
+                    else:  # a friend sat down
+                        self._first_timers.discard(name)
                         guest = device.get("role") == "guest"
                         joined = "Joined as a guest" if guest else "Has the remote"
                         self.toast(f"{name} connected", "info", None, "friend", name, joined)

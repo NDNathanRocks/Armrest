@@ -746,7 +746,9 @@ def build_graph(deps: AgentDeps) -> Any:
             url = str(a.get("url", ""))
             if not url_allowed(url):  # LLM output is untrusted: only https media sites
                 return ActionResult(False, "dom", CANNOT_OPEN, "blocked")
-            return await deps.browser.navigate(url)
+            after = plan.steps[plan.steps.index(step) + 1 :] if plan and step in plan.steps else []
+            to_search = bool(after) and after[0].op == "page_search"
+            return await deps.browser.navigate(url, to_search=to_search)
         if op == "media_key":
             return await run_media_key(a)
         if op == "volume_set":

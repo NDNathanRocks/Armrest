@@ -729,6 +729,7 @@ def start_hud(rt: Runtime, settings: Settings, host: str, port: int) -> asyncio.
     tray_status()
 
     def new_phone(name: str, role: str) -> None:
+        vm.new_phone(name)
         # Windows notifications are kept to the few things worth it: a phone that can now
         # control this PC is one (it may not be yours)
         detail = (

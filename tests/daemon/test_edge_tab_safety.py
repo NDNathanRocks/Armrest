@@ -516,9 +516,12 @@ async def test_opening_a_site_never_costs_anyone_the_film_they_are_in(
     pause = edge_cdp.ALLOWLISTED_JS["pause"]
 
     async def open_netflix(
-        film: BrowserSnapshot, *more: GotoPage
+        film: BrowserSnapshot,
+        *more: GotoPage,
+        at: str = "https://www.youtube.com/watch?v=dune",
+        to_search: bool = False,
     ) -> tuple[GotoPage, TabContext, EdgeCDP]:
-        tv = GotoPage("https://www.youtube.com/watch?v=dune")
+        tv = GotoPage(at)
         ctx = TabContext([tv, *more])
         for page in ctx.pages:
             page.context = ctx
@@ -530,7 +533,7 @@ async def test_opening_a_site_never_costs_anyone_the_film_they_are_in(
 
         cdp.snapshot = snapshot  # type: ignore[method-assign]
         ran.clear()
-        assert (await cdp.navigate("https://www.netflix.com/")).ok
+        assert (await cdp.navigate("https://www.netflix.com/", to_search=to_search)).ok
         return tv, ctx, cdp
 
     playing = BrowserSnapshot(is_playing=True, duration_s=6000)
@@ -549,3 +552,19 @@ async def test_opening_a_site_never_costs_anyone_the_film_they_are_in(
 
     tv, ctx, _ = await open_netflix(BrowserSnapshot())  # nothing to lose
     assert tv.visited == ["https://www.netflix.com/"] and len(ctx.pages) == 1
+
+    # a search follows: its front page, not the film that is open there
+    there = GotoPage("https://www.netflix.com/watch/1")
+    tv, ctx, _ = await open_netflix(BrowserSnapshot(), there, to_search=True)
+    assert there.fronted == 0 and tv.visited == ["https://www.netflix.com/"]
+
+    # asked for twice: it stays in this tab, and does not flip to the other one
+    there = GotoPage("https://www.netflix.com/watch/1")
+    tv, ctx, _ = await open_netflix(
+        BrowserSnapshot(), there, at="https://www.netflix.com/search?q=dune"
+    )
+    assert there.fronted == 0 and tv.visited == ["https://www.netflix.com/"]
+
+    # a preview on its front page, or music that plays there, goes on
+    tv, ctx, _ = await open_netflix(playing, at="https://www.netflix.com/browse")
+    assert tv.visited == [] and ran == [] and len(ctx.pages) == 1

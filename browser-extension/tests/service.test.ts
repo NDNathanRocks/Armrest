@@ -370,6 +370,29 @@ describe("running plans in the browser", () => {
     expect(await openWith({ is_playing: null, duration_s: 0 })).toEqual({ how: { site: true, newTab: false }, paused: false });
   });
 
+  it("opens a site from the QR page, where Armrest can reach nothing", async () => {
+    const { planText } = await import("../src/agent/fastpath");
+    const env = fakeEnv({ pageAny: vi.fn(async () => Promise.reject(new Error("restricted"))) as unknown as Env["pageAny"] });
+    for (const words of ["open netflix", "open netflix in a new tab", "open youtube"]) expect((await new Executor(env).run(planText(words)!)).ok).toBe(true);
+    expect(env.open).toHaveBeenCalledTimes(3);
+  });
+
+  it("a search on a site starts from its front page, never in a film that is open there", async () => {
+    const { planText } = await import("../src/agent/fastpath");
+    const env = fakeEnv();
+    await new Executor(env).run(planText("search netflix for dune")!);
+    expect(vi.mocked(env.open).mock.calls[0]![1]).toEqual({ site: false, newTab: false });
+  });
+
+  it("music that plays on a site's front page plays on when the site is asked for again", async () => {
+    const { planText } = await import("../src/agent/fastpath");
+    const pageAny = vi.fn(async (_: unknown, name: string) => (name === "snapshot" ? { is_playing: true, duration_s: 200 } : { ok: true }));
+    const env = fakeEnv({ pageAny: pageAny as unknown as Env["pageAny"], tab: async () => ({ id: 1, url: "https://www.netflix.com/browse", title: "Netflix" }) as never });
+    expect((await new Executor(env).run(planText("open netflix")!)).ok).toBe(true);
+    expect(env.open).not.toHaveBeenCalled();
+    expect(pageAny.mock.calls.some((c) => c[1] === "media")).toBe(false);
+  });
+
   it("says what is playing", async () => {
     const { planText } = await import("../src/agent/fastpath");
     const plan = planText("what's playing?")!;

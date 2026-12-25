@@ -135,7 +135,11 @@ def launch(p: Any, dist: Path, profile: Path) -> BrowserContext:
         str(profile),
         channel="chromium",
         headless=True,
-        args=[f"--disable-extensions-except={dist}", f"--load-extension={dist}"],
+        args=[
+            "--host-resolver-rules=MAP *.netflix.com 127.0.0.1:9",  # never the real site
+            f"--disable-extensions-except={dist}",
+            f"--load-extension={dist}",
+        ],
     )
 
 
@@ -230,9 +234,24 @@ def test_a_phone_pairs_with_the_extension_and_gets_answers(
         )
         result = await receive(phone, "cmd.result")
         assert result["payload"]["ok"] is True
+
+        # often the first thing said, with that page on screen: Armrest cannot look into its own
+        # pages for a film to spare, and that must not stop it
+        for n, words in enumerate(("open netflix", "open netflix in a new tab")):
+            said = {"command_id": f"n{n}", "idempotency_key": f"nk{n}", "text": words}
+            await phone.send(frame("cmd.text", said, room))
+            result = await receive(phone, "cmd.result")
+            assert result["payload"]["ok"] is True, result["payload"]
         await phone.close()
 
     run_async(phone_side())
+    asked: list[str] = []
+    for _ in range(50):  # the address leads nowhere here (see launch): two tabs that tried it
+        asked = [pg.url for pg in browser.pages if "netflix" in pg.url or "chrome-error" in pg.url]
+        if len(asked) == 2:
+            break
+        browser.pages[0].wait_for_timeout(100)
+    assert len(asked) == 2, [pg.url for pg in browser.pages]
     for _ in range(50):
         if any(p.url.endswith("/tv.html") for p in browser.pages):
             break

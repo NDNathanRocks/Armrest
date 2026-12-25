@@ -231,7 +231,9 @@ async function windowFullscreen(on: boolean): Promise<void> {
 
 async function open(url: string, opts: { newTab?: boolean; site?: boolean } = {}): Promise<void> {
   const tab = await tvTab();
-  if (tab && opts.site) {
+  const at = tab?.url || tab?.pendingUrl || "";
+  const empty = !at || /^(?:about:blank|(?:chrome|edge):\/\/new-?tab)/.test(at); // asked for: it goes in there
+  if (tab && opts.site && !empty && (opts.newTab || hostOf(at) !== hostOf(url))) {
     const there = (await chrome.tabs.query({ windowId: tab.windowId })).findLast((t) => t.id !== tab.id && hostOf(t.url ?? "") === hostOf(url));
     if (there?.id) {
       await chrome.tabs.update(there.id, { active: true });

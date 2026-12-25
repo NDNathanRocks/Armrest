@@ -95,7 +95,7 @@ class FakeBrowser:
             self._show(self.other_tabs[0], self.other_tabs[1:])
         return ActionResult(True, "dom")
 
-    async def navigate(self, url: str) -> ActionResult:
+    async def navigate(self, url: str, *, to_search: bool = False) -> ActionResult:
         self._log(f"navigate:{url}")
         self.snap = self.snap.model_copy(update={"url": url})
         return ActionResult(True, "dom")
@@ -303,11 +303,14 @@ class PracticeBrowser(FakeBrowser):
         self.snap = page.model_copy(update={"tab_count": len(others) + 1})
         self._title = self.snap.title  # it goes on where it was
 
-    async def navigate(self, url: str) -> ActionResult:
+    async def navigate(self, url: str, *, to_search: bool = False) -> ActionResult:
         host = (urlsplit(url).hostname or url).removeprefix("www.")
         if urlsplit(url).path in ("", "/"):  # as the real one does (edge_cdp.py)
+            film = bool(self.snap.is_playing or self.snap.duration_s)
             there = [t["id"] for t in self.other_tabs if host in t["url"]]
-            if self.snap.is_playing or self.snap.duration_s:
+            if to_search or (not film and host in self.snap.url):
+                there = []
+            if film:
                 self.snap = self.snap.model_copy(update={"is_playing": False})
                 if not there:
                     await self.browser_action("new_tab")
@@ -316,7 +319,7 @@ class PracticeBrowser(FakeBrowser):
         name = host.split(".")[-2] if "." in host else host
         title = "YouTube" if name == "youtube" else name.capitalize()
         self.snap = BrowserSnapshot(title=title, tab_count=self.snap.tab_count)
-        return await super().navigate(url)
+        return await super().navigate(url, to_search=to_search)
 
     async def browser_action(self, action: str) -> ActionResult:
         tabs = await self.tab_list()

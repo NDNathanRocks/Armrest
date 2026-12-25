@@ -70,6 +70,8 @@ const done = (message: string): Outcome => ({ ok: true, message });
 const ask = (question: string, choices: string[]): Outcome => ({ ok: true, message: question, ask: { question, choices: choices as AskPrompt["choices"] } });
 
 const NAMES: Record<string, string[]> = languages.names;
+const FRONT_PAGE = /^https?:\/\/[^/]+(?:\/(?:browse|home)?\/?)?(?:[?#].*)?$/;
+
 export const hostOf = (url: string): string => {
   try {
     return new URL(url).hostname.replace(/^www\./, "");
@@ -113,9 +115,11 @@ export class Executor {
     let last: Outcome = done("Done");
     const which = this.whichTimer(plan);
     if (which) return which;
-    for (const step of plan.steps) {
+    for (const [i, step] of plan.steps.entries()) {
       if (signal?.aborted) return fail("Stopped");
-      last = await this.step(step, from, signal);
+      // a search on that site follows: its own front page must be shown, not a film open there
+      const toSearch = step.op === "navigate" && plan.steps[i + 1]?.op === "page_search";
+      last = toSearch ? await this.navigate(step.args, signal, true) : await this.step(step, from, signal);
       if (!last.ok) return last;
     }
     this.env.refresh();
@@ -305,14 +309,18 @@ export class Executor {
     return done(r.state === "off" ? "Subtitles off" : r.state === "on" ? `Subtitles on${language}` : "Subtitles switched");
   }
 
-  private async navigate(a: Record<string, ArgValue>, signal?: AbortSignal): Promise<Outcome> {
+  private async navigate(a: Record<string, ArgValue>, signal?: AbortSignal, toSearch = false): Promise<Outcome> {
     if (a["url"] !== undefined) {
       const url = String(a["url"]);
       if (!urlAllowed(url)) return fail("That site can't be opened from a phrase.");
       const home = new URL(url).pathname === "/"; // "open Netflix" must not cost anyone the film they are in
-      const film = home ? await this.env.pageAny((x) => x.is_playing === true || !!x.duration_s, "snapshot") : null;
-      if (film?.is_playing) await this.env.pageAny((x) => x.ok, "media", "pause");
-      await this.env.open(url, { site: home, newTab: !!film && (film.is_playing === true || !!film.duration_s) });
+      // (the QR page, a new tab or a page Armrest may not reach has no film: that stops nothing)
+      const film = home ? await this.env.pageAny((x) => x.is_playing === true || !!x.duration_s, "snapshot").catch(() => null) : null;
+      const at = film ? ((await this.env.tab())?.url ?? "") : "";
+      // a preview, or music that plays on: it is there already
+      if (hostOf(at) === hostOf(url) && FRONT_PAGE.test(at)) return done(`Opening ${hostOf(url)}`);
+      if (film?.is_playing) await this.env.pageAny((x) => x.ok, "media", "pause").catch(() => null);
+      await this.env.open(url, { site: home && !toSearch, newTab: !!film });
       return done(`Opening ${hostOf(url)}`);
     }
     const query = String(a["query"] ?? "").trim();
