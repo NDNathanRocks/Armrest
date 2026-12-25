@@ -64,8 +64,17 @@ def switch_off(apigw: Any, lam: Any, api_id: str, stage: str, functions: list[st
         StageName=stage,
         DefaultRouteSettings={"ThrottlingRateLimit": 0, "ThrottlingBurstLimit": 0},
     )
+    stop_functions(lam, functions)
+
+
+def stop_functions(lam: Any, functions: list[str]) -> None:
+    """The second lock behind the throttle. One that fails is tried again next hour: it must not
+    keep the others, or the email, from happening."""
     for name in functions:
-        lam.put_function_concurrency(FunctionName=name, ReservedConcurrentExecutions=0)
+        try:
+            lam.put_function_concurrency(FunctionName=name, ReservedConcurrentExecutions=0)
+        except Exception:
+            log.exception("could not stop %s", name)
 
 
 def switch_on(
@@ -117,7 +126,9 @@ def run(
                     "it is on again within the hour."
                 ),
             )
-    elif used < cap and off:
+    elif used >= cap:
+        stop_functions(lam, functions)
+    elif off:
         switch_on(
             apigw,
             lam,

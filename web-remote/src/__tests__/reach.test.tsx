@@ -43,6 +43,25 @@ describe("a TV that cannot be reached", () => {
   });
 });
 
+describe("pairing again while the TV cannot be reached", () => {
+  const props = { hasPairParams: false, paired: true, onScan: vi.fn(), onCode: vi.fn(), onRetry: vi.fn() };
+
+  it("keeps the half-typed code through each new try, and goes once the TV answers", () => {
+    const { rerender } = render(<QRScanner {...props} connection="unreachable" />);
+    fireEvent.click(screen.getByRole("button", { name: "Pair again" }));
+    fireEvent.click(screen.getByRole("button", { name: /Type the code instead/ }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Pairing code" }), { target: { value: "K7QM4" } });
+    for (const connection of ["connecting", "offline", "connecting", "unreachable"] as const) {
+      rerender(<QRScanner {...props} connection={connection} />);
+      expect(screen.getByRole("textbox", { name: "Pairing code" })).toHaveValue("K7QM-4");
+    }
+    rerender(<QRScanner {...props} connection="online" />);
+    expect(screen.queryByRole("textbox")).toBeNull();
+    rerender(<QRScanner {...props} connection="connecting" />); // later, an ordinary reconnect
+    expect(screen.queryByText("Can't reach your TV")).toBeNull();
+  });
+});
+
 describe("messages", () => {
   beforeEach(() => void vi.useFakeTimers());
   afterEach(() => void vi.useRealTimers());

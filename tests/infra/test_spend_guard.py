@@ -161,3 +161,21 @@ def test_alarms_email_only_for_lasting_problems() -> None:
         assert "OKActions" not in alarm and "InsufficientDataActions" not in alarm, name
     assert "Subscription" not in res["AlarmTopic"]["Properties"]
     assert res["AlarmEmailSubscription"]["Properties"]["Protocol"] == "email"
+
+
+def test_a_function_that_cannot_be_stopped_is_tried_again_and_the_email_still_goes() -> None:
+    class Broken(FakeLambda):
+        broken = True
+
+        def put_function_concurrency(self, FunctionName: str, **kw: Any) -> None:  # noqa: N803
+            if self.broken and FunctionName == "connect-fn":
+                raise RuntimeError("TooManyRequests")
+            super().put_function_concurrency(FunctionName=FunctionName, **kw)
+
+    api, lam, sns = FakeApiGw(), Broken(), FakeSns()
+    spend_guard.run(api, lam, FakeCloudWatch(900, 100), sns, ENV, NOW)
+    assert api.settings["ThrottlingRateLimit"] == 0 and len(sns.sent) == 1
+    assert lam.concurrency == {"router-fn": 0}
+    lam.broken = False
+    spend_guard.run(api, lam, FakeCloudWatch(900, 100), sns, ENV, NOW)
+    assert lam.concurrency == {"connect-fn": 0, "router-fn": 0} and len(sns.sent) == 1

@@ -142,3 +142,23 @@ async def test_a_numbered_key_that_fails_is_told_to_its_own_phone_only(
     monkeypatch.setattr(env.os, "type_text", refused)
     (error,) = await svc.handle_envelope(text("x", 0), "dev-1")
     assert isinstance(error, ErrorMsg) and error.to == "dev-1"
+
+
+async def test_a_key_that_arrives_while_held_ones_are_typed_comes_after_them(
+    svc: CommandService, env: AgentEnv, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    got: list[str] = []
+
+    async def slow(value: str) -> ActionResult:
+        await asyncio.sleep(0.01)
+        got.append(value)
+        return ActionResult(True, "os")
+
+    monkeypatch.setattr(env.os, "type_text", slow)
+    for i, letter in enumerate("abcdef"):
+        if letter != "b":  # lost on the way
+            await svc.handle_envelope(text(letter, i), "d1")
+    while len(got) < 2:  # the wait is over: c is out, d to f are on their way
+        await asyncio.sleep(0.002)
+    await asyncio.gather(*(svc.handle_envelope(text(x, n), "d1") for x, n in (("g", 6), ("h", 7))))
+    assert "".join(got) == "acdefgh"

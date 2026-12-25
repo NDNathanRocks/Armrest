@@ -191,7 +191,7 @@ async function nav(action: NavAction): Promise<boolean> {
       await chrome.tabs.duplicate(tab.id);
       return true;
     case "close_tab":
-      await chrome.tabs.remove(tab.id);
+      await removeTab({ id: tab.id, windowId: tab.windowId });
       return true;
     case "next_tab":
     case "prev_tab": {
@@ -418,12 +418,24 @@ async function publishTabs(): Promise<void> {
 const closedTabs = new Map<number, string>();
 const CLOSED_TABS_KEPT = 10;
 
+/** Closes a tab, but never the window with it: without a window the browser ends, and Armrest too. */
+async function removeTab(tab: { id: number; windowId: number }): Promise<void> {
+  const left = await chrome.tabs.query({ windowId: tab.windowId });
+  if (left.length < 2) await chrome.tabs.create({ windowId: tab.windowId, active: true });
+  await chrome.tabs.remove(tab.id);
+}
+
 async function reopenTab(id: number): Promise<Outcome> {
   const url = closedTabs.get(id);
   if (!url) return { ok: false, message: "That tab can't be brought back.", detail: "no_tab" };
-  closedTabs.delete(id);
+  closedTabs.delete(id); // at once: a second tap must not open it twice
   const shown = await tvTab();
-  await chrome.tabs.create({ url, active: true, ...(shown ? { windowId: shown.windowId } : {}) });
+  try {
+    await chrome.tabs.create({ url, active: true, ...(shown ? { windowId: shown.windowId } : {}) });
+  } catch (err) {
+    closedTabs.set(id, url);
+    throw err;
+  }
   await publishTabs();
   if (polling) void poll();
   return { ok: true, message: "The tab is back" };
@@ -435,7 +447,7 @@ async function tabAction(action: "tab_activate" | "tab_close" | "tab_reopen", id
   const shown = await tvTab();
   if (!tab || (shown && tab.windowId !== shown.windowId)) return { ok: false, message: "That tab is no longer open.", detail: "no_tab" };
   if (action === "tab_close") {
-    await chrome.tabs.remove(id);
+    await removeTab({ id, windowId: tab.windowId });
     if (tab.url && /^https?:/.test(tab.url)) closedTabs.set(id, tab.url);
     const oldest = closedTabs.keys().next().value;
     if (closedTabs.size > CLOSED_TABS_KEPT && oldest !== undefined) closedTabs.delete(oldest);
@@ -588,6 +600,7 @@ async function start(): Promise<void> {
 chrome.alarms.onAlarm.addListener((alarm) => {
   if (alarm.name === "keepalive") {
     relay.ensure();
+    void loaded.then(pushStatus); // a page left open shows a new code before the old one runs out
     // a trial can run out while this worker stays alive for days
     void loaded.then(() => licence.refresh()).then(() => state.update({ license: licence.state() }));
   }

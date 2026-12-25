@@ -275,11 +275,16 @@ class WelcomeWizard(QWizard):
         self.key_problem.setStyleSheet(f"color: {BAD};")
         self.key_problem.setVisible(False)
         layout.addWidget(self.key_problem)
-        self.gemini_key.textEdited.connect(lambda _t: self.key_problem.setVisible(False))
+        self.gemini_key.textEdited.connect(self._key_edited)
         self.brain_group.buttonClicked.connect(lambda _b: self.key_problem.setVisible(False))
         layout.addStretch(1)
         self._brain_page = page
         return page
+
+    def _key_edited(self, text: str) -> None:
+        self.key_problem.setVisible(False)
+        if text.strip():
+            self.use_gemini.setChecked(True)  # whoever pastes a key wants it used
 
     def validateCurrentPage(self) -> bool:  # noqa: N802 - Qt's name
         """Next on the AI step: a key that is missing or cut short is said now, not discovered

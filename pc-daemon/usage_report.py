@@ -28,6 +28,7 @@ import hashlib
 import json
 import logging
 import os
+import re
 import secrets
 import threading
 import time
@@ -249,8 +250,10 @@ class WifiUsage:
         good = {
             day: row
             for day, row in (days.items() if isinstance(days, dict) else [])
-            if isinstance(row, dict)
+            if re.fullmatch(r"\d{4}-\d{2}-\d{2}", day)
+            and isinstance(row, dict)
             and all(isinstance(row.get(k), dict) for k in ("counts", "sent", "flags"))
+            and all(type(n) is int for k in ("counts", "sent") for n in row[k].values())
             and isinstance(row.get("phones"), list)
         }
         salt = data.get("salt")

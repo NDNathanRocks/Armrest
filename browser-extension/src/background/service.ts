@@ -202,7 +202,7 @@ export class AgentService {
       const id = String(args["tab_id"] ?? "");
       if (!/^\d{1,12}$/.test(id)) return [this.error("bad_message", "A tab id is needed", msg.id)];
       const started = performance.now();
-      const out = await this.deps.tab(action, Number(id));
+      const out = await this.deps.tab(action, Number(id)).catch((): Outcome => ({ ok: false, message: "That didn't work. Try again." }));
       this.deps.publish(this.result(commandId, out, started));
       return [];
     }

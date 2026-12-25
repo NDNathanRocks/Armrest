@@ -1016,3 +1016,17 @@ def test_settings_written_by_hand_as_yes_or_1_stay_on(tmp_path: Path) -> None:
     shown = settings_file.current(path)
     assert shown["ARMREST_REMOTE_INPUT"] == shown["ARMREST_CRASH_REPORTS"] == "true"
     assert settings_file.save(path, shown) == []  # nothing was changed, so nothing is written
+
+
+@pytest.mark.gui
+def test_a_pasted_key_is_used_without_choosing_googles_ai_first(qapp, tmp_path: Path) -> None:  # type: ignore[no-untyped-def]
+    from PySide6.QtTest import QTest
+
+    from control.wizard import WelcomeWizard
+
+    wizard = WelcomeWizard(FakeBackend(tmp_path), on_finished=lambda: None)
+    assert wizard.use_none.isChecked()
+    QTest.keyClicks(wizard.gemini_key, "AIzaSyExample123")
+    assert wizard.use_gemini.isChecked()
+    assert wizard.choices()["ARMREST_GEMINI_API_KEY"] == "AIzaSyExample123"
+    wizard._pair_timer.stop()

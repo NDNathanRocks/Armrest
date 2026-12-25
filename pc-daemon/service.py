@@ -301,6 +301,7 @@ class CommandService:
         self._after_answer: list[Callable[[], Awaitable[None]]] = []
         self._seek_lock = asyncio.Lock()  # seeks run beside other messages, one at a time
         self._input_lock = asyncio.Lock()
+        self._typing_locks: dict[str, asyncio.Lock] = {}  # phone -> one batch of keys at a time
         self.remote_input_enabled = remote_input
         self.licence: LicenceGate | None = None  # set by main; None = always licensed (tests)
         self._closed_tabs: dict[str, str] = {}  # tab id -> address, for "Undo"; never saved
@@ -727,12 +728,14 @@ class CommandService:
                 self._publish_result(command_id, False, "That tab can't be brought back.")
                 return []
         try:
-            result = await asyncio.wait_for(run(target), 5.0)
+            # bringing a tab back may have to start the browser first
+            result = await asyncio.wait_for(run(target), 20.0 if action == "tab_reopen" else 5.0)
         except Exception:
             log.warning("%s failed", name, exc_info=True)
             result = ActionResult(False, "dom", "The browser isn't answering.", "no_browser")
-        if result.ok and closing:
-            self._closed_tabs[tab_id] = closing
+        kept = closing if result.ok else (target if action == "tab_reopen" else "")
+        if kept:  # closed just now, or not brought back: Undo can (still) be tapped
+            self._closed_tabs[tab_id] = kept
             while len(self._closed_tabs) > CLOSED_TABS_KEPT:
                 self._closed_tabs.pop(next(iter(self._closed_tabs)))
         self._publish_result(command_id, result.ok, said if result.ok else (result.error or ""))
@@ -790,10 +793,12 @@ class CommandService:
 
     async def _type(self, due: list[InputKey | InputText], device_id: str) -> list[Message]:
         replies: list[Message] = []
-        for msg in due:
-            for reply in await self._handle_input(msg, device_id):
-                to = device_id if _addressable(device_id) else None
-                replies.append(reply.model_copy(update={"reply_to": msg.id, "to": to}))
+        # what was held goes out as one piece: a key arriving meanwhile comes after all of it
+        async with self._typing_locks.setdefault(device_id, asyncio.Lock()):
+            for msg in due:
+                for reply in await self._handle_input(msg, device_id):
+                    to = device_id if _addressable(device_id) else None
+                    replies.append(reply.model_copy(update={"reply_to": msg.id, "to": to}))
         return replies
 
     def _watch_typing(self, device_id: str, line: TypingOrder[InputKey | InputText]) -> None:
@@ -828,6 +833,9 @@ class CommandService:
     def _forget_typing(self, device_id: str) -> None:
         self._stop_typing_wait(device_id)
         self._typing.pop(device_id, None)
+        lock = self._typing_locks.get(device_id)
+        if lock is not None and not lock.locked():
+            del self._typing_locks[device_id]
 
     def after_answer(self, then: Callable[[], Awaitable[None]]) -> None:
         """Do this once the running command's result has had time to reach the phone."""

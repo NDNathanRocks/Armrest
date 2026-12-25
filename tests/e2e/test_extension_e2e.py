@@ -14,6 +14,7 @@ import os
 import shutil
 import subprocess
 import threading
+import time
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -381,8 +382,16 @@ def test_typing_and_clicks_turns_on_in_setup_and_drives_the_tv_tab(
                   document.body.prepend(i); i.focus();
                   const b = document.createElement('button'); b.id = 'b'; b.textContent = 'Tap me';
                   b.style.cssText = 'position:fixed;left:540px;top:310px;width:200px;height:100px';
-                  b.onclick = () => (b.dataset.tapped = '1'); document.body.append(b);
+                  b.onclick = () => { b.dataset.tapped = '1'; f.q.focus(); };
+                  document.body.append(b);
                   document.body.style.height = '4000px';
+                  const f = document.createElement('form'); f.id = 'f';
+                  f.innerHTML = '<input id=q name=q><button>Go</button>';
+                  const t = document.createElement('textarea'); t.id = 't';
+                  f.onsubmit = (e) => {
+                    e.preventDefault(); f.dataset.sent = f.q.value; t.focus();
+                  };
+                  document.body.append(f, t);
                 }"""
             )
             tv.bring_to_front()
@@ -400,6 +409,11 @@ def test_typing_and_clicks_turns_on_in_setup_and_drives_the_tv_tab(
                     ("input.key", {"key": "backspace", "mods": []}),
                     ("input.pointer", {"scroll": 3}),
                     ("input.pointer", {"action": "click"}),  # the cursor starts mid-screen
+                    ("input.text", {"text": "shoes"}),  # that button leads to the search form
+                    ("input.key", {"key": "enter", "mods": []}),  # and sending it to the text
+                    ("input.text", {"text": "one"}),
+                    ("input.key", {"key": "enter", "mods": []}),
+                    ("input.text", {"text": "two"}),
                 ]:
                     await phone.send(frame(type_, payload, room))
                     try:  # no news is good news: a failure comes back as an error
@@ -411,6 +425,9 @@ def test_typing_and_clicks_turns_on_in_setup_and_drives_the_tv_tab(
 
             run_async(phone_side())
             tv.wait_for_function("() => document.getElementById('box').value === 'hell'")
+            # Enter sends a form, and starts a new line in a longer text
+            tv.wait_for_function("() => document.getElementById('f').dataset.sent === 'shoes'")
+            tv.wait_for_function("() => document.getElementById('t').value === 'one\\ntwo'")
             tv.wait_for_function("() => scrollY > 0")
             tv.wait_for_function("() => document.getElementById('b').dataset.tapped === '1'")
         finally:
@@ -564,3 +581,65 @@ def test_an_owner_makes_a_guest_an_owner_from_the_phone_app(
         finally:
             left.set()
         there.result(30)
+
+
+def test_closing_the_only_tab_from_the_phone_keeps_the_browser_and_can_be_undone(
+    relay: LocalRelay, granted: Path, site: str, tmp_path: Path
+) -> None:
+    """The browser ends with its last window, and the extension with it: the TV would be gone."""
+    with sync_playwright() as p:
+        ctx = launch(p, granted, tmp_path / "profile")
+        try:
+            ident = identity(ctx)
+            room = ident["roomId"]
+            whole = site + "?q=last#one"
+            only = ctx.pages[0]
+            only.goto(whole)
+            for other in ctx.pages[1:]:  # the setup page that opens on install
+                other.close()
+
+            async def phone_side() -> None:
+                phone = await pair_phone(relay, room, ident["roomSecret"])
+
+                async def tabs_until(check: Any) -> list[dict[str, Any]]:
+                    async with asyncio.timeout(10):
+                        while True:
+                            tabs = json.loads(await phone.recv())["payload"].get("tabs")
+                            if tabs is not None and check(tabs):
+                                return list(tabs)
+
+                tabs = await tabs_until(lambda t: len(t) == 1 and t[0]["url"].endswith("/watch"))
+                gone = {"args": {"tab_id": tabs[0]["id"]}}
+                cmd = {"command_id": "x1", "idempotency_key": "x1", "action": "tab_close", **gone}
+                await phone.send(frame("cmd.button", cmd, room))
+                await tabs_until(lambda t: len(t) == 1 and t[0]["id"] != tabs[0]["id"])
+                cmd = {"command_id": "x2", "idempotency_key": "x2", "action": "tab_reopen", **gone}
+                await phone.send(frame("cmd.button", cmd, room))
+                await tabs_until(lambda t: t[0]["url"].endswith("/watch") and t[0]["active"])
+                await phone.close()
+
+            run_async(phone_side())
+            for _ in range(50):
+                if only.is_closed() and any(pg.url == whole for pg in ctx.pages):
+                    break
+                ctx.cookies()  # lets Playwright hear of closed tabs, without needing one
+                time.sleep(0.1)
+            assert only.is_closed() and any(pg.url == whole for pg in ctx.pages)
+        finally:
+            ctx.close()
+
+
+def test_a_setup_page_left_open_gets_a_new_code_before_the_old_one_runs_out(
+    browser: BrowserContext,
+) -> None:
+    identity(browser)
+    worker = browser.service_workers[0]
+    page = browser.new_page()
+    page.goto(f"chrome-extension://{worker.url.split('/')[2]}/tv.html")
+    code = "() => (document.body.innerText.match(/[A-Z2-9]{4}-[A-Z2-9]{4}/) || [''])[0]"
+    page.wait_for_function(f"() => ({code})() !== ''")
+    before = page.evaluate(code)
+    # nine minutes later, with nobody doing anything: only the alarm goes off
+    worker.evaluate("() => { const real = Date.now; Date.now = () => real() + 9 * 60 * 1000; }")
+    worker.evaluate("chrome.alarms.create('keepalive', { when: Date.now() - 9 * 60 * 1000 + 500 })")
+    page.wait_for_function(f"(old) => !['', old].includes(({code})())", arg=before, timeout=45000)

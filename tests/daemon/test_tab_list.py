@@ -147,3 +147,20 @@ async def test_undo_brings_back_the_whole_address_which_phones_never_saw(env: Ag
     last = [m for m in published if isinstance(m, CmdResult)][-1].payload
     assert not last.ok and last.message == "That tab can't be brought back."
     assert len(tabs.calls) == 2
+
+
+async def test_undo_can_be_tapped_again_when_the_browser_did_not_answer(env: AgentEnv) -> None:
+    tabs = Tabs([tab(1, "https://a.example/?q=1"), tab(2, "https://b.example/")])
+    service, _published = service_with(env, tabs)
+    await service.refresh_state()
+    await service.handle_envelope(button("tab_close", "T1"), "d1")
+    working = tabs.open_tab
+
+    async def dead(url: str) -> ActionResult:
+        return ActionResult(False, "dom", "The browser isn't answering.", "no_browser")
+
+    service._browser.open_tab = dead  # type: ignore[attr-defined]
+    await service.handle_envelope(button("tab_reopen", "T1"), "d1")
+    service._browser.open_tab = working  # type: ignore[attr-defined]
+    await service.handle_envelope(button("tab_reopen", "T1"), "d1")
+    assert tabs.calls[-1] == "open:https://a.example/?q=1"

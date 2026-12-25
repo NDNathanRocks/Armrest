@@ -237,3 +237,38 @@ def test_the_address_to_type_fits_on_the_pairing_card(qapp: QApplication) -> Non
     face = font(design.TV_CAPTION, QFont.Weight.DemiBold)
     for url in ("https://armrest-app.pages.dev/?r=x", "http://192.168.100.200:18765/?r=x"):
         assert QFontMetrics(face).horizontalAdvance(site_of(url)) < QR_CARD - 24
+
+
+def test_the_overlay_follows_the_tv(qapp, monkeypatch: pytest.MonkeyPatch) -> None:  # type: ignore[no-untyped-def]
+    """Started with Windows while the TV was off, then the TV comes on, then changes resolution."""
+    from PySide6.QtCore import QRect
+
+    from hud import tv_overlay
+
+    class Screen:
+        def __init__(self, *area: int) -> None:
+            self.area = QRect(*area)
+
+        def geometry(self) -> QRect:
+            return self.area
+
+    laptop, tv = Screen(0, 0, 1920, 1080), Screen(1920, 0, 3840, 2160)
+    screens = [laptop]
+
+    class Gui:
+        screens = staticmethod(lambda: screens)
+        primaryScreen = staticmethod(lambda: laptop)  # noqa: N815 - Qt's name
+
+    monkeypatch.setattr(tv_overlay, "QGuiApplication", Gui)
+    overlay = tv_overlay.TvOverlay(HudViewModel(cloud_url=lambda: None, lan_url=lambda: None), 1)
+    assert overlay.geometry() == laptop.area
+    screens.append(tv)
+    overlay._tick()
+    assert overlay.geometry() == tv.area
+    tv.area = QRect(1920, 0, 1280, 720)
+    overlay._tick()
+    assert overlay.geometry() == tv.area
+    screens.remove(tv)
+    overlay._tick()
+    assert overlay.geometry() == laptop.area
+    overlay._timer.stop()

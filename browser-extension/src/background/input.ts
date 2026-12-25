@@ -37,9 +37,10 @@ interface NamedKey {
   key: string;
   code: string;
   vk: number;
+  text?: string;
 }
 const NAMED: Record<string, NamedKey> = {
-  enter: { key: "Enter", code: "Enter", vk: 13 },
+  enter: { key: "Enter", code: "Enter", vk: 13, text: "\r" }, // without its text it sends no form and starts no line
   backspace: { key: "Backspace", code: "Backspace", vk: 8 },
   delete: { key: "Delete", code: "Delete", vk: 46 },
   tab: { key: "Tab", code: "Tab", vk: 9 },
@@ -58,7 +59,7 @@ const NAMED: Record<string, NamedKey> = {
 };
 
 /** The CDP description of a remote key ("a", "f5", "enter"). */
-export function describeKey(name: string, shift: boolean): NamedKey & { text?: string } {
+export function describeKey(name: string, shift: boolean): NamedKey {
   const named = NAMED[name];
   if (named) return name === "space" ? { ...named, text: " " } : name.length === 1 ? { ...named, text: named.key } : named;
   const f = /^f([1-9]|1[0-2])$/.exec(name);

@@ -844,12 +844,25 @@ class EdgeCDP:
         """Put one of Edge's tabs on screen (the phone's tab list) and drive it from now on."""
         return await self._tab_endpoint("activate", tab_id)
 
+    async def _keep_a_tab(self) -> None:
+        """Before closing one: Edge ends with its last tab, and the TV would go dark until the
+        watchdog has started it again."""
+        if len(await self._recent_tabs()) == 1:
+            with contextlib.suppress(Exception):
+                async with httpx.AsyncClient(timeout=2.0) as client:
+                    await client.put(f"{self._cdp_url}/json/new?{quote('edge://newtab/', safe='')}")
+
     async def close_tab_by_id(self, tab_id: str) -> ActionResult:
+        await self._keep_a_tab()
         return await self._tab_endpoint("close", tab_id)
 
     async def open_tab(self, url: str) -> ActionResult:
         """A page in a tab of its own, on screen (undo closing one)."""
-        if await self._listed_tabs() is None or self._http is None:
+        listed = await self._listed_tabs()
+        if listed is None and self._ensure_edge is not None:
+            await self._ensure_edge()  # somebody closed Edge: it starts again for this
+            listed = await self._listed_tabs()
+        if listed is None or self._http is None:
             return ActionResult(False, "dom", "The browser isn't answering.", "no_browser")
         try:
             resp = await self._http.put(f"{self._cdp_url}/json/new?{quote(url, safe='')}")
@@ -1476,6 +1489,7 @@ class EdgeCDP:
 
     async def close_tab(self) -> ActionResult:
         async def run(page: Any) -> ActionResult:
+            await self._keep_a_tab()
             await page.close()
             self._page_ref = None
             return ActionResult(True, "dom")

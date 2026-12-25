@@ -341,3 +341,14 @@ async def test_the_phones_tab_list_shows_and_closes_real_tabs(cdp: EdgeCDP, site
     back = await cdp.tab_list()
     assert back is not None and back[0]["url"] == whole
     assert (await cdp._page()).url == whole  # noqa: SLF001
+    for t in back[1:]:
+        assert (await cdp.close_tab_by_id(t["id"])).ok
+    only = await cdp.tab_list()
+    assert only is not None and len(only) == 1
+    assert (await cdp.close_tab_by_id(only[0]["id"])).ok  # the last one: Edge itself stays
+    await asyncio_sleep(0.5)
+    left = await cdp.tab_list()
+    assert left is not None and len(left) == 1 and left[0]["id"] != only[0]["id"]
+    assert (await cdp.open_tab(whole)).ok
+    assert (await cdp.close_tab()).ok
+    assert await cdp.tab_list()

@@ -58,7 +58,10 @@ export function QRScanner({ connection, hasPairParams, paired, pairing = false, 
     setTried(code);
     sendCode(code);
   };
-  if (connection === "unreachable") {
+  if (repair && (connection === "online" || connection === "rejected")) setRepair(false);
+  // While someone pairs again the sheet stays through each new try in the background: it must not
+  // take the half-typed code, or the camera, away.
+  if (connection === "unreachable" || (repair && connection !== "online" && connection !== "rejected")) {
     // Soft failure: the remote stays on screen (disabled) and we keep retrying in the background.
     return (
       // over the page, not in it: the controls stay where the thumb knows them
@@ -71,7 +74,7 @@ export function QRScanner({ connection, hasPairParams, paired, pairing = false, 
             </p>
           </div>
           {repair ? (
-            <PairPanel onScan={onScan} onCode={onCode} busy={pairing} />
+            <PairPanel onScan={onScan} onCode={onCode} busy={pairing} refused={pairing ? null : tried} problem={problem} />
           ) : (
             <div className="mt-3 flex gap-2">
               <button type="button" onClick={() => setRepair(true)} className="press keycap min-h-11 flex-1 text-sm font-medium">

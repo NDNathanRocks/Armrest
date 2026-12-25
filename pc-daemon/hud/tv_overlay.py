@@ -84,10 +84,12 @@ class TvOverlay(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         self.setWindowTitle(f"{APP_NAME} HUD")
-        self._place_on_screen(screen_index)
+        self._screen_index = screen_index
+        self._placed = QRect()
+        self._place_on_screen()
         self._timer = QTimer(self)
         self._timer.setInterval(500)
-        self._timer.timeout.connect(self.refresh)
+        self._timer.timeout.connect(self._tick)
         self._timer.start()
         # ~60 fps only while a toast is fading in or out; idle otherwise
         self._anim = QTimer(self)
@@ -95,11 +97,23 @@ class TvOverlay(QWidget):
         self._anim.timeout.connect(self._animate)
         load_fonts()
 
-    def _place_on_screen(self, index: int) -> None:
+    def _place_on_screen(self) -> None:
+        """Cover the TV. Looked at on every tick: the app starts with Windows, often before the TV
+        is on, and a TV switched on, unplugged or set to another resolution is another screen."""
         screens = QGuiApplication.screens()
+        index = self._screen_index
         screen = screens[index] if 0 <= index < len(screens) else QGuiApplication.primaryScreen()
-        if screen is not None:
-            self.setGeometry(screen.geometry())
+        if screen is None:
+            return
+        area = screen.geometry()
+        if area != self._placed or self.screen() != screen:
+            self._placed = area
+            self.setGeometry(area)
+            self.update()
+
+    def _tick(self) -> None:
+        self._place_on_screen()
+        self.refresh()
 
     # ------------------------------------------------------------------ state
 
