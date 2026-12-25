@@ -345,6 +345,9 @@ async def test_the_phones_tab_list_shows_and_closes_real_tabs(cdp: EdgeCDP, site
         assert (await cdp.close_tab_by_id(t["id"])).ok
     only = await cdp.tab_list()
     assert only is not None and len(only) == 1
+    twice = await cdp.close_tab_by_id(back[1]["id"])  # two phones closed the same one
+    assert not twice.ok and twice.fallback_reason == "no_tab"
+    assert await cdp.tab_list() == only  # and no stray tab came of it
     assert (await cdp.close_tab_by_id(only[0]["id"])).ok  # the last one: Edge itself stays
     await asyncio_sleep(0.5)
     left = await cdp.tab_list()

@@ -79,6 +79,8 @@ export default function App() {
   const link = useMemo(() => readPairParams(window.location.search), []);
   // used once: a phone that is forgotten later starts at the landing page, not at "Pairing…"
   const [linkUsed, setLinkUsed] = useState(false);
+  /** The last pairing code, until one works: typed, or from a friend's invite (link or QR). */
+  const [codeTried, setCodeTried] = useState<{ code: string; invite: boolean } | null>(null);
   const pairParams = linkUsed ? null : link;
   // keeps --vvh / --kb on <html> for the dock and Type mode; the numbers drive Type mode's exit
   const viewport = useViewport();
@@ -128,6 +130,7 @@ export default function App() {
     onPaired: (pairing) => {
       setSelf(pairing);
       setLinkUsed(true);
+      setCodeTried(null);
       setPairingInApp(false);
       setTvs(rememberTv(pairing)); // another TV's QR adds it; the others are kept
       stripPairParams(); // the room secret has been exchanged for a token: remove it from the URL
@@ -168,8 +171,11 @@ export default function App() {
   // its version), and on the extension say where whole-computer features live.
   // Until this TV answers, draw the controls it had last time (not a guess that swaps later).
   const roomId = self?.roomId ?? storedRoomId();
-  const guest = view.hasSnapshot ? view.room.devices.find((d) => d.device_id === self?.deviceId)?.role === "guest" : recallGuest(roomId);
-  const roleKnown = view.hasSnapshot && self !== null;
+  // Just after a restart the PC's list is empty until the relay has told it who is here: a phone
+  // that is not on it yet is what it was, not an owner.
+  const me = view.hasSnapshot ? view.room.devices.find((d) => d.device_id === self?.deviceId) : undefined;
+  const guest = me ? me.role === "guest" : recallGuest(roomId);
+  const roleKnown = me !== undefined;
   // an owner changed what this phone may do: say what that means here
   const wasGuest = useRef<boolean | null>(null);
   const { notify } = actions;
@@ -221,10 +227,12 @@ export default function App() {
     send: (action, args) => actions.sendButton(action, args),
   });
   const pairWith = (params: PairParams) => {
+    setCodeTried(null);
     setPairingInApp(true);
     actions.pairWith(params);
   };
-  const pairWithCode = (code: string) => {
+  const pairWithCode = (code: string, invite: boolean) => {
+    setCodeTried({ code, invite });
     setPairingInApp(true);
     actions.pairWithCode(code);
   };
@@ -241,7 +249,7 @@ export default function App() {
     if (!code) return;
     linkCode.current = null;
     stripPairParams();
-    pairWithCode(code);
+    pairWithCode(code, true);
   });
   const closeInvite = () => {
     setInviteOpen(false);
@@ -531,6 +539,7 @@ export default function App() {
         pairing={pairingNow}
         onScan={pairWith}
         onCode={pairWithCode}
+        tried={codeTried}
         problem={view.codeProblem === CODE_FAILED ? null : view.codeProblem}
         onRetry={actions.retry}
         phoneOffline={phoneOffline}
@@ -862,9 +871,9 @@ export default function App() {
             setSettingsOpen(false);
             pairWith(params);
           }}
-          onCode={(code) => {
+          onCode={(code, invite) => {
             setSettingsOpen(false);
-            pairWithCode(code);
+            pairWithCode(code, invite);
           }}
           lockScreen={lockScreen.supported ? { enabled: lockScreen.enabled, choose: lockScreen.choose } : undefined}
           onInstall={install.available ? () => void install.install() : undefined}

@@ -94,7 +94,7 @@ describe("QRScanner", () => {
     expect(screen.getByRole("button", { name: "Pair" })).toBeDisabled(); // not 8 characters yet
     fireEvent.change(box, { target: { value: "k7qm4xpa" } });
     fireEvent.click(screen.getByRole("button", { name: "Pair" }));
-    expect(onCode).toHaveBeenCalledWith("K7QM4XPA");
+    expect(onCode).toHaveBeenCalledWith("K7QM4XPA", false);
   });
 });
 

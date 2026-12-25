@@ -853,7 +853,9 @@ class EdgeCDP:
                     await client.put(f"{self._cdp_url}/json/new?{quote('edge://newtab/', safe='')}")
 
     async def close_tab_by_id(self, tab_id: str) -> ActionResult:
-        await self._keep_a_tab()
+        # (two phones may close the same one: the second must not open a stray tab)
+        if any(t["id"] == tab_id for t in await self._listed_tabs() or []):
+            await self._keep_a_tab()
         return await self._tab_endpoint("close", tab_id)
 
     async def open_tab(self, url: str) -> ActionResult:

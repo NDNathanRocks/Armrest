@@ -321,7 +321,7 @@ async function qr(action: QrAction, asker?: string): Promise<void> {
   }
   const open_ = await chrome.tabs.query({ url: TV_PAGE() });
   if (action === "hide" || (action === "toggle" && open_.length)) {
-    await Promise.all(open_.map((t) => chrome.tabs.remove(t.id!)));
+    for (const t of open_) await removeTab({ id: t.id!, windowId: t.windowId });
     if (lastTvTab) await chrome.tabs.update(lastTvTab, { active: true }).catch(() => undefined);
     return;
   }

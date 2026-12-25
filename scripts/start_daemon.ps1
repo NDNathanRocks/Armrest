@@ -70,9 +70,11 @@ try {
     $delay = 2
     $restarts = 0
     while ($true) {
-        $day = '{0:yyyyMMdd}' -f (Get-Date)
-        $out = Join-Path $LogDir "daemon-$day.out.log"
-        $err = Join-Path $LogDir "daemon-$day.err.log"
+        # A file for each start: Start-Process empties the one it is given, and with it the reason
+        # for the crash that led here.
+        $stamp = '{0:yyyyMMdd-HHmmss}' -f (Get-Date)
+        $out = Join-Path $LogDir "daemon-$stamp.out.log"
+        $err = Join-Path $LogDir "daemon-$stamp.err.log"
         Write-Log "starting daemon (restart #$restarts): $python $($daemonArgs -join ' ')"
         $started = Get-Date
         $process = Start-Process -FilePath $python -ArgumentList $daemonArgs -WorkingDirectory $repo `

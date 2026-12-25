@@ -89,7 +89,7 @@ it("a pairing code with 0, 1, I or O says why it cannot be right", () => {
   fireEvent.change(box, { target: { value: "K7QM4XPA" } });
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Pair" }));
-  expect(onCode).toHaveBeenCalledWith("K7QM4XPA");
+  expect(onCode).toHaveBeenCalledWith("K7QM4XPA", false);
 });
 
 it("a new timer starts at what was asked, however long the page has been open", () => {

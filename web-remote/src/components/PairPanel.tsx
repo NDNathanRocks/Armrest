@@ -6,7 +6,8 @@ import { Icon } from "./Icon";
 
 interface Props {
   onScan: (params: PairParams) => void;
-  onCode: (code: string) => void;
+  /** ``invite``: from the QR on a friend's phone, not typed. */
+  onCode: (code: string, invite: boolean) => void;
   /** A pairing is under way: the buttons wait. */
   busy?: boolean;
   /** The code that was just refused: it stays in the field, to be put right. */
@@ -22,7 +23,10 @@ interface Props {
  * phone's camera app opens the QR in the browser, which an iPhone home-screen app never sees.
  */
 export function PairPanel({ onScan, onCode, busy = false, refused = null, problem = null, onTyping }: Props) {
-  const [mode, show] = useState<"buttons" | "scan" | "code">(refused ? "code" : "buttons");
+  const [chosen, show] = useState<"buttons" | "scan" | "code">(refused ? "code" : "buttons");
+  const [closed, setClosed] = useState<string | null>(null);
+  // a code that was refused is shown with the reason, however it got here, until that is closed
+  const mode = chosen === "buttons" && refused && !busy && refused !== closed ? "code" : chosen;
   const setMode = (next: "buttons" | "scan" | "code") => {
     show(next);
     onTyping?.(next === "code");
@@ -32,7 +36,7 @@ export function PairPanel({ onScan, onCode, busy = false, refused = null, proble
       <Scanner
         onFound={(found) => {
           setMode("buttons");
-          if ("code" in found) onCode(found.code); // a friend's phone showed its invite QR
+          if ("code" in found) onCode(found.code, true); // a friend's phone showed its invite QR
           else onScan(found);
         }}
         onCancel={() => setMode("buttons")}
@@ -41,7 +45,7 @@ export function PairPanel({ onScan, onCode, busy = false, refused = null, proble
     );
   }
   if (mode === "code") {
-    return <CodeForm busy={busy} refused={refused} problem={problem} onCode={onCode} onCancel={() => setMode("buttons")} />;
+    return <CodeForm busy={busy} refused={refused} problem={problem} onCode={(code) => onCode(code, false)} onCancel={() => (setClosed(refused), setMode("buttons"))} />;
   }
   return (
     <div className="mt-5 grid gap-2">

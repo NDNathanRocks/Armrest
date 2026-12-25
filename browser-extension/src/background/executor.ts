@@ -184,6 +184,7 @@ export class Executor {
           reset: "New QR code ready. Guest phones removed",
           clear: "New QR code ready. Every other phone removed",
           hide: "QR code hidden",
+          toggle: "QR code toggled",
         };
         return done(said[action] ?? "QR code shown");
       }

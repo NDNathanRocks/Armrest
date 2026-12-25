@@ -143,14 +143,15 @@ it("says when it is the phone that has no network", () => {
 it("after a refused code the form stays put while the next one is tried", () => {
   const props = { hasPairParams: false, paired: false, onScan: vi.fn(), onCode: vi.fn() };
   const { rerender } = render(<QRScanner {...props} connection="idle" />);
+  const tried = { code: "ZZZZ9999", invite: false };
   fireEvent.click(screen.getByRole("button", { name: /Type the code instead/ }));
   fireEvent.change(screen.getByLabelText("Pairing code"), { target: { value: "ZZZZ9999" } });
   fireEvent.click(screen.getByRole("button", { name: "Pair" }));
-  rerender(<QRScanner {...props} connection="connecting" pairing />);
+  rerender(<QRScanner {...props} connection="connecting" pairing tried={tried} />);
   const field = screen.getByLabelText("Pairing code");
   expect(screen.getByRole("button", { name: "Pairing…" })).toBeDisabled();
   expect(screen.queryByRole("alert")).toBeNull();
-  rerender(<QRScanner {...props} connection="idle" />);
+  rerender(<QRScanner {...props} connection="idle" tried={tried} />);
   expect(screen.getByLabelText("Pairing code")).toBe(field);
   expect(screen.getByRole("alert")).toBeInTheDocument();
 });

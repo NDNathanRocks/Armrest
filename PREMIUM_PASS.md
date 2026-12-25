@@ -237,6 +237,13 @@ Severity: P0 broken or unsafe, P1 core flow wrong, P2 noticeable defect, P3 poli
 | AB11 | P3 | App.tsx, FriendsBar.tsx, LogPanel.tsx, roomReducer.ts, HomeScreenGuide.tsx, SettingsSheet.tsx | A promoted phone was told nothing; the owner/guest choice opened between names; Activity showed milliseconds; the same error could stack; the home-screen hint flashed while pairing; opened settings ended below the edge | all fixed; tests for the first four | fixed |
 | AB12 | P2 | App.tsx | (Found by the browser tests while fixing AB4) On a phone on its side the hidden app name lay invisibly over the "Keys" tab | it takes no room there; the existing test covers it | fixed |
 | AB13 | P3 | (domain) | The web address looks temporary | needs a domain of the owner's: NEEDS HUMAN | open |
+| AC1 | P2 | App.tsx | (Eighth review) After the PC app restarted, a guest's phone was told "You're an owner now" and showed the touchpad for a moment | a phone the PC has not listed yet keeps the role it had; test | fixed |
+| AC2 | P2 | App.tsx, QRScanner.tsx, PairPanel.tsx | A used or expired invite link (or a friend's QR) led to the start page without a word | the code stands in the form with the reason and what to do; tests | fixed |
+| AC3 | P3 | App.tsx, QRScanner.tsx | After "Forget this phone" the code that had worked was shown as refused | cleared once paired; test | fixed |
+| AC4 | P3 | extension index.ts, tv.tsx, executor.ts | Hiding the QR could close the browser with its last tab; "toggle" always answered "shown" | a new tab opens first; test | fixed |
+| AC5 | P3 | docs/PRIVACY.md | The policy did not name the tab list, nor the small script on each page | both described; public pages made again | fixed |
+| AC6 | P3 | edge_cdp.py | Two phones closing the same tab opened a stray one | only a tab that is there is closed; real-Edge test | fixed |
+| AC7 | P3 | start_daemon.ps1 | (From source only) A restart emptied the log that said why it crashed | a file for each start; tried with a program that crashes | fixed |
 
 ## Decisions
 - **Design direction, "lamplight":** the app is used on a sofa in a dim room, so the remote is a dark green room with one warm lamp. The lamp's

@@ -9,7 +9,11 @@ import { useStatus } from "./useStatus";
  */
 async function closeThisTab(): Promise<void> {
   const tab = await chrome.tabs.getCurrent();
-  if (tab?.id) await chrome.tabs.remove(tab.id);
+  if (!tab?.id) return;
+  // never the window with it: without a window the browser ends, and Armrest too
+  const left = await chrome.tabs.query({ windowId: tab.windowId });
+  if (left.length < 2) await chrome.tabs.create({ windowId: tab.windowId, active: true });
+  await chrome.tabs.remove(tab.id);
 }
 
 function Tv() {

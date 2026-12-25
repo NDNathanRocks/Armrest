@@ -42,12 +42,16 @@ licence key. Removing
 the extension deletes it all.
 
 - **Page access** (asked for in setup, optional): lets Armrest play, pause, seek, change the volume and find buttons on
-  the page in the TV's tab, only when a paired phone asks. It never reads, stores or sends what is on the page, apart
-  from what the phones show: the title playing, its length and position, and its thumbnail address.
+  the page in the TV's tab, only when a paired phone asks. It also places a small script on the pages
+  you open, which remembers what a page does for the keyboard's "next" and "previous" keys, so that the phone's buttons do
+  the same. It reads nothing else. Of your browsing, your paired phones
+  are told this and no more: the title playing, its length and position and its thumbnail address, and the titles and
+  addresses of the tabs open in the TV's window. Addresses are cut down first: no logins, and on most sites nothing after
+  the "?". None of this is stored.
 - **Typing and clicks** (off until you turn it on; it uses the browser's "debugger" permission, which browsers only let
   an extension declare at install): passes taps and keys from a phone to the TV's
   tab. Armrest sends input only; it does not read the page through it. The browser shows a bar while it is in use.
-- It never runs in other tabs on its own, has no analytics, and contacts only the relay below (and Sentry, if you turn
+- It has no analytics, and contacts only the relay below (and Sentry, if you turn
   on crash reports).
 
 ## What stays on your phone
@@ -60,7 +64,8 @@ browser's storage. "Forget this phone" in the app's settings removes them.
 So that a phone can reach your TV from anywhere, messages pass through a relay we run on Amazon Web Services (United
 States, Ohio region). The relay:
 
-- passes commands, the TV's status (for example the title playing) and voice audio between your phones and your PC.
+- passes commands, the TV's status (the title playing, and the titles and addresses of the tabs open on the TV, for the
+  phone's tab list) and voice audio between your phones and your PC.
   It does not store them;
 - stores this TV's random room ID and scrambled (hashed) versions of its pairing secret and PC key. These are
   deleted 400 days after the PC last connected;

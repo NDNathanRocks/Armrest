@@ -67,7 +67,7 @@ interface Props {
   onPower?: (action: PowerAction) => void;
   /** Add another TV from inside the app (scan its QR or type its code). */
   onScan?: (params: PairParams) => void;
-  onCode?: (code: string) => void;
+  onCode?: (code: string, invite: boolean) => void;
   /** Lock-screen player controls (Media Session). Absent: this phone's browser has none. */
   lockScreen?: { enabled: boolean; choose: (on: boolean) => void };
   /** Install the remote as an app (the browser offers it; absent: installed, or not offered). */

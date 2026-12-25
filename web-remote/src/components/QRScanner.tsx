@@ -39,7 +39,10 @@ interface Props {
   /** Pairing from inside the app (scan or typed code) is under way. */
   pairing?: boolean;
   onScan: (params: PairParams) => void;
-  onCode: (code: string) => void;
+  /** ``invite``: from a friend's link or QR, not typed. */
+  onCode: (code: string, invite: boolean) => void;
+  /** The last code that has not worked (yet). */
+  tried?: { code: string; invite: boolean } | null;
   /** Why the last code did not work. */
   problem?: string | null;
   /** The phone itself says it has no network. */
@@ -48,18 +51,18 @@ interface Props {
   onRetry?: () => void;
 }
 
+const INVITE_USED = "This invite no longer works: each one lets in one phone, for 10 minutes. Ask your friend for a new one, or type the code on the TV.";
+
 /**
  * Explains pairing. The phone's own camera app can open the QR (it lands here with the secret in
  * the URL), or the app scans it itself / takes the typed code: the only ways into an iPhone
  * home-screen app, which never sees a pairing made in Safari.
  */
-export function QRScanner({ connection, hasPairParams, paired, pairing = false, onScan, onCode: sendCode, problem = null, onRetry, phoneOffline = false }: Props) {
-  const [tried, setTried] = useState<string | null>(null); // the last typed code: back in the field if refused
+export function QRScanner({ connection, hasPairParams, paired, pairing = false, onScan, onCode, tried = null, problem: reason = null, onRetry, phoneOffline = false }: Props) {
   const [repair, setRepair] = useState(false);
-  const onCode = (code: string) => {
-    setTried(code);
-    sendCode(code);
-  };
+  // a refused code goes back into the field; one from an invite only once it is refused
+  const refused = tried && !(pairing && tried.invite) ? tried.code : null;
+  const problem = reason ?? (tried?.invite ? INVITE_USED : null);
   if (repair && (connection === "online" || connection === "rejected")) setRepair(false);
   // While someone pairs again the sheet stays through each new try in the background: it must not
   // take the half-typed code, or the camera, away.
@@ -78,7 +81,7 @@ export function QRScanner({ connection, hasPairParams, paired, pairing = false, 
             </p>
           </div>
           {repair ? (
-            <PairPanel onScan={onScan} onCode={onCode} busy={pairing} refused={pairing ? null : tried} problem={problem} />
+            <PairPanel onScan={onScan} onCode={onCode} busy={pairing} refused={pairing ? null : refused} problem={problem} />
           ) : (
             <div className="mt-3 flex gap-2">
               <button type="button" onClick={() => setRepair(true)} className="press keycap min-h-11 flex-1 text-sm font-medium">
@@ -101,12 +104,12 @@ export function QRScanner({ connection, hasPairParams, paired, pairing = false, 
       <section className="mx-auto w-full max-w-xl rounded-card border border-warn/40 bg-warn/10 p-5 text-center" role="alert">
         <h2 className="text-lg font-semibold">This phone is no longer paired</h2>
         <p className="mt-2 text-sm text-fg-2">Scan the QR code on the TV again, or type the code under it.</p>
-        <PairPanel onScan={onScan} onCode={onCode} busy={pairing} refused={tried} problem={problem} />
+        <PairPanel onScan={onScan} onCode={onCode} busy={pairing} refused={refused} problem={problem} />
       </section>
     );
   }
   // after a refused code the form stays where it is, and says "Pairing…" in its own button
-  if (hasPairParams || (pairing && tried === null)) {
+  if (hasPairParams || (pairing && refused === null)) {
     return (
       <section className="mx-auto w-full max-w-xl rounded-card border border-accent/40 bg-accent/10 p-5 text-center" role="status">
         <h2 className="text-lg font-semibold">Pairing with your TV…</h2>
@@ -116,12 +119,9 @@ export function QRScanner({ connection, hasPairParams, paired, pairing = false, 
   }
   return (
     <Landing
-      onScan={(params) => {
-        setTried(null);
-        onScan(params);
-      }}
+      onScan={onScan}
       onCode={onCode}
-      refused={tried}
+      refused={refused}
       problem={problem}
       busy={pairing}
     />

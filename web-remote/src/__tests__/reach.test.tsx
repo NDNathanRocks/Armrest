@@ -16,19 +16,20 @@ describe("a pairing code that is refused", () => {
   it("stays in the field, to be put right", () => {
     const onCode = vi.fn();
     const props = { hasPairParams: false, paired: false, onScan: vi.fn(), onCode };
+    const tried = { code: "K7QM4XPB", invite: false };
     const { rerender } = render(<QRScanner connection="idle" {...props} />);
     fireEvent.click(screen.getByRole("button", { name: /Type the code instead/ }));
     fireEvent.change(screen.getByLabelText("Pairing code"), { target: { value: "k7qm4xpb" } });
     fireEvent.click(screen.getByRole("button", { name: "Pair" }));
-    rerender(<QRScanner connection="connecting" pairing {...props} />);
-    rerender(<QRScanner connection="rejected" {...props} />);
+    rerender(<QRScanner connection="connecting" pairing tried={tried} {...props} />);
+    rerender(<QRScanner connection="rejected" tried={tried} {...props} />);
     const box = screen.getByLabelText("Pairing code");
     expect(box).toHaveValue("K7QM-4XPB");
     expect(box).toHaveAttribute("aria-invalid", "true");
     fireEvent.change(box, { target: { value: "k7qm4xpa" } });
     expect(box).toHaveAttribute("aria-invalid", "false");
     fireEvent.click(screen.getByRole("button", { name: "Pair" }));
-    expect(onCode.mock.calls).toEqual([["K7QM4XPB"], ["K7QM4XPA"]]);
+    expect(onCode.mock.calls).toEqual([["K7QM4XPB", false], ["K7QM4XPA", false]]);
   });
 });
 
