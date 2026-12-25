@@ -20,6 +20,7 @@ from pydantic import ValidationError
 
 from agent.state import IntentPlan
 from contracts import VoiceState
+from datafiles import read_saved
 from executors.base import ActionResult
 from voice.player import NullPlayer, Player
 from voice.replies import STYLES, Phraser
@@ -54,7 +55,7 @@ class VoicePrefsStore:
     def load(self) -> VoiceState:
         if self._path is not None:
             with contextlib.suppress(OSError, ValueError, TypeError, ValidationError):
-                raw = json.loads(self._path.read_text(encoding="utf-8"))
+                raw = json.loads(read_saved(self._path))
                 return VoiceState.model_validate({**raw, "engine": "none"})
         return VoiceState()
 

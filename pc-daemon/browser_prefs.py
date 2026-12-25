@@ -12,6 +12,7 @@ from typing import Any
 from pydantic import ValidationError
 
 from contracts import BrowserState
+from datafiles import read_saved
 
 log = logging.getLogger(__name__)
 
@@ -46,9 +47,7 @@ class BrowserPrefs:
     def _load(self) -> BrowserState:
         if self._path is not None:
             with contextlib.suppress(OSError, ValueError, ValidationError):
-                return BrowserState.model_validate(
-                    json.loads(self._path.read_text(encoding="utf-8"))
-                )
+                return BrowserState.model_validate(json.loads(read_saved(self._path)))
         return BrowserState()
 
     def _save(self) -> None:

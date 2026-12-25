@@ -9,7 +9,7 @@ import contextlib
 import json
 from pathlib import Path
 
-from datafiles import atomic_write_text
+from datafiles import atomic_write_text, read_saved
 
 
 class UiState:
@@ -18,7 +18,7 @@ class UiState:
 
     def _load(self) -> dict[str, object]:
         try:
-            data = json.loads(self.path.read_text(encoding="utf-8"))
+            data = json.loads(read_saved(self.path))
         except (OSError, ValueError):
             return {}
         return data if isinstance(data, dict) else {}

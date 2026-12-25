@@ -10,6 +10,7 @@ import asyncio
 import contextlib
 import logging
 import re
+import time
 from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any
@@ -497,6 +498,7 @@ async def _close_quietly(page: Any) -> None:
 
 
 HISTORY_TIMEOUT_S = 4.0
+SEARCH_DRAWN_S = 6.0
 
 
 async def step_history(page: Any, by: int) -> bool:
@@ -732,6 +734,7 @@ class EdgeCDP:
         self._pw: Any = None
         self._browser: Any = None
         self._page_ref: Any = None
+        self._opened_at = -SEARCH_DRAWN_S  # when navigate() last loaded a page (monotonic)
         self._lock = asyncio.Lock()
         self._window_fs: int | None = None  # Edge window we made fullscreen: undo when video exits
 
@@ -1053,6 +1056,7 @@ class EdgeCDP:
                     return ActionResult(True, "dom")
                 self._adopt(page)
             await page.goto(url, wait_until="domcontentloaded", timeout=15000)
+            self._opened_at = time.monotonic()
             await _show(page)
             return ActionResult(True, "dom")
 
@@ -1234,7 +1238,15 @@ class EdgeCDP:
         """Type the query into the page's own search bar and submit it."""
 
         async def go(page: Any) -> ActionResult:
-            box = await self._visible_in_frames(page, SEARCH_INPUTS)
+            # just opened: many sites draw their search a moment after the page has loaded
+            until = self._opened_at + SEARCH_DRAWN_S
+            while (box := await self._visible_in_frames(page, SEARCH_INPUTS)) is None:
+                if (
+                    time.monotonic() >= until
+                    or await self._visible_in_frames(page, SEARCH_OPENERS) is not None
+                ):
+                    break
+                await asyncio.sleep(0.3)
             if box is None:  # a magnifier icon that reveals the field
                 opener = await self._visible_in_frames(page, SEARCH_OPENERS)
                 if opener is not None:

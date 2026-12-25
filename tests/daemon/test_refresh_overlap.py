@@ -6,6 +6,7 @@ import asyncio
 
 import pytest
 
+from command_queue import CommandRequest
 from event_bus import EventBus
 from executors.base import ActionResult
 from service import CommandService
@@ -62,6 +63,13 @@ async def test_without_a_sound_output_the_rest_still_arrives(env: AgentEnv) -> N
     assert svc.state.state.volume == before
     (reply,) = await svc._handle_slider("volume_set", {"level": 80}, "dev-1")
     assert "no sound output" in reply.payload.message  # type: ignore[union-attr]
+    for words in ("mute the tv", "set volume to 30"):  # said, not a "something went wrong"
+        said = await env.runner().run(
+            CommandRequest(
+                command_id="c", idempotency_key=words, device_id="dev-1", kind="text", text=words
+            )
+        )
+        assert not said.ok and "no sound output" in said.message, said.message
 
 
 async def test_an_older_refresh_never_overwrites_a_newer_one(env: AgentEnv) -> None:

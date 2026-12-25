@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import http.server
 import threading
+import time
 from collections.abc import Iterator
 
 import pytest
@@ -247,3 +248,16 @@ async def test_reports_when_there_is_no_search_bar(cdp: EdgeCDP, site: str) -> N
     await open_page(cdp, site, "/no-search")
     result = await cdp.page_search("anything")
     assert not result.ok and result.fallback_reason == "no_search_bar"
+
+
+async def test_a_search_box_drawn_after_the_page_has_loaded_is_waited_for(
+    cdp: EdgeCDP, site: str
+) -> None:
+    page = await open_page(cdp, site, "/search-header")
+    await page.evaluate(  # type: ignore[attr-defined]
+        """() => { const all = document.body.innerHTML; document.body.innerHTML = '';
+        setTimeout(() => { document.body.innerHTML = all; window.late = true }, 1200) }"""
+    )
+    cdp._opened_at = time.monotonic()
+    assert (await cdp.page_search("the office")).ok
+    assert await page.evaluate("window.late") is True  # type: ignore[attr-defined]

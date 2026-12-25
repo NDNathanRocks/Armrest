@@ -29,7 +29,7 @@ from typing import Literal, Protocol
 
 import httpx
 
-from datafiles import atomic_write_text
+from datafiles import atomic_write_text, read_saved
 
 log = logging.getLogger(__name__)
 
@@ -99,7 +99,7 @@ class UsageLedger:
     def _load(self) -> tuple[str, int]:
         if self._path is not None:
             with contextlib.suppress(OSError, ValueError, KeyError, TypeError):
-                raw = json.loads(self._path.read_text(encoding="utf-8"))
+                raw = json.loads(read_saved(self._path))
                 if raw["month"] == self._stamp():
                     return str(raw["month"]), int(raw["chars"])
         return self._stamp(), 0

@@ -16,12 +16,15 @@ import json
 import logging
 import os
 import tempfile
+import time
 from collections.abc import Callable
 from pathlib import Path
 
 log = logging.getLogger(__name__)
 
 DATA_VERSION = 1
+READ_TRIES = 20
+READ_WAIT_S = 0.1
 SCHEMA_FILE = "schema.json"
 # from-version -> step that upgrades the folder to from-version + 1
 MIGRATIONS: dict[int, Callable[[Path], None]] = {}
@@ -39,6 +42,17 @@ def atomic_write_text(path: Path, text: str) -> None:
         with contextlib.suppress(OSError):
             os.unlink(tmp)
         raise
+
+
+def read_saved(path: Path) -> str:
+    """A file this app saved. A virus scanner or a sync tool may hold it for a moment, mostly as
+    the PC starts: that must not read as "nothing saved", or the next save would wipe it."""
+    for _ in range(READ_TRIES - 1):
+        try:
+            return path.read_text(encoding="utf-8")
+        except PermissionError:
+            time.sleep(READ_WAIT_S)
+    return path.read_text(encoding="utf-8")
 
 
 def read_user_text(path: Path) -> str:

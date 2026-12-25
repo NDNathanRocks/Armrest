@@ -369,6 +369,13 @@ Severity: P0 broken or unsafe, P1 core flow wrong, P2 noticeable defect, P3 poli
 | AO2 | P2 | edge_cdp.py, graph.py, executor.ts | "Search Netflix for X" went to a film open in another tab and found no search box. | When a search follows, the site's front page is opened. | fixed |
 | AO3 | P3 | edge_cdp.py, index.ts | "Open Netflix" said twice flipped between two Netflix tabs. | It stays in the tab that shows the site; music or a preview on its front page goes on. | fixed |
 | AO4 | P3 | viewmodel.py, main.py | After each start the TV greeted known phones as new friends. | Only a phone the PC has never met is greeted. | fixed |
+| AP1 | P2 | executor.ts | (Fifteenth review, 612e47f) In the extension "search Netflix for X" searched the page that was leaving. | It waits for the site, and then for its search box. | fixed |
+| AP2 | P2 | datafiles.py, bookmarks.py, shared_buttons.py, licensing.py | A file held by another program as the PC started read as empty, and the next save wiped saved pages, shared buttons or a paid key. | Every saved file is read again for up to 2 s; one that stays held is never written over. | fixed |
+| AP3 | P3 | edge_cdp.py | A site search looked once for the search box, which many sites draw later. | It looks for up to 6 s after opening the site. | fixed |
+| AP4 | P3 | recents.ts | "Shut the pc down" was still kept in Recent. | Every wording the PC takes for it is tested. | fixed |
+| AP5 | P3 | App.tsx | A command typed with a space after it never reached Recent. | Compared as it is sent. | fixed |
+| AP6 | P3 | graph.py | "Mute" without a sound output said "something went wrong". | "This PC has no sound output right now." | fixed |
+| AP7 | P3 | timerAgain.ts | Undo of a timer called "The oven" sent words the PC does not understand. | Such a timer comes back without its name. | fixed |
 
 ## Decisions
 - **Design direction, "lamplight":** the app is used on a sofa in a dim room, so the remote is a dark green room with one warm lamp. The lamp's
@@ -395,6 +402,7 @@ Severity: P0 broken or unsafe, P1 core flow wrong, P2 noticeable defect, P3 poli
 - **Fourth full review (G2):** one P2 (W1) and the P3s W2-W18, all fixed. **First G8 scoring: failed** (6 to 7.5 of 10, 27 remarks); X1-X15 answer them.
   Declined: asking each friend for a name on joining. The relay keeps the name given at pairing, and a form before the remote costs more than it gives.
 - **Fourteenth full review (G2, 0b93e0e):** one P1, one P2 and two P3, all in the newest commit; AO1-AO4 answer them.
+- **Fifteenth full review (G2, 612e47f):** two P2 and five P3; AP1-AP7 answer them.
 - **Ninth G8 scoring (dbd2731): failed** (8, 7.5, 7.5, 8, 9, 7.5). AN1-AN14 answer it. Accepted: two steps of the PC's setup stay mostly empty; one thing is asked at a time.
 - The anonymous usage counts know the new "timer cancelled" button only after the relay is deployed; the button itself does not need the relay.
 - **The version stays 0.9.0.** 0.9.0 was cut on 2026-12-13, so a release of this branch needs a new number, and 1.0.0 would start the trial and

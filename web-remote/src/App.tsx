@@ -304,7 +304,7 @@ export default function App() {
   }, [worked]);
   const sendTyped = (text: string) => {
     const sent = sendCommand(text);
-    if (sent) typedHere.current.add(text);
+    if (sent) typedHere.current.add(text.trim().slice(0, 500)); // as it is sent
     return sent;
   };
   const sendFavorite = (fav: Fav) => {

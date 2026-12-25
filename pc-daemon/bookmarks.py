@@ -14,6 +14,7 @@ from urllib.parse import urlparse
 from pydantic import ValidationError
 
 from contracts import Bookmark
+from datafiles import read_saved
 
 log = logging.getLogger(__name__)
 
@@ -47,6 +48,7 @@ class BookmarkStore:
     ) -> None:
         self._path = path
         self._on_change = on_change or (lambda _items: None)
+        self._unread = False  # the file is there but could not be read
         self._items = self._load()
 
     def items(self) -> list[Bookmark]:
@@ -118,14 +120,29 @@ class BookmarkStore:
         self._on_change(self.shown())
 
     def _load(self) -> list[Bookmark]:
+        self._unread = False
         if self._path is not None:
             with contextlib.suppress(OSError, ValueError, ValidationError, TypeError):
-                raw = json.loads(self._path.read_text(encoding="utf-8"))
+                try:
+                    raw = json.loads(read_saved(self._path))
+                except PermissionError:
+                    self._unread = True
+                    return []
                 return [Bookmark.model_validate(b) for b in raw][-MAX_BOOKMARKS:]
         return []
 
+    def _rejoin(self) -> bool:
+        """After a file that could not be read: read it now and add to it, never write over it."""
+        earlier = self._load()
+        if self._unread:
+            log.warning("%s still cannot be read: not saved", self._path)
+            return False
+        mine = {b.url for b in self._items}
+        self._items = [*(b for b in earlier if b.url not in mine), *self._items][-MAX_BOOKMARKS:]
+        return True
+
     def _save(self) -> None:
-        if self._path is None:
+        if self._path is None or (self._unread and not self._rejoin()):
             return
         tmp = self._path.with_suffix(".tmp")
         try:

@@ -72,6 +72,10 @@ const ask = (question: string, choices: string[]): Outcome => ({ ok: true, messa
 const NAMES: Record<string, string[]> = languages.names;
 const FRONT_PAGE = /^https?:\/\/[^/]+(?:\/(?:browse|home)?\/?)?(?:[?#].*)?$/;
 
+/** How often, and how long apart, a search box is looked for on a page that has just loaded. */
+const SEARCH_LOOKS = 8;
+const SEARCH_LOOK_MS = 500;
+
 export const hostOf = (url: string): string => {
   try {
     return new URL(url).hostname.replace(/^www\./, "");
@@ -119,7 +123,7 @@ export class Executor {
       if (signal?.aborted) return fail("Stopped");
       // a search on that site follows: its own front page must be shown, not a film open there
       const toSearch = step.op === "navigate" && plan.steps[i + 1]?.op === "page_search";
-      last = toSearch ? await this.navigate(step.args, signal, true) : await this.step(step, from, signal);
+      last = toSearch ? await this.navigate(step.args, signal, true) : await this.step(step, from, signal, plan.steps[i - 1]?.op === "navigate");
       if (!last.ok) return last;
     }
     this.env.refresh();
@@ -142,7 +146,8 @@ export class Executor {
     return ask("Which timer?", [...choices, "Cancel all timers"]);
   }
 
-  async step(step: Step, from = "", signal?: AbortSignal): Promise<Outcome> {
+  /** ``opened``: the step before opened a page, which may still be drawing itself. */
+  async step(step: Step, from = "", signal?: AbortSignal, opened = false): Promise<Outcome> {
     const a = step.args;
     switch (step.op) {
       case "media_key":
@@ -183,7 +188,7 @@ export class Executor {
         return done(`Searching for ${query}`);
       }
       case "page_search":
-        return this.pageSearch(String(a["query"]));
+        return this.pageSearch(String(a["query"]), opened, signal);
       case "click_item":
         return this.clickItem(a);
       case "click_text":
@@ -321,6 +326,7 @@ export class Executor {
       if (hostOf(at) === hostOf(url) && FRONT_PAGE.test(at)) return done(`Opening ${hostOf(url)}`);
       if (film?.is_playing) await this.env.pageAny((x) => x.ok, "media", "pause").catch(() => null);
       await this.env.open(url, { site: home && !toSearch, newTab: !!film });
+      if (toSearch) await this.env.waitForLoad(); // else the page that is leaving would be searched
       return done(`Opening ${hostOf(url)}`);
     }
     const query = String(a["query"] ?? "").trim();
@@ -335,7 +341,7 @@ export class Executor {
     return played ? done(`Playing ${query}`) : fail(`Found results for ${query}, but couldn't start one. Say "play the first one".`);
   }
 
-  private async pageSearch(query: string): Promise<Outcome> {
+  private async pageSearch(query: string, opened: boolean, signal?: AbortSignal): Promise<Outcome> {
     const tab = await this.env.tab();
     const host = tab ? hostOf(tab.url) : "";
     if (host === "youtube.com" || host === "m.youtube.com") {
@@ -346,7 +352,12 @@ export class Executor {
       await this.env.open(`https://music.youtube.com/search?q=${encodeURIComponent(query)}`);
       return done(`Searching for ${query}`);
     }
-    const r = await this.env.page("pageSearch", query);
+    let r = await this.env.page("pageSearch", query);
+    for (let i = 0; opened && !r.ok && i < SEARCH_LOOKS; i++) {
+      await new Promise((next) => setTimeout(next, SEARCH_LOOK_MS));
+      if (signal?.aborted) return fail("Stopped");
+      r = await this.env.page("pageSearch", query);
+    }
     if (r.ok) return done(`Searching for ${query}`);
     return {
       ok: false,

@@ -48,6 +48,7 @@ from contracts import (
     NowPlaying,
     UsageReportPayload,
 )
+from datafiles import read_saved
 
 log = logging.getLogger(__name__)
 
@@ -241,7 +242,7 @@ class WifiUsage:
         if self._path is None:
             return {}, None
         try:
-            data = json.loads(self._path.read_text(encoding="utf-8"))
+            data = json.loads(read_saved(self._path))
         except (OSError, ValueError):
             return {}, None
         if not isinstance(data, dict):

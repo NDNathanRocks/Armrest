@@ -333,6 +333,7 @@ def tv(out: Path) -> None:
     scene("pairing", first, dark)
     busy = vm()
     busy.handle_event("state.snapshot", {"mode": "cloud", "devices": [], "timers": []})
+    busy.new_phone("iPhone")  # the first time here: the TV greets it
     busy.handle_event(
         "state.patch",
         {

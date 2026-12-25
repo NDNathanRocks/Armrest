@@ -484,7 +484,7 @@ def test_a_file_held_by_another_program_does_not_make_guests_owners(
             raise PermissionError(13, "in use by another program")
         return real(self, *args, **kw)
 
-    monkeypatch.setattr("roles.READ_WAIT_S", 0)
+    monkeypatch.setattr("datafiles.READ_WAIT_S", 0)
     monkeypatch.setattr(Path, "read_text", read_text)
     store = RoleStore(path)
     assert not held and store.role("g") == "guest" and store.role("o") == "owner"

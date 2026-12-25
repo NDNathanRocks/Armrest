@@ -1,8 +1,13 @@
 const KEY = "cj.recentCommands";
 const MAX = 5;
 
-/** Not one tap away: Settings asks first, and so does nothing here. */
-const POWER = /\b(?:shut ?down|power (?:off|down)|(?:turn|switch) (?:off (?:the |my |this )?(?:pc|computer|laptop)|(?:the |my |this )?(?:pc|computer|laptop) off)|restart (?:the |my |this )?(?:pc|computer|laptop)|lock|to sleep|sleep (?:the |my |this )?(?:pc|computer|laptop))\b/i;
+/** Never one tap away: they switch off, restart, lock or put to sleep the PC (Settings asks first). */
+const PC = String.raw`(?:pc|computer|laptop|desktop|machine|windows|screen)`;
+const POWER = new RegExp(
+  String.raw`\bshut ?down\b|\bpower (?:off|down)\b|\b(?:shut|turn|switch|power)\b(?=.*\b(?:off|down)\b).*\b(?:pc|computer|laptop|desktop|machine)\b` +
+    String.raw`|\b(?:restart|reboot|sleep|lock)\b.*\b${PC}\b|\b${PC}\b.*\bto sleep\b|\breboot\b`,
+  "i",
+);
 
 /** The commands you typed lately, newest first, so a repeat is one tap. */
 export function loadRecents(): string[] {

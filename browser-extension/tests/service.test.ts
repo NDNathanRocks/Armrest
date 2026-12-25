@@ -384,6 +384,28 @@ describe("running plans in the browser", () => {
     expect(vi.mocked(env.open).mock.calls[0]![1]).toEqual({ site: false, newTab: false });
   });
 
+  it("the search waits for the site it was meant for, and for its search box", async () => {
+    vi.useFakeTimers();
+    try {
+      const { planText } = await import("../src/agent/fastpath");
+      const did: string[] = [];
+      let looks = 0;
+      const env = fakeEnv({
+        pageAny: vi.fn(async () => null) as unknown as Env["pageAny"],
+        open: vi.fn(async () => void did.push("open")),
+        waitForLoad: vi.fn(async () => void did.push("loaded")),
+        page: vi.fn(async (name: string) => (did.push(name), { ok: ++looks === 3 })) as unknown as Env["page"],
+        tab: async () => ({ id: 1, url: did.includes("loaded") ? "https://www.netflix.com/" : "https://www.youtube.com/watch?v=1", title: "" }) as never,
+      });
+      const run = new Executor(env).run(planText("search netflix for dune")!);
+      await vi.advanceTimersByTimeAsync(5000);
+      expect((await run).message).toBe("Searching for dune");
+      expect(did).toEqual(["open", "loaded", "pageSearch", "pageSearch", "pageSearch"]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("music that plays on a site's front page plays on when the site is asked for again", async () => {
     const { planText } = await import("../src/agent/fastpath");
     const pageAny = vi.fn(async (_: unknown, name: string) => (name === "snapshot" ? { is_playing: true, duration_s: 200 } : { ok: true }));

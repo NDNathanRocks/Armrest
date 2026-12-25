@@ -110,6 +110,7 @@ FAIL_MESSAGE = "Sorry, that did not work. Try again."
 ROUTER_BUDGET_S = 60.0
 ROUTER_REPAIR_MIN_S = 10.0  # do not start the repair retry with less time than this left
 NOT_ABLE = "I can't do that."
+NO_SOUND = "This PC has no sound output right now."
 CANNOT_OPEN = "I can't open that address."
 ONLY_MEDIA_CLICKS = "I only click on video and music sites."
 LEAVE_PAGE_MESSAGE = "I stayed on this page. Say 'search' or 'YouTube' if you want me to leave it."
@@ -752,7 +753,10 @@ def build_graph(deps: AgentDeps) -> Any:
         if op == "media_key":
             return await run_media_key(a)
         if op == "volume_set":
-            return await deps.os_ctl.set_volume(int(a["level"]))
+            res = await deps.os_ctl.set_volume(int(a["level"]))
+            if not res.ok and await level_now() is None:
+                return ActionResult(False, "os", NO_SOUND, "unsupported")
+            return res
         if op == "seek":
             return await deps.browser.seek(int(a["delta_s"]))
         if op == "speed":
@@ -973,7 +977,10 @@ def build_graph(deps: AgentDeps) -> Any:
             return await deps.os_ctl.press_media_key(OS_FALLBACK_KEYS[key])  # OS media key fallback
         if key == "mute":
             wanted = str(a.get("state", "toggle"))
-            _, muted = await deps.os_ctl.get_volume()
+            now_at = await level_now()
+            if now_at is None:
+                return ActionResult(False, "os", NO_SOUND, "unsupported")
+            _, muted = now_at
             if wanted == "toggle" or (wanted == "on") != muted:
                 pressed = await deps.os_ctl.press_media_key("mute")
                 return replace(pressed, observed={"muted": not muted})
@@ -1153,7 +1160,7 @@ def build_graph(deps: AgentDeps) -> Any:
         elif predicate == "no_ad":
             passed = not snap.ad_showing
         elif predicate in ("volume_set", "muted", "unmuted"):
-            level, muted = await deps.os_ctl.get_volume()
+            level, muted = await level_now() or (-100, False)
             observed.update(volume=level, muted=muted)
             if predicate == "volume_set":
                 want = next(

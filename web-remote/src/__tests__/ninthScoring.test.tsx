@@ -5,8 +5,10 @@ import { BookmarkList } from "../components/BookmarkList";
 import { TabList } from "../components/TabList";
 import { Toasts } from "../components/Toasts";
 import { Welcome } from "../components/Welcome";
+import cases from "../../../shared/fixtures/fastpath_cases.json";
 import type { TabEntry } from "../contracts.gen";
 import { initialView, roomReducer, type RoomView } from "../state/roomReducer";
+import { timerAgain } from "../utils/timerAgain";
 import { loadRecents, rememberCommand } from "../utils/recents";
 import { FakeSocket, incoming } from "./helpers";
 
@@ -52,6 +54,29 @@ describe("the recent row", () => {
     expect(loadRecents()).toEqual(["play sleepless in seattle", "turn off subtitles"]);
     expect(rememberCommand("put the pc to sleep")).toEqual(["play sleepless in seattle", "turn off subtitles"]);
   });
+});
+
+it("no way of saying it to switch the PC off, restart, lock or put it to sleep is kept", () => {
+  const { phrases } = cases as unknown as { phrases: { text: string; plan: { steps: { op: string; args: { action?: string } }[] } | null }[] };
+  const power = phrases.filter(({ plan }) => plan?.steps.some((s) => s.op === "power" && s.args.action !== "cancel_shutdown")).map((c) => c.text);
+  expect(power.length).toBeGreaterThan(3);
+  const more = ["shut", "power", "turn", "switch"].flatMap((verb) => ["the pc", "my laptop", "my computer", "this pc"].flatMap((pc) => [`${verb} ${pc} down`, `${verb} ${pc} off`]));
+  localStorage.setItem("cj.recentCommands", "[]");
+  for (const words of [...power, ...more]) expect(rememberCommand(words), words).toEqual([]);
+  for (const words of ["turn the volume down", "turn off subtitles", "play shutter island", "play power rangers"]) expect(rememberCommand(words), words).toContain(words);
+});
+
+it("a space the keyboard adds after a word does not keep a command from the row", async () => {
+  await returning();
+  type("mute the tv ");
+  await answer("Muted");
+  expect(loadRecents()).toEqual(["mute the tv"]);
+});
+
+it("a timer whose name the TV would not take comes back without it", () => {
+  const again = (label: string) => timerAgain({ timer_id: "x", action: "notify", label, ends_at: 300 }, 0);
+  expect(again("Pasta")).toBe("set a pasta timer for 300 seconds");
+  for (const label of ["New york", "The oven", "End", "Another one"]) expect(again(label)).toBe("timer 5 minutes");
 });
 
 describe("messages", () => {
