@@ -907,7 +907,9 @@ class ControlWindow(QWidget):
             holder = QWidget()
             holder.setObjectName("plain")
             holder.setLayout(box)
-            form.addRow(_label(field.label), holder)
+            label = _label(field.label)
+            label.setFixedWidth(130)  # every card's fields start on the same line
+            form.addRow(label, holder)
         buttons = QHBoxLayout()
         buttons.addStretch(1)
         self.save_button = _button("Save and restart", "primary")

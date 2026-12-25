@@ -247,7 +247,7 @@ class WelcomeWizard(QWizard):
                 row.setContentsMargins(28, 0, 0, 6)
                 self.gemini_key = QLineEdit()
                 self.gemini_key.setEchoMode(QLineEdit.EchoMode.Password)
-                self.gemini_key.setPlaceholderText("Then paste it here")
+                self.gemini_key.setPlaceholderText("2. Paste it here")
                 get = QPushButton("1. Copy a free key from Google")
                 get.clicked.connect(lambda: self.backend.open_url(GEMINI_KEY_URL))
                 row.addWidget(get)
