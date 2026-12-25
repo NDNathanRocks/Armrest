@@ -88,7 +88,7 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopico
 [Registry]
 ; the startup entry before 0.5.0 pointed at the old exe
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "CouchJarvis"; Flags: deletevalue
-Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "{#AppName}"; ValueData: """{app}\{#AppExe}"""; Flags: uninsdeletevalue; Tasks: startup
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "{#AppName}"; ValueData: """{app}\{#AppExe}"""; Flags: uninsdeletevalue; Tasks: startup; Check: WantsStartup
 ; the app's Settings can turn starting at sign-in on later: uninstalling removes it either way
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "{#AppName}"; Flags: uninsdeletevalue
 
@@ -98,7 +98,7 @@ Filename: "{app}\{#AppExe}"; Description: "Open {#AppName} now (the pairing QR c
 Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\setup_brain.ps1"" -PauseOnError"; Description: "Download the offline AI for free-form commands (2-8 GB; not needed with a Gemini key)"; Flags: nowait postinstall skipifsilent; Check: OfferBrainDownload
 
 [UninstallRun]
-Filename: "taskkill.exe"; Parameters: "/im {#AppExe} /im {#OldExe} /f /t"; Flags: runhidden; RunOnceId: "StopArmrest"
+Filename: "taskkill.exe"; Parameters: "/im {#AppExe} /im {#OldExe} /f"; Flags: runhidden; RunOnceId: "StopArmrest"
 
 [Code]
 const
@@ -106,7 +106,10 @@ const
     recognises an existing install and updates it in place (plan.md section 12). }
   UninstallKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{7B1E3C52-5A9D-4B5E-9C1A-2F4D8E6A0C31}_is1';
 
+  RunKey = 'Software\Microsoft\Windows\CurrentVersion\Run';
+
 var
+  StartedAtSignIn, StartupShown: Boolean;
   KeyPage: TInputQueryWizardPage;
   PreviousVersion: String;  { empty on a first install }
 
@@ -148,6 +151,19 @@ end;
 function RelaunchAfterSilentUpdate: Boolean;
 begin
   Result := Updating and WizardSilent;
+end;
+
+{ An update shows and keeps what the app's own Settings say now, not what was ticked at the first install. }
+procedure CurPageChanged(CurPageID: Integer);
+begin
+  if (CurPageID <> wpSelectTasks) or StartupShown or (PreviousVersion = '') then Exit;
+  StartupShown := True;
+  if StartedAtSignIn then WizardSelectTasks('startup') else WizardSelectTasks('!startup');
+end;
+
+function WantsStartup: Boolean;
+begin
+  Result := StartupShown or (PreviousVersion = '') or StartedAtSignIn or (ExpandConstant('{param:TASKS|}') <> '');
 end;
 
 function ShouldSkipPage(PageID: Integer): Boolean;
@@ -230,18 +246,38 @@ begin
 end;
 
 { A supervisor can start a fresh copy between one kill and the next, so kill until none is left.
-  Both names: an update from before 0.5.0 finds the old exe running. }
+  Both names: an update from before 0.5.0 finds the old exe running.
+  Never the whole tree (taskkill's t switch): a browser the app opened a page in is its child, with
+  the user's tabs, and so is a Setup started from that browser's downloads. }
 procedure StopApp;
 var
   Code, Tries: Integer;
 begin
   for Tries := 1 to 10 do
   begin
-    Exec('taskkill.exe', '/im {#AppExe} /im {#OldExe} /f /t', '', SW_HIDE, ewWaitUntilTerminated, Code);
+    Exec('taskkill.exe', '/im {#AppExe} /im {#OldExe} /f', '', SW_HIDE, ewWaitUntilTerminated, Code);
     Sleep(1000);
     if not (ExeRunning('{#AppExe}') or ExeRunning('{#OldExe}')) then Break;
   end;
   Sleep(500);  { let Windows release the files }
+end;
+
+procedure PowerShell(const Command: String);
+var
+  Code: Integer;
+begin
+  Exec('powershell.exe', '-NoProfile -NonInteractive -Command "' + Command + '"', '', SW_HIDE, ewWaitUntilTerminated, Code);
+end;
+
+{ What the app started from its own folder (the browser driver) goes with it, by its place on the disk. }
+procedure StopHelpers;
+var
+  Dir: String;
+begin
+  Dir := ExpandConstant('{app}\_internal\');
+  StringChangeEx(Dir, '''', '''''', True);
+  PowerShell('Get-Process | Where-Object { $_.Path -and $_.Path.StartsWith(''' + Dir +
+    ''', ''OrdinalIgnoreCase'') } | Stop-Process -Force -ErrorAction SilentlyContinue');
 end;
 
 { Runs right before Setup checks for files in use: a copy started since InitializeSetup would
@@ -249,7 +285,11 @@ end;
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
   Result := '';
-  if PreviousVersion <> '' then StopApp;
+  if PreviousVersion <> '' then
+  begin
+    StopApp;
+    StopHelpers;
+  end;
 end;
 
 function InitializeSetup: Boolean;
@@ -258,6 +298,7 @@ var
 begin
   Result := True;
   PreviousVersion := InstalledVersion;
+  StartedAtSignIn := RegValueExists(HKCU, RunKey, '{#AppName}') or RegValueExists(HKCU, RunKey, '{#OldDataDir}');
   if PreviousVersion <> '' then
   begin
     Order := CompareVersions(PreviousVersion, '{#AppVersion}');
@@ -286,11 +327,20 @@ end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
+  if CurUninstallStep = usUninstall then
+  begin
+    StopApp;
+    StopHelpers;
+  end;
   if CurUninstallStep = usPostUninstall then
     { suppressible, so a silent uninstall never waits for a click; the silent answer keeps the data }
     if SuppressibleMsgBox('Also delete your {#AppName} settings, paired phones and the TV browser profile?',
               mbConfirmation, MB_YESNO or MB_DEFBUTTON2, IDNO) = IDYES then
     begin
+      { the TV's browser holds its profile open: close that one, never the user's own }
+      PowerShell('Get-CimInstance Win32_Process | Where-Object { $_.Name -eq ''msedge.exe'' -and $_.CommandLine -like ''*\{#AppName}\edge-profile*'' } | ' +
+        'ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }');
+      Sleep(500);
       DelTree(ExpandConstant('{userappdata}\{#AppName}'), True, True, True);
       DelTree(ExpandConstant('{localappdata}\{#AppName}'), True, True, True);
       { not moved yet (or only the note left behind by the move) }

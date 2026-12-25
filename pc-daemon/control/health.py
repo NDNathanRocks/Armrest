@@ -132,7 +132,8 @@ def rows(
         )
         out.append(Row("Licence", "good", text))
     elif licence_status == "trial":
-        days = f"{licence_days} days left" if licence_days is not None else "trial"
+        s = "s" if licence_days != 1 else ""
+        days = f"{licence_days} day{s} left" if licence_days is not None else "trial"
         fix: Fix = "enter_key" if licence_source == "trial" else "buy"
         out.append(Row("Licence", "warn", f"Free trial: {days}.", fix, "Buy or enter a key"))
     else:

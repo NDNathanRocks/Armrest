@@ -78,6 +78,8 @@ interface Props {
   onInvite?: () => void;
   /** What the TV's agent can do; absent: everything (an older PC, and tests). */
   abilities?: Abilities;
+  /** When the PC shuts down, on this phone's clock; 0: it does not. Undefined: this PC does not say. */
+  shutdownMs?: number;
   /** Dark, light, a colour or the phone's own setting. */
   theme?: { choice: ThemeChoice; choose: (choice: ThemeChoice) => void };
   /** Opens the activity log (what was sent, what the TV did, any problem). */
@@ -95,13 +97,19 @@ let shutdownAt = 0;
 const shutdownLeft = () => Math.max(0, Math.ceil((shutdownAt - Date.now()) / 1000));
 
 /** Lock right away; sleep and shut down ask first (a sleeping PC can't be woken from the phone). */
-function PowerSection({ disabled, onPower }: { disabled: boolean; onPower: (action: PowerAction) => void }) {
+function PowerSection({ disabled, onPower, shutdownMs }: { disabled: boolean; onPower: (action: PowerAction) => void; shutdownMs?: number }) {
   const [asking, setAsking] = useState<"pc_sleep" | "pc_shutdown" | null>(null);
   const cancel = useRef<HTMLButtonElement>(null);
-  const [left, setLeft] = useState(shutdownLeft);
+  const [guess, setLeft] = useState(shutdownLeft);
+  const [now, setNow] = useState(() => Date.now());
+  // the TV's own countdown knows of a cancel by voice or on another phone; an older PC sends none
+  const left = shutdownMs === undefined ? guess : Math.max(0, Math.ceil((shutdownMs - now) / 1000));
   useEffect(() => {
     if (left <= 0) return;
-    const id = setInterval(() => setLeft(shutdownLeft()), 1000);
+    const id = setInterval(() => {
+      setLeft(shutdownLeft());
+      setNow(Date.now());
+    }, 1000);
     return () => clearInterval(id);
   }, [left]);
   useEffect(() => {
@@ -263,6 +271,7 @@ const modeOf = (choice: ThemeChoice): Mode => (isTint(choice) ? "colour" : choic
 type GroupId = "audio" | "tv" | "power" | "phone";
 
 export function SettingsSheet({
+  shutdownMs,
   voice,
   adblock,
   micMode,
@@ -603,7 +612,7 @@ export function SettingsSheet({
 
           {showPower && (
             <Group title="PC power" hint="Lock · sleep · shut down" icon="power" open={open === "power"} onToggle={() => toggle("power")}>
-              {onPower ? <PowerSection disabled={disabled} onPower={onPower} /> : <GetTheApp compact detail="Lock, sleep and shut down the computer from this phone." />}
+              {onPower ? <PowerSection disabled={disabled} onPower={onPower} shutdownMs={shutdownMs} /> : <GetTheApp compact detail="Lock, sleep and shut down the computer from this phone." />}
             </Group>
           )}
 

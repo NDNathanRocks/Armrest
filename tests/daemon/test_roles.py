@@ -209,6 +209,18 @@ def test_a_guest_away_for_a_day_is_removed(
     assert service.expire_guests() == 1 and revoked == ["gone", "recent"]
 
 
+def test_a_browser_on_the_pc_does_not_freeze_the_list(env: AgentEnv, tmp_path: Path) -> None:
+    """Away for a day it counted as a guest to remove, each time, and nobody joining was shown."""
+    service = service_for(env, tmp_path)
+    service.set_cloud_devices([phone("mine")])
+    service.device_connected("local", "Edge")
+    service.device_disconnected("local")
+    service._devices["local"] = service._devices["local"].model_copy(update={"last_seen": 1.0})
+    assert service.expire_guests() == 0
+    service.set_cloud_devices([phone("mine"), phone("friend")])
+    assert "friend" in {d.device_id for d in service.state.state.devices}
+
+
 def test_the_pc_says_once_when_a_new_phone_pairs(env: AgentEnv, tmp_path: Path) -> None:
     service = service_for(env, tmp_path)
     told: list[tuple[str, str]] = []

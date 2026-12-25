@@ -102,6 +102,11 @@ export class RoomConnection {
   /** Scanned again a TV this phone is paired with: it stays who it is (an owner stays the owner).
    * This is the way in should the TV not know it any more. */
   private spare: Mode | null = null;
+  /** The pairing given up while nothing got through: perhaps it was only the network. Once the
+   * other way in gets through, the network is there, and this one gets a last chance first. */
+  private doubt: { own: Pairing; double: string | null } | null = null;
+  /** That last chance: the network is there, so a refusal now is a refusal. */
+  private lastChance = false;
   /** The second copy of this phone that pairing by code made on the TV: to be taken off its list. */
   private double: string | null = null;
   private socket: SocketLike | null = null;
@@ -146,6 +151,8 @@ export class RoomConnection {
     this.handshakeFailures = 0;
     this.spare = null;
     this.double = null;
+    this.doubt = null;
+    this.lastChance = false;
     const saved = await this.opts.storage.load();
     if (gen !== this.generation) return; // stopped (or restarted by StrictMode) while loading
     const own = params && (saved?.roomId === params.roomId ? saved : (this.opts.known?.(params.roomId) ?? null));
@@ -178,8 +185,10 @@ export class RoomConnection {
   }
 
   /** The TV does not know this phone any more after all. */
-  private useSpare(): boolean {
+  private useSpare(refused = true): boolean {
     if (this.mode.kind !== "token" || !this.spare) return false;
+    this.doubt = refused || this.lastChance ? null : { own: this.mode.pairing, double: this.double };
+    this.lastChance = false;
     this.mode = this.spare;
     this.spare = null;
     this.double = null;
@@ -227,6 +236,8 @@ export class RoomConnection {
     this.handshakeFailures = 0;
     this.spare = null;
     this.double = null;
+    this.doubt = null;
+    this.lastChance = false;
     this.mode = { kind: "code", code };
     this.connect();
   }
@@ -276,6 +287,18 @@ export class RoomConnection {
     sock.onopen = () => {
       if (!live()) return;
       this.clearConnectTimer();
+      if (this.doubt) {
+        const { own, double } = this.doubt;
+        this.doubt = null;
+        this.lastChance = true;
+        this.handshakeFailures = 0;
+        void this.keep(own, this.mode).then(() => {
+          if (gen !== this.generation) return;
+          this.double = double;
+          this.connect();
+        });
+        return;
+      }
       this.opened = true;
       this.typing = { run: uuid(), next: 0 };
       this.lastMessageAt = this.now();
@@ -311,6 +334,7 @@ export class RoomConnection {
     if (msg.type === "pair.denied" && this.useSpare()) return;
     if (this.mode.kind === "token" && this.spare && msg.type === "state.snapshot") {
       this.spare = null; // it does
+      this.lastChance = false;
       this.opts.dispatch({ type: "toast", toast: { id: uuid(), kind: "info", text: "Already paired with this TV", mine: true } });
     }
     if (msg.type === "pair.granted") {
@@ -453,7 +477,7 @@ export class RoomConnection {
       void this.giveUpOnQr(); // perhaps a QR from a TV whose room was deleted
       return;
     }
-    if (this.handshakeFailures >= 2 && this.useSpare()) return;
+    if (this.handshakeFailures >= (this.lastChance ? 1 : 2) && this.useSpare(false)) return;
     const unreachable = this.handshakeFailures >= TOKEN_FAILURES_BEFORE_REPAIR_HINT;
     this.opts.dispatch({ type: "connection", connection: unreachable ? "unreachable" : "offline", at: this.now() });
     this.scheduleReconnect(unreachable ? SLOW_RETRY_MS : undefined);

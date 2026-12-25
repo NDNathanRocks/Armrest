@@ -191,6 +191,27 @@ describe("pairing", () => {
     expect(told.unpaired.concat(shut.unpaired)).toEqual([]);
   });
 
+  it("when only the network was down, the phone it was gets another chance before it pairs anew", async () => {
+    const r = setup(saved);
+    await r.conn.start(params);
+    for (let i = 0; i < 2; i++) {
+      FakeSocket.last.drop();
+      r.advance(5_000);
+    }
+    expect(query("pair")).toBe("1");
+    FakeSocket.last.open(); // the network is back
+    await flush();
+    expect(FakeSocket.instances.flatMap((s) => s.types())).not.toContain("pair.request");
+    expect(query("token")).toBe("tok.en.1");
+    // refused now: that is a refusal, so the link is used after all
+    FakeSocket.last.drop();
+    r.advance(5_000);
+    expect(query("pair")).toBe("1");
+    FakeSocket.last.open();
+    await flush();
+    expect(FakeSocket.last.types()).toEqual(["pair.request"]);
+  });
+
   it("a phone an owner removed says so at once, instead of trying for ever", async () => {
     const r = setup(saved);
     await r.conn.start(null);

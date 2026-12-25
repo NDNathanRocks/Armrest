@@ -259,6 +259,14 @@ Severity: P0 broken or unsafe, P1 core flow wrong, P2 noticeable defect, P3 poli
 | AD15 | P3 | Toasts.tsx | On its side, an error covered the field to correct | it shows over the touchpad half | fixed |
 | AD12 | P3 | QRScanner.tsx, service.py | An offline phone was offered to pair again; Undo failing talked about listing tabs | no such button without a network; its own words; test | fixed |
 | AD13 | P3 | agent.test.ts | The licence test failed now and then: its broken signature was sometimes the real one (1 run in about 1,000) | it always changes a character in the middle | fixed |
+| AE1 | P2 | Armrest.iss | (Ninth review) Updating ended every program Armrest had started: the user's browser when one of its links had opened it, and Setup itself when opened from that browser | stops Armrest by name and its helpers by folder, never the process tree; the uninstaller too; test; commands tried on stand-ins | fixed |
+| AE2 | P3 | roomConnection.ts | A rescan while the network fails could still pair an owner anew, as a guest | once the network is back the phone it was gets one more try first; test | fixed |
+| AE3 | P3 | SettingsSheet.tsx | Settings kept counting down after the shutdown was cancelled elsewhere | it counts with the TV's own row; test | fixed |
+| AE4 | P3 | graph.py | The countdown and its Cancel button went away when cancelling had failed | only when it worked or nothing was pending; test | fixed |
+| AE5 | P3 | service.py | A browser on the PC, away for a day, froze the list of phones | it is left out of the clean-up; no Remove for it at the PC either; test | fixed |
+| AE6 | P3 | links.ts | Links ending in a bracket or holding an apostrophe were cut | only the sentence's own punctuation goes; tests | fixed |
+| AE7 | P3 | Armrest.iss | An update turned "start when I sign in" back on | it follows what the app's Settings say now | fixed |
+| AE8 | P3 | window.py, health.py | "1 days left" | "1 day left" | fixed |
 
 ## Decisions
 - **Design direction, "lamplight":** the app is used on a sofa in a dim room, so the remote is a dark green room with one warm lamp. The lamp's

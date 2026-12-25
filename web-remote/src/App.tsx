@@ -358,6 +358,9 @@ export default function App() {
   };
   const clockAheadMs = view.clockAheadMs;
   const tvNow = useCallback(() => Date.now() - clockAheadMs, [clockAheadMs]);
+  // (a PC that knows "phone_remove" also lists its shutdown among the timers)
+  const shutdownEnds = view.room.timers.find((t) => t.action === "shutdown")?.ends_at;
+  const shutdownMs = shutdownEnds === undefined ? 0 : shutdownEnds * 1000 + clockAheadMs;
   const padNote = linkNote(endpoint.transport, view.rttMs);
   // the extension's pointer lives inside the TV's browser tab, not on the whole screen
   const pageNote = [pageOnly ? "The pointer works inside the TV's browser tab." : null, padNote].filter(Boolean).join(" ") || null;
@@ -873,6 +876,7 @@ export default function App() {
           currentRoom={self?.roomId ?? null}
           guest={guest}
           onRenameTv={(roomId, label) => setTvs(renameTv(roomId, label))}
+          shutdownMs={abilities.has("phone_remove") ? shutdownMs : undefined}
           onPower={canPower ? (action) => actions.sendButton(action) : undefined}
           onScan={(params) => {
             setSettingsOpen(false);

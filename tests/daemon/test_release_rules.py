@@ -49,6 +49,9 @@ def test_the_installer_detects_and_updates_an_existing_install() -> None:
 def test_an_update_keeps_the_users_settings_and_stops_the_running_app() -> None:
     assert "ShouldSkipPage" in ISS and "KeyPage.ID" in ISS  # the key page is not re-asked
     assert "taskkill.exe" in ISS and "StopApp" in ISS  # Setup cannot close a windowless app
+    # never the process tree: the user's browser (and a Setup opened from it) can be the app's child
+    assert not re.search(r"taskkill.*/t\b|/f /t", ISS)
+    assert "WantsStartup" in ISS  # "start at sign-in", turned off in the app, stays off
     assert "RelaunchAfterSilentUpdate" in ISS  # a silent update starts the app again
 
 

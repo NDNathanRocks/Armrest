@@ -60,6 +60,7 @@ from control.qt_common import (
 from control.widgets import ChoiceSlider, PageList, WheelGuard
 from design import ACCENT, FG, INK, KEY, MUTED, RADIUS_KEY
 from look import font, load_fonts
+from service import AT_THE_PC
 
 PAGES = ("Remote", "Status", "Activity", "Phones", "Settings", "Licence", "Help")
 NAV_ICONS = {
@@ -825,6 +826,9 @@ class ControlWindow(QWidget):
                 lambda _=False, d=device.device_id, n=device.name: self.remove_phone(d, n)
             )
             line.addWidget(remove)
+            if device.device_id in AT_THE_PC:  # a browser on this PC: nothing to take away
+                guest.hide()
+                remove.hide()
             self._phones_box.addWidget(card)
 
     def set_guest(self, device_id: str, name: str, guest: bool) -> None:
@@ -1089,7 +1093,7 @@ class ControlWindow(QWidget):
                 "preview": f"This {APP_NAME} preview is free.",
             }.get(lic.source, f"{APP_NAME} is licensed{who}. Thank you!")
         elif lic.status == "trial":
-            text = f"Free trial: {lic.days_left} days left."
+            text = f"Free trial: {lic.days_left} day{'s' if lic.days_left != 1 else ''} left."
         else:
             text = "Your free trial has ended. Buy a licence to keep using your phones as a remote."
         self._licence_text.setText(text)

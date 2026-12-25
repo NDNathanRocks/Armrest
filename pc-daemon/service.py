@@ -490,7 +490,10 @@ class CommandService:
         stale = [
             d.device_id
             for d in self._known_devices()
-            if not d.online and 0 < d.last_seen < cutoff and self.roles.role(d.device_id) == "guest"
+            if not d.online
+            and 0 < d.last_seen < cutoff
+            and d.device_id not in AT_THE_PC  # cannot be removed: it counted as removed for ever
+            and self.roles.role(d.device_id) == "guest"
         ]
         for device_id in stale:
             log.info("guest phone %s away for a day: removed", device_id[:8])

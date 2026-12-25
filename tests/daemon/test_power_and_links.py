@@ -15,6 +15,7 @@ from agent.graph import USER_ONLY_OPS
 from agent.policy import GUEST_REFUSAL, guest_refusal, shared_url_allowed
 from command_queue import CommandRequest
 from contracts import CmdButtonPayload
+from executors.base import ActionResult
 from roles import RoleStore
 from support import AgentEnv
 from timers import SHUTDOWN_TIMER, TimerService
@@ -229,6 +230,13 @@ async def test_a_shutdown_is_counted_down_with_the_timers_and_can_be_stopped_the
 
     timers.start(5, "5 minutes")
     assert (await run(say("shut down the pc"))).ok
+    really = env.os.power
+    env.os.power = AsyncMock(  # type: ignore[method-assign]
+        return_value=ActionResult(False, "os", "shutdown.exe failed (5)")
+    )
+    assert not (await run(say("cancel the shutdown"))).ok
+    assert SHUTDOWN_TIMER in {t.timer_id for t in timers.list()}  # it still happens: still shown
+    env.os.power = really  # type: ignore[method-assign]
     row = next(t for t in timers.list() if t.timer_id == SHUTDOWN_TIMER)
     assert row.action == "shutdown" and 55 < row.ends_at - time.time() <= 60
     assert (await run(say("cancel all timers"))).ok

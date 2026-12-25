@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { FriendsBar, phoneColour } from "../components/FriendsBar";
 import { QRScanner } from "../components/QRScanner";
+import { SettingsSheet } from "../components/SettingsSheet";
 import { SiteTile } from "../components/SiteTile";
 import { TimerList } from "../components/TimerList";
 import { Toasts } from "../components/Toasts";
@@ -28,6 +29,17 @@ it("a shutdown counts down with a Cancel button; a guest sees it and cannot stop
   expect(onCancel).toHaveBeenCalledWith("shutdown");
   rerender(<TimerList timers={timers} now={() => 100_000} onCancel={onCancel} guest />);
   expect(screen.queryByRole("button")).toBeNull();
+});
+
+it("Settings counts down with the TV, not by itself: a cancel elsewhere ends it", () => {
+  const sheet = (shutdownMs?: number) => (
+    <SettingsSheet voice={{ enabled: true, buttons: false, engine: "edge", style: "short", voice: "" } as never} adblock micMode="hold" micModeApplies={false} version="0.9.0" disabled={false} onCommand={vi.fn()} onMicMode={vi.fn()} onUnpair={vi.fn()} onClose={vi.fn()} onPower={vi.fn()} shutdownMs={shutdownMs} />
+  );
+  const { rerender } = render(sheet(Date.now() + 30_000));
+  fireEvent.click(screen.getByRole("button", { name: /PC power/ }));
+  expect(screen.getByRole("button", { name: /^Cancel the shutdown · (29|30) s left$/ })).toBeInTheDocument();
+  rerender(sheet(0));
+  expect(screen.getByRole("button", { name: "Cancel a shutdown" })).toBeInTheDocument();
 });
 
 it("an owner can take a phone off the list, after a question", () => {

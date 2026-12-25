@@ -529,6 +529,15 @@ def build_graph(deps: AgentDeps) -> Any:
             }
         return {"plan": plan, "status": "executing"}
 
+    async def set_power(action: PowerAction) -> ActionResult:
+        """The countdown on the phones follows what Windows really does: a cancel that failed must
+        not take away the row, and its button, while the PC goes on to shut down."""
+        done = await deps.os_ctl.power(action)
+        told = done.ok or done.fallback_reason == "nothing_to_cancel"
+        if deps.timers is not None and told and action in ("shutdown", "cancel_shutdown"):
+            deps.timers.shutting_down(action == "shutdown")
+        return done
+
     async def choose_best(goal: str) -> ActionResult:
         """Open the result that fits what the user asked for, judged from the page's own list."""
         if not goal:
@@ -656,10 +665,7 @@ def build_graph(deps: AgentDeps) -> Any:
             action = str(a.get("action", ""))
             if action not in POWER_ACTIONS:
                 return ActionResult(False, "os", NOT_ABLE, "unsupported")
-            done = await deps.os_ctl.power(action)  # narrowed by the POWER_ACTIONS check
-            if deps.timers is not None and done.ok and action in ("shutdown", "cancel_shutdown"):
-                deps.timers.shutting_down(action == "shutdown")
-            return done
+            return await set_power(action)  # narrowed by the POWER_ACTIONS check
         if op == "open_url":
             url = str(a.get("url", ""))
             if not shared_url_allowed(url):
@@ -721,9 +727,7 @@ def build_graph(deps: AgentDeps) -> Any:
                 return ActionResult(False, "os", "timers unavailable")
             timer_id = str(a.get("timer_id", ""))
             if timer_id == SHUTDOWN_TIMER:
-                done = await deps.os_ctl.power("cancel_shutdown")
-                deps.timers.shutting_down(False)
-                return done
+                return await set_power("cancel_shutdown")
             stopped = deps.timers.cancel(timer_id) if timer_id else deps.timers.cancel_all() > 0
             if stopped:
                 return ActionResult(True, "os")
