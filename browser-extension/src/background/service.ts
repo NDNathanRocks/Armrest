@@ -105,7 +105,7 @@ export class AgentService {
     return envelope("cmd.ack", this.deps.roomId(), { command_id: commandId, status: "accepted" }, { replyTo });
   }
 
-  private result(commandId: string, outcome: Outcome, started: number, heard = "", to?: string): Envelope {
+  private result(from: string, commandId: string, outcome: Outcome, started: number, heard = "", to?: string): Envelope {
     const payload = {
       command_id: commandId,
       ok: outcome.ok,
@@ -114,6 +114,7 @@ export class AgentService {
       latency_ms: Math.round(performance.now() - started),
       heard: heard.slice(0, 500),
       detail: (outcome.detail ?? "").slice(0, 400),
+      by: from.slice(0, 64),
       ...(outcome.suggest ? { suggest: outcome.suggest } : {}),
     };
     return envelope("cmd.result", this.deps.roomId(), payload, to ? { to } : {});
@@ -167,7 +168,7 @@ export class AgentService {
       const again = performance.now() - this.shopOpened < SHOP_AGAIN_MS;
       if (!again) this.shopOpened = performance.now();
       const message = again ? "The shop page is already open on the TV." : await this.deps.buy();
-      return [this.result(commandId, { ok: true, message }, performance.now())];
+      return [this.result(from, commandId, { ok: true, message }, performance.now())];
     }
     if (!this.deps.licence.allows()) return [this.error("trial_ended", this.deps.licence.refusal(), msg.id)];
     if (SLIDERS.has(action)) {
@@ -194,7 +195,7 @@ export class AgentService {
         if (!drafts) return [this.error("bad_message", "Those buttons can't be shared", msg.id)];
         out = await this.deps.shared.share(drafts, from);
       }
-      this.deps.publish(this.result(commandId, out, started));
+      this.deps.publish(this.result(from, commandId, out, started));
       return [];
     }
     if (action === "tab_activate" || action === "tab_close" || action === "tab_reopen") {
@@ -203,7 +204,7 @@ export class AgentService {
       if (!/^\d{1,12}$/.test(id)) return [this.error("bad_message", "A tab id is needed", msg.id)];
       const started = performance.now();
       const out = await this.deps.tab(action, Number(id)).catch((): Outcome => ({ ok: false, message: "That didn't work. Try again." }));
-      this.deps.publish(this.result(commandId, out, started));
+      this.deps.publish(this.result(from, commandId, out, started));
       return [];
     }
     if (!this.buttons.allow(from)) return [this.error("rate_limited", "Slow down", msg.id, true)];
@@ -229,7 +230,7 @@ export class AgentService {
         message: "I know the simple phrases here, like \"pause\", \"open netflix\" or \"search cats on youtube\". Get the Armrest app on the computer for the full assistant.",
         detail: "needs_app",
       };
-      return [this.ack(commandId, msg.id), this.result(commandId, outcome, performance.now(), said)];
+      return [this.ack(commandId, msg.id), this.result(from, commandId, outcome, performance.now(), said)];
     }
     return this.enqueue(msg, from, commandId, plan, said);
   }
@@ -243,7 +244,7 @@ export class AgentService {
     const round = this.stops;
     const run = async () => {
       if (!urgent && round !== this.stops) {
-        this.deps.publish(this.result(commandId, STOPPED, started, heard)); // Stop came while it waited
+        this.deps.publish(this.result(from, commandId, STOPPED, started, heard)); // Stop came while it waited
         return;
       }
       const stop = new AbortController();
@@ -258,7 +259,7 @@ export class AgentService {
         stop.abort(); // given up on: it must not go on and act later
         if (this.running === stop) this.running = null;
       }
-      this.deps.publish(this.result(commandId, outcome, started, heard));
+      this.deps.publish(this.result(from, commandId, outcome, started, heard));
     };
     if (urgent) {
       this.stops++;
@@ -279,10 +280,10 @@ export class AgentService {
     const other = this.deps.onlineDevices().find((d) => d.device_id === args["device_id"]);
     const started = performance.now();
     if (!other || other.device_id === from) {
-      return [this.result(commandId, { ok: false, message: "That phone isn't connected to this TV any more" }, started)];
+      return [this.result(from, commandId, { ok: false, message: "That phone isn't connected to this TV any more" }, started)];
     }
     await this.deps.setRole(other.device_id, role);
-    return [this.result(commandId, { ok: true, message: `${other.name} is now ${role === "owner" ? "an owner" : "a guest"}` }, started)];
+    return [this.result(from, commandId, { ok: true, message: `${other.name} is now ${role === "owner" ? "an owner" : "a guest"}` }, started)];
   }
 
   private async invite(commandId: string, from: string, asked: string): Promise<Envelope[]> {
@@ -293,9 +294,9 @@ export class AgentService {
       return [this.error("guest_present", "A guest phone is connected, so the code can't be sent to this phone. Show the QR on the TV instead.", asked)];
     }
     const got = await this.deps.inviteCode();
-    if (!got) return [this.result(commandId, { ok: false, message: "Getting a code, one moment..." }, performance.now())];
+    if (!got) return [this.result(from, commandId, { ok: false, message: "Getting a code, one moment..." }, performance.now())];
     const [code, expires] = got;
-    const reply = this.result(commandId, { ok: true, message: "Invite ready" }, performance.now(), "", PHONE_ID.test(from) ? from : undefined);
+    const reply = this.result(from, commandId, { ok: true, message: "Invite ready" }, performance.now(), "", PHONE_ID.test(from) ? from : undefined);
     (reply.payload as Record<string, unknown>)["invite"] = { code, expires_s: Math.min(900, expires) };
     (reply.payload as Record<string, unknown>)["tier_used"] = "os";
     return [reply];

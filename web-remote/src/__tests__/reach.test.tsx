@@ -114,13 +114,12 @@ describe("friends", () => {
     expect(screen.queryByText("Phone old1")).toBeNull();
   });
 
-  it("the choice for a phone opens right after it", () => {
+  it("the choice for a phone opens under the names, without moving any of them", () => {
     render(<FriendsBar devices={[phone("me"), phone("a"), phone("b")]} selfId="me" onRole={vi.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: /Phone a/ }));
-    const rows = screen.getAllByRole("listitem");
-    const at = rows.findIndex((li) => li.contains(screen.getByRole("group", { name: "Phone a" })));
-    expect(rows[at - 1]).toHaveTextContent("Phone a");
-    expect(rows[at + 1]).toHaveTextContent("Phone b");
+    expect(screen.getAllByRole("listitem")).toHaveLength(3);
+    const choice = screen.getByRole("group", { name: "Phone a" });
+    expect(screen.getByRole("list").compareDocumentPosition(choice) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it("greets a phone that joins, once, and nobody who was already there", () => {

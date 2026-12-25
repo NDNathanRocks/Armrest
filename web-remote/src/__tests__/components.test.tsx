@@ -159,7 +159,7 @@ describe("FriendsBar", () => {
     render(<FriendsBar devices={devices} selfId="a" />);
     expect(screen.getByText("Connected · 1")).toBeInTheDocument();
     expect(screen.getByText("(you)")).toBeInTheDocument();
-    expect(screen.getByText("offline", { selector: ".sr-only" })).toBeInTheDocument();
+    expect(screen.getByText("away")).toBeInTheDocument();
   });
 
   it("an owner taps a friend to change what that phone may do", () => {
@@ -346,7 +346,7 @@ describe("CommandBar", () => {
     expect(input).toBeEnabled();
     fireEvent.change(input, { target: { value: "play lofi" } });
     expect(input).toHaveValue("play lofi");
-    expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Send" })).toHaveAttribute("aria-disabled", "true");
     fireEvent.submit(input.closest("form") as HTMLFormElement); // enter key while offline still routes to onSend
     expect(onSend).toHaveBeenCalledWith("play lofi");
   });

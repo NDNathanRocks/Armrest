@@ -243,6 +243,7 @@ export type Choices =
 export type ExpiresS = number;
 export type Listen = boolean;
 export type Question = string;
+export type By = string;
 export type CommandId7 = string;
 export type Detail1 = string;
 export type Heard = string;
@@ -363,7 +364,7 @@ export type PcOnline = boolean;
 export type QueueDepth = number;
 export type RemoteInput = boolean;
 export type Rev = number;
-export type By = string;
+export type By1 = string;
 export type Id16 = string;
 export type Key1 = string | null;
 export type Kind1 = "key" | "say";
@@ -777,6 +778,7 @@ export interface CmdResult {
 }
 export interface CmdResultPayload {
   ask?: AskPrompt | null;
+  by?: By;
   command_id: CommandId7;
   detail?: Detail1;
   heard?: Heard;
@@ -896,7 +898,7 @@ export interface NowPlaying {
  * phone's rights.
  */
 export interface SharedButton {
-  by?: By;
+  by?: By1;
   id: Id16;
   key?: Key1;
   kind: Kind1;

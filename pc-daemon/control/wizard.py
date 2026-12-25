@@ -232,12 +232,12 @@ class WelcomeWizard(QWizard):
         page, layout = _page(
             "Talk to it in your own words",
             "Buttons and short commands (\u201cpause\u201d, \u201cplay lofi\u201d) work right "
-            "away. To understand anything you say, it needs an AI.",
+            "away. To understand anything you say, it needs the help of an AI. It's free.",
         )
         self.brain_group = QButtonGroup(page)
         self.brain_note = _text("", muted=True)
-        self.use_gemini = QRadioButton("Google's AI (free and fast, for any PC)")
-        self.use_local = QRadioButton("An AI on this PC (private, a 2-8 GB download)")
+        self.use_gemini = QRadioButton("Use Google's (free, quick, needs a Google account)")
+        self.use_local = QRadioButton("Use one on this PC (private, a 2-8 GB download)")
         self.use_none = QRadioButton("Not now (add it any time in Settings)")
         for i, radio in enumerate((self.use_gemini, self.use_local, self.use_none)):
             self.brain_group.addButton(radio, i)
@@ -247,13 +247,11 @@ class WelcomeWizard(QWizard):
                 row.setContentsMargins(28, 0, 0, 6)
                 self.gemini_key = QLineEdit()
                 self.gemini_key.setEchoMode(QLineEdit.EchoMode.Password)
-                self.gemini_key.setPlaceholderText(
-                    "Paste the key from Google here (starts with AIza)"
-                )
-                get = QPushButton("Get a free key")
+                self.gemini_key.setPlaceholderText("Then paste it here")
+                get = QPushButton("1. Copy a free key from Google")
                 get.clicked.connect(lambda: self.backend.open_url(GEMINI_KEY_URL))
-                row.addWidget(self.gemini_key, 1)
                 row.addWidget(get)
+                row.addWidget(self.gemini_key, 1)
                 layout.addLayout(row)
             if radio is self.use_local:
                 row = QHBoxLayout()

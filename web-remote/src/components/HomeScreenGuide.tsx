@@ -33,7 +33,7 @@ export function HomeScreenGuide({ owner = false, onDismiss }: { owner?: boolean;
   ];
   return (
     <>
-      <aside className="card-surface rise flex items-center gap-1 rounded-card pl-4 pr-1" aria-label={`${APP_NAME} on your home screen`}>
+      <aside className="card-surface rise mx-auto flex w-full max-w-xl items-center gap-1 rounded-card pl-4 pr-1" aria-label={`${APP_NAME} on your home screen`}>
         <button type="button" onClick={() => setOpen(true)} className="press flex min-h-12 min-w-0 flex-1 items-center gap-3 text-left text-sm">
           <span className="flex-none text-accent" aria-hidden>
             <Icon name="share" size={18} />

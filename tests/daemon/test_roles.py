@@ -414,3 +414,17 @@ async def test_removing_phones_never_locks_the_pc_itself_out(tmp_path: Path) -> 
     assert service.remove_other_phones("own") == 0
     service.revoke_device("local")
     assert service.revoked == set()
+
+
+def test_a_phone_keeps_its_name_when_another_like_it_joins_and_after_a_restart(
+    tmp_path: Path,
+) -> None:
+    store = RoleStore(tmp_path / "roles.json")
+    assert store.label("z", "iPhone") == "iPhone"
+    assert store.label("a", "iPhone") == "iPhone 2"
+    again = RoleStore(tmp_path / "roles.json")
+    assert again.label("a", "iPhone") == "iPhone 2"
+    again.forget("z")
+    assert again.label("a", "iPhone") == "iPhone 2"  # the number is its name now
+    assert again.label("b", " ") == "Phone"
+    assert again.label("c", "iphone") == "iphone"  # free again since z is gone

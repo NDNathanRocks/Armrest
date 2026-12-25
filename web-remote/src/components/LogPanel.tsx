@@ -4,6 +4,8 @@ import type { LogEntry } from "../state/roomReducer";
 
 interface Props {
   entries: LogEntry[];
+  /** What the phones here are called, by id. */
+  names?: ReadonlyMap<string, string>;
   onClear: () => void;
   onClose: () => void;
 }
@@ -19,14 +21,20 @@ function clock(at: number): string {
   return new Date(at).toLocaleTimeString([], { hour12: false });
 }
 
+/** The time as a person reads it; the seconds are in the copied text. */
+const hour = (at: number): string => (at ? new Date(at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "");
+
 /** Plain-text version of the log, for pasting into a chat or a bug report. */
 export function logToText(entries: LogEntry[]): string {
   return entries
-    .map((e) => `${clock(e.at)} ${e.level.toUpperCase()} ${e.text}${e.detail ? `\n    ${e.detail.replace(/\n/g, "\n    ")}` : ""}`)
+    .map((e) => {
+      const more = [e.detail, e.tech].filter(Boolean).join("\n");
+      return `${clock(e.at)} ${e.level.toUpperCase()} ${e.who ? "(another phone) " : ""}${e.text}${more ? `\n    ${more.replace(/\n/g, "\n    ")}` : ""}`;
+    })
     .join("\n");
 }
 
-export function LogPanel({ entries, onClear, onClose }: Props) {
+export function LogPanel({ entries, names, onClear, onClose }: Props) {
   const [copied, setCopied] = useState(false);
   const newestFirst = [...entries].reverse();
 
@@ -69,10 +77,13 @@ export function LogPanel({ entries, onClear, onClose }: Props) {
               <div className="flex items-start gap-2">
                 <span aria-hidden className={`mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full ${DOT[e.level]}`} />
                 <div className="min-w-0 flex-1 select-text">
-                  <p className="break-words text-sm text-fg">{e.text}</p>
-                  {e.detail && <p className="mt-1 whitespace-pre-wrap break-words font-mono text-xs text-muted">{e.detail}</p>}
+                  <p className="break-words text-sm text-fg">
+                    {e.who && <span className="font-semibold">{names?.get(e.who) ?? "Someone else"}: </span>}
+                    {e.text}
+                  </p>
+                  {e.detail && <p className="mt-1 whitespace-pre-wrap break-words text-xs text-muted">{e.detail}</p>}
                 </div>
-                <time className="shrink-0 text-xs tabular-nums text-muted">{clock(e.at)}</time>
+                <time className="shrink-0 text-xs tabular-nums text-muted">{hour(e.at)}</time>
               </div>
             </li>
           ))}

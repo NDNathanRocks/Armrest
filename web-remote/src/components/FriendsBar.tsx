@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { DevicePresence } from "../protocol";
 import { Icon } from "./Icon";
 
@@ -18,12 +18,14 @@ export function initials(name: string): string {
 
 /**
  * Most phones only say what they are, so two friends are both "iPhone": the second gets a number.
- * In the order of their ids, which is the same on every phone looking at the list.
+ * The TV gives it, and keeps it; for an older TV it goes by their ids, the same on every phone.
  */
 export function phoneNames(devices: readonly DevicePresence[]): Map<string, string> {
   const count = new Map<string, number>();
   const names = new Map<string, string>();
-  for (const d of [...devices].sort((a, b) => (a.device_id < b.device_id ? -1 : 1))) {
+  // (one the TV has not named yet comes last: it must not take a friend's name for a moment)
+  const order = (d: DevicePresence) => `${d.role ? 0 : 1}${d.device_id}`;
+  for (const d of [...devices].sort((a, b) => (order(a) < order(b) ? -1 : 1))) {
     const name = d.name.trim() || "Phone";
     const n = (count.get(name.toLowerCase()) ?? 0) + 1;
     count.set(name.toLowerCase(), n);
@@ -32,11 +34,13 @@ export function phoneNames(devices: readonly DevicePresence[]): Map<string, stri
   return names;
 }
 
-/** Each phone's own colour. One lightness for every hue (oklch), so white letters read on all. */
-export function phoneColour(deviceId: string): string {
+/** Each phone's own colour, by its name here: "iPhone" and "iPhone 2" are far apart. One lightness
+ * for every hue (oklch), so white letters read on all. */
+export function phoneColour(name: string): string {
+  const number = Number(/ (\d{1,3})$/.exec(name)?.[1] ?? 1);
   let hash = 0;
-  for (const ch of deviceId) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
-  return `oklch(0.45 0.09 ${(hash * 137) % 360})`;
+  for (const ch of name.replace(/ \d{1,3}$/, "")) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
+  return `oklch(0.45 0.09 ${((hash % 360) + number * 137) % 360})`;
 }
 
 /** Phones that are not here now, before "Show more". */
@@ -59,7 +63,8 @@ export function FriendsBar({ devices, selfId, onInvite, onRole }: Props) {
   const away = devices.filter((d) => !d.online).sort((a, b) => b.last_seen - a.last_seen);
   const [all, setAll] = useState(false);
   const hidden = new Set(all ? [] : away.slice(AWAY_SHOWN).map((d) => d.device_id));
-  const listed = devices.filter((d) => !hidden.has(d.device_id));
+  // who is here comes first
+  const listed = [...devices.filter((d) => d.online), ...devices.filter((d) => !d.online && !hidden.has(d.device_id))];
   const chosen = onRole && devices.find((d) => d.device_id === picked && d.device_id !== selfId && d.role);
   if (devices.length === 0 && !onInvite) return null;
   return (
@@ -84,8 +89,7 @@ export function FriendsBar({ devices, selfId, onInvite, onRole }: Props) {
           const self = d.device_id === selfId;
           const look = `flex min-h-11 max-w-full items-center gap-2 rounded-full bg-surface py-1 pl-2 pr-4 text-left text-sm ring-1 ${d.online ? "text-fg" : "text-muted"}`;
           return (
-            <Fragment key={d.device_id}>
-            <li className="max-w-full">
+            <li key={d.device_id} className="max-w-full">
               {onRole && !self && d.role ? (
                 <button
                   type="button"
@@ -101,20 +105,6 @@ export function FriendsBar({ devices, selfId, onInvite, onRole }: Props) {
                 </div>
               )}
             </li>
-            {chosen && chosen.device_id === d.device_id && (
-              <li className="basis-full">
-                <RoleChoice
-                  guest={chosen.role === "guest"}
-                  name={names.get(chosen.device_id) ?? chosen.name}
-                  onCancel={() => setPicked(null)}
-                  onRole={(role) => {
-                    setPicked(null);
-                    onRole?.(chosen.device_id, role);
-                  }}
-                />
-              </li>
-            )}
-            </Fragment>
           );
         })}
         {away.length > AWAY_SHOWN && (
@@ -125,6 +115,18 @@ export function FriendsBar({ devices, selfId, onInvite, onRole }: Props) {
           </li>
         )}
       </ul>
+      {chosen && (
+        <RoleChoice
+          key={chosen.device_id}
+          guest={chosen.role === "guest"}
+          name={names.get(chosen.device_id) ?? chosen.name}
+          onCancel={() => setPicked(null)}
+          onRole={(role) => {
+            setPicked(null);
+            onRole?.(chosen.device_id, role);
+          }}
+        />
+      )}
     </section>
   );
 }
@@ -133,7 +135,7 @@ function Person({ device, name, self = false }: { device: DevicePresence; name: 
   const role = device.role === "guest" ? "Guest" : device.role === "owner" ? "Owner" : "";
   return (
     <>
-      <span className="relative flex h-7 w-7 flex-none items-center justify-center rounded-full text-xs font-semibold text-[#fff]" style={{ background: phoneColour(device.device_id) }} aria-hidden>
+      <span className="relative flex h-7 w-7 flex-none items-center justify-center rounded-full text-xs font-semibold text-[#fff]" style={{ background: phoneColour(name) }} aria-hidden>
         {initials(name)}
         <span className={`absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full ring-2 ring-line ${device.online ? "bg-good" : "bg-muted"}`} />
       </span>
@@ -142,7 +144,7 @@ function Person({ device, name, self = false }: { device: DevicePresence; name: 
       </span>{" "}
       {self && <span className="flex-none text-xs text-muted">(you)</span>}{" "}
       {role && <span className={`flex-none text-xs ${role === "Owner" ? "font-semibold text-accent" : "text-muted"}`}>{role}</span>}{" "}
-      <span className="sr-only">{device.online ? "online" : "offline"}</span>
+      {device.online ? <span className="sr-only">online</span> : <span className="flex-none text-xs text-muted">away</span>}
     </>
   );
 }

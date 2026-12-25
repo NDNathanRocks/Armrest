@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import type { Abilities } from "../utils/capabilities";
 import type { Modifier } from "../protocol";
 import type { SharedButton } from "../contracts.gen";
@@ -34,6 +35,7 @@ import {
   type Fav,
 } from "../utils/favorites";
 import { tap } from "../utils/haptics";
+import { EASE_OUT } from "../utils/tokens.gen";
 import { Sheet } from "./Sheet";
 import { Icon } from "./Icon";
 
@@ -85,6 +87,12 @@ interface Drag {
 
 /** Grids that already made their entrance since the app opened. */
 const shownBefore = new Set<string>();
+
+/** A button glides to its place from (x, y) away. */
+function settle(tile: HTMLElement | null | undefined, x: number, y: number, scale: number): void {
+  if (!tile || typeof tile.animate !== "function" || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  tile.animate([{ transform: `translate(${x}px, ${y}px) scale(${scale})`, zIndex: 10 }, { transform: "none", zIndex: 10 }], { duration: 220, easing: EASE_OUT });
+}
 
 /** The grid's columns: five buttons a row, four on a very narrow phone. */
 export const GRID_COLS = "grid grid-cols-4 gap-2 min-[360px]:grid-cols-5";
@@ -199,8 +207,20 @@ export function Favorites({
     if (drag.moving) {
       dropped.current = true;
       if (drag.over !== null) {
-        onChange(swap(slots, drag.from, drag.over));
+        const { from, over, dx, dy } = drag;
+        const [a, b] = [tiles.current[from], tiles.current[over]];
+        const apart = a && b ? { x: b.offsetLeft - a.offsetLeft, y: b.offsetTop - a.offsetTop } : null;
+        flushSync(() => {
+          onChange(swap(slots, from, over));
+          endDrag();
+        });
         tap(15);
+        // each button goes to its new place from where it was seen last: one from under the finger
+        if (apart) {
+          settle(tiles.current[over], dx - apart.x, dy - apart.y, 1.08);
+          settle(tiles.current[from], apart.x, apart.y, 0.9);
+        }
+        return;
       }
     }
     endDrag();
@@ -310,7 +330,7 @@ export function Favorites({
                 // animations hold `transform`, so they stop while the button follows the finger
                 ...(lifted ? { animation: "none", transform: `translate(${drag.dx}px, ${drag.dy}px) scale(1.08)`, zIndex: 20 } : {}),
               }}
-              className={`${tile} ${entering ? "rise" : ""} ${editing && !picked ? "jiggle" : ""} ${picked ? "scale-110 shadow-float transition-[scale]" : ""} ${lifted ? "shadow-float" : ""} ${drag?.over === i ? "scale-90 ring-2 ring-accent transition-[scale]" : ""}`}
+              className={`${tile} ${entering ? "rise" : ""} ${editing && !picked ? "jiggle" : ""} ${picked ? "scale-110 shadow-float transition-[scale]" : ""} ${lifted ? "shadow-float" : ""} ${drag?.over === i ? "scale-90 outline-3 outline-offset-2 outline-accent transition-[scale]" : ""}`}
             >
               {fav.icon ? <Icon name={fav.icon} size={20} /> : <span className="text-sm font-bold">{fav.label}</span>}
               {fav.icon && <span className="line-clamp-2 px-0.5">{fav.label}</span>}

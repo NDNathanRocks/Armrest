@@ -99,8 +99,8 @@ button:not(:disabled) {
 }
 @keyframes pop {
   from {
-    opacity: 0;
-    transform: scale(0.92);
+    opacity: 0.4; /* never an empty key, not even for a moment */
+    transform: scale(0.86);
   }
 }
 .rise {
@@ -164,10 +164,25 @@ button:not(:disabled) {
   animation: jiggle 280ms ease-in-out infinite;
 }
 
+/* No: a code that is refused, and the reason why a key does nothing. */
+@keyframes shake {
+  20%,
+  60% {
+    transform: translateX(-4px);
+  }
+  40%,
+  80% {
+    transform: translateX(4px);
+  }
+}
+.shake {
+  animation: shake 280ms ease-in-out;
+}
+
 /* Switching tabs: the new view comes in from the side its tab is on. */
 @keyframes view-in {
   from {
-    opacity: 0;
+    opacity: 0.4; /* the page never goes blank between two tabs */
     transform: translateX(var(--from, 8px));
   }
 }
@@ -201,6 +216,7 @@ button:not(:disabled) {
   inset: 0 -1rem -0.5rem; /* the page margin: wider would let the page slide sideways */
   z-index: -1;
   background: linear-gradient(to bottom, var(--color-canvas) 80%, transparent);
+  mask-image: linear-gradient(to right, transparent, #000 1rem, #000 calc(100% - 1rem), transparent); /* no hard edge beside the touchpad */
   opacity: 0;
   transition: opacity var(--t-quick) ease-out;
 }
@@ -251,16 +267,42 @@ button:not(:disabled) {
   grid-template-rows: 0fr;
   opacity: 0;
 }
+/* Among cards: room below for the last card's shadow, which must not be there while closed. */
+.unfold.in-column {
+  margin-bottom: -0.5rem;
+  transition:
+    grid-template-rows var(--t-move) var(--ease-out),
+    margin-bottom var(--t-move) var(--ease-out),
+    opacity var(--t-quick) ease-out;
+}
+.unfold.in-column[data-open="false"] {
+  margin-bottom: 0;
+}
 @starting-style {
   .unfold:not([data-still]) {
     grid-template-rows: 0fr;
     opacity: 0;
+  }
+  .unfold.in-column:not([data-still]) {
+    margin-bottom: 0;
   }
 }
 
 /* What scrolls under a sheet's edges fades out instead of being cut. */
 .sheet-body {
   mask-image: linear-gradient(to bottom, transparent, #000 0.5rem, #000 calc(100% - 1.5rem), transparent);
+}
+
+/* Another theme: the whole screen cross-fades as one picture. Without this every key would take its
+   own way from dark to light, through olive and grey. */
+.theme-change * {
+  transition: none !important;
+}
+::view-transition-group(root) {
+  animation-duration: 200ms;
+}
+::view-transition {
+  pointer-events: none; /* taps go through to the page */
 }
 
 /* A bar of choices: the raised key glides to the one you picked. */
@@ -337,6 +379,7 @@ button:not(:disabled) {
     animation-name: fade;
   }
   .jiggle,
+  .shake,
   .voice-meter span,
   .eq-on i {
     animation: none !important;
@@ -347,6 +390,7 @@ button:not(:disabled) {
   .tab-pill,
   .tray,
   .unfold,
+  .unfold.in-column,
   .toast {
     transition-property: opacity, background-color, filter;
   }
@@ -363,6 +407,9 @@ button:not(:disabled) {
     }
     .unfold {
       grid-template-rows: 1fr;
+    }
+    .unfold.in-column:not([data-still]) {
+      margin-bottom: -0.5rem;
     }
   }
 }

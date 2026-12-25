@@ -15,7 +15,7 @@ import { PageInput, inputAllowed, setInputAllowed } from "./input";
 import { LicenceManager } from "./licence";
 import { PairCodes } from "./pairCodes";
 import { RelayConnection } from "./relay";
-import { type Roles, meet, roleOf, splitRemoved, toRemove } from "./roles";
+import { type Names, type Roles, meet, nameAll, roleOf, splitRemoved, toRemove } from "./roles";
 import { savePage } from "./savedPages";
 import { AgentService, type Role, describeFailure } from "./service";
 import { type Draft, type SharedButton, loadShared, share as shareButtons, shareMessage } from "./sharedButtons";
@@ -37,6 +37,7 @@ const crash = new CrashReporter(__CRASH_DSN__, __VERSION__);
 const input = new PageInput();
 let roomId = "";
 let devices: DevicePresence[] = [];
+let names: Names = {};
 let knownDevices: Set<string> | null = null;
 let roles: Roles = { of: {}, adopted: false };
 let bookmarks: Bookmark[] = [];
@@ -115,7 +116,10 @@ function onPresence(everyone: DevicePresence[], revoked: string[], removed: stri
   const ids = new Set(list.map((d) => d.device_id));
   if (knownDevices && [...ids].some((i) => !knownDevices!.has(i))) void codes.rotate(); // a phone just paired: that code is used up
   knownDevices = ids;
-  devices = list;
+  const called = nameAll(names, list);
+  names = called.names;
+  devices = called.list;
+  if (called.changed) void chrome.storage.local.set({ "names.v1": names });
   const met = meet(roles, ids);
   if (met) void saveRoles(met);
   if (revoked.length) void identity.addRevoked(revoked);
@@ -231,9 +235,10 @@ async function open(url: string, opts: { newTab?: boolean } = {}): Promise<void>
 
 // --------------------------------------------------------------------------- saved pages, timers
 async function loadSaved(): Promise<void> {
-  const got = await chrome.storage.local.get(["bookmarks.v1", "roles.v1", "roles.adopted.v1", "crash.v1", "sharedButtons.v1"]);
+  const got = await chrome.storage.local.get(["bookmarks.v1", "roles.v1", "roles.adopted.v1", "names.v1", "crash.v1", "sharedButtons.v1"]);
   bookmarks = Array.isArray(got["bookmarks.v1"]) ? got["bookmarks.v1"] : [];
   sharedButtons = loadShared(got["sharedButtons.v1"]);
+  names = (got["names.v1"] as Names | undefined) ?? {};
   roles = { of: (got["roles.v1"] as Record<string, Role> | undefined) ?? {}, adopted: got["roles.adopted.v1"] === true };
   crash.enabled = got["crash.v1"] === true;
   state.update({ bookmarks, shared_buttons: asState(sharedButtons) });

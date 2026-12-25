@@ -78,7 +78,7 @@ const LOOKALIKES = /[01IO]/;
 function CodeForm({ busy, refused, problem, onCode, onCancel }: { busy: boolean; refused: string | null; problem: string | null; onCode: (code: string) => void; onCancel: () => void }) {
   const [text, setText] = useState(formatCodeInput(refused ?? ""));
   const code = normalizeCode(text);
-  const wrong = refused !== null && text === formatCodeInput(refused);
+  const wrong = !busy && refused !== null && text === formatCodeInput(refused);
   const trouble = LOOKALIKES.test(text)
     ? "Codes never use 0, 1, I or O. Look at that letter again: it may be a Q, D, L or J."
     : wrong
@@ -92,7 +92,7 @@ function CodeForm({ busy, refused, problem, onCode, onCancel }: { busy: boolean;
         if (code) onCode(code);
       }}
     >
-      <label className="grid grid-cols-1 gap-1 text-sm">
+      <label className={`grid grid-cols-1 gap-2 text-sm ${wrong ? "shake" : ""}`}>
         <span className="text-fg-2">The code under the QR on the TV</span>
         <input
           value={text}

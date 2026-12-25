@@ -42,3 +42,16 @@ describe("the TV page's address the phones see", () => {
     expect(shareableUrl("chrome://settings")).toBeNull();
   });
 });
+
+it("a phone keeps its name when another like it joins, and the number goes when the phone does", async () => {
+  const { nameAll } = await import("../src/background/roles");
+  const phone = (device_id: string, name = "iPhone") => ({ device_id, name, online: true, last_seen: 1 });
+  const first = nameAll({}, [phone("z")]);
+  expect(first.changed).toBe(true);
+  const both = nameAll(first.names, [phone("a"), phone("z")]);
+  expect(both.list.map((d) => d.name)).toEqual(["iPhone 2", "iPhone"]);
+  expect(nameAll(both.names, [phone("z"), phone("a")]).changed).toBe(false);
+  const left = nameAll(both.names, [phone("a")]);
+  expect(left.list[0]!.name).toBe("iPhone 2");
+  expect(nameAll(left.names, [phone("a"), phone("b", "iphone")]).list[1]!.name).toBe("iphone");
+});

@@ -216,6 +216,27 @@ Severity: P0 broken or unsafe, P1 core flow wrong, P2 noticeable defect, P3 poli
 | Z9 | P3 | os_controller.py, controller.py, spend_guard.py | Turning the screen off could wait for a window that hangs; "Thinking" could stay on the TV; the spending-cap email gave advice that does not work | a limit; cleared; says to raise the cap (needs a relay deploy) | fixed |
 | Z10 | P3 | connect_handler.py, disconnect_handler.py | Rare relay rows: a broadcast during connect can cost one extra reconnect, and a phone can look online for a while | heals by itself; to be done with the next relay deploy | open |
 | Z11 | P3 | FriendsBar.tsx, SiteTile.tsx | (Found by the accessibility scan) White initials on some yellow-greens were below AA; a tile's letter became part of the button's name | one lightness for all hues; drawn by CSS; test | fixed |
+| AA1 | P2 | wizard.py | (Seventh review) A key pasted in the setup was thrown away unless its choice was ticked too | typing a key picks its choice; test | fixed |
+| AA2 | P2 | extension input.ts | Enter from the phone's keyboard did not send forms in Chrome | the key carries its character; real-browser test | fixed |
+| AA3 | P2 | extension index.ts | The code on the setup page and the TV could run out while on screen | renewed with every keepalive; test | fixed |
+| AA4 | P2 | extension index.ts, edge_cdp.py | Closing the last tab closed the TV's browser | a new tab opens first; real-browser tests | fixed |
+| AA5 | P2 | QRScanner.tsx | "Pair again" closed by itself at the next retry | it stays through retries; test | fixed |
+| AA6 | P2 | tv_overlay.py | After the TV was unplugged and back, notices stayed on another screen | the overlay follows the TV; test | fixed |
+| AA7 | P3 | service.py, usage_report.py, spend_guard.py, service.ts | "Undo" lost the address when it failed; two typing batches could mix; one damaged stats row stopped the report; the spending stop gave up after one failure; a tab action that threw gave no answer | each fixed with a test (the spending stop needs the next relay deploy) | fixed |
+| AA8 | P3 | lan_server.py | One phone's messages on the home network are handled one after another | intended: order matters more; commands run in the background | accepted |
+| AB1 | P2 | contracts.py, service.py, service.ts, roomReducer.ts | (Third scoring: clarity 7, polish 7.5) A friend's failed command was shown on every phone, and nobody could see who had paused | results say whose they are (`by`, optional: older PCs and phones go on as before); failures stay on their own phone; the rest reads "iPhone 2: Paused" with that phone's colour; tests | fixed |
+| AB2 | P2 | SettingsSheet.tsx, App.tsx | "Forget this phone" asked nothing, and could end on "Pairing with your TV…" for good | asks first; the landing page follows; test, tried by hand | fixed |
+| AB3 | P2 | roles.py, roles.ts, FriendsBar.tsx | "iPhone" and "iPhone 2" swapped names when a third joined | the PC gives the number once and keeps it; tests on PC and extension | fixed |
+| AB4 | P2 | Toasts.tsx, App.tsx | Messages covered the header and tabs, and repeated what the key already showed | own presses with a visible effect are only spoken to screen readers; other short messages take the app name's place in the header; tests | fixed |
+| AB5 | P2 | CommandBar.tsx | After a command failed the mic was gone until the text was deleted | the mic stays, a cross clears, typing replaces; test | fixed |
+| AB6 | P3 | App.tsx | Browse had another layout than the other tabs on a phone on its side | the touchpad stays on the left everywhere | fixed |
+| AB7 | P3 | settings_file.py, wizard.py | The setup spoke of "AIza", "AI brain" and "Groq" | says what to press and why, in plain words | fixed |
+| AB8 | P3 | Favorites.tsx, theme.ts, index.css, Unfold.tsx | Favourites jumped when swapped; a theme change went through muddy colours; a list moved 8 px at its end; the page blanked for a moment between tabs | each glides or fades once; reduced motion respected | fixed |
+| AB9 | P3 | QRScanner.tsx, PairPanel.tsx | A refused code made the whole card vanish and come back | it stays, the field shakes once; test | fixed |
+| AB10 | P3 | ConnectionBadge.tsx, useOnline.ts | Presses while offline got no answer, and the phone blamed the TV when it had no network itself | the badge nudges; "This phone is offline"; tests | fixed |
+| AB11 | P3 | App.tsx, FriendsBar.tsx, LogPanel.tsx, roomReducer.ts, HomeScreenGuide.tsx, SettingsSheet.tsx | A promoted phone was told nothing; the owner/guest choice opened between names; Activity showed milliseconds; the same error could stack; the home-screen hint flashed while pairing; opened settings ended below the edge | all fixed; tests for the first four | fixed |
+| AB12 | P2 | App.tsx | (Found by the browser tests while fixing AB4) On a phone on its side the hidden app name lay invisibly over the "Keys" tab | it takes no room there; the existing test covers it | fixed |
+| AB13 | P3 | (domain) | The web address looks temporary | needs a domain of the owner's: NEEDS HUMAN | open |
 
 ## Decisions
 - **Design direction, "lamplight":** the app is used on a sofa in a dim room, so the remote is a dark green room with one warm lamp. The lamp's

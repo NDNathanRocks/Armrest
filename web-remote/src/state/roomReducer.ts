@@ -49,8 +49,12 @@ export interface LogEntry {
   at: number;
   level: "ok" | "error" | "info";
   text: string;
-  /** Extra lines: what the PC heard, which step failed and why. */
+  /** Extra lines: what the PC heard. */
   detail?: string;
+  /** Which step failed and why, how it was done and how long it took: for a bug report (Copy). */
+  tech?: string;
+  /** Another phone's doing: its id. */
+  who?: string;
 }
 
 export interface Toast {
@@ -66,6 +70,14 @@ export interface Toast {
   undoTab?: string;
   /** A pairing code or QR that did not work: a phone without a TV reads this in the form itself. */
   code?: boolean;
+  /** Another phone's doing: its id ("iPhone: Paused"). */
+  by?: string;
+  /** The control that was pressed shows it already: said to a screen reader only. */
+  quiet?: boolean;
+  /** Nothing went out: there is no connection. Not said over the card that says why. */
+  offline?: boolean;
+  /** About this phone itself ("You're an owner now"): stays, whatever the others are doing. */
+  news?: boolean;
 }
 
 /** "Hand the remote to a friend": the TV's one-use pairing code, as this phone shows it. */
@@ -123,6 +135,8 @@ export interface RoomView {
   failed: { id: string; text: string } | null;
   /** command_id -> the page of the tab it closes, for "Undo". */
   undoOf: Record<string, string>;
+  /** command_id -> the button it was. */
+  buttonOf: Record<string, string>;
   /** Why the last pairing code did not work, until the next try. */
   codeProblem: string | null;
   /** How far this phone's clock is ahead of the TV's, in ms (timers are in the TV's time). */
@@ -136,7 +150,7 @@ export interface RoomView {
 export type RoomAction =
   | { type: "connection"; connection: Connection; at?: number }
   | { type: "clear_log" }
-  | { type: "sent"; messageId: string; commandId?: string; label?: string; at?: number; text?: string; undoTab?: string }
+  | { type: "sent"; messageId: string; commandId?: string; label?: string; at?: number; text?: string; undoTab?: string; button?: string }
   | { type: "expire"; now: number; maxAgeMs: number }
   /** The connection died before anything sent since then was heard: those commands are gone. */
   | { type: "lost"; since: number; now: number }
@@ -207,6 +221,7 @@ export const initialView: RoomView = {
   textOf: {},
   failed: null,
   undoOf: {},
+  buttonOf: {},
   codeProblem: null,
   clockAheadMs: 0,
   invites: [],
@@ -289,11 +304,23 @@ function giveUp(view: RoomView, ids: string[], now: number, why: { id: string; s
 }
 
 /** A plain "Paused" makes way for the next one; a problem or a question stays until read. */
-const passing = (t: Toast): boolean => t.kind !== "error" && !t.suggest && !t.getApp && !t.undoTab;
+export const passing = (t: Toast): boolean => t.kind !== "error" && !t.suggest && !t.getApp && !t.undoTab && !t.news;
+
+/** Buttons whose effect this phone shows by itself: the key, the slider or the list changes. */
+const SHOWS_ITSELF = new Set(["mute", "vol_up", "vol_down", "tab_activate", "timer_cancel", "set_role"]);
+/** The same, while there is something playing to show it on. */
+const SHOWS_ON_PLAYER = new Set(["play_pause", "seek_fwd_10", "seek_back_10"]);
+const showsItself = (view: RoomView, commandId: string): boolean => {
+  const button = view.buttonOf[commandId] ?? "";
+  return SHOWS_ITSELF.has(button) || (SHOWS_ON_PLAYER.has(button) && view.room.now_playing !== null);
+};
 
 function pushToast(toasts: Toast[], toast: Toast): Toast[] {
   const next = toast.text.trim() ? toast : { ...toast, text: toast.kind === "error" ? "That didn't work" : "Done" };
-  return [...toasts.filter((t) => t.id !== next.id && !(passing(t) && passing(next))), next].slice(-MAX_TOASTS);
+  if (next.by && toasts.some((t) => t.news)) return toasts; // first what happened to this phone
+  // the same problem twice is one problem
+  const same = (t: Toast) => t.id === next.id || (t.kind === "error" && next.kind === "error" && t.text === next.text);
+  return [...toasts.filter((t) => !same(t) && !(passing(t) && (passing(next) || next.news))), next].slice(-MAX_TOASTS);
 }
 
 const NODE_LABELS: Record<string, string> = {
@@ -369,7 +396,9 @@ export function roomReducer(view: RoomView, action: RoomAction): RoomView {
       if (action.commandId && action.text) textOf[action.commandId] = action.text;
       const undoOf = Object.fromEntries(Object.entries(view.undoOf).filter(([id]) => id in pending));
       if (action.commandId && action.undoTab) undoOf[action.commandId] = action.undoTab;
-      return { ...view, sent, commandOf, textOf, undoOf, pending, pendingAt };
+      const buttonOf = Object.fromEntries(Object.entries(view.buttonOf).filter(([id]) => id in pending));
+      if (action.commandId && action.button) buttonOf[action.commandId] = action.button;
+      return { ...view, sent, commandOf, textOf, undoOf, buttonOf, pending, pendingAt };
     }
     case "expire": {
       // The PC answers within ~25 s (its hard ceiling). A command still pending long after that
@@ -418,7 +447,7 @@ function reduceMessage(view: RoomView, msg: Incoming): RoomView {
     }
     case "cmd.ack": {
       if (msg.payload.status !== "rejected") return view;
-      const mine = msg.payload.command_id in view.pending;
+      if (!(msg.payload.command_id in view.pending)) return view; // a friend's: their phone says so
       const pending = omit(view.pending, msg.payload.command_id);
       const pendingAt = omit(view.pendingAt, msg.payload.command_id);
       // Say why: a phone that is too fast, or a TV that is swamped, needs different advice.
@@ -428,12 +457,14 @@ function reduceMessage(view: RoomView, msg: Incoming): RoomView {
           : msg.payload.reason === "queue_full"
             ? "The TV is busy. Try again in a few seconds."
             : "Command rejected";
-      const next = { ...view, pending, pendingAt, failed: gaveUp(view, msg.payload.command_id, msg.id), toasts: pushToast(view.toasts, { id: msg.id, kind: "error", text, mine }) };
-      return mine ? withLog(next, { id: msg.id, at: msgTime(msg), level: "error", text, detail: `rejected: ${msg.payload.reason ?? "unknown"}` }) : next;
+      const next = { ...view, pending, pendingAt, failed: gaveUp(view, msg.payload.command_id, msg.id), toasts: pushToast(view.toasts, { id: msg.id, kind: "error", text, mine: true }) };
+      return withLog(next, { id: msg.id, at: msgTime(msg), level: "error", text, tech: `rejected: ${msg.payload.reason ?? "unknown"}` });
     }
     case "cmd.result": {
-      const { command_id, ok, message, heard, detail, tier_used, latency_ms, suggest, ask, invite } = msg.payload;
+      const { command_id, ok, message, heard, detail, tier_used, latency_ms, suggest, ask, invite, by } = msg.payload;
       const mine = command_id in view.pending;
+      // (an answer that came after this phone gave up waiting is still this phone's)
+      const theirs = !!by && !mine && !Object.values(view.commandOf).includes(command_id);
       if (invite || view.invites.includes(command_id)) {
         // an invite is shown by its sheet, never as a toast, and never on a friend's phone
         if (!view.invites.includes(command_id)) return view;
@@ -446,6 +477,7 @@ function reduceMessage(view: RoomView, msg: Incoming): RoomView {
         // sheet asks again in a moment
         return command_id === view.inviteAsked ? { ...settled, inviteAsked: null, invite: null } : settled;
       }
+      if (theirs && !ok) return view; // what went wrong on a friend's phone is told there
       const pending = omit(view.pending, command_id);
       const pendingAt = omit(view.pendingAt, command_id);
       const card: AskCard | null =
@@ -473,15 +505,20 @@ function reduceMessage(view: RoomView, msg: Incoming): RoomView {
           ...(mine && suggest ? { suggest: { label: suggest.label, text: suggest.text } } : {}),
           ...(mine && !ok && detail === "needs_app" ? { getApp: true } : {}),
           ...(ok && view.undoOf[command_id] ? { undoTab: view.undoOf[command_id] } : {}),
+          ...(theirs ? { by } : {}),
+          ...(ok && mine && showsItself(view, command_id) ? { quiet: true } : {}),
         }),
       };
+      if (theirs) return withLog(next, { id: msg.id, at: msgTime(msg), level: "ok", text: message, who: by });
       if (!mine) return next;
-      const lines = [
-        heard ? `heard: "${heard}"` : "",
-        detail ?? "",
-        `${HOW[tier_used ?? "none"]}${Math.round(latency_ms ?? 0)} ms`,
-      ].filter(Boolean);
-      return withLog(next, { id: msg.id, at: msgTime(msg), level: ok ? "ok" : "error", text: message, detail: lines.join("\n") });
+      return withLog(next, {
+        id: msg.id,
+        at: msgTime(msg),
+        level: ok ? "ok" : "error",
+        text: message,
+        ...(heard ? { detail: `You said “${heard}”` } : {}),
+        tech: `${detail ? `${detail}\n` : ""}${HOW[tier_used ?? "none"]}${Math.round(latency_ms ?? 0)} ms`,
+      });
     }
     case "error": {
       // Errors broadcast by the PC for a friend's message carry that message's id: ignore those.
@@ -501,7 +538,7 @@ function reduceMessage(view: RoomView, msg: Incoming): RoomView {
           ...view,
           toasts: pushToast(view.toasts, { id: msg.id, kind: "error", text, mine: true, ...(msg.payload.code === "needs_app" ? { getApp: true } : {}) }),
         },
-        { id: msg.id, at: msgTime(msg), level: "error", text, detail: `code: ${msg.payload.code}` },
+        { id: msg.id, at: msgTime(msg), level: "error", text, tech: `code: ${msg.payload.code}` },
       );
     }
     case "pair.denied":
@@ -523,10 +560,10 @@ function reduceMessage(view: RoomView, msg: Incoming): RoomView {
  */
 export function selectDevices(view: RoomView): DevicePresence[] {
   if (!view.relayDevices) return view.room.devices;
-  const roles = new Map(view.room.devices.map((d) => [d.device_id, d.role]));
+  const known = new Map(view.room.devices.map((d) => [d.device_id, d]));
   return view.relayDevices.map((d) => {
-    const role = roles.get(d.device_id);
-    return role ? { ...d, role } : d;
+    const here = known.get(d.device_id); // its name here too: "iPhone 2"
+    return here?.role ? { ...d, role: here.role, name: here.name || d.name } : d;
   });
 }
 

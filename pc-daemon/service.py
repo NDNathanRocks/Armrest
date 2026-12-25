@@ -442,7 +442,8 @@ class CommandService:
     def _announce(self, fresh: list[str], names: dict[str, str]) -> None:
         for device_id in fresh:
             try:
-                self.on_new_phone(names.get(device_id) or "A phone", self.roles.role(device_id))
+                name = self.roles.label(device_id, names.get(device_id) or "A phone")
+                self.on_new_phone(name, self.roles.role(device_id))
             except Exception:  # noqa: BLE001 - a notification must never break pairing
                 log.warning("new phone notice failed", exc_info=True)
 
@@ -454,7 +455,12 @@ class CommandService:
             for i, (name, seen) in self.roles.wifi_phones.items()
             if i not in self._devices and i not in self.revoked
         ]
-        return [*self._cloud_devices, *lan, *away]
+        return [  # two phones that both say "iPhone" are told apart, and keep their names
+            d.model_copy(update={"name": self.roles.label(d.device_id, d.name)})
+            if d.device_id not in AT_THE_PC
+            else d
+            for d in [*self._cloud_devices, *lan, *away]
+        ]
 
     def remove_guests(self) -> int:
         """Cut off every guest phone (after friends leave). Owners' phones keep working."""
@@ -587,7 +593,7 @@ class CommandService:
         if msg.type == "state.sync":
             return [self.state.snapshot_message()]
         if isinstance(msg, CmdButton) and msg.payload.action == "buy":
-            self._publish_result(msg.payload.command_id, True, self._buy())
+            self._publish_result(msg.payload.command_id, True, self._buy(), device_id)
             return []
         if self.licence is not None and not self.licence.allows():
             return [self._error("trial_ended", self.licence.refusal())]
@@ -665,20 +671,23 @@ class CommandService:
         if action == "button_unshare":
             gone = self.shared_buttons.remove(str(args["button_id"]))
             self._publish_result(
-                command_id, True, "Removed from this TV" if gone else "Already removed"
+                command_id,
+                True,
+                "Removed from this TV" if gone else "Already removed",
+                device_id,
             )
             return []
         by = next((d.name for d in self._known_devices() if d.device_id == device_id), "")
         try:
             added, known = self.shared_buttons.share(parse_shared_drafts(str(args["buttons"])), by)
         except GalleryFull as full:
-            self._publish_result(command_id, False, str(full))
+            self._publish_result(command_id, False, str(full), device_id)
             return []
         if added == 0:
             message = "Already on this TV" if known else "Those shortcuts can't be shared"
         else:
             message = f"Shared {added} button{'s' if added != 1 else ''} with every phone here"
-        self._publish_result(command_id, added > 0 or known > 0, message)
+        self._publish_result(command_id, added > 0 or known > 0, message, device_id)
         return []
 
     def _handle_role(
@@ -696,13 +705,16 @@ class CommandService:
         )
         if other is None or other.device_id == device_id:
             self._publish_result(
-                command_id, False, "That phone isn't connected to this TV any more"
+                command_id, False, "That phone isn't connected to this TV any more", device_id
             )
             return []
         role: Role = "owner" if args["role"] == "owner" else "guest"
         self.set_role(other.device_id, role)
         self._publish_result(
-            command_id, True, f"{other.name} is now {'an owner' if role == 'owner' else 'a guest'}"
+            command_id,
+            True,
+            f"{other.name} is now {'an owner' if role == 'owner' else 'a guest'}",
+            device_id,
         )
         return []
 
@@ -725,7 +737,9 @@ class CommandService:
         elif action == "tab_reopen":
             target, said = self._closed_tabs.pop(tab_id, ""), "The tab is back"
             if not target:
-                self._publish_result(command_id, False, "That tab can't be brought back.")
+                self._publish_result(
+                    command_id, False, "That tab can't be brought back.", device_id
+                )
                 return []
         try:
             # bringing a tab back may have to start the browser first
@@ -738,7 +752,9 @@ class CommandService:
             self._closed_tabs[tab_id] = kept
             while len(self._closed_tabs) > CLOSED_TABS_KEPT:
                 self._closed_tabs.pop(next(iter(self._closed_tabs)))
-        self._publish_result(command_id, result.ok, said if result.ok else (result.error or ""))
+        self._publish_result(
+            command_id, result.ok, said if result.ok else (result.error or ""), device_id
+        )
         tabs = await self._open_tabs()
         if tabs is not None:
             self.state.update(tabs=tabs)
@@ -1030,7 +1046,7 @@ class CommandService:
 
     def _audio_expired(self, key: tuple[str, str]) -> None:
         if self._drop_audio(key) is not None:
-            self._publish_result(key[1], False, "Recording was incomplete, try again")
+            self._publish_result(key[1], False, "Recording was incomplete, try again", key[0])
 
     def _audio_begin(self, msg: AudioBegin, device_id: str) -> list[Message]:
         p = msg.payload
@@ -1102,11 +1118,11 @@ class CommandService:
             async with self._stt_slots:  # bound GPU/API concurrency however many phones talk
                 transcript = await self._stt.transcribe(audio, buf.mime, audio_ms=duration_ms)
         except STTError:
-            self._publish_result(command_id, False, "I could not hear that.")
+            self._publish_result(command_id, False, "I could not hear that.", buf.device_id)
             return
         self.progress(command_id, "stt", "done", transcript.text)
         if not transcript.text.strip():
-            self._publish_result(command_id, False, "I did not hear anything.")
+            self._publish_result(command_id, False, "I did not hear anything.", buf.device_id)
             return
         self.submit(
             CommandRequest(
@@ -1158,12 +1174,12 @@ class CommandService:
         reply = envelope(CmdResult, self.room_id, payload)
         return [reply.model_copy(update={"to": device_id}) if _addressable(device_id) else reply]
 
-    def _publish_result(self, command_id: str, ok: bool, message: str) -> None:
+    def _publish_result(self, command_id: str, ok: bool, message: str, by: str) -> None:
         self.bus.publish(
             envelope(
                 CmdResult,
                 self.room_id,
-                CmdResultPayload(command_id=command_id, ok=ok, message=message),
+                CmdResultPayload(command_id=command_id, ok=ok, message=message, by=by),
             )
         )
 
@@ -1177,6 +1193,8 @@ class CommandService:
         return result
 
     async def _on_result(self, req: CommandRequest, result: CmdResultPayload) -> None:
+        if req.device_id != SLEEP_TIMER:  # nobody's: what it has to say is for every phone
+            result = result.model_copy(update={"by": req.device_id})
         self.bus.publish(envelope(CmdResult, self.room_id, result))
         waiting, self._after_answer = self._after_answer, []
         for then in waiting:

@@ -38,9 +38,9 @@ describe("debug log (reducer)", () => {
     );
     const entry = v.log.at(-1);
     expect(entry).toMatchObject({ level: "error", text: "Sorry, that did not work. Try again." });
-    expect(entry?.detail).toContain('heard: "play episode five"');
-    expect(entry?.detail).toContain("url is not on the media allowlist");
-    expect(entry?.detail).toContain("812 ms");
+    expect(entry?.detail).toBe("You said “play episode five”");
+    expect(entry?.tech).toContain("url is not on the media allowlist");
+    expect(entry?.tech).toContain("812 ms");
   });
 
   it("a friend's command result is not logged here", () => {
@@ -55,7 +55,7 @@ describe("debug log (reducer)", () => {
       { ...initialView, sent: ["orig"] },
       msg("error", { code: "key_not_allowed", message: "ctrl+esc is blocked", retryable: false } as never, { reply_to: "orig" } as never),
     );
-    expect(v.log.at(-1)).toMatchObject({ level: "error", text: "ctrl+esc is blocked", detail: "code: key_not_allowed" });
+    expect(v.log.at(-1)).toMatchObject({ level: "error", text: "ctrl+esc is blocked", tech: "code: key_not_allowed" });
     const quiet = run(
       { ...initialView, sent: ["orig"] },
       msg("error", { code: "rate_limited", message: "Slow down", retryable: true } as never, { reply_to: "orig" } as never),

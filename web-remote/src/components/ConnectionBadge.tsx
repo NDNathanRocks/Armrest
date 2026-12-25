@@ -6,7 +6,8 @@ export interface BadgeInfo {
   tone: "good" | "warn" | "bad";
 }
 
-export function badgeInfo(view: RoomView, transport: Transport): BadgeInfo {
+export function badgeInfo(view: RoomView, transport: Transport, phoneOffline = false): BadgeInfo {
+  if (phoneOffline && view.connection !== "online" && view.connection !== "idle") return { label: "Phone is offline", tone: "bad" };
   switch (view.connection) {
     case "idle":
       return { label: "Not paired", tone: "warn" };
@@ -31,16 +32,32 @@ const TONES = {
 } as const;
 
 /** `brief`: a small phone on its side has room for the light only (its words are still read out). */
-export function ConnectionBadge({ view, transport, brief = false }: { view: RoomView; transport: Transport; brief?: boolean }) {
-  const { label, tone } = badgeInfo(view, transport);
+export function ConnectionBadge({
+  view,
+  transport,
+  brief = false,
+  phoneOffline = false,
+  nudge = 0,
+}: {
+  view: RoomView;
+  transport: Transport;
+  brief?: boolean;
+  /** The phone itself says it has no network. */
+  phoneOffline?: boolean;
+  /** Counts presses on keys that cannot work now: each one points here, to why. */
+  nudge?: number;
+}) {
+  const { label, tone } = badgeInfo(view, transport, phoneOffline);
   return (
     <span
       role="status"
       aria-label={`Connection: ${label}`}
       className={`inline-flex items-center gap-1.5 whitespace-nowrap text-sm font-medium ${TONES[tone]}`}
     >
-      <span className={`h-2 w-2 rounded-full ${tone === "good" ? "bg-good" : tone === "warn" ? "bg-warn breathe" : "bg-bad"}`} />
-      <span className={brief ? "short:hidden" : undefined}>{label}</span>
+      <span key={nudge} className={`inline-flex items-center gap-1.5 ${nudge && tone !== "good" ? "shake" : ""}`}>
+        <span className={`h-2 w-2 rounded-full ${tone === "good" ? "bg-good" : tone === "warn" ? "bg-warn breathe" : "bg-bad"}`} />
+        <span className={brief ? "short:hidden" : undefined}>{label}</span>
+      </span>
     </span>
   );
 }

@@ -911,6 +911,12 @@
           ],
           "default": null
         },
+        "by": {
+          "default": "",
+          "maxLength": 64,
+          "title": "By",
+          "type": "string"
+        },
         "command_id": {
           "title": "Command Id",
           "type": "string"

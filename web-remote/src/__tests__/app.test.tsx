@@ -113,6 +113,8 @@ describe("returning phone", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Settings" }));
     fireEvent.click(screen.getByRole("button", { name: "Forget this phone" }));
+    expect(localStorage.getItem("cj.pairing")).not.toBeNull(); // it asks first
+    fireEvent.click(screen.getByRole("button", { name: "Forget" }));
     expect(await screen.findByText(/Scan the code/)).toBeInTheDocument();
     expect(localStorage.getItem("cj.pairing")).toBeNull();
   });

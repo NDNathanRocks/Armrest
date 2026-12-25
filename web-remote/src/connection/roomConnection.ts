@@ -520,7 +520,7 @@ export class RoomConnection {
   private notConnected(): false {
     this.opts.dispatch({
       type: "toast",
-      toast: { id: uuid(), kind: "error", text: "Not connected yet - try again in a moment", mine: true },
+      toast: { id: uuid(), kind: "error", text: "Not connected yet. Try again in a moment.", mine: true, offline: true },
     });
     return false;
   }
@@ -531,7 +531,7 @@ export class RoomConnection {
     const id = this.send("cmd.button", { command_id: commandId, idempotency_key: uuid(), action, args });
     if (!id) return this.notConnected();
     this.watch();
-    this.opts.dispatch({ type: "sent", messageId: id, commandId, label: "Sending...", at: this.now(), ...(undoTab ? { undoTab } : {}) });
+    this.opts.dispatch({ type: "sent", messageId: id, commandId, label: "Sending...", at: this.now(), button: action, ...(undoTab ? { undoTab } : {}) });
     return true;
   }
 

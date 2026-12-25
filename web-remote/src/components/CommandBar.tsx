@@ -25,10 +25,16 @@ interface Props {
 export function CommandBar({ disabled, voice, micMode, onSend, failed = null }: Props) {
   const [text, setText] = useState("");
   const [seen, setSeen] = useState(failed?.id);
+  /** The words in the field are the ones that did not work, untouched so far: saying it another
+   * way is as likely as changing them, so the mic stays, and typing replaces them. */
+  const [returned, setReturned] = useState(false);
   if (failed && failed.id !== seen) {
     setSeen(failed.id);
     // not while the keyboard is dictating: the old words would be sent again by themselves
-    if (!text && !voice.armed) setText(failed.text);
+    if (!text && !voice.armed) {
+      setText(failed.text);
+      setReturned(true);
+    }
   }
   const input = useRef<HTMLInputElement | null>(null);
   const hold = micMode === "hold" && voice.engine !== "keyboard";
@@ -124,7 +130,9 @@ export function CommandBar({ disabled, voice, micMode, onSend, failed = null }: 
             // pause must not send half a command. Dictation inserts whole words at once.
             if (voice.armed && next.length === text.length + 1) voice.disarm();
             setText(next);
+            setReturned(false);
           }}
+          onFocus={(e) => returned && e.currentTarget.select()}
           onBlur={() => {
             if (!text.trim()) voice.disarm(); // the keyboard closed without words: not waiting any more
           }}
@@ -136,12 +144,25 @@ export function CommandBar({ disabled, voice, micMode, onSend, failed = null }: 
           className="h-12 min-w-0 flex-1 rounded-key bg-transparent px-4 text-base text-fg placeholder:text-muted outline-none"
         />
         )}
-        {hasText && !talking ? (
+        {returned && hasText && !talking && (
+          <button
+            type="button"
+            aria-label="Clear"
+            onClick={() => {
+              setText("");
+              setReturned(false);
+            }}
+            className="press flex size-11 flex-none items-center justify-center rounded-key text-muted"
+          >
+            <Icon name="close" size={16} />
+          </button>
+        )}
+        {hasText && !talking && !returned ? (
           <button
             type="submit"
-            disabled={disabled}
+            aria-disabled={disabled} // pressed all the same: then it is said that nothing went out
             aria-label="Send"
-            className={`relative flex h-12 w-12 flex-none items-center justify-center rounded-key bg-accent text-ink press disabled:opacity-40 ${pending ? "countdown" : ""}`}
+            className={`relative flex h-12 w-12 flex-none items-center justify-center rounded-key bg-accent text-ink press ${disabled ? "opacity-40" : ""} ${pending ? "countdown" : ""}`}
             style={pending ? ({ "--wait": `${AUTO_SEND_MS}ms` } as CSSProperties) : undefined}
             key={pending ? `wait-${text}` : "send"} // restart the ring when the words change
           >

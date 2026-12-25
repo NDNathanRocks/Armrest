@@ -27,7 +27,7 @@ export function Unfold({ open, id, inColumn = false, children }: Props) {
   }, [open, here]);
   if (!open && (!here || !moves)) return null;
   return (
-    <div id={id} className={`unfold ${inColumn ? "-mx-4 -mt-4 -mb-2 md:-mt-5 short:-mt-3" : ""}`} data-open={open} data-still={still || undefined} inert={!open}>
+    <div id={id} className={`unfold ${inColumn ? "in-column -mx-4 -mt-4 md:-mt-5 short:-mt-3" : ""}`} data-open={open} data-still={still || undefined} inert={!open}>
       <div className="min-h-0 overflow-hidden">{inColumn ? <div className="px-4 pb-2 pt-4 md:pt-5 short:pt-3">{children}</div> : children}</div>
     </div>
   );

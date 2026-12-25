@@ -562,6 +562,9 @@ class CmdResultPayload(_Model):
     ask: AskPrompt | None = None  # a question for the user: the next thing they say answers it
     invite: Invite | None = None  # the answer to an "invite" button (PC 0.8.0+)
     reason: FailReason | None = None  # why it failed (PC 0.9.0+), for the anonymous stats
+    # whose it was (PC 1.0.0+): the other phones say "Sam's iPhone: Paused", and keep quiet about
+    # what went wrong on somebody else's
+    by: str = Field(default="", max_length=64)
 
 
 class PresencePayload(_Model):

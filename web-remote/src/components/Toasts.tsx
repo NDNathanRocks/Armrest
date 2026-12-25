@@ -1,7 +1,9 @@
 import { useEffect } from "react";
+import { createPortal } from "react-dom";
 import { APP_NAME, GET_URL } from "../brand";
+import { initials, phoneColour } from "./FriendsBar";
 import { Icon } from "./Icon";
-import type { Toast } from "../state/roomReducer";
+import { passing, type Toast } from "../state/roomReducer";
 
 /** A problem, or something to read. */
 export const TOAST_MS = 4000;
@@ -11,6 +13,19 @@ export const GLANCE_MS = 2200;
 export const SUGGEST_TOAST_MS = 15000;
 /** Long enough to notice the wrong tab went. */
 export const UNDO_TOAST_MS = 7000;
+/** About this phone itself: worth reading twice. */
+export const NEWS_TOAST_MS = 6500;
+/** Two short lines in the header; anything longer is something to read, at the bottom. */
+const GLANCE_LENGTH = 60;
+
+/** Where a passing word goes: into the header, or (that being out of sight) under the tabs, over
+ * the touchpad of a phone on its side, or at the very top over a sheet. Never on a key in use. */
+export type GlancePlace = "tabs" | "pad" | "top";
+const PLACE: Record<GlancePlace, string> = {
+  tabs: "inset-x-0 mt-[calc(env(safe-area-inset-top)+4.5rem)] justify-items-center px-4",
+  pad: "left-0 w-1/2 mt-[calc(env(safe-area-inset-top)+5.25rem)] justify-items-center px-4",
+  top: "inset-x-0 mt-[calc(env(safe-area-inset-top)+0.75rem)] justify-items-center px-4",
+};
 
 interface ItemProps {
   toast: Toast;
@@ -19,16 +34,44 @@ interface ItemProps {
   onUndo?: (tabId: string) => void;
 }
 
-/** It only confirms: nothing to press, so it shows at the top, clear of the keys in use. */
-const glance = (t: Toast): boolean => t.kind !== "error" && !t.suggest && !t.getApp && !t.undoTab;
+/** It only confirms: nothing to press and little to read. */
+export const isGlance = (t: Toast): boolean => passing(t) && !t.quiet && t.text.length <= GLANCE_LENGTH;
+
+function useGone(id: string, ms: number, onDismiss: (id: string) => void): void {
+  useEffect(() => {
+    const timer = setTimeout(() => onDismiss(id), ms);
+    return () => clearTimeout(timer);
+  }, [id, ms, onDismiss]);
+}
+
+/** "Paused", or "iPhone: Paused" with that phone's colour when a friend did it. */
+function Glance({ toast, name, inHeader, onDismiss }: { toast: Toast; name?: string; inHeader: boolean; onDismiss: (id: string) => void }) {
+  useGone(toast.id, GLANCE_MS, onDismiss);
+  return (
+    <li
+      className={`toast toast-top flex max-w-full items-center gap-2 text-sm font-semibold leading-tight text-fg ${inHeader ? "" : "rounded-full bg-key-2 px-4 py-2.5 shadow-float"}`}
+    >
+      {toast.by && name && (
+        <span aria-hidden className="flex size-6 flex-none items-center justify-center rounded-full text-[0.625rem] text-[#fff]" style={{ background: phoneColour(name) }}>
+          {initials(name)}
+        </span>
+      )}
+      <span className="line-clamp-2 min-w-0 break-words">
+        {toast.by && name ? `${name}: ` : ""}
+        {toast.text}
+      </span>
+    </li>
+  );
+}
+
+function Quiet({ toast, onDismiss }: { toast: Toast; onDismiss: (id: string) => void }) {
+  useGone(toast.id, GLANCE_MS, onDismiss);
+  return <li className="sr-only">{toast.text}</li>;
+}
 
 function ToastItem({ toast, onDismiss, onSuggest, onUndo }: ItemProps) {
-  const short = toast.kind === "ok" && !toast.undoTab && toast.text.length < 40;
-  const ms = toast.suggest || toast.getApp ? SUGGEST_TOAST_MS : toast.undoTab ? UNDO_TOAST_MS : short ? GLANCE_MS : TOAST_MS;
-  useEffect(() => {
-    const id = setTimeout(() => onDismiss(toast.id), ms);
-    return () => clearTimeout(id);
-  }, [toast.id, ms, onDismiss]);
+  const ms = toast.suggest || toast.getApp ? SUGGEST_TOAST_MS : toast.undoTab ? UNDO_TOAST_MS : toast.news ? NEWS_TOAST_MS : TOAST_MS;
+  useGone(toast.id, ms, onDismiss);
 
   if (toast.suggest) {
     const { label, text } = toast.suggest;
@@ -101,8 +144,12 @@ function ToastItem({ toast, onDismiss, onSuggest, onUndo }: ItemProps) {
     );
   }
   if (toast.kind !== "error") {
-    // small, and taps go through it to what is underneath
-    return <li className="toast toast-top grid min-h-13 w-full place-items-center break-words rounded-bed bg-key-2 px-5 py-3 text-center text-sm font-semibold text-fg shadow-float">{toast.text}</li>;
+    // taps go through it to what is underneath
+    return (
+      <li className={`toast grid min-h-13 w-full place-items-center break-words rounded-bed bg-key-2 px-5 py-3 text-center text-sm font-semibold text-fg shadow-float ${toast.news ? "ring-2 ring-accent" : ""}`}>
+        {toast.text}
+      </li>
+    );
   }
   return (
     <li className={`toast pointer-events-auto flex items-center gap-1 rounded-key bg-bad-fill pl-4 text-base font-medium text-on-bad shadow-float`} onClick={() => onDismiss(toast.id)}>
@@ -120,6 +167,9 @@ export function Toasts({
   onSuggest,
   onUndo,
   raised = false,
+  names,
+  header = null,
+  place = "top",
 }: {
   toasts: Toast[];
   /** Something else sits on the bottom edge: stay above it. */
@@ -128,21 +178,38 @@ export function Toasts({
   onSuggest?: (text: string) => void;
   /** Bring back a tab that was closed. */
   onUndo?: (tabId: string) => void;
+  /** What the phones here are called, by id. */
+  names?: ReadonlyMap<string, string>;
+  /** The spot in the header where a passing word is shown, while it is in sight. */
+  header?: HTMLElement | null;
+  place?: GlancePlace;
 }) {
+  const glances = toasts.filter(isGlance);
+  const passingWords = (
+    <ul className={header ? "absolute inset-0 grid items-center" : `pointer-events-none fixed top-0 z-[60] grid ${PLACE[place]}`}>
+      {glances.map((t) => (
+        <Glance key={t.id} toast={t} name={t.by ? names?.get(t.by) : undefined} inHeader={header !== null} onDismiss={onDismiss} />
+      ))}
+    </ul>
+  );
   return (
-    <div role="status" aria-live="polite">
-    <ul className="pointer-events-none fixed inset-x-0 top-0 z-[60] mx-auto mt-[calc(env(safe-area-inset-top)+0.75rem)] flex max-w-md flex-col gap-2 px-4">
-      {toasts.filter(glance).map((t) => (
-        <ToastItem key={t.id} toast={t} onDismiss={onDismiss} />
-      ))}
-    </ul>
-    <ul
-      className={`pointer-events-none fixed inset-x-0 bottom-0 z-[60] mx-auto ${raised ? "mb-[calc(env(safe-area-inset-bottom)+5.5rem)]" : "mb-[calc(env(safe-area-inset-bottom)+1rem)]"} flex max-w-md flex-col gap-2 px-4`}
-    >
-      {toasts.filter((t) => !glance(t)).map((t) => (
-        <ToastItem key={t.id} toast={t} onDismiss={onDismiss} onSuggest={onSuggest} onUndo={onUndo} />
-      ))}
-    </ul>
-    </div>
+    <>
+      {header && createPortal(passingWords, header)}
+      <div role="status" aria-live="polite">
+        {!header && passingWords}
+        <ul>
+          {toasts.filter((t) => t.quiet).map((t) => (
+            <Quiet key={t.id} toast={t} onDismiss={onDismiss} />
+          ))}
+        </ul>
+        <ul
+          className={`pointer-events-none fixed inset-x-0 bottom-0 z-[60] mx-auto ${raised ? "mb-[calc(env(safe-area-inset-bottom)+5.5rem)]" : "mb-[calc(env(safe-area-inset-bottom)+1rem)]"} flex max-w-md flex-col gap-2 px-4`}
+        >
+          {toasts.filter((t) => !t.quiet && !isGlance(t)).map((t) => (
+            <ToastItem key={t.id} toast={t} onDismiss={onDismiss} onSuggest={onSuggest} onUndo={onUndo} />
+          ))}
+        </ul>
+      </div>
+    </>
   );
 }

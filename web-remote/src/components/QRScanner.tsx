@@ -42,6 +42,8 @@ interface Props {
   onCode: (code: string) => void;
   /** Why the last code did not work. */
   problem?: string | null;
+  /** The phone itself says it has no network. */
+  phoneOffline?: boolean;
   /** Try to reach the TV now instead of waiting for the next try. */
   onRetry?: () => void;
 }
@@ -51,7 +53,7 @@ interface Props {
  * the URL), or the app scans it itself / takes the typed code: the only ways into an iPhone
  * home-screen app, which never sees a pairing made in Safari.
  */
-export function QRScanner({ connection, hasPairParams, paired, pairing = false, onScan, onCode: sendCode, problem = null, onRetry }: Props) {
+export function QRScanner({ connection, hasPairParams, paired, pairing = false, onScan, onCode: sendCode, problem = null, onRetry, phoneOffline = false }: Props) {
   const [tried, setTried] = useState<string | null>(null); // the last typed code: back in the field if refused
   const [repair, setRepair] = useState(false);
   const onCode = (code: string) => {
@@ -68,9 +70,11 @@ export function QRScanner({ connection, hasPairParams, paired, pairing = false, 
       <aside className="rise fixed inset-x-0 bottom-0 z-40 mx-auto max-h-[90dvh] max-w-md overflow-y-auto px-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)]">
         <div className="rounded-card bg-key-2 p-4 shadow-float">
           <div role="status">
-            <h2 className="text-base font-semibold">Can't reach your TV</h2>
+            <h2 className="text-base font-semibold">{phoneOffline ? "This phone is offline" : "Can't reach your TV"}</h2>
             <p className="mt-1 text-sm text-fg-2">
-              Is the PC awake, and this phone online? We'll keep trying. If this phone was removed from the TV, pair it again.
+              {phoneOffline
+                ? "Turn on Wi-Fi or mobile data. The remote connects again by itself."
+                : "Is the PC awake? We'll keep trying. If this phone was removed from the TV, pair it again."}
             </p>
           </div>
           {repair ? (
@@ -101,7 +105,8 @@ export function QRScanner({ connection, hasPairParams, paired, pairing = false, 
       </section>
     );
   }
-  if (hasPairParams || pairing) {
+  // after a refused code the form stays where it is, and says "Pairing…" in its own button
+  if (hasPairParams || (pairing && tried === null)) {
     return (
       <section className="mx-auto w-full max-w-xl rounded-card border border-accent/40 bg-accent/10 p-5 text-center" role="status">
         <h2 className="text-lg font-semibold">Pairing with your TV…</h2>
@@ -109,11 +114,22 @@ export function QRScanner({ connection, hasPairParams, paired, pairing = false, 
       </section>
     );
   }
-  return <Landing onScan={onScan} onCode={onCode} refused={tried} problem={problem} />;
+  return (
+    <Landing
+      onScan={(params) => {
+        setTried(null);
+        onScan(params);
+      }}
+      onCode={onCode}
+      refused={tried}
+      problem={problem}
+      busy={pairing}
+    />
+  );
 }
 
 /** A visitor with no pairing and no QR link: say what this is and how to start. */
-function Landing({ onScan, onCode, refused, problem }: Pick<Props, "onScan" | "onCode" | "problem"> & { refused: string | null }) {
+function Landing({ onScan, onCode, refused, problem, busy }: Pick<Props, "onScan" | "onCode" | "problem"> & { refused: string | null; busy: boolean }) {
   const [typing, setTyping] = useState(refused !== null); // then the form is all that matters
   const steps = [
     { title: `Get ${APP_NAME} on the PC`, text: "The Windows PC that is plugged into your TV." },
@@ -146,7 +162,7 @@ function Landing({ onScan, onCode, refused, problem }: Pick<Props, "onScan" | "o
       </ol>
       </>
       )}
-      <PairPanel onScan={onScan} onCode={onCode} refused={refused} problem={problem} onTyping={setTyping} />
+      <PairPanel onScan={onScan} onCode={onCode} busy={busy} refused={refused} problem={problem} onTyping={setTyping} />
       {!typing && (
         <a href={GET_URL} className="press keycap mt-2 flex min-h-12 items-center justify-center rounded-key font-semibold">
           Get {APP_NAME} for Windows

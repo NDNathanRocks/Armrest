@@ -32,6 +32,9 @@ the trial and licences.
 - Scrolling with your thumb on the volume or the timeline no longer changes them.
 - "Stop everything" works at once, even while a command hangs.
 - Reconnecting, typing over a slow connection, and many phones at once are more reliable.
+- With several phones in the room you see who did what ("iPhone 2: Paused"), and what goes wrong on one phone is only told
+  there. Phones keep their names when others join.
+- A phone asks before it forgets a TV, and is told when it becomes an owner.
 - Every control works with a keyboard, a screen reader and voice control.
 
 ## Upgrading

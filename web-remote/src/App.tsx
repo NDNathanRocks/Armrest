@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type CSSProperties } from "react";
 import { flushSync } from "react-dom";
 import { ConnectionBadge } from "./components/ConnectionBadge";
-import { FriendsBar } from "./components/FriendsBar";
+import { FriendsBar, phoneNames } from "./components/FriendsBar";
 import { CommandBar } from "./components/CommandBar";
 import { Favorites } from "./components/Favorites";
 import { Icon } from "./components/Icon";
@@ -20,7 +20,7 @@ import { BookmarkList } from "./components/BookmarkList";
 import { QuestionCard } from "./components/QuestionCard";
 import { Suggestions } from "./components/Suggestions";
 import { TimerList } from "./components/TimerList";
-import { Toasts } from "./components/Toasts";
+import { Toasts, isGlance } from "./components/Toasts";
 import { TouchPad } from "./components/TouchPad";
 import { TypeMode } from "./components/TypeMode";
 import { Unfold } from "./components/Unfold";
@@ -35,6 +35,7 @@ import { MiniPlayer } from "./components/MiniPlayer";
 import { OpenLink } from "./components/OpenLink";
 import { useRoomSocket } from "./hooks/useRoomSocket";
 import { useArrivals } from "./hooks/useArrivals";
+import { useOnline } from "./hooks/useOnline";
 import { useInView } from "./hooks/useInView";
 import { useLockScreen } from "./hooks/useLockScreen";
 import { useSpeech } from "./hooks/useSpeech";
@@ -52,7 +53,7 @@ import { loadRecents, rememberCommand } from "./utils/recents";
 import { browserPairingStorage, storedRoomId, type Pairing } from "./utils/storage";
 import { forgetTv, loadTvs, rememberTv, renameTv, type Tv } from "./utils/tvs";
 import { CURRENT_PC, abilitiesOf, recallAgent, markWelcomed, recallGuest, rememberAgent, rememberGuest, wasWelcomed } from "./utils/capabilities";
-import { applyTheme, followSystem, loadTheme, saveTheme, type ThemeChoice } from "./utils/theme";
+import { applyTheme, crossFade, followSystem, loadTheme, saveTheme, type ThemeChoice } from "./utils/theme";
 import { GetTheApp } from "./components/GetTheApp";
 import { applyPortraitLock, loadPortraitLock, loadTab, savePortraitLock, saveTab, useLandscape, type Tab } from "./utils/layout";
 import { clearLaunchAction, readLaunchAction } from "./utils/launch";
@@ -75,7 +76,10 @@ export default function App() {
     () => resolveEndpoint(import.meta.env.VITE_RELAY_WS_URL as string | undefined, window.location),
     [],
   );
-  const pairParams = useMemo(() => readPairParams(window.location.search), []);
+  const link = useMemo(() => readPairParams(window.location.search), []);
+  // used once: a phone that is forgotten later starts at the landing page, not at "Pairing…"
+  const [linkUsed, setLinkUsed] = useState(false);
+  const pairParams = linkUsed ? null : link;
   // keeps --vvh / --kb on <html> for the dock and Type mode; the numbers drive Type mode's exit
   const viewport = useViewport();
   const [self, setSelf] = useState<Pairing | null>(null);
@@ -111,15 +115,19 @@ export default function App() {
     return followSystem(theme, () => applyTheme(theme));
   }, [theme]);
   const chooseTheme = (next: ThemeChoice) => {
-    setTheme(next);
+    crossFade(() => {
+      applyTheme(next);
+      flushSync(() => setTheme(next));
+    });
     saveTheme(next);
   };
 
   const { view, actions } = useRoomSocket({
     endpoint,
-    pairParams,
+    pairParams: link,
     onPaired: (pairing) => {
       setSelf(pairing);
+      setLinkUsed(true);
       setPairingInApp(false);
       setTvs(rememberTv(pairing)); // another TV's QR adds it; the others are kept
       stripPairParams(); // the room secret has been exchanged for a token: remove it from the URL
@@ -131,6 +139,7 @@ export default function App() {
     },
     onUnpaired: () => {
       setSelf(null);
+      setLinkUsed(true);
       setPairingInApp(false);
     },
   });
@@ -140,7 +149,18 @@ export default function App() {
   // Paired = we hold a token, i.e. either this session paired or a saved pairing is reconnecting.
   const paired = self !== null || (pairParams === null && !pairingNow && view.connection !== "idle");
   const devices = selectDevices(view);
-  useArrivals(devices, connected && view.hasSnapshot, self?.deviceId ?? null, (name) => !inviteOpen && actions.notify(`${name} joined`));
+  const names = phoneNames(devices);
+  const phoneOffline = !useOnline();
+  // a press on a key that cannot work now is answered: the light that says why shakes its head
+  const [nudge, setNudge] = useState(0);
+  const lastNudge = useRef(0);
+  const pressedInVain = (e: React.PointerEvent) => {
+    if (connected || !paired || !(e.target instanceof Element) || !e.target.closest("#view button:disabled, #view [aria-disabled=true]")) return;
+    if (e.timeStamp - lastNudge.current < 600) return;
+    lastNudge.current = e.timeStamp;
+    setNudge((n) => n + 1);
+  };
+  useArrivals(devices.map((d) => ({ ...d, name: names.get(d.device_id) ?? d.name })), connected && view.hasSnapshot, self?.deviceId ?? null, (name) => !inviteOpen && actions.notify(`${name} joined`));
   const progress = Object.values(view.pending).at(-1) ?? null;
   const lastIsError = view.log.at(-1)?.level === "error";
   // A guest phone (set on the PC) gets media, volume and voice: no touchpad, keys or PC settings.
@@ -150,6 +170,15 @@ export default function App() {
   const roomId = self?.roomId ?? storedRoomId();
   const guest = view.hasSnapshot ? view.room.devices.find((d) => d.device_id === self?.deviceId)?.role === "guest" : recallGuest(roomId);
   const roleKnown = view.hasSnapshot && self !== null;
+  // an owner changed what this phone may do: say what that means here
+  const wasGuest = useRef<boolean | null>(null);
+  const { notify } = actions;
+  useEffect(() => {
+    const before = wasGuest.current;
+    wasGuest.current = roleKnown ? guest : null;
+    if (!roleKnown || before === null || before === guest) return;
+    notify(guest ? "You're a guest now: playback, volume and voice." : "You're an owner now. The touchpad, the keyboard and this TV's settings are yours too.", true);
+  }, [roleKnown, guest, notify]);
   useEffect(() => {
     if (roleKnown && roomId) rememberGuest(roomId, guest);
   }, [roleKnown, roomId, guest]);
@@ -388,7 +417,6 @@ export default function App() {
   const [welcomedRoom, setWelcomedRoom] = useState<string | null>(null);
   const welcome = live && guest && view.hasSnapshot && !!roomId && !welcomedBefore && welcomedRoom !== roomId;
   // a phone with no TV reads what is wrong with its code in the form, not twice
-  const toasts = live ? view.toasts : view.toasts.filter((t) => !t.code);
   const remoteFavorites = guest && !ownFavorites ? GUEST_FAVORITES : favorites;
   // House lights (index.css .lamp): waiting low before pairing, off while the TV is out of reach,
   // up when it answers, and low again while a film plays.
@@ -396,13 +424,19 @@ export default function App() {
   const lights = !live ? "low" : !connected ? "off" : nowPlaying?.is_playing ? "low" : "up";
   const typing = typeMode.on && live && inputAllowed;
   // Phone on its side: a laptop-like layout, touchpad on the left filling the height.
-  const twoColumn = landscape && live && inputAllowed && tab !== "saved";
+  const twoColumn = landscape && live && inputAllowed;
   // ...and there the tabs and Settings share a row, as long as there is nothing else to say in it
   const oneRow = twoColumn && connected && tvs.length <= 1;
   // the slim bar stands in for the big keys while those are out of sight
   const [keysRef, keysSeen] = useInView();
   const [headRef, headSeen] = useInView(); // scrolled away: the tabs hold on to the top edge
   const outOfReach = live && view.connection === "unreachable";
+  const toasts = (live ? view.toasts : view.toasts.filter((t) => !t.code)).map((t) => (t.offline && outOfReach ? { ...t, quiet: true } : t));
+  // A passing word ("Paused") takes the app's name's place in the header, while that is in sight
+  const [headerSpot, setHeaderSpot] = useState<HTMLElement | null>(null);
+  const sheetOpen = settingsOpen || inviteOpen || logOpen;
+  const inHeader = !twoColumn && headSeen && !sheetOpen && !typing && !(paired && tvs.length > 1);
+  const glancing = inHeader && toasts.some(isGlance);
   // (not on a phone on its side: there the room is short, and it would lie on the touchpad)
   const miniShown = !twoColumn && live && connected && !typing && nowPlaying !== null && (tab !== "remote" || !keysSeen);
   // From a tablet up, a view is two columns; on a phone they follow each other. In both, the first
@@ -432,6 +466,7 @@ export default function App() {
           : "mx-auto flex w-full max-w-md flex-1 flex-col gap-4 px-4 md:max-w-3xl md:gap-5 md:px-6 lg:max-w-5xl pb-[calc(env(safe-area-inset-bottom)+6rem)] pt-[calc(env(safe-area-inset-top)+1rem)]"
       }
       data-layout={twoColumn ? "landscape" : "portrait"}
+      onPointerDownCapture={pressedInVain}
     >
       <div className="lamp" data-lights={lights} aria-hidden />
       {twoColumn && (
@@ -443,7 +478,14 @@ export default function App() {
       <div className={twoColumn ? "flex min-w-0 flex-col gap-4 pb-24 pt-3 short:gap-3" : "contents"}>
       <span ref={headRef} className="pointer-events-none absolute top-0 h-12 w-px" aria-hidden />
       <header className={`flex flex-wrap items-center justify-between gap-x-2 gap-y-1 ${oneRow ? "short:fixed short:right-[max(1rem,env(safe-area-inset-right))] short:top-3.5 short:z-30" : ""}`}>
-        <h1 className={`${twoColumn ? "max-sm:sr-only" : ""} ${oneRow ? "short:sr-only" : ""} whitespace-nowrap text-xl font-bold tracking-tight`}>{APP_NAME}</h1>
+        <div className={`relative flex min-h-11 min-w-20 flex-1 items-center ${oneRow ? "short:contents" : ""}`}>
+          <h1
+            className={`${twoColumn ? "max-sm:sr-only" : ""} ${oneRow ? "short:sr-only" : ""} whitespace-nowrap text-xl font-bold tracking-tight transition-opacity duration-150 ${glancing ? "opacity-0" : ""}`}
+          >
+            {APP_NAME}
+          </h1>
+          <div ref={setHeaderSpot} role="status" aria-live="polite" className="pointer-events-none absolute inset-0" />
+        </div>
         <div className="ml-auto flex items-center gap-2">
           {paired && tvs.length > 1 && (
             <label className="keycap flex min-h-11 items-center rounded-key px-3 text-xs has-[select:focus-visible]:ring-2 has-[select:focus-visible]:ring-accent">
@@ -478,7 +520,7 @@ export default function App() {
               </button>
             )
           )}
-          <ConnectionBadge view={view} transport={endpoint.transport} brief={oneRow} />
+          <ConnectionBadge view={view} transport={endpoint.transport} brief={oneRow} phoneOffline={phoneOffline} nudge={nudge} />
         </div>
       </header>
 
@@ -491,9 +533,10 @@ export default function App() {
         onCode={pairWithCode}
         problem={view.codeProblem === CODE_FAILED ? null : view.codeProblem}
         onRetry={actions.retry}
+        phoneOffline={phoneOffline}
       />
 
-      {showGuide && !welcome && (
+      {showGuide && !welcome && (connected || (view.connection === "idle" && pairParams === null)) && (
         <HomeScreenGuide
           owner={paired && !guest && abilities.has("phone_roles")}
           onDismiss={() => {
@@ -773,7 +816,13 @@ export default function App() {
           }}
         />
       )}
-      <Toasts raised={miniShown || outOfReach} toasts={toasts} onDismiss={actions.dismiss} onSuggest={sendCommand} onUndo={reopenTab} />
+      <Toasts
+        raised={miniShown || outOfReach}
+        toasts={toasts}
+        names={names}
+        header={inHeader ? headerSpot : null}
+        place={sheetOpen || typing || !live ? "top" : twoColumn ? "pad" : "tabs"}
+        onDismiss={actions.dismiss} onSuggest={sendCommand} onUndo={reopenTab} />
       {typing && (
         <TypeMode
           disabled={!connected}
@@ -846,7 +895,7 @@ export default function App() {
           onClose={closeInvite}
         />
       )}
-      {logOpen && <LogPanel entries={view.log} onClear={actions.clearLog} onClose={() => setLogOpen(false)} />}
+      {logOpen && <LogPanel entries={view.log} names={names} onClear={actions.clearLog} onClose={() => setLogOpen(false)} />}
     </main>
   );
 }

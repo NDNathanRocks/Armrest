@@ -187,8 +187,26 @@ function Group({
   children: ReactNode;
 }) {
   const id = useId();
+  const box = useRef<HTMLElement>(null);
+  const wasOpen = useRef(open);
+  useEffect(() => {
+    const opened = open && !wasOpen.current;
+    wasOpen.current = open;
+    if (!opened) return;
+    const quiet = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    // once it has its full height: a group near the bottom edge would open out of sight
+    const later = setTimeout(() => {
+      const el = box.current;
+      const page = el?.closest(".sheet-body");
+      if (!el || !page) return;
+      const below = el.getBoundingClientRect().bottom - page.getBoundingClientRect().bottom + 24;
+      const room = el.getBoundingClientRect().top - page.getBoundingClientRect().top - 12;
+      if (below > 0) page.scrollBy({ top: Math.min(below, room), behavior: quiet ? "auto" : "smooth" });
+    }, 230);
+    return () => clearTimeout(later);
+  }, [open]);
   return (
-    <section className="card-surface overflow-hidden rounded-card" aria-label={title}>
+    <section ref={box} className="card-surface overflow-hidden rounded-card" aria-label={title}>
       <h3>
         <button
           type="button"
@@ -639,9 +657,18 @@ export function SettingsSheet({
           )}
         </div>
 
-        <button type="button" onClick={onUnpair} className="mt-6 min-h-11 w-full rounded-key text-sm text-muted underline underline-offset-2">
-          {tvs.length > 1 ? "Forget this TV" : "Forget this phone"}
-        </button>
+        <div className="mt-6">
+          <AskFirst
+            label={tvs.length > 1 ? "Forget this TV" : "Forget this phone"}
+            question={
+              guest || tvs.length > 1
+                ? "Forget this TV? This phone stops being its remote, and needs the code on the TV to come back."
+                : "Forget the pairing? This phone stops being a remote. It needs the code on the TV to come back, and may then join as a guest."
+            }
+            confirm="Forget"
+            onConfirm={onUnpair}
+          />
+        </div>
         <nav aria-label="About" className="mt-4 flex flex-wrap justify-center gap-x-4 gap-y-2 text-xs text-muted">
           {(
             [

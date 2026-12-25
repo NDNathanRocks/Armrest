@@ -47,7 +47,8 @@ export interface RoomActions {
   retry(): void;
   dismiss(toastId: string): void;
   dismissAsk(): void;
-  notify(text: string): void;
+  /** ``news``: about this phone itself, so it stays while friends press on. */
+  notify(text: string, news?: boolean): void;
   clearLog(): void;
 }
 
@@ -127,7 +128,7 @@ export function useRoomSocket(options: RoomSocketOptions): { view: RoomView; act
       retry: () => connection.current?.retry(),
       dismiss: (id) => dispatch({ type: "dismiss", id }),
       dismissAsk: () => dispatch({ type: "dismiss_ask" }),
-      notify: (text) => dispatch({ type: "toast", toast: { id: uuid(), kind: "info", text, mine: true } }),
+      notify: (text, news) => dispatch({ type: "toast", toast: { id: uuid(), kind: "info", text, mine: true, ...(news ? { news } : {}) } }),
       clearLog: () => dispatch({ type: "clear_log" }),
     }),
     [],

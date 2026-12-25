@@ -78,3 +78,16 @@ export function followSystem(choice: ThemeChoice, onChange: () => void): () => v
   media.addEventListener?.("change", onChange);
   return () => media.removeEventListener?.("change", onChange);
 }
+
+/** ``change`` puts another theme on, as one cross-fade of the whole screen (where the phone can). */
+export function crossFade(change: () => void, doc: Document = document): void {
+  const root = doc.documentElement;
+  if (typeof doc.startViewTransition !== "function") {
+    change();
+    return;
+  }
+  root.classList.add("theme-change");
+  const fade = doc.startViewTransition(change);
+  // (a second choice while this one fades ends it early: then its "finished" still comes)
+  void fade.finished.catch(() => undefined).then(() => root.classList.remove("theme-change"));
+}

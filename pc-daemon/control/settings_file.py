@@ -53,24 +53,25 @@ class Field:
 FIELDS: tuple[Field, ...] = (
     Field(
         "ARMREST_GEMINI_API_KEY",
-        "Gemini key",
+        "Google Gemini key",
         "secret",
         "",
-        section="AI brain",
+        section="In your own words",
         prefix="AIza",
-        help="Free from aistudio.google.com/apikey. Makes free-form commands fast on any PC.",
+        help="With it Armrest understands whatever you say, not only the short commands. Google "
+        "gives you one for free: sign in at aistudio.google.com/apikey, copy it, paste it here.",
     ),
     Field(
         "ARMREST_ROUTER_PROVIDER",
-        "Understand commands with",
+        "Who works out what you mean",
         "choice",
         "auto",
-        section="AI brain",
+        section="In your own words",
         choices=(
-            ("auto", "Automatic (Gemini, then Groq, then this PC)"),
-            ("groq", "Groq first"),
-            ("ollama", "This PC only"),
-            ("gemini", "Gemini first"),
+            ("auto", "Automatic: whichever is set up and free"),
+            ("groq", "Groq, then the others"),
+            ("ollama", "Only this PC (private)"),
+            ("gemini", "Google Gemini, then the others"),
         ),
     ),
     Field(
@@ -83,13 +84,13 @@ FIELDS: tuple[Field, ...] = (
     ),
     Field(
         "ARMREST_GROQ_API_KEY",
-        "Groq key",
+        "Groq key (optional)",
         "secret",
         "",
         section="Voice",
         prefix="gsk_",
-        help="Optional, free from console.groq.com/keys: a fast backup brain when Gemini is busy, "
-        "and cloud speech recognition for PCs without a graphics card.",
+        help="Groq is a second free service, for when Google is busy. It also turns speech into "
+        "text on a PC without a graphics card. Get a key at console.groq.com/keys.",
     ),
     Field(
         "ARMREST_ELEVENLABS_API_KEY",
