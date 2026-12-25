@@ -5,7 +5,7 @@
  * Whole-computer steps (power, screen off, spoken replies) are not failures here: the answer
  * says the Armrest app does them, matching the phone's "Get the Armrest app for full control".
  */
-import type { ArgValue, Plan, Step } from "../agent/fastpath";
+import { type ArgValue, howLong, type Plan, type Step } from "../agent/fastpath";
 import { sharedUrlAllowed, urlAllowed } from "../agent/policy";
 import languages from "../agent/languages.gen.json";
 import type { Item } from "../site/snippets.gen.js";
@@ -57,6 +57,7 @@ export interface Outcome {
   ask?: AskPrompt;
 }
 
+const MAX_TIMER_MIN = 24 * 60;
 const APP = "the Armrest app";
 const needsApp = (what: string): Outcome => ({
   ok: false,
@@ -66,18 +67,6 @@ const needsApp = (what: string): Outcome => ({
 const fail = (message: string, detail?: string): Outcome => ({ ok: false, message, ...(detail ? { detail } : {}) });
 const done = (message: string): Outcome => ({ ok: true, message });
 const ask = (question: string, choices: string[]): Outcome => ({ ok: true, message: question, ask: { question, choices: choices as AskPrompt["choices"] } });
-
-/** 0.5 -> "30 seconds", 90 -> "1 hour 30 minutes". */
-export function howLong(minutes: number): string {
-  let left = Math.round(minutes * 60);
-  const said: string[] = [];
-  for (const [size, name] of [[3600, "hour"], [60, "minute"], [1, "second"]] as const) {
-    const count = Math.floor(left / size);
-    left %= size;
-    if (count) said.push(`${count} ${name}${count === 1 ? "" : "s"}`);
-  }
-  return said.join(" ");
-}
 
 const NAMES: Record<string, string[]> = languages.names;
 const hostOf = (url: string): string => {
@@ -186,19 +175,23 @@ export class Executor {
         let id = String(a["timer_id"] ?? "");
         const running = this.env.timers();
         const label = String(a["label"] ?? "").toLowerCase();
-        if (label) {
-          const same = (s: string) => s.toLowerCase().replace(/s$/, "") === label.replace(/s$/, "");
-          id = running.find((t) => same(t.label))?.timer_id ?? "";
-          if (!id) return fail(`There is no ${label} timer.`);
-        } else if (!id && !a["every"] && running.length > 1) {
-          const choices = new Set(running.slice(0, 5).map((t) => `Cancel the ${t.label} timer`));
+        const same = (s: string) => s.toLowerCase().replace(/s$/, "") === label.replace(/s$/, "");
+        const meant = running.filter((t) => (!label || same(t.label)) && (a["kind"] !== "sleep" || t.action !== "notify"));
+        if (!label && !id && !a["every"] && meant.length > 1) {
+          const choices = new Set(meant.slice(0, 5).map((t) => `Cancel the ${t.label} timer`));
           return ask("Which timer?", [...choices, "Cancel all timers"]);
+        }
+        if (label || a["kind"]) {
+          if (!meant.length) return fail(`There is no ${label || "sleep"} timer.`);
+          if (a["every"]) for (const t of meant.slice(1)) await this.env.cancelTimer(t.timer_id);
+          id = meant[0]!.timer_id;
         }
         if (await this.env.cancelTimer(id || undefined)) return done(a["every"] ? "Timers cancelled" : "Timer cancelled");
         return fail(id ? "That timer is already over." : "There is no timer to cancel.");
       }
       case "timer_start": {
         const minutes = Number(a["minutes"]);
+        if (!(minutes > 0 && minutes <= MAX_TIMER_MIN)) return fail("Timers can run for up to 24 hours");
         await this.env.timer(minutes, String(a["label"]), a["action"] === "pause" ? "pause" : "notify");
         const [span, name] = [howLong(minutes), String(a["label"])];
         if (a["action"] === "pause") return done(`Sleep timer: pausing in ${span}`);

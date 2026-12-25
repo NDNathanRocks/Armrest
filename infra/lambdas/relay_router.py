@@ -169,7 +169,9 @@ def _register_code(
     ):
         _error(gw, conn_id, room_id, "bad_message", "code_hash and expires_s", reply_to=msg["id"])
         return
-    if not store.put_pair_code(code_hash, room_id, expires_s):
+    ts = msg.get("ts")
+    sent_at = float(ts) if isinstance(ts, (int, float)) and 0 <= ts < 1e11 else 0.0
+    if not store.put_pair_code(code_hash, room_id, expires_s, sent_at):
         _error(gw, conn_id, room_id, "code_taken", "Pick another code", reply_to=msg["id"])
         return
     gw.send(conn_id, build("pair.code.ok", room_id, {"code_hash": code_hash}, msg["id"]))

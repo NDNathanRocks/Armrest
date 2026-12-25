@@ -351,3 +351,55 @@ stop my timers
 cancel the pasta timer
 cancel the 10 minutes timer
 stop the sleep timer
+volume 400 and pause
+volume 400, volume 500
+set a sleep timer for 1 hour and 30 minutes
+set a timer for 1 hour and 30 minutes
+timer 1 hour, 30 minutes
+pause in 1 hour and 15 minutes
+set a pasta timer for 1 hour and 10 minutes
+set a timer for 5 minutes and pause
+timer 10 minutes and 20 minutes
+an hour and a half timer
+set a 10 minute timer
+10 minute timer
+set a 20 minute pizza timer
+start a 1 hour sleep timer
+set a timer for an hour
+set a timer for half an hour
+timer 5 minutes and 30 seconds
+1 hour 30 minutes
+cancel the 1 hour and 30 minutes timer
+cancel the sleep timer
+cancel all sleep timers
+cancel both timers
+play bbc news
+play the news
+open bbc news
+close the news tab
+pause the news
+play weather report birdland
+show me the news
+weather in paris
+how long is left
+how much time is left
+turn up the volume
+turn down the volume
+increase volume
+mute the volume
+mute it
+unmute it
+max volume
+set the volume to max
+turn it all the way up
+turn it up to 50
+turn the volume down to 20
+skip 30 seconds
+skip 2 minutes back
+stop playing
+turn the tv off
+search netflix for the office
+search for the office on netflix
+search for tom and jerry
+go to my saved pages
+open my saved page bbc

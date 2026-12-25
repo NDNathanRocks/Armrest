@@ -21,7 +21,14 @@ from urllib.parse import urlsplit
 from langgraph.graph import END, StateGraph
 from pydantic import ValidationError
 
-from agent.fastpath import plan_button, plan_text, plan_without_ai, respelled
+from agent.fastpath import (
+    how_long,
+    plan_answer,
+    plan_button,
+    plan_text,
+    plan_without_ai,
+    respelled,
+)
 from agent.memory import ConversationMemory
 from agent.policy import (
     guest_refusal,
@@ -50,7 +57,14 @@ from agent.state import (
 from bookmarks import BookmarkStore, CannotSave
 from browser_prefs import BrowserPrefs
 from command_queue import CommandRequest
-from contracts import AskPrompt, CmdResultPayload, FailReason, Suggestion, fail_reason
+from contracts import (
+    AskPrompt,
+    CmdResultPayload,
+    FailReason,
+    Suggestion,
+    TimerInfo,
+    fail_reason,
+)
 from executors.base import (
     SHUTDOWN_DELAY_S,
     ActionResult,
@@ -310,16 +324,6 @@ def _understood(plan: IntentPlan | None) -> bool:
     )
 
 
-def how_long(minutes: float) -> str:
-    """0.5 -> "30 seconds", 90 -> "1 hour 30 minutes"."""
-    left, said = round(minutes * 60), []
-    for size, name in ((3600, "hour"), (60, "minute"), (1, "second")):
-        count, left = divmod(left, size)
-        if count:
-            said.append(f"{count} {name}{'' if count == 1 else 's'}")
-    return " ".join(said)
-
-
 def timer_message(args: dict[str, str | int | float | bool]) -> str:
     """What was set, so a misheard number is noticed now and not when it goes off."""
     span, label = how_long(float(args["minutes"])), str(args.get("label", ""))
@@ -330,12 +334,26 @@ def timer_message(args: dict[str, str | int | float | bool]) -> str:
     return f"{label} timer set for {span}"
 
 
+def _named_timers(
+    timers: TimerService, args: dict[str, str | int | float | bool]
+) -> list[TimerInfo]:
+    """The timers those words mean: "the pasta timer", "the sleep timer", or any."""
+    label = str(args.get("label", "")).lower().removesuffix("s")
+    return [
+        t
+        for t in timers.list()
+        if t.timer_id != SHUTDOWN_TIMER
+        and (not label or t.label.lower().removesuffix("s") == label)
+        and (args.get("kind") != "sleep" or t.action != "notify")
+    ]
+
+
 def which_timer(plan: IntentPlan, timers: TimerService | None) -> IntentPlan:
     """ "Cancel the timer" while several run: ask, instead of stopping someone's sleep timer."""
     step = plan.steps[0] if len(plan.steps) == 1 else None
-    if step is None or step.op != "timer_cancel" or step.args or timers is None:
+    if step is None or step.op != "timer_cancel" or timers is None or {*step.args} - {"kind"}:
         return plan
-    labels = [t.label for t in timers.list() if t.timer_id != SHUTDOWN_TIMER]
+    labels = [t.label for t in _named_timers(timers, step.args)]
     if len(labels) < 2:
         return plan
     choices = [*dict.fromkeys(f"Cancel the {label} timer" for label in labels[:5])]
@@ -576,9 +594,15 @@ def build_graph(deps: AgentDeps) -> Any:
                 deps.memory.clear_pending(state.issued_by)
                 return {"status": "done", "final_message": "Okay, never mind."}
         if plan is None:
-            plan = plan_text(state.utterance)
-            waiting = deps.memory is not None and deps.memory.pending(state.issued_by) is not None
-            if plan is not None and waiting and any(s.op == "click_item" for s in plan.steps):
+            waiting = deps.memory.pending(state.issued_by) if deps.memory is not None else None
+            if waiting is not None:
+                plan = plan_answer(waiting.question, waiting.choices, state.utterance)
+            plan = plan or plan_text(state.utterance)
+            if (
+                plan is not None
+                and waiting is not None
+                and any(s.op == "click_item" for s in plan.steps)
+            ):
                 plan = None  # "the second one" answers my question, it is not a click on the page
         if plan is None:
             try:
@@ -814,18 +838,15 @@ def build_graph(deps: AgentDeps) -> Any:
         if op == "timer_cancel":
             if deps.timers is None:
                 return ActionResult(False, "os", "timers unavailable")
-            timer_id, label = str(a.get("timer_id", "")), str(a.get("label", "")).lower()
+            timer_id = str(a.get("timer_id", ""))
             if timer_id == SHUTDOWN_TIMER:
                 return await set_power("cancel_shutdown")
-            if label:
-                named = [
-                    t.timer_id
-                    for t in deps.timers.list()
-                    if t.timer_id != SHUTDOWN_TIMER
-                    and t.label.lower().removesuffix("s") == label.removesuffix("s")
-                ]
+            if name := str(a.get("label") or a.get("kind") or "").lower():
+                named = [t.timer_id for t in _named_timers(deps.timers, a)]
                 if not named:
-                    return ActionResult(False, "os", f"There is no {label} timer.", "unsupported")
+                    return ActionResult(False, "os", f"There is no {name} timer.", "unsupported")
+                for each in named[1:] if a.get("every") else []:
+                    deps.timers.cancel(each)
                 timer_id = named[0]
             stopped = deps.timers.cancel(timer_id) if timer_id else deps.timers.cancel_all() > 0
             if stopped:
@@ -1174,9 +1195,15 @@ def build_graph(deps: AgentDeps) -> Any:
             await deps.browser.dismiss_overlays()
             if state.attempts >= 1:
                 await deps.browser.reload()
-        # verification failures re-run the last step; execution failures retry the failed step
-        cursor = max(0, min(state.cursor, len(state.plan.steps) - 1))
+        steps = state.plan.steps
+        if state.cursor < len(steps):  # this step did not work: go on from it
+            plan, cursor = state.plan, state.cursor
+        else:  # all ran, but one did not do what it should: only that one again, not the timer too
+            missed = max((i for i, s in enumerate(steps) if s.expect), default=len(steps) - 1)
+            again = [*steps[:missed], *steps[missed + 1 :], steps[missed]]
+            plan, cursor = state.plan.model_copy(update={"steps": again}), len(steps) - 1
         return {
+            "plan": plan,
             "attempts": state.attempts + 1,
             "cursor": cursor,
             "needs_vision": False,

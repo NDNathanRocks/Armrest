@@ -127,3 +127,14 @@ def test_saved_pages_stay_small_enough_for_every_phone(tmp_path: Path) -> None:
     kept = BookmarkStore(path)
     assert len(kept.items()) == 40
     assert 0 < len(kept.shown()) < 10 and kept.shown()[-1].id == "b39"
+
+
+def test_pages_are_found_by_name_in_any_script() -> None:
+    store = BookmarkStore()
+    for title in ("Новости дня", "映画ランキング", "Café del Mar"):
+        store.add(title, f"https://example.com/{len(store.items())}")
+    assert [b and b.title for b in map(store.find, ("новости", "映画", "café"))] == [
+        "Новости дня",
+        "映画ランキング",
+        "Café del Mar",
+    ]

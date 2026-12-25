@@ -21,7 +21,7 @@ MAX_BOOKMARKS = 100
 # Every phone gets the list, inside one relay frame shared with the tabs and shared buttons.
 MAX_TOTAL_BYTES = 16 * 1024
 MAX_URL = 2000
-_WORDS = re.compile(r"[a-z0-9]+")
+_WORDS = re.compile(r"[^\W_]+")
 _FILLER = {"the", "my", "page", "bookmark", "saved", "one", "a"}
 
 
@@ -106,7 +106,10 @@ class BookmarkStore:
             have = _tokens(b.title) | _tokens(urlparse(b.url).hostname or "")
             if want <= have and (best is None or len(have) < best[0]):
                 best = (len(have), b)  # the tightest match wins
-        return best[1] if best else None
+        if best is not None:
+            return best[1]
+        # scripts written without spaces: "映画" inside "映画ランキング"
+        return next((b for b in reversed(self._items) if q in b.title.lower()), None)
 
     # ------------------------------------------------------------------ storage
 

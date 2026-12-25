@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type Env, Executor, matchText, pickItem } from "../src/background/executor";
 import { KEEPALIVE_MS, RelayConnection, backoffDelay, fitFrame } from "../src/background/relay";
 import { AgentService, COMMAND_LIMIT_MS, type ServiceDeps, describeFailure } from "../src/background/service";
+import type { Plan } from "../src/agent/fastpath";
 import { splitRemoved } from "../src/background/roles";
 import { savePage } from "../src/background/savedPages";
 import { type Envelope, envelope } from "../src/protocol";
@@ -178,6 +179,28 @@ describe("answering phones", () => {
     expect(String((replies[1]!.payload as { message: string }).message)).toMatch(/Armrest app/);
   });
 
+  it("takes the next words of the phone that was asked as its answer, and only of that phone", async () => {
+    const run = vi.fn(async (plan: Plan) =>
+      plan.steps[0]!.op === "ask"
+        ? { ok: true, message: "?", ask: { question: String(plan.steps[0]!.args["question"]), choices: [] } }
+        : { ok: true, message: "Done" },
+    );
+    const { d, published } = deps({ executor: { run } as unknown as ServiceDeps["executor"] });
+    const s = new AgentService(d);
+    const say = async (words: string, from = "dev-1") => {
+      const before = published.length;
+      await s.handle(text(words), from);
+      await vi.waitFor(() => expect(published.length).toBe(before + 1));
+      return (run.mock.lastCall![0] as Plan).steps[0];
+    };
+    await say("set a sleep timer");
+    expect(await say("45 minutes", "dev-2")).toMatchObject({ args: { action: "notify" } });
+    expect(await say("45 minutes")).toMatchObject({ op: "timer_start", args: { minutes: 45, action: "pause" } });
+    expect(await say("45 minutes")).toMatchObject({ args: { action: "notify" } }); // answered: a plain timer again
+    await say("volume 400 and pause");
+    expect(await say("35")).toMatchObject({ op: "volume_set", args: { level: 35 } });
+  });
+
   it("refuses a guest the keyboard and settings, but not media", async () => {
     const { d } = deps();
     const s = new AgentService(d);
@@ -298,6 +321,12 @@ describe("running plans in the browser", () => {
     expect(env.cancelTimer).not.toHaveBeenCalled();
     await ex.run(planText(which.ask!.choices![1]!)!);
     expect(env.cancelTimer).toHaveBeenLastCalledWith("t1");
+    // "the sleep timer" is none of these, and no timer runs for no time or for weeks
+    expect(await ex.run(planText("cancel the sleep timer")!)).toMatchObject({ ok: false, message: "There is no sleep timer." });
+    expect(env.cancelTimer).toHaveBeenCalledTimes(1);
+    vi.mocked(env.timer).mockClear();
+    for (const words of ["timer 0", "timer 999 hours"]) expect(await ex.run(planText(words)!)).toMatchObject({ ok: false, message: "Timers can run for up to 24 hours" });
+    expect(env.timer).not.toHaveBeenCalled();
     expect((await ex.run(planText("cancel the egg timer")!)).message).toBe("There is no egg timer.");
     await ex.run(planText(which.ask!.choices![2]!)!);
     expect(env.cancelTimer).toHaveBeenLastCalledWith(undefined);

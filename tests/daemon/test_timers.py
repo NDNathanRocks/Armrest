@@ -4,6 +4,7 @@ import asyncio
 
 import pytest
 
+from agent.memory import ConversationMemory
 from command_queue import CommandRequest
 from contracts import CmdButtonPayload, CmdResultPayload, TimerInfo
 from support import make_env
@@ -163,6 +164,77 @@ async def test_cancel_the_timer_asks_which_when_several_run() -> None:
     assert (
         await say(21, "cancel the timer")
     ).ok and timers.list() == []  # the only one: no question
+
+
+async def test_the_sleep_timer_is_not_any_timer() -> None:
+    env = make_env()
+    timers = env.deps.timers = TimerService(lambda info: asyncio.sleep(0))
+    runner = env.runner()
+
+    async def say(n: int, words: str) -> CmdResultPayload:
+        return await runner.run(
+            _command(command_id=f"c{n}", idempotency_key=f"k{n}", kind="text", text=words)
+        )
+
+    await say(1, "set a pasta timer for 12 minutes")
+    none = await say(2, "cancel the sleep timer")
+    assert (none.ok, none.message) == (False, "There is no sleep timer.")
+    one = await say(3, "set a sleep timer for 1 hour and 30 minutes")
+    assert one.message == "Sleep timer: pausing in 1 hour 30 minutes"
+    assert [(t.label, t.action) for t in timers.list()] == [
+        ("Pasta", "notify"),
+        ("1 hour 30 minutes", "pause"),
+    ]
+    assert (await say(4, "cancel the sleep timer")).ok
+    await say(5, "sleep timer 20")
+    await say(6, "sleep timer 40")
+    asked = await say(7, "cancel the sleep timer")
+    assert asked.ask is not None and len(asked.ask.choices) == 3
+    assert (await say(8, "cancel all sleep timers")).ok
+    assert [t.label for t in timers.list()] == ["Pasta"]
+    await timers.shutdown()
+
+
+async def test_a_typed_answer_belongs_to_the_question() -> None:
+    env = make_env()
+    env.deps.memory = ConversationMemory()
+    timers = env.deps.timers = TimerService(lambda info: asyncio.sleep(0))
+    runner = env.runner()
+
+    async def say(n: int, words: str) -> CmdResultPayload:
+        return await runner.run(
+            _command(command_id=f"c{n}", idempotency_key=f"k{n}", kind="text", text=words)
+        )
+
+    assert (await say(1, "set a sleep timer")).ask is not None
+    assert (await say(2, "45 minutes")).message == "Sleep timer: pausing in 45 minutes"
+    assert (await say(3, "45 minutes")).message == "Timer set for 45 minutes"  # nothing was asked
+    assert (await say(4, "volume")).ask is not None
+    assert (await say(5, "35")).message == "Volume 35%"
+    assert (await say(6, "volume 400 and pause")).ask is not None
+    assert (await say(7, "pause")).message == "Paused"  # not an answer: what it says
+    await say(8, "set a pasta timer for 12 minutes")
+    assert (await say(9, "cancel the timer")).ask is not None
+    assert (await say(10, "the pasta one")).message == "Timer cancelled"
+    assert sorted(t.action for t in timers.list()) == ["notify", "pause"]
+    await timers.shutdown()
+
+
+async def test_a_retry_repeats_only_what_did_not_work() -> None:
+    env = make_env()
+    timers = env.deps.timers = TimerService(lambda info: asyncio.sleep(0))
+    env.browser.fail_verify_times = 1
+    done = await env.runner().run(
+        _command(
+            command_id="c",
+            idempotency_key="k",
+            kind="text",
+            text="play and set a sleep timer for 30 minutes",
+        )
+    )
+    assert done.ok and env.browser.calls.count("media:play") == 2
+    assert len(timers.list()) == 1
+    await timers.shutdown()
 
 
 @pytest.mark.parametrize("args", [{}, {"timer_id": ""}, {"timer_id": 3}, {"timer_id": "a", "x": 1}])

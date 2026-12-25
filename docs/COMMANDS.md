@@ -110,7 +110,7 @@ of the phone that taps it.
 
 | Say | What happens |
 |---|---|
-| "set a timer for 10 minutes" | A countdown on the TV |
+| "set a timer for 10 minutes" · "half an hour timer" · "timer 1 hour and 30 minutes" | A countdown on the TV |
 | "sleep timer 30 minutes" | Pauses the video when the time is up |
 | "timer" · "sleep timer" | Asks how long, with lengths to tap |
 | "cancel the timer" · "cancel the pasta timer" · "cancel all timers" | Stops the timer (with several running it asks which), the one you name, or all of them |

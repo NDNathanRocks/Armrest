@@ -8,7 +8,7 @@
  * - an expired licence still shows the TV but refuses commands (Buy still works);
  * - anything only the desktop app can do answers "Get the Armrest app for full control".
  */
-import { type Plan, planButton, planText, planWithoutAi } from "../agent/fastpath";
+import { type Plan, planAnswer, planButton, planText, planWithoutAi } from "../agent/fastpath";
 import { guestRefusal } from "../agent/policy";
 import type { DevicePresence, Envelope, QuickAction } from "../protocol";
 import { envelope } from "../protocol";
@@ -21,6 +21,8 @@ import { within } from "./within";
 export const COMMAND_LIMIT_MS = 45_000;
 
 const SHOP_AGAIN_MS = 10_000;
+/** This long, the next words of the phone that was asked something are taken as its answer. */
+const ANSWER_WITHIN_MS = 60_000;
 
 export type Role = "owner" | "guest";
 
@@ -91,6 +93,8 @@ export class AgentService {
   /** The command at work now, for Stop to end. */
   /** Counts "Stop everything": what was waiting at the time is dropped, not done afterwards. */
   private stops = 0;
+  /** What each phone was just asked. */
+  private readonly asked = new Map<string, { question: string; choices: string[]; at: number }>();
   private running: AbortController | null = null;
   private shopOpened = -Infinity;
   /** phone -> its keys and text, and the clock that runs while an earlier one is missing */
@@ -226,7 +230,9 @@ export class AgentService {
     const said = String(p["text"] ?? "").slice(0, 500);
     if (!this.deps.licence.allows()) return [this.error("trial_ended", this.deps.licence.refusal(), msg.id)];
     if (!this.buttons.allow(from)) return [this.error("rate_limited", "Slow down", msg.id, true)];
-    const plan = planText(said) ?? planWithoutAi(said);
+    const asked = this.asked.get(from);
+    const answer = asked && performance.now() - asked.at < ANSWER_WITHIN_MS ? planAnswer(asked.question, asked.choices, said) : null;
+    const plan = answer ?? planText(said) ?? planWithoutAi(said);
     if (!plan) {
       const outcome: Outcome = {
         ok: false,
@@ -243,6 +249,7 @@ export class AgentService {
       const why = guestRefusal(plan.steps);
       if (why) return [this.error("guest", why, msg.id)];
     }
+    this.asked.delete(from); // answered, or something else was wanted
     const started = performance.now();
     const round = this.stops;
     const run = async () => {
@@ -262,6 +269,7 @@ export class AgentService {
         stop.abort(); // given up on: it must not go on and act later
         if (this.running === stop) this.running = null;
       }
+      if (outcome.ask) this.asked.set(from, { question: outcome.ask.question ?? "", choices: outcome.ask.choices ?? [], at: performance.now() });
       this.deps.publish(this.result(from, commandId, outcome, started, heard));
     };
     if (urgent) {

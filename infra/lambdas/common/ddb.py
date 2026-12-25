@@ -15,6 +15,7 @@ from common.usage import Usage
 CONNECTION_TTL_S = 3 * 3600
 DEVICE_TTL_S = 200 * 24 * 3600
 IDEMPOTENCY_TTL_S = 15 * 60
+OUT_OF_ORDER_MS = 10_000  # API Gateway may hand two messages over in the wrong order
 ROOM_TTL_S = 400 * 24 * 3600  # a PC that has not connected for 400 days: its room is removed
 
 
@@ -331,8 +332,9 @@ class Store:
     # SHA-256 is stored, in the idempotency table (pk + ttl). "code" is shorter than any room id
     # (8+ characters), so these keys can never meet "<room_id>#<key>" idempotency keys.
 
-    def put_pair_code(self, code_hash: str, room_id: str, ttl_s: int) -> bool:
-        """Accept this code for this room for ttl_s. False if another room holds the same hash."""
+    def put_pair_code(self, code_hash: str, room_id: str, ttl_s: int, sent_at: float = 0) -> bool:
+        """Accept this code for this room for ttl_s, instead of the one before it: somebody who was
+        removed may have seen that. False if another room holds the same hash."""
         try:
             self._idem.put_item(
                 Item={
@@ -343,11 +345,29 @@ class Store:
                 ConditionExpression="attribute_not_exists(pk) OR room_id = :r",
                 ExpressionAttributeValues={":r": room_id},
             )
-            return True
         except ClientError as err:
             if _is(err, "ConditionalCheckFailedException"):
                 return False
             raise
+        before = self._rooms.update_item(
+            Key={"room_id": room_id},
+            UpdateExpression="SET pair_code_hash = :h, pair_code_at = :t",
+            ExpressionAttributeValues={":h": code_hash, ":t": int(sent_at * 1000)},
+            ReturnValues="UPDATED_OLD",
+        ).get("Attributes", {})
+        old, late_ms = before.get("pair_code_hash"), int(before.get("pair_code_at", 0))
+        if not old or old == code_hash:
+            return True
+        if 0 < late_ms - int(sent_at * 1000) < OUT_OF_ORDER_MS:
+            # two in a row overtook each other on their way here: the newer one stays
+            self._rooms.update_item(
+                Key={"room_id": room_id},
+                UpdateExpression="SET pair_code_hash = :h, pair_code_at = :t",
+                ExpressionAttributeValues={":h": old, ":t": late_ms},
+            )
+            old = code_hash
+        self.consume_pair_code(str(old), room_id)
+        return True
 
     def pair_code_room(self, code_hash: str) -> str | None:
         """The room a live code belongs to (DynamoDB deletes expired rows only eventually)."""

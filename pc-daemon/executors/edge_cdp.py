@@ -1462,7 +1462,8 @@ class EdgeCDP:
         async def run(page: Any) -> ActionResult:
             ok = False
             if (urlparse(page.url).hostname or "").endswith("netflix.com"):
-                ok = bool(await page.evaluate(JS_NETFLIX_SEEK, how))
+                # a page that hangs must not hold up every later seek
+                ok = bool(await asyncio.wait_for(page.evaluate(JS_NETFLIX_SEEK, how), 2.0))
             ok = ok or bool(await _first_in_frames(page, JS_SEEK, how))
             return ActionResult(ok, "dom", None if ok else NO_MEDIA, None if ok else "no_media")
 

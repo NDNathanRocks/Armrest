@@ -63,14 +63,67 @@ def _seek(delta: int) -> IntentPlan:
     return _plan(Intent.MEDIA_CONTROL, [ActionStep(op="seek", args={"delta_s": delta})])
 
 
-def _timer(amount: int, unit: str, action: str, what: str = "") -> IntentPlan:
-    minutes = amount / 60 if unit[0] == "s" else amount * 60 if unit[0] == "h" else float(amount)
+_UNIT = r"(?:hours?|hrs?|minutes?|mins?|seconds?|secs?)"
+_ONE_LENGTH = rf"(?:\d{{1,3}} ?{_UNIT}|(?:an?|one) {_UNIT}|half an hour)"
+_REST = rf"(?:(?:,? and|,)? (?:\d{{1,3}} ?{_UNIT}|a half))"
+# "10 minutes", "an hour", "1 hour and 30 minutes", "an hour and a half"
+_LENGTH = rf"(?:{_ONE_LENGTH}{_REST}?)"
+_UNIT_S = {"h": 3600, "m": 60, "s": 1}
+
+
+def how_long(minutes: float) -> str:
+    """0.5 -> "30 seconds", 90 -> "1 hour 30 minutes"."""
+    left, said = round(minutes * 60), []
+    for size, name in ((3600, "hour"), (60, "minute"), (1, "second")):
+        count, left = divmod(left, size)
+        if count:
+            said.append(f"{count} {name}{'' if count == 1 else 's'}")
+    return " ".join(said)
+
+
+def _length(said: str) -> tuple[float, str] | None:
+    """The minutes and the name of a length; a number alone is minutes."""
+    if re.fullmatch(r"\d{1,3}", said):
+        said = f"{said} minutes"
+    m = re.fullmatch(rf"(\d{{1,3}}) ?({_UNIT})", said)
+    if m:
+        amount, size = int(m.group(1)), _UNIT_S[m.group(2)[0]]
+        plural = "s" if m.group(2) in ("hour", "minute", "second") and amount != 1 else ""
+        return amount * size / 60, f"{amount} {m.group(2)}{plural}"
+    if said == "half an hour":
+        return 30.0, how_long(30)
+    m = re.fullmatch(
+        rf"(\d{{1,3}}|an?|one) ?({_UNIT})(?:(?:,? and|,)? (?:(\d{{1,3}}) ?({_UNIT})|a half))?", said
+    )
+    if m is None:
+        return None
+    size = _UNIT_S[m.group(2)[0]]
+    total = (int(m.group(1)) if m.group(1).isdigit() else 1) * size
+    if m.group(3):
+        smaller = _UNIT_S[m.group(4)[0]]
+        if smaller >= size:  # "10 minutes and 20 minutes" is not one length
+            return None
+        total += int(m.group(3)) * smaller
+    elif said.endswith("a half"):
+        total += size // 2
+    return total / 60, how_long(total / 60)
+
+
+def _timer(said: str, action: str, what: str = "") -> IntentPlan | None:
+    length = _length(said)
+    if length is None:
+        return None
+    minutes, name = length
     args: dict[str, str | int | float | bool] = {
         "minutes": minutes,
-        "label": what.capitalize() or f"{amount} {unit}",
+        "label": what.capitalize() or name,
         "action": action,
     }
     return _plan(Intent.TIMER, [ActionStep(op="timer_start", args=args)], {"minutes": minutes})
+
+
+def _cancel_timer(**which: str | bool) -> IntentPlan:
+    return _plan(Intent.TIMER, [ActionStep(op="timer_cancel", args={**which})])
 
 
 def _power(action: str) -> IntentPlan:
@@ -111,6 +164,9 @@ def _ask(question: str, *choices: str) -> IntentPlan:
     return _plan(Intent.SYSTEM, [ActionStep(op="ask", args=args)])
 
 
+_ASK_LOUD = "How loud?"
+_ASK_SLEEP = "Pause the TV in how long?"
+_ASK_TIMER = "How long should it run?"
 _HOW_LOUD = ("Volume 20", "Volume 40", "Volume 60", "Volume 80", "Mute")
 _WHATS_PLAYING = re.compile(
     r"(?:what(?:'s|\u2019s|s| is)|what (?:song|video|movie|show) is)(?: this)?"
@@ -143,10 +199,29 @@ def _plan_question(t: str) -> IntentPlan | None:
         times = ("15 minutes", "30 minutes", "45 minutes", "1 hour", "2 hours")
         if not m.group(1):
             times = ("5 minutes", "10 minutes", "20 minutes", "30 minutes", "1 hour")
-        asked = "Pause the TV in how long?" if m.group(1) else "How long should it run?"
+        asked = _ASK_SLEEP if m.group(1) else _ASK_TIMER
         return _ask(asked, *(f"{name} {time}" for time in times))
     if re.fullmatch(r"(?:(?:set|change|adjust) )?(?:the )?volume(?: to| level)?", t):
-        return _ask("How loud?", *_HOW_LOUD)
+        return _ask(_ASK_LOUD, *_HOW_LOUD)
+    return None
+
+
+def plan_answer(question: str, choices: list[str], utterance: str) -> IntentPlan | None:
+    """The words that answer a question just asked: "45 minutes" after "Pause the TV in how
+    long?" is a sleep timer. None when they are something else: a command of its own."""
+    t = normalize(utterance)
+    said = re.sub(r"^(?:(?:make|set) it )?(?:(?:for|in|to|at|about) )?", "", t)
+    if question.endswith(_ASK_LOUD) and re.fullmatch(r"\d{1,3}(?: percent|%)?", said):
+        return plan_text(f"volume {said}")
+    if question in (_ASK_SLEEP, _ASK_TIMER) and _length(said):
+        return plan_text(f"{'sleep ' if question == _ASK_SLEEP else ''}timer {said}")
+    commands = [normalize(choice) for choice in choices]
+    if "cancel all timers" in commands:
+        if re.fullmatch(r"(?:all|both|every one|everything)(?: of them| timers)?", said):
+            return plan_text("cancel all timers")
+        which = re.sub(r"^(?:the|my) ", "", re.sub(r" (?:one|timer)$", "", said))
+        if which == "sleep" or f"cancel the {which} timer" in commands:
+            return plan_text(f"cancel the {which} timer")
     return None
 
 
@@ -257,6 +332,19 @@ def _plan_page_actions(t: str) -> IntentPlan | None:
     m = re.fullmatch(rf"search {site} for (.+)", t)
     if m:
         return _search_plan(m.group(2), "music" in m.group(1) or m.group(1) == "yt music")
+    others = "|".join(re.escape(n) for n in sorted(_OPEN_URLS, key=len, reverse=True))
+    m = re.fullmatch(rf"(?:search|look on) (?P<s>{others}) for (?P<q>.+)", t) or re.fullmatch(
+        rf"(?:search(?: for)?|look up|find) (?P<q>.+) on (?P<s>{others})", t
+    )
+    if m:  # their own search: go there, then type into its search bar
+        return _plan(
+            Intent.NAVIGATE,
+            [
+                ActionStep(op="navigate", args={"url": _OPEN_URLS[m["s"]]}, expect="navigated"),
+                ActionStep(op="page_search", args={"query": m["q"].strip()}),
+            ],
+            {"site": m["s"], "query": m["q"].strip()},
+        )
     m = re.fullmatch(r"(?:search(?: for)?|look up) (.+)", t)
     if m:  # no site named: use the search bar of the page being shown
         query = m.group(1).strip()
@@ -440,7 +528,10 @@ def _plan_bookmarks(t: str) -> IntentPlan | None:
         return _bookmark(action="remove", current=True)
     if re.fullmatch(r"(?:unsave|unbookmark) (?:this|it)(?: page)?", t):
         return _bookmark(action="remove", current=True)
-    named = r"(?: page| site| link)?(?: for| called| named|:)? (.+)"
+    # "my saved pages" is the list, not a page called "pages"
+    named = (
+        r"(?: page| site| link)?(?: for| called| named|:)? (?!(?:pages?|sites?|links?|list)$)(.+)"
+    )
     m = re.fullmatch(rf"(?:remove|delete|forget|unsave|unbookmark) (?:the |my )?{_SAVED}{named}", t)
     if m:
         return _bookmark(action="remove", name=m.group(1).strip())
@@ -545,11 +636,33 @@ def _slipped(typed: str, meant: str) -> bool:
     )
 
 
+_SITE_WORDS = ("netflix", "youtube", "spotify", "twitch")
+# After these comes the name of something, which is left as it was typed.
+_NAMING_VERBS = {"play", "watch", "listen", "put", "search", "find", "look", "open"}
+_REAL_WORDS = {"time", "times", "minute", "subtitle"}
+
+
+def _respell(word: str, known_words: tuple[str, ...]) -> str:
+    if len(word) <= 3 or word in _REAL_WORDS:
+        return word
+    for known in known_words:
+        if _slipped(word, known) and word not in (f"{known}s", f"{known}d"):
+            return known
+    return word
+
+
 def _spelled(utterance: str) -> str:
-    return " ".join(
-        next((known for known in _KNOWN_WORDS if len(word) > 3 and _slipped(word, known)), word)
-        for word in normalize(utterance).split()
-    )
+    words = normalize(utterance).split()
+    if not words:
+        return ""
+    first = _respell(words[0], _KNOWN_WORDS)
+    if first not in _NAMING_VERBS:
+        return " ".join(_respell(word, _KNOWN_WORDS) for word in words)
+    rest = [
+        _respell(word, _SITE_WORDS) if before in ("on", "from", first) else word
+        for before, word in zip([first, *words[1:]], words[1:], strict=False)
+    ]
+    return " ".join([first, *rest])
 
 
 def respelled(utterance: str) -> IntentPlan | None:
@@ -571,6 +684,8 @@ def plan_without_ai(utterance: str) -> IntentPlan | None:
     )
     if m is None or _NOT_A_NAME.fullmatch(m.group(1)):
         return None
+    if (service := m.group(1).removeprefix("the ")) in _OPEN_URLS or service in _SITE_URLS:
+        return _plan_site(f"open {service}")  # "watch netflix": the place, not a video about it
     elsewhere = "|".join(re.escape(n) for n in sorted(_OPEN_URLS, key=len, reverse=True))
     if re.search(rf" (?:on|from|in|with) (?:{elsewhere})$", m.group(1)):
         return None  # YouTube is not what was asked for
@@ -591,19 +706,32 @@ _WEB_QUESTION = re.compile(
     r"where (?:is|are|was)|why (?:is|are|do|does|did)|"
     r"how (?:do|does|did|many|much|old|tall|far|long)"
     r"(?: i| you| to)?|how's|how is|can you tell me|tell me|do you know)\b.+"
-    r"|^.*\b(?:weather|forecast|temperature|news|score|scores|stock price|exchange rate)\b.*$"
+)
+_WORLD_TOPIC = re.compile(
+    r"\b(?:weather|forecast|temperature|news|score|scores|stock price|exchange rate)\b"
+)
+# "play the news", "close the news tab": a command about something of that name.
+_COMMAND_FIRST = re.compile(
+    r"^(?:play|watch|listen|put|start|pause|stop|resume|continue|close|turn|switch|skip|next|save|"
+    r"click|press|select|choose|pick|mute|unmute|set|cancel|remove|delete|add|type|make|move|rewind|"
+    r"restart|replay|record)\b"
 )
 # "what is playing", "what episode is this", "who sings this": about the screen, the LLM answers.
 _ABOUT_THE_SCREEN = re.compile(
     r"\b(?:this|that|these|those|it|its|playing|on (?:the )?screen|here|current|now playing|"
-    r"i (?:just )?(?:said|asked|played)|you (?:just )?(?:did|said|played|opened))\b"
+    r"i (?:just )?(?:said|asked|played)|you (?:just )?(?:did|said|played|opened)|"
+    r"(?:left|remaining)$)\b"
 )
 
 
 def _plan_web_question(utterance: str) -> IntentPlan | None:
     t = normalize(utterance)
-    if len(t.split()) < 3 or not _WEB_QUESTION.match(t) or _ABOUT_THE_SCREEN.search(t):
+    if len(t.split()) < 3 or _ABOUT_THE_SCREEN.search(t):
         return None
+    if not _WEB_QUESTION.match(t):
+        if not _WORLD_TOPIC.search(t) or _COMMAND_FIRST.match(t):
+            return None
+        t = re.sub(r"^(?:open|go to|show(?: me)?|pull up|bring up|take me to|check) ", "", t)
     query = re.sub(r"^(?:can you )?(?:tell me|do you know)\s+", "", t).strip(" ?.!")
     return _plan(
         Intent.NAVIGATE,
@@ -632,12 +760,14 @@ def _plan_compound(utterance: str) -> IntentPlan | None:
             continue
         bounds = [0, *[x for span in chosen for x in span], len(t)]
         pieces = [t[bounds[i] : bounds[i + 1]].strip() for i in range(0, len(bounds), 2)]
-        plans = [_plan_single(piece) if piece else None for piece in pieces]
+        # a length alone is the rest of the piece before it, never a timer of its own
+        plans = [_plan_single(p) if p and not _length(p) else None for p in pieces]
         if all(p is not None for p in plans):
             best = [p for p in plans if p is not None]
     if len(best) < 2:
         return None
-    return merge_plans(best)
+    asks = [p for p in best if p.steps[0].op == "ask"]
+    return asks[0] if asks else merge_plans(best)  # an open question comes before the rest
 
 
 def merge_plans(plans: list[IntentPlan]) -> IntentPlan | None:
@@ -754,7 +884,7 @@ def _plan_single(utterance: str) -> IntentPlan | None:
     if page is not None:
         return page
 
-    if re.fullmatch(rf"(?:pause|stop|hold on|hold up){_MEDIA_NOUN}", t):
+    if re.fullmatch(rf"(?:pause|stop|hold on|hold up)(?: playing)?{_MEDIA_NOUN}", t):
         return _media("pause", "paused")
     if re.fullmatch(rf"(?:resume|continue|unpause|play|start){_MEDIA_NOUN}", t):
         return _media("play", "video_playing")
@@ -766,7 +896,13 @@ def _plan_single(utterance: str) -> IntentPlan | None:
     m = re.fullmatch(
         rf"(?:set |turn |change )?(?:the )?volume (?:(?:to|at) )?{_NUM}(?: percent|%)?", t
     )
-    if m or (m := re.fullmatch(rf"(?:set |make it |turn it to ){_NUM}(?: percent|%)? ?volume", t)):
+    m = m or re.fullmatch(rf"(?:set |make it |turn it to ){_NUM}(?: percent|%)? ?volume", t)
+    m = m or re.fullmatch(
+        r"(?:turn|raise|lower|increase|decrease|reduce|bring) (?:(?:up|down) )?"
+        rf"(?:it|(?:the )?(?:volume|sound))(?: (?:up|down))? to {_NUM}(?: percent|%)?",
+        t,
+    )
+    if m:
         level = int(m.group(1))
         if level > 100:  # "volume 400": 40 misheard, more often than a wish for full blast
             return _ask("The volume goes from 0 to 100. How loud?", *_HOW_LOUD)
@@ -775,22 +911,41 @@ def _plan_single(utterance: str) -> IntentPlan | None:
             [ActionStep(op="volume_set", args={"level": level}, expect="volume_set")],
             {"level": level},
         )
+    if re.fullmatch(
+        r"(?:(?:set|turn|put) )?(?:the )?volume (?:to |at )?(?:the )?(?:max(?:imum)?|full)"
+        r"|(?:max(?:imum)?|full) volume"
+        r"|turn (?:it|the volume) (?:all the way up|up all the way)",
+        t,
+    ):
+        return _plan(
+            Intent.VOLUME,
+            [ActionStep(op="volume_set", args={"level": 100}, expect="volume_set")],
+            {"level": 100},
+        )
+    sound = r"(?:it|(?:the )?(?:volume|sound))"
     for key, words, way in (
-        ("vol_up", "louder|(?:raise|increase) (?:it|the volume|the sound)", "up"),
-        ("vol_down", "quieter|(?:lower|decrease|reduce) (?:it|the volume|the sound)", "down"),
+        ("vol_up", rf"louder|(?:raise|increase|turn up) {sound}|turn up the tv", "up"),
+        (
+            "vol_down",
+            rf"quieter|(?:lower|decrease|reduce|turn down) {sound}|turn down the tv",
+            "down",
+        ),
     ):
         m = re.fullmatch(
             rf"(?:make it )?(?:(a bit|a little(?: bit)?|slightly|a lot|much) )?"
-            rf"(?:{words}|volume {way}|turn (?:(?:it|that|the volume|the sound|the tv) )?{way})"
+            rf"(?:{words}|volume {way}"
+            rf"|turn (?:(?:it|that|volume|the volume|the sound|the tv) )?{way})"
             r"(?: (?:by )?(a (?:little )?bit|a little|a touch|a notch|slightly|a lot))?",
             t,
         )
         if m:
             much = m.group(1) or m.group(2) or ""
             return _volume_key(key, 10 if much in ("a lot", "much") else 2 if much else 5)
-    if re.fullmatch(r"(?:mute|silence|be quiet)(?: the)?(?: tv| sound| audio)?", t):
+    if re.fullmatch(r"(?:mute|silence|be quiet)(?: the)?(?: tv| sound| audio| volume| it)?", t):
         return _mute("on")
-    if re.fullmatch(r"(?:unmute|turn the sound back on)(?: the)?(?: tv| sound| audio)?", t):
+    if re.fullmatch(
+        r"(?:unmute|turn the sound back on)(?: the)?(?: tv| sound| audio| volume| it)?", t
+    ):
         return _mute("off")
 
     if re.fullmatch(
@@ -836,44 +991,52 @@ def _plan_single(utterance: str) -> IntentPlan | None:
     if m and (m.group(1) or m.group(2)):
         return _seek(-_seconds(m, default=10))
 
-    m = re.fullmatch(
-        rf"(?:set (?:a |an )?|start (?:a |an )?)?(sleep )?timer (?:for |of )?{_NUM} ?"
-        r"(seconds?|secs?|minutes?|mins?|hours?|hrs?)?",
+    m = re.fullmatch(  # "skip 30 seconds", "jump 2 minutes back"
+        rf"(?:skip|jump|seek) (?:{_NUM}|(a|an|one)) ?(seconds?|secs?|minutes?|mins?)"
+        r"(?: (?:ahead|forwards?|(back(?:wards?)?)))?",
         t,
     )
     if m:
-        return _timer(int(m.group(2)), m.group(3) or "minutes", "pause" if m.group(1) else "notify")
+        return _seek(_seconds(m, default=10) * (-1 if m.group(4) else 1))
 
-    unit_of_time = r"(seconds?|secs?|minutes?|mins?|hours?|hrs?)"
-    m = re.fullmatch(rf"(?:pause|stop)(?: playing)?{_MEDIA_NOUN} in {_NUM} ?{unit_of_time}", t)
-    if m:
-        return _timer(int(m.group(1)), m.group(2), "pause")
+    set_up = r"(?:(?:set|start|add|make|create|give)(?: me)? )"
     m = re.fullmatch(
-        rf"(?:set |start )(?:a |an |my )?([a-z]+(?: [a-z]+)?) timer (?:for |of ){_NUM} ?"
-        rf"{unit_of_time}",
-        t,
+        rf"{set_up}?(?:a |an |my |the )?(sleep )?timer (?:for |of |to )?({_LENGTH}|\d{{1,3}})", t
+    )
+    if m:
+        return _timer(m.group(2), "pause" if m.group(1) else "notify")
+    m = re.fullmatch(  # "set a 10 minute timer", "half an hour sleep timer"
+        rf"{set_up}?(?:a |an )?({_LENGTH}) (?:(?!and )([a-z]+(?: [a-z]+)?) )?timer", t
+    )
+    if m:
+        name = m.group(2) or ""
+        return _timer(m.group(1), *(("pause",) if name == "sleep" else ("notify", name)))
+    m = re.fullmatch(rf"(?:pause|stop)(?: playing)?{_MEDIA_NOUN} in ({_LENGTH})", t)
+    if m:
+        return _timer(m.group(1), "pause")
+    m = re.fullmatch(
+        rf"{set_up}(?:a |an |my )?([a-z]+(?: [a-z]+)?) timer (?:for |of )({_LENGTH})", t
     )
     if m:  # "set a pasta timer for 12 minutes"
-        return _timer(int(m.group(2)), m.group(3), "notify", m.group(1))
+        return _timer(m.group(2), "notify", m.group(1))
+    m = re.fullmatch(r"(?:for )?(\d.*(?:minutes?|mins?|hours?|hrs?).*)", t)
+    if m and re.fullmatch(_LENGTH, m.group(1)):  # a length alone: nothing else takes one
+        return _timer(m.group(1), "notify")
 
-    m = re.fullmatch(  # a length alone: nothing else takes one
-        rf"(?:for )?{_NUM} ?(minutes?|mins?|hours?|hrs?)", t
-    )
-    if m:
-        return _timer(int(m.group(1)), m.group(2), "notify")
-
+    asleep = {"kind": "sleep"} if "sleep" in t else {}
     off = r"(?:cancel|stop|clear|delete|remove|end|turn off|switch off)"
     if re.fullmatch(
-        rf"{off} (?:(?:all|every)(?: the| my| of the| of my)? (?:sleep )?timers?"
+        rf"{off} (?:(?:all|every|both)(?: the| my| of the| of my)? (?:sleep )?timers?"
         r"|(?:the |my )?(?:sleep )?timers)|no (?:more )?timers?",
         t,
     ):
-        return _plan(Intent.TIMER, [ActionStep(op="timer_cancel", args={"every": True})])
+        return _cancel_timer(every=True, **asleep)
     if re.fullmatch(rf"{off} (?:(?:the|my|that) )?(?:sleep )?timer", t):
-        return _plan(Intent.TIMER, [ActionStep(op="timer_cancel")])
-    m = re.fullmatch(rf"{off} (?:(?:the|my|that) )?([a-z0-9]+(?: [a-z0-9]+)?) timer", t)
-    if m:  # "cancel the pasta timer", "cancel the 10 minutes timer"
-        return _plan(Intent.TIMER, [ActionStep(op="timer_cancel", args={"label": m.group(1)})])
+        return _cancel_timer(**asleep)
+    m = re.fullmatch(rf"{off} (?:(?:the|my|that) )?({_LENGTH}|[a-z0-9]+(?: [a-z0-9]+)?) timer", t)
+    if m:  # "cancel the pasta timer", "cancel the 1 hour and 30 minutes timer"
+        length = _length(m.group(1))
+        return _cancel_timer(label=length[1] if length else m.group(1))
 
     qr = r"(?:the |a |my )?(?:pairing )?qr(?: code)?(?: on (?:the )?(?:tv|screen))?"
     if re.fullmatch(
@@ -896,7 +1059,11 @@ def _plan_single(utterance: str) -> IntentPlan | None:
         r"(?:show|display|bring up|pull up)(?: me)?(?: the| a)?(?: pairing)? ?qr(?: code)?", t
     ) or re.fullmatch(r"(?:pair|add|connect)(?: a| another)? (?:friend|phone|device)s?", t):
         return _plan(Intent.SYSTEM, [ActionStep(op="show_qr")])
-    if re.fullmatch(r"(?:sleep|turn off|blank)(?: the)? (?:screen|display|tv)", t):
+    if re.fullmatch(
+        r"(?:sleep|turn off|switch off|blank)(?: the)? (?:screen|display|tv)"
+        r"|(?:turn|switch)(?: the)? (?:screen|display|tv) off",
+        t,
+    ):
         return _plan(Intent.SYSTEM, [ActionStep(op="sleep_display")])
     return _power_phrase(t)
 
