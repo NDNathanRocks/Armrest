@@ -595,14 +595,14 @@ function planSingle(utterance: string): Plan | null {
   const timer = (said: string, unit: string, action: "pause" | "notify", what = "") => {
     const amount = Number.parseInt(said, 10);
     const minutes = unit[0] === "s" ? amount / 60 : unit[0] === "h" ? amount * 60 : amount;
-    return plan("timer", [step("timer_start", { minutes, label: `${amount} ${unit}${what}`, action })], { minutes });
+    return plan("timer", [step("timer_start", { minutes, label: what ? what[0]!.toUpperCase() + what.slice(1) : `${amount} ${unit}`, action })], { minutes });
   };
   if (k) return timer(g(k, 2)!, g(k, 3) || "minutes", g(k, 1) ? "pause" : "notify");
   const unitOfTime = String.raw`(seconds?|secs?|minutes?|mins?|hours?|hrs?)`;
   k = full(String.raw`(?:pause|stop)(?: playing)?${MEDIA_NOUN} in ${NUM} ?${unitOfTime}`, t);
   if (k) return timer(g(k, 1)!, g(k, 2)!, "pause");
   k = full(String.raw`(?:set |start )(?:a |an |my )?([a-z]+(?: [a-z]+)?) timer (?:for |of )${NUM} ?${unitOfTime}`, t);
-  if (k) return timer(g(k, 2)!, g(k, 3)!, "notify", ` (${g(k, 1)!})`); // "set a pasta timer for 12 minutes"
+  if (k) return timer(g(k, 2)!, g(k, 3)!, "notify", g(k, 1)!); // "set a pasta timer for 12 minutes"
 
   if (full(String.raw`(?:cancel|stop|clear|delete|remove|end|turn off|switch off) (?:(?:the|my|all|all the|every|that) )?(?:sleep )?timers?|no (?:more )?timers?`, t))
     return plan("timer", [step("timer_cancel")]);

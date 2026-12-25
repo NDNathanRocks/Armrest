@@ -27,7 +27,8 @@ import { Unfold } from "./components/Unfold";
 import { InviteSheet } from "./components/InviteSheet";
 import { Transport } from "./components/Transport";
 import { VolumeSlider } from "./components/VolumeSlider";
-import { GuestWelcome } from "./components/GuestWelcome";
+import { Welcome } from "./components/Welcome";
+import type { QuickAction } from "./protocol";
 import { HomeScreenGuide } from "./components/HomeScreenGuide";
 import { InstallBanner } from "./components/InstallBanner";
 import { useInstallOffer } from "./hooks/useInstallOffer";
@@ -37,6 +38,8 @@ import { useRoomSocket } from "./hooks/useRoomSocket";
 import { useArrivals } from "./hooks/useArrivals";
 import { useOnline } from "./hooks/useOnline";
 import { useInView } from "./hooks/useInView";
+import { useInstant } from "./hooks/useInstant";
+import { timeIsUp, useTimersDone } from "./hooks/useTimersDone";
 import { useLockScreen } from "./hooks/useLockScreen";
 import { useSpeech } from "./hooks/useSpeech";
 import { useViewport } from "./hooks/useViewport";
@@ -111,6 +114,7 @@ export default function App() {
   const [typeMode, typeModeDispatch] = useReducer(typeModeReducer, typeModeOff);
   const typeInput = useRef<HTMLTextAreaElement | null>(null);
   const [inviteOpen, setInviteOpen] = useState(false);
+  const [newTv, setNewTv] = useState<string | null>(null); // paired just now, and this phone did not know it
   const [theme, setTheme] = useState<ThemeChoice>(loadTheme);
   useEffect(() => void applyTheme(loadTheme()), []);
   useEffect(() => followSystem(theme, () => applyTheme(theme)), [theme]);
@@ -130,6 +134,7 @@ export default function App() {
       setLinkUsed(true);
       setCodeTried(null);
       setPairingInApp(false);
+      if (!loadTvs().some((t) => t.pairing.roomId === pairing.roomId)) setNewTv(pairing.roomId); // (a rescan is no first time)
       setTvs(rememberTv(pairing)); // another TV's QR adds it; the others are kept
       stripPairParams(); // the room secret has been exchanged for a token: remove it from the URL
     },
@@ -282,7 +287,7 @@ export default function App() {
   };
   const sendFavorite = (fav: Fav) => {
     const { send } = fav;
-    if (send.kind === "action") actions.sendButton(send.action);
+    if (send.kind === "action") press(send.action);
     else if (send.kind === "key") actions.sendKey(send.key, send.mods);
     else actions.sendText(send.text);
   };
@@ -427,14 +432,35 @@ export default function App() {
   // a friend's first minute: one thing at a time, so tips wait until this is read
   const welcomedBefore = useMemo(() => wasWelcomed(roomId), [roomId]);
   const [welcomedRoom, setWelcomedRoom] = useState<string | null>(null);
-  const welcome = live && guest && view.hasSnapshot && !!roomId && !welcomedBefore && welcomedRoom !== roomId;
+  const welcome = live && (guest || newTv === roomId) && view.hasSnapshot && !!roomId && !welcomedBefore && welcomedRoom !== roomId;
   // a phone with no TV reads what is wrong with its code in the form, not twice
   const remoteFavorites = guest && !ownFavorites ? GUEST_FAVORITES : favorites;
   // House lights (index.css .lamp): waiting low before pairing, off while the TV is out of reach,
   // up when it answers, and low again while a film plays.
-  const nowPlaying = view.room.now_playing;
+  const reportedPlaying = view.room.now_playing;
+  const problem = view.toasts.findLast((t) => t.kind === "error")?.id;
+  const [isPlaying, flipPlaying] = useInstant(reportedPlaying?.is_playing, problem);
+  const [isMuted, flipMuted] = useInstant(view.room.muted, problem);
+  const nowPlaying = useMemo(() => reportedPlaying && { ...reportedPlaying, is_playing: isPlaying }, [reportedPlaying, isPlaying]);
+  const [jump, setJump] = useState({ by: 0, n: 0 });
+  /** A button that shows what it does at once, and lets the TV catch up. */
+  const press = (action: QuickAction) => {
+    if (!actions.sendButton(action)) return;
+    if (action === "play_pause") flipPlaying();
+    else if (action === "mute") flipMuted();
+    else if (action === "seek_fwd_10" || action === "seek_back_10") setJump((j) => ({ by: action === "seek_fwd_10" ? 10 : -10, n: j.n + 1 }));
+  };
+  useTimersDone(view.room.timers, roomId, tvNow, (t) => {
+    tap(80);
+    actions.notify(timeIsUp(t), true, true);
+  });
   const lights = !live ? "low" : !connected ? "off" : nowPlaying?.is_playing ? "low" : "up";
   const typing = typeMode.on && live && inputAllowed;
+  const { dismiss } = actions;
+  const oldProblem = typing ? problem : undefined;
+  useEffect(() => {
+    if (oldProblem) dismiss(oldProblem); // read by now, and it would lie over the keys
+  }, [typing]); // eslint-disable-line react-hooks/exhaustive-deps -- one that comes while typing stays
   // Phone on its side: a laptop-like layout, touchpad on the left filling the height.
   const twoColumn = landscape && live && inputAllowed;
   // ...and there the tabs and Settings share a row, as long as there is nothing else to say in it
@@ -572,8 +598,10 @@ export default function App() {
         />
       )}
 
-      {welcome && roomId && (
-        <GuestWelcome
+      {/* on its side there is no room above the keys: it waits until the phone is upright */}
+      {welcome && !twoColumn && roomId && (
+        <Welcome
+          guest={guest}
           onDone={() => {
             markWelcomed(roomId);
             setWelcomedRoom(roomId);
@@ -686,7 +714,8 @@ export default function App() {
                   />
                 )}
                 <NowPlayingCard
-                  playing={view.room.now_playing}
+                  playing={nowPlaying}
+                  jump={jump}
                   pageUrl={view.room.tab?.url}
                   pending={progress}
                   onSeek={canSlide && connected ? (s) => actions.sendSlider("seek_to", s) : undefined}
@@ -694,22 +723,22 @@ export default function App() {
                 />
                 <div ref={keysRef}>
                   <Transport
-                    playing={view.room.now_playing?.is_playing === true}
+                    playing={isPlaying}
                     idle={!view.room.now_playing}
                     disabled={!connected}
                     onPress={(action) => {
                       tap();
-                      actions.sendButton(action);
+                      press(action);
                     }}
                   />
                 </div>
                 {canSlide ? (
                   <VolumeSlider
                     level={view.room.volume}
-                    muted={view.room.muted}
+                    muted={isMuted}
                     disabled={!connected}
                     onLevel={(level) => actions.sendSlider("volume_set", level)}
-                    onToggleMute={() => actions.sendButton("mute")}
+                    onToggleMute={() => press("mute")}
                   />
                 ) : (
                   <div className="card-surface rise grid grid-cols-3 gap-2 rounded-card p-2" role="group" aria-label="Volume">
@@ -729,7 +758,7 @@ export default function App() {
                 {/* while typing, the Type mode field is the only text field (one keyboard target) */}
                 {!typing && <CommandBar disabled={!connected} voice={voice} micMode={micMode} onSend={sendTyped} failed={view.failed} />}
                 <Unfold open={!view.room.now_playing} inColumn>
-                  <Suggestions disabled={!connected} recents={recents} onSend={sendCommand} />
+                  <Suggestions disabled={!connected} recents={recents.filter((r) => !Object.values(view.textOf).includes(r))} onSend={sendCommand} />
                 </Unfold>
                 <TimerList guest={guest}
                   timers={view.room.timers}
@@ -826,7 +855,7 @@ export default function App() {
           shown={miniShown}
           onPress={(action) => {
             tap();
-            actions.sendButton(action);
+            press(action);
           }}
           onOpen={() => {
             chooseTab("remote");
@@ -840,7 +869,7 @@ export default function App() {
         names={names}
         header={inHeader ? headerSpot : null}
         tabs={!inHeader && !sheetOpen && !twoColumn ? tabsSpot : null}
-        place={twoColumn && !sheetOpen ? "pad" : "top"}
+        place={twoColumn && !sheetOpen && !typing ? "pad" : "top"}
         onDismiss={actions.dismiss} onSuggest={sendCommand} onUndo={reopenTab} />
       {typing && (
         <TypeMode

@@ -267,6 +267,15 @@ Severity: P0 broken or unsafe, P1 core flow wrong, P2 noticeable defect, P3 poli
 | AE6 | P3 | links.ts | Links ending in a bracket or holding an apostrophe were cut | only the sentence's own punctuation goes; tests | fixed |
 | AE7 | P3 | Armrest.iss | An update turned "start when I sign in" back on | it follows what the app's Settings say now | fixed |
 | AE8 | P3 | window.py, health.py | "1 days left" | "1 day left" | fixed |
+| AF1 | P2 | useInstant.ts, App.tsx | (Fifth scoring) Play/pause, mute and the 10-second keys changed only when the TV had answered: almost a second on a slow connection | they change with the press, and go back when it failed or nothing came of it; 3 ms at 600 ms round trip; tests | fixed |
+| AF2 | P2 | useTimersDone.ts | A finished timer simply vanished from the phones | "Time's up: Pasta" with a buzz on every phone, and a line in Activity; works with older PCs; test | fixed |
+| AF3 | P3 | Toasts.tsx | A friend's long title lay over the controls, without their name; notices were dark behind an open sheet; an old error lay over the typing keys | short word with the name, cut if long; drawn above sheets; cleared when typing starts; tests | fixed |
+| AF4 | P3 | OpenLink.tsx, links.ts | "youtube.com" was refused as a link | an address needs no https://; test | fixed |
+| AF5 | P3 | Welcome.tsx | The first owner got no welcome, and the guest's card did not mention tabs | one card for both, never above the keys of a phone on its side; tests | fixed |
+| AF6 | P3 | roomReducer.ts, TimerList.tsx | Shutdown: advice about words beside a Cancel button; the guest's countdown touched the edge | the row says it alone; padding; test | fixed |
+| AF7 | P3 | KeyPad.tsx, TypeMode.tsx, index.css | Square press shape on the arrow wheel, mixed arrow signs, cards missing in the first frames of a tab change, a "Recent" row flashing up | quarters of the ring, one set of icons, solid from the first frame, a running command is not "recent" yet | fixed |
+| AF8 | P3 | graph.py, WatchOnPhone.tsx, PairPanel.tsx | "Open Netflix" was answered with "Done"; a phone on its side was a "tablet"; a computer was told to scan | "Opened Netflix"; "phone"; the code comes first there; test | fixed |
+| AF9 | P3 | (kept) | Lock-screen controls are on by default; the touchpad moves down when timers run; the AI needs a key or a download | kept: the setting explains itself and existing phones rely on it; timers must be seen; plain commands need no AI | accepted |
 
 ## Decisions
 - **Design direction, "lamplight":** the app is used on a sofa in a dim room, so the remote is a dark green room with one warm lamp. The lamp's

@@ -33,6 +33,12 @@ export function findLink(...parts: (string | null | undefined)[]): string | null
   return null;
 }
 
+/** What someone typed into a field for links: "youtube.com" is one, without its https://. */
+export function findAddress(typed: string): string | null {
+  const bare = typed.trim();
+  return findLink(typed) ?? (/^([a-z0-9-]+\.)+[a-z]{2,}([/?#]\S*)?$/i.test(bare) ? findLink(`https://${bare}`) : null);
+}
+
 /** The link handed over by Android's share menu (/share?title=&text=&url=), else null. */
 export function readSharedLink(loc: Pick<Location, "pathname" | "search">): string | null {
   if (loc.pathname !== "/share") return null;

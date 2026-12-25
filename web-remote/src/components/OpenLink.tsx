@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { findLink } from "../utils/links";
+import { findAddress } from "../utils/links";
 import { Icon } from "./Icon";
 
 interface Props {
@@ -14,7 +14,7 @@ interface Props {
 export function OpenLink({ disabled, onOpen }: Props) {
   const [text, setText] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
-  const link = findLink(text);
+  const link = findAddress(text);
   const canPaste = typeof navigator !== "undefined" && typeof navigator.clipboard?.readText === "function";
 
   const open = (url: string | null) => {
@@ -65,7 +65,7 @@ export function OpenLink({ disabled, onOpen }: Props) {
               disabled={disabled}
               onClick={async () => {
                 try {
-                  open(findLink(await navigator.clipboard.readText()));
+                  open(findAddress(await navigator.clipboard.readText()));
                 } catch {
                   setProblem("Paste it into the box instead (long-press, then Paste).");
                 }

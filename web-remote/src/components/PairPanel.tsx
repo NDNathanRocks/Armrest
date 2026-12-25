@@ -47,13 +47,16 @@ export function PairPanel({ onScan, onCode, busy = false, refused = null, proble
   if (mode === "code") {
     return <CodeForm busy={busy} refused={refused} problem={problem} onCode={(code) => onCode(code, false)} onCancel={() => (setClosed(refused), setMode("buttons"))} />;
   }
+  // at a computer the code is typed: nobody holds a laptop up to the TV
+  const desk = window.matchMedia?.("(pointer: fine)").matches ?? false;
+  const first = "bg-accent shadow-key text-ink";
   return (
     <div className="mt-5 grid gap-2">
       <button
         type="button"
         disabled={busy}
         onClick={() => setMode("scan")}
-        className="press flex min-h-12 items-center justify-center gap-2 rounded-key bg-accent shadow-key font-semibold text-ink disabled:opacity-50"
+        className={`press flex min-h-12 items-center justify-center gap-2 rounded-key font-semibold disabled:opacity-50 ${desk ? "keycap order-1" : first}`}
       >
         <Icon name="camera" size={20} />
         Scan the code on the TV
@@ -62,9 +65,9 @@ export function PairPanel({ onScan, onCode, busy = false, refused = null, proble
         type="button"
         disabled={busy}
         onClick={() => setMode("code")}
-        className="press keycap min-h-12 rounded-key font-semibold disabled:opacity-50"
+        className={`press min-h-12 rounded-key font-semibold disabled:opacity-50 ${desk ? first : "keycap"}`}
       >
-        Type the code instead
+        {desk ? "Type the code on the TV" : "Type the code instead"}
       </button>
     </div>
   );

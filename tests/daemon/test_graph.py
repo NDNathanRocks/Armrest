@@ -149,7 +149,7 @@ async def test_malformed_router_json_gets_one_repair_retry(env: AgentEnv) -> Non
     env.router.replies = ["I think you want music!", "still not json"]
     result = await env.runner().run(text("do the thing"))
     assert not result.ok and result.message == (
-        'Sorry, I did not catch that. Try "pause" or "play lofi".'
+        "Sorry, I did not catch that. Try “pause” or “play lofi”."
     )
     assert len(env.router.calls) == 2
     assert "invalid" in env.router.calls[1][1]  # second call is the repair prompt

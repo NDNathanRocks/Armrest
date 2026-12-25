@@ -33,8 +33,9 @@ interface ItemProps {
   onUndo?: (tabId: string) => void;
 }
 
-/** It only confirms: nothing to press and little to read. */
-export const isGlance = (t: Toast): boolean => passing(t) && !t.quiet && t.text.length <= GLANCE_LENGTH;
+/** It only confirms: nothing to press and little to read. What a friend did, and a long title, is cut
+ * rather than laid over the controls: the player shows it in full. */
+export const isGlance = (t: Toast): boolean => passing(t) && !t.quiet && (!!t.by || t.text.startsWith("Playing ") || t.text.length <= GLANCE_LENGTH);
 
 function useGone(id: string, ms: number, onDismiss: (id: string) => void): void {
   useEffect(() => {
@@ -55,7 +56,7 @@ function Glance({ toast, name, inHeader, onDismiss }: { toast: Toast; name?: str
           {initials(name)}
         </span>
       )}
-      <span className="line-clamp-2 min-w-0 break-words">
+      <span className={`${inHeader ? "line-clamp-2 break-words" : "truncate"} min-w-0`}>
         {toast.by && name ? `${name}: ` : ""}
         {toast.text}
       </span>
@@ -198,6 +199,8 @@ export function Toasts({
   return (
     <>
       {spot && createPortal(passingWords, spot)}
+      {createPortal(
+      // (on the page itself, or an open sheet would darken what is said)
       <div role="status" aria-live="polite">
         {!spot && passingWords}
         <ul>
@@ -212,7 +215,9 @@ export function Toasts({
             <ToastItem key={t.id} toast={t} onDismiss={onDismiss} onSuggest={onSuggest} onUndo={onUndo} />
           ))}
         </ul>
-      </div>
+      </div>,
+      document.body,
+      )}
     </>
   );
 }

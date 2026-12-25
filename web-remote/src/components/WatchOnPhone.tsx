@@ -28,7 +28,7 @@ export function WatchOnPhone({ tab, playing }: Props) {
     if (ownPosition?.is_playing && reportedAt.current) position += (Date.now() - reportedAt.current) / 1000;
     return continueUrl(tab.url, position);
   };
-  const here = window.matchMedia?.("(pointer: fine)").matches ? "computer" : window.matchMedia?.("(width >= 48rem)").matches ? "tablet" : "phone";
+  const here = window.matchMedia?.("(pointer: fine)").matches ? "computer" : window.matchMedia?.("(width >= 48rem) and (height >= 30rem)").matches ? "tablet" : "phone";
   const href = continueUrl(tab.url, ownPosition?.position_s ?? 0);
   if (!href) return null;
 

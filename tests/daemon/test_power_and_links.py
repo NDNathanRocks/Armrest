@@ -11,7 +11,7 @@ import pytest
 from pydantic import ValidationError
 
 from agent.fastpath import plan_button, plan_text
-from agent.graph import USER_ONLY_OPS
+from agent.graph import USER_ONLY_OPS, success_message
 from agent.policy import GUEST_REFUSAL, guest_refusal, shared_url_allowed
 from command_queue import CommandRequest
 from contracts import CmdButtonPayload
@@ -251,3 +251,18 @@ async def test_a_shutdown_is_counted_down_with_the_timers_and_can_be_stopped_the
     assert guest_refusal([("timer_cancel", {"timer_id": SHUTDOWN_TIMER})]) is not None
     assert guest_refusal([("timer_cancel", {"timer_id": "other"})]) is None
     await timers.shutdown()
+
+
+@pytest.mark.parametrize(
+    ("said", "answer"),
+    [
+        ("open netflix", "Opened Netflix"),
+        ("open disney plus", "Opened Disney+"),
+        ("open crunchyroll", "Opened Crunchyroll"),
+        ("go to youtube", "Opened YouTube"),
+        ("scroll down", "Scrolled down"),
+    ],
+)
+def test_the_answer_names_what_was_done(said: str, answer: str) -> None:
+    plan = plan_text(said)
+    assert plan is not None and success_message(plan) == answer

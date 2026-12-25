@@ -4321,7 +4321,7 @@
       "op": "timer_start",
       "args": {
        "minutes": 12.0,
-       "label": "12 minutes (pasta)",
+       "label": "Pasta",
        "action": "notify"
       }
      }
@@ -4340,7 +4340,7 @@
       "op": "timer_start",
       "args": {
        "minutes": 1.5,
-       "label": "90 seconds (tea)",
+       "label": "Tea",
        "action": "notify"
       }
      }

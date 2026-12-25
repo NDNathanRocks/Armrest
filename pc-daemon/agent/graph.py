@@ -16,6 +16,7 @@ import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, replace
 from typing import Any, cast
+from urllib.parse import urlsplit
 
 from langgraph.graph import END, StateGraph
 from pydantic import ValidationError
@@ -269,6 +270,23 @@ def key_message(args: dict[str, str | int | float | bool]) -> str:
     return MEDIA_WORDS.get(key, "Done")
 
 
+SITE_NAMES = {  # as the services write themselves
+    "netflix": "Netflix",
+    "youtube": "YouTube",
+    "disney": "Disney+",
+    "prime": "Prime Video",
+    "amazon prime": "Prime Video",
+    "apple tv": "Apple TV",
+    "youtube music": "YouTube Music",
+    "prime video": "Prime Video",
+    "disney plus": "Disney+",
+    "disney+": "Disney+",
+    "hulu": "Hulu",
+    "twitch": "Twitch",
+    "spotify": "Spotify",
+}
+
+
 def success_message(plan: IntentPlan) -> str:
     for step in plan.steps:
         if step.op == "voice_pref":
@@ -339,8 +357,14 @@ def success_message(plan: IntentPlan) -> str:
             "prev_tab": "Previous tab",
             "duplicate_tab": "Tab duplicated",
             "exit_fullscreen": "Left fullscreen",
+            "scroll_up": "Scrolled up",
+            "scroll_down": "Scrolled down",
         }.get(str(nav), "Tab closed" if nav is None else "Done")
     last = plan.steps[-1] if plan.steps else None
+    if last is not None and last.op == "navigate" and last.args.get("url"):
+        site = str(plan.slots.get("site") or "")
+        host = (urlsplit(str(last.args["url"])).hostname or "").removeprefix("www.")
+        return f"Opened {SITE_NAMES.get(site) or site.title() or host}" if site or host else "Done"
     if last is not None and last.op in ONE_STEP_WORDS:
         return ONE_STEP_WORDS[last.op]
     if last is not None and last.op == "media_key":
@@ -525,7 +549,7 @@ def build_graph(deps: AgentDeps) -> Any:
             return {
                 "plan": plan,
                 "status": "failed",
-                "final_message": 'Sorry, I did not catch that. Try "pause" or "play lofi".',
+                "final_message": "Sorry, I did not catch that. Try “pause” or “play lofi”.",
             }
         return {"plan": plan, "status": "executing"}
 

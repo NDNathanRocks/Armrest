@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode, type RefObject } from "rea
 import type { Modifier } from "../protocol";
 import type { PointerEmit } from "../utils/gestures";
 import { tap } from "../utils/haptics";
+import { Icon } from "./Icon";
 import { TouchPad } from "./TouchPad";
 import { TypeBox } from "./TypeBox";
 
@@ -98,16 +99,16 @@ export function TypeMode({ disabled, inputRef, onKey, onText, onPointer, onDone,
         </div>
         <p className="flex min-h-6 items-center gap-2 px-1 text-sm" aria-live="polite" data-testid="echo">
           <span className="text-muted">Sent</span>
-          <span className="min-w-0 flex-1 truncate font-mono text-fg">{echo || <span className="text-muted">nothing yet</span>}</span>
+          <span className="min-w-0 flex-1 truncate text-fg">{echo || <span className="text-muted">nothing yet</span>}</span>
         </p>
         <div className="grid grid-cols-7 gap-1.5" role="toolbar" aria-label="Keys">
           <KeyButton label="Esc" disabled={disabled} onPress={() => sendKey("esc")} refocus={keepFocus} />
           <KeyButton label="Tab" disabled={disabled} onPress={() => sendKey("tab")} refocus={keepFocus} />
-          <KeyButton label="←" aria="Left" disabled={disabled} onPress={() => sendKey("left")} refocus={keepFocus} />
-          <KeyButton label="↑" aria="Up" disabled={disabled} onPress={() => sendKey("up")} refocus={keepFocus} />
-          <KeyButton label="↓" aria="Down" disabled={disabled} onPress={() => sendKey("down")} refocus={keepFocus} />
-          <KeyButton label="→" aria="Right" disabled={disabled} onPress={() => sendKey("right")} refocus={keepFocus} />
-          <KeyButton label="⌫" aria="Backspace (hold to repeat)" disabled={disabled} onPress={() => sendKey("backspace")} refocus={keepFocus} repeat />
+          <KeyButton label={<Icon name="back" size={20} />} aria="Left" disabled={disabled} onPress={() => sendKey("left")} refocus={keepFocus} />
+          <KeyButton label={<Icon name="up" size={20} />} aria="Up" disabled={disabled} onPress={() => sendKey("up")} refocus={keepFocus} />
+          <KeyButton label={<Icon name="down" size={20} />} aria="Down" disabled={disabled} onPress={() => sendKey("down")} refocus={keepFocus} />
+          <KeyButton label={<Icon name="forward" size={20} />} aria="Right" disabled={disabled} onPress={() => sendKey("right")} refocus={keepFocus} />
+          <KeyButton label={<Icon name="backspace" size={20} />} aria="Backspace (hold to repeat)" disabled={disabled} onPress={() => sendKey("backspace")} refocus={keepFocus} repeat />
           {MODIFIERS.map((m) => (
             <KeyButton
               key={m}

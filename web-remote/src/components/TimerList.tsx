@@ -48,7 +48,7 @@ export function TimerList({ timers, now = Date.now, disabled = false, onCancel, 
       <h2 className="heading">Timers</h2>
       <ul ref={rows} className="space-y-2">
         {shown.map((t) => t.action === "shutdown" ? (
-          <li key={t.timer_id} className="flex min-h-14 items-center gap-3 rounded-key bg-key-2 pl-4 pr-1.5 shadow-key ring-1 ring-warn/40">
+          <li key={t.timer_id} className={`flex min-h-14 items-center gap-3 rounded-key bg-key-2 pl-4 shadow-key ring-1 ring-warn/40 ${onCancel && !guest ? "pr-1.5" : "pr-4"}`}>
             <span className="flex-none text-warn" aria-hidden>
               <Icon name="power" size={18} />
             </span>

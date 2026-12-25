@@ -156,7 +156,8 @@ export type RoomAction =
   | { type: "lost"; since: number; now: number }
   | { type: "clock"; aheadMs: number }
   | { type: "msg"; msg: Incoming }
-  | { type: "toast"; toast: Toast }
+  /** ``at``: also worth an entry in the log. */
+  | { type: "toast"; toast: Toast; at?: number }
   | { type: "dismiss"; id: string }
   | { type: "dismiss_ask" }
   | { type: "synced" }
@@ -315,6 +316,10 @@ const showsItself = (view: RoomView, commandId: string): boolean => {
   return SHOWS_ITSELF.has(button) || (SHOWS_ON_PLAYER.has(button) && view.room.now_playing !== null);
 };
 
+/** The PC's words about its shutdown: a row with a button for owners says it already. */
+const countsDown = (view: RoomView, message: string): boolean =>
+  message.startsWith("Shutting down in") && (view.room.agent?.capabilities ?? []).includes("phone_remove");
+
 function pushToast(toasts: Toast[], toast: Toast): Toast[] {
   const next = toast.text.trim() ? toast : { ...toast, text: toast.kind === "error" ? "That didn't work" : "Done" };
   if (next.by && toasts.some((t) => t.news)) return toasts; // first what happened to this phone
@@ -367,12 +372,14 @@ export function roomReducer(view: RoomView, action: RoomAction): RoomView {
         text: CONNECTION_TEXT[action.connection],
       });
     }
-    case "toast":
-      return {
+    case "toast": {
+      const told = {
         ...view,
         codeProblem: action.toast.code ? action.toast.text : view.codeProblem,
         toasts: pushToast(view.toasts, action.toast),
       };
+      return action.at === undefined ? told : withLog(told, { id: action.toast.id, at: action.at, level: "ok", text: action.toast.text });
+    }
     case "clock":
       return { ...view, clockAheadMs: action.aheadMs };
     case "dismiss_ask":
@@ -508,7 +515,7 @@ function reduceMessage(view: RoomView, msg: Incoming): RoomView {
           ...(mine && !ok && detail === "needs_app" ? { getApp: true } : {}),
           ...(ok && view.undoOf[command_id] ? { undoTab: view.undoOf[command_id] } : {}),
           ...(theirs ? { by } : {}),
-          ...(ok && mine && showsItself(view, command_id) ? { quiet: true } : {}),
+          ...(ok && ((mine && showsItself(view, command_id)) || countsDown(view, message)) ? { quiet: true } : {}),
         }),
       };
       if (theirs) return withLog(next, { id: msg.id, at: msgTime(msg), level: "ok", text: message, who: by });

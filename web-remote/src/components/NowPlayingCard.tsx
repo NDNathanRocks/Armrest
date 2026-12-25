@@ -30,13 +30,15 @@ interface Props {
   /** The TV tab's address, for the colour of a site that names no app. */
   pageUrl?: string | null;
   pending: string | null;
+  /** The ±10 s keys: each press (n) moves the time at once, until the TV reports. */
+  jump?: { by: number; n: number };
   /** Jump to this many seconds. Undefined: the PC cannot seek, so the bar only shows progress. */
   onSeek?: (seconds: number) => void;
   /** The TV cannot be reached: this is what it played last, so nothing may look live. */
   stale?: boolean;
 }
 
-export function NowPlayingCard({ playing, pageUrl, pending, onSeek, stale = false }: Props) {
+export function NowPlayingCard({ playing, pageUrl, pending, jump, onSeek, stale = false }: Props) {
   if (!playing) {
     return (
       // as tall as the playing card (one title line), so the keys below stay put when something starts
@@ -55,7 +57,7 @@ export function NowPlayingCard({ playing, pageUrl, pending, onSeek, stale = fals
   }
   // A new title starts afresh. Position reports must NOT remount the body: that would cut short
   // a finger still dragging the seek bar (each seek makes the PC report a new position).
-  return <PlayingBody key={playing.title} pageUrl={pageUrl} playing={playing} pending={pending} onSeek={onSeek} stale={stale} />;
+  return <PlayingBody key={playing.title} jump={jump} pageUrl={pageUrl} playing={playing} pending={pending} onSeek={onSeek} stale={stale} />;
 }
 
 /** No picture from the TV: the service's own colour and first letter. */
@@ -64,7 +66,7 @@ function AppTile({ playing, pageUrl }: { playing: NowPlaying; pageUrl?: string |
   return <SiteTile site={label} letter={label.charAt(0)} icon="tv" iconSize={30} className="size-[72px] rounded-key text-3xl shadow-key short:size-11 short:text-xl" />;
 }
 
-function PlayingBody({ playing, pageUrl, pending, onSeek, stale }: { playing: NowPlaying; pageUrl?: string | null; pending: string | null; onSeek?: (s: number) => void; stale: boolean }) {
+function PlayingBody({ playing, pageUrl, pending, jump, onSeek, stale }: { jump?: { by: number; n: number }; playing: NowPlaying; pageUrl?: string | null; pending: string | null; onSeek?: (s: number) => void; stale: boolean }) {
   const [elapsed, setElapsed] = useState(0);
   const [broken, setBroken] = useState<string | null>(null); // a picture that would not load
   const [landed, setLanded] = useState<number | null>(null); // where you let go, until the PC reports back
@@ -105,6 +107,11 @@ function PlayingBody({ playing, pageUrl, pending, onSeek, stale }: { playing: No
   const known = Number.isFinite(duration) && duration > 0;
   const clock = Math.min(known ? duration : Infinity, (playing.position_s ?? 0) + elapsed);
   const now = landed ?? clock;
+  const [jumped, setJumped] = useState(jump?.n ?? 0);
+  if (jump && jump.n !== jumped) {
+    setJumped(jump.n);
+    setLanded(Math.max(0, Math.min(known ? duration : Infinity, now + jump.by)));
+  }
   const wideArt = playing.source === "youtube" && !playing.app; // video stills are 16:9, covers are square
   const pct = known ? Math.min(100, (now / duration) * 100) : 0;
 

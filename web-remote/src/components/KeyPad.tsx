@@ -167,7 +167,7 @@ export function KeyPad({ onKey, disabled, mine }: Props) {
     }
   };
 
-  const arrow = "press-soft absolute flex items-center justify-center text-fg disabled:opacity-40 active:text-accent";
+  const arrow = "press-soft absolute inset-0 flex text-fg disabled:opacity-40 active:text-accent";
   const corner = "press keycap absolute flex h-12 w-12 flex-col rounded-key text-xs font-semibold";
   const cap = "press keycap min-h-11 rounded-key text-sm font-medium";
   const tile = "keycap press flex aspect-square flex-col items-center justify-center gap-1 rounded-bed px-0.5 text-center text-xs font-medium leading-tight";
@@ -188,16 +188,16 @@ export function KeyPad({ onKey, disabled, mine }: Props) {
           {/* the ring: four arrow wedges round a big Enter */}
           <div className="absolute inset-0 rounded-full bg-key shadow-key" aria-hidden />
           <div role="group" aria-label="Arrow keys" className="absolute inset-0 overflow-hidden rounded-full">
-            <Key label="Key up" repeat disabled={disabled} onPress={() => press("up")} className={`${arrow} inset-x-[30%] top-0 h-[30%] rounded-t-full`}>
+            <Key label="Key up" repeat disabled={disabled} onPress={() => press("up")} className={`${arrow} wedge wedge-up items-start justify-center pt-[8%]`}>
               <Icon name="up" size={26} />
             </Key>
-            <Key label="Key down" repeat disabled={disabled} onPress={() => press("down")} className={`${arrow} inset-x-[30%] bottom-0 h-[30%] rounded-b-full`}>
+            <Key label="Key down" repeat disabled={disabled} onPress={() => press("down")} className={`${arrow} wedge wedge-down items-end justify-center pb-[8%]`}>
               <Icon name="down" size={26} />
             </Key>
-            <Key label="Key left" repeat disabled={disabled} onPress={() => press("left")} className={`${arrow} inset-y-[30%] left-0 w-[30%] rounded-l-full`}>
+            <Key label="Key left" repeat disabled={disabled} onPress={() => press("left")} className={`${arrow} wedge wedge-left items-center justify-start pl-[8%]`}>
               <Icon name="back" size={26} />
             </Key>
-            <Key label="Key right" repeat disabled={disabled} onPress={() => press("right")} className={`${arrow} inset-y-[30%] right-0 w-[30%] rounded-r-full`}>
+            <Key label="Key right" repeat disabled={disabled} onPress={() => press("right")} className={`${arrow} wedge wedge-right items-center justify-end pr-[8%]`}>
               <Icon name="forward" size={26} />
             </Key>
           </div>

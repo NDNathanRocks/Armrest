@@ -141,7 +141,7 @@ function Landing({ onScan, onCode, refused, problem, busy }: Pick<Props, "onScan
   return (
     <section className="card-surface rise mx-auto w-full max-w-xl rounded-card p-6" aria-labelledby="landing-title">
       <h2 id="landing-title" className="text-2xl font-bold tracking-tight">
-        {typing ? "Type the code from the TV" : `${TAGLINE}.`}
+        {typing ? "Type the code" : `${TAGLINE}.`}
       </h2>
       {!typing && (
       <>

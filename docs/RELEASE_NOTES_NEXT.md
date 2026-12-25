@@ -26,6 +26,8 @@ the trial and licences.
 
 ## Better
 
+- Play, pause, mute and the 10-second keys answer at once, also on a slow connection.
+- When a timer ends, every phone says so.
 - Scanning the TV's QR code again no longer turns an owner into a guest, and a phone that forgets a TV leaves its list.
 - Say "pause in 10 minutes" or "set a pasta timer for 12 minutes".
 - A pairing code that is refused stays in its field, with the reason, so you can put it right.

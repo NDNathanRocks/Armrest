@@ -67,7 +67,7 @@ def _timer(amount: int, unit: str, action: str, what: str = "") -> IntentPlan:
     minutes = amount / 60 if unit[0] == "s" else amount * 60 if unit[0] == "h" else float(amount)
     args: dict[str, str | int | float | bool] = {
         "minutes": minutes,
-        "label": f"{amount} {unit}{what}",
+        "label": what.capitalize() or f"{amount} {unit}",
         "action": action,
     }
     return _plan(Intent.TIMER, [ActionStep(op="timer_start", args=args)], {"minutes": minutes})
@@ -718,7 +718,7 @@ def _plan_single(utterance: str) -> IntentPlan | None:
         t,
     )
     if m:  # "set a pasta timer for 12 minutes"
-        return _timer(int(m.group(2)), m.group(3), "notify", f" ({m.group(1)})")
+        return _timer(int(m.group(2)), m.group(3), "notify", m.group(1))
 
     if re.fullmatch(
         r"(?:cancel|stop|clear|delete|remove|end|turn off|switch off) "
