@@ -54,7 +54,7 @@ export function OpenLink({ disabled, onOpen }: Props) {
           enterKeyHint="go"
           className="min-h-11 min-w-0 flex-1 text-ellipsis bg-transparent text-base outline-none placeholder:text-muted"
         />
-        {link ? (
+        {text.trim() ? (
           <button type="submit" disabled={disabled} className="press min-h-11 rounded-key bg-accent shadow-key px-4 text-sm font-semibold text-ink disabled:opacity-40">
             Open
           </button>

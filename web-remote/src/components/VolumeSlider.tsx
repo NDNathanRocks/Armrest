@@ -31,6 +31,17 @@ export function VolumeSlider({ level, muted, disabled, onLevel, onToggleMute }: 
     const id = setTimeout(() => setHeld(null), Math.max(0, held.until - Date.now()));
     return () => clearTimeout(id);
   }, [held]);
+  // ...but not over a friend's: a level this phone never sent is somebody else's, and newer
+  const [mine, setMine] = useState<number[]>([]);
+  const [heard, setHeard] = useState(level);
+  if (level !== heard) {
+    setHeard(level);
+    if (held && !mine.some((v) => Math.abs(v - level) <= 1)) setHeld(null);
+  }
+  const hold = (value: number) => {
+    setMine((sent) => [...(held ? sent : [level]), value].slice(-60));
+    setHeld({ value, until: Date.now() + HOLD_MS });
+  };
   const shown = held ? held.value : level;
   const off = muted && !held;
 
@@ -47,6 +58,7 @@ export function VolumeSlider({ level, muted, disabled, onLevel, onToggleMute }: 
           onToggleMute();
         }}
         aria-label="Mute"
+        aria-pressed={muted}
         className="press keycap h-12 w-12 flex-none short:h-11"
       >
         <Icon name={icon} />
@@ -60,7 +72,7 @@ export function VolumeSlider({ level, muted, disabled, onLevel, onToggleMute }: 
         valueText={`${Math.round(shown)} percent${muted ? ", muted" : ""}`}
         onChange={(v) => {
           const r = Math.round(v);
-          setHeld({ value: r, until: Date.now() + HOLD_MS });
+          hold(r);
           if (Math.floor(r / 10) !== lastTick.current) {
             lastTick.current = Math.floor(r / 10);
             tap(6);
@@ -69,7 +81,7 @@ export function VolumeSlider({ level, muted, disabled, onLevel, onToggleMute }: 
         }}
         onCommit={(v) => {
           const r = Math.round(v);
-          setHeld({ value: r, until: Date.now() + HOLD_MS });
+          hold(r);
           throttle.flush(r);
         }}
         className="relative h-11 flex-1 cursor-pointer"

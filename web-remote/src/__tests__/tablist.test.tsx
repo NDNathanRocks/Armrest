@@ -97,9 +97,9 @@ describe("the Browse tab", () => {
     expect(sent.at(-1)?.["payload"]).toMatchObject({ action: "tab_activate", args: { tab_id: "B" } });
   });
 
-  it("offers tab left / right on a PC that can't list its tabs", async () => {
+  it("offers the tabs before and after on a PC that can't list its tabs", async () => {
     await open(null, "0.8.0");
     expect(screen.queryByRole("list", { name: "Open tabs" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Tab right" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Next tab" })).toBeTruthy();
   });
 });

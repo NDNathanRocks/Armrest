@@ -12,7 +12,7 @@ web
 
 ## Users
 - **The person who owns the TV PC**, on the sofa in a dim room, phone in one hand, a film about to start or already on.
-- **Friends beside them**, who scan the same code and get playback, volume and voice as guests.
+- **Friends beside them**, who scan the same code and get playback, volume, tabs and voice as guests.
 
 ## Product Purpose
 Turn any phone into the remote for the computer on the TV, so nobody gets up to find the mouse. It works when a first-time
@@ -30,7 +30,7 @@ understands plain requests ("go back 30 seconds", "turn on Spanish subtitles").
 
 ## Capabilities and Constraints
 - The phone shows only what the TV says it can do (`RoomState.agent.capabilities`); newer phones must work with older PCs.
-- Owners get everything; guests get playback, volume and voice. The PC enforces it.
+- Owners get everything; guests get playback, volume, tabs and voice. The PC enforces it.
 - Away from home it goes through the relay; at home it falls back to the local network.
 - Words: "TV" for the screen and the PC behind it, "phone", "guest", "owner", "pair". Never "daemon", "relay" or "DOM" on screen.
 

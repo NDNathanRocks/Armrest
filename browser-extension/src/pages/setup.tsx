@@ -246,7 +246,7 @@ function Setup() {
         <h2 id="phones-h" className="text-xl font-semibold tracking-tight">
           Phones
         </h2>
-        <p className="mt-1 text-sm text-muted">The first phone is the owner. Later ones join as guests: playback, volume and voice, no touchpad or keyboard. A new QR code removes every guest.</p>
+        <p className="mt-1 text-sm text-muted">The first phone is the owner. Later ones join as guests: playback, volume, tabs and voice, no touchpad or keyboard. A new QR code removes every guest.</p>
         <div className="mt-3">
           <Phones status={status} send={send} />
         </div>

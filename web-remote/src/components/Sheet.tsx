@@ -208,7 +208,7 @@ export function Sheet({ label, title, onClose, close, actions, tall, children }:
           onPointerCancel={onCancel}
           data-testid="sheet-handle"
         >
-          <span className="absolute left-1/2 top-2 h-1 w-10 -translate-x-1/2 rounded-full bg-key-2 md:hidden" aria-hidden />
+          <span className="absolute left-1/2 top-2 h-1 w-10 -translate-x-1/2 rounded-full bg-muted/60 md:hidden" aria-hidden />
           <h2 className="min-w-0 flex-1 text-xl font-semibold tracking-tight">{title}</h2>
           {actions}
           <button ref={closeButton} type="button" aria-label={close?.name} onClick={close?.onClick ?? (() => leave.current())} className="press keycap min-h-11 px-4 text-sm font-semibold">

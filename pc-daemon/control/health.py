@@ -27,6 +27,9 @@ class Health:
     notes: list[str] = field(default_factory=list)
 
 
+LOOK = "Needs a look"  # a row for what has no name of its own
+
+
 @dataclass(frozen=True)
 class Row:
     name: str
@@ -48,7 +51,7 @@ def rows(
     browser_name: str = "Microsoft Edge",
     accessibility: bool | None = None,  # a Mac's Accessibility permission; None elsewhere
 ) -> list[Row]:
-    out: list[Row] = [Row("Needs a look", "warn", note) for note in health.notes]
+    out: list[Row] = [Row(LOOK, "warn", note) for note in health.notes]
     if accessibility is False:
         out.append(
             Row(
@@ -142,3 +145,15 @@ def rows(
     phones = f"{phones_online} connected now" if phones_online else "None connected right now"
     out.append(Row("Phones", "good" if phones_online else "warn", phones + "."))
     return out
+
+
+def at_a_glance(rows: list[Row]) -> tuple[str, str, float]:
+    """The whole page in one line, what to do about it, and how brightly the room is lit."""
+    trouble = [row for row in rows if row.tone != "good"]
+    if not trouble:
+        return "Everything works", "Sit back: your phone is the remote.", 1.0
+    named = len(trouble) < 3 and all(row.name != LOOK for row in trouble)
+    names = " and ".join(row.name for row in trouble) if named else ""
+    count = f"{len(trouble)} things need" if len(trouble) > 1 else "One thing needs"
+    where = f"See {names} below." if names else "The rows below say what and how."
+    return f"{count} a look", where, 0.25 if any(row.tone == "bad" for row in trouble) else 0.6

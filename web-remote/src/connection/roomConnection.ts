@@ -635,8 +635,8 @@ export class RoomConnection {
     return false;
   }
 
-  /** ``undoTab``: the id of a tab this closes, offered back once it is gone. */
-  sendButton(action: QuickAction, args: Record<string, string | number | boolean> = {}, undoTab?: string): boolean {
+  /** ``undoTab``: the id of a tab this closes, offered back once it is gone; or the words that start a cancelled timer again. */
+  sendButton(action: QuickAction, args: Record<string, string | number | boolean> = {}, undoTab?: string | { say: string }): boolean {
     const commandId = uuid();
     const id = this.send("cmd.button", { command_id: commandId, idempotency_key: uuid(), action, args });
     if (!id) return this.notConnected();

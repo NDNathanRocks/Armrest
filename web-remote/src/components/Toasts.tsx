@@ -70,7 +70,7 @@ function Quiet({ toast, onDismiss }: { toast: Toast; onDismiss: (id: string) => 
 }
 
 function ToastItem({ toast, onDismiss, onSuggest, onUndo }: ItemProps) {
-  const ms = toast.suggest || toast.getApp ? SUGGEST_TOAST_MS : toast.undoTab ? UNDO_TOAST_MS : toast.news ? NEWS_TOAST_MS : TOAST_MS;
+  const ms = toast.suggest || toast.getApp ? SUGGEST_TOAST_MS : toast.undoTab || toast.undoSay ? UNDO_TOAST_MS : toast.news ? NEWS_TOAST_MS : TOAST_MS;
   useGone(toast.id, ms, onDismiss);
 
   if (toast.suggest) {
@@ -125,15 +125,16 @@ function ToastItem({ toast, onDismiss, onSuggest, onUndo }: ItemProps) {
       </li>
     );
   }
-  if (toast.undoTab) {
-    const tabId = toast.undoTab;
+  if (toast.undoTab || toast.undoSay) {
+    const { undoTab, undoSay } = toast;
     return (
       <li className="toast pointer-events-auto mx-auto flex max-w-full items-center gap-1 rounded-bed bg-key-2 pl-5 pr-1 text-sm font-semibold text-fg shadow-float">
         <span className="min-w-0 truncate py-3">{toast.text}</span>
         <button
           type="button"
           onClick={() => {
-            onUndo?.(tabId);
+            if (undoSay) onSuggest?.(undoSay);
+            else if (undoTab) onUndo?.(undoTab);
             onDismiss(toast.id);
           }}
           className="press min-h-11 flex-none rounded-key px-4 text-accent"
@@ -144,19 +145,23 @@ function ToastItem({ toast, onDismiss, onSuggest, onUndo }: ItemProps) {
     );
   }
   if (toast.kind !== "error") {
+    if (toast.bell) {
+      return (
+        <li className="toast pointer-events-auto flex min-h-14 w-full items-center gap-3 rounded-bed bg-key-2 pl-5 pr-1.5 text-base font-semibold text-fg shadow-float ring-2 ring-accent">
+          <span className="ring-bell flex-none text-accent" aria-hidden>
+            <Icon name="bell" size={24} />
+          </span>
+          <span className="min-w-0 flex-1 break-words py-3">{toast.text}</span>
+          <button type="button" aria-label="Dismiss" onClick={() => onDismiss(toast.id)} className="press flex size-11 flex-none items-center justify-center rounded-key">
+            <Icon name="close" size={16} />
+          </button>
+        </li>
+      );
+    }
     // taps go through it to what is underneath
     return (
       <li className={`toast grid min-h-13 w-full place-items-center break-words rounded-bed bg-key-2 px-5 py-3 text-center text-sm font-semibold text-fg shadow-float ${toast.news ? "ring-2 ring-accent" : ""}`}>
-        {toast.bell ? (
-          <span className="flex items-center gap-3">
-            <span className="ring-bell flex-none text-accent" aria-hidden>
-              <Icon name="bell" size={24} />
-            </span>
-            <span className="min-w-0 text-base">{toast.text}</span>
-          </span>
-        ) : (
-          toast.text
-        )}
+        {toast.text}
       </li>
     );
   }

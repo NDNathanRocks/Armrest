@@ -66,11 +66,12 @@ export function FriendsBar({ devices, selfId, unknown = false, onInvite, onRole,
   const online = devices.filter((d) => d.online);
   const names = phoneNames(devices);
   // phones that left long ago would bury the ones that are here: the latest few, then the rest on request
-  const away = devices.filter((d) => !d.online).sort((a, b) => b.last_seen - a.last_seen);
+  const left = devices.filter((d) => !d.online).sort((a, b) => b.last_seen - a.last_seen);
   const [all, setAll] = useState(false);
-  const hidden = new Set(all ? [] : away.slice(AWAY_SHOWN).map((d) => d.device_id));
-  // who is here comes first
-  const listed = [...devices.filter((d) => d.online), ...devices.filter((d) => !d.online && !hidden.has(d.device_id))];
+  const hidden = new Set(all ? [] : left.slice(AWAY_SHOWN).map((d) => d.device_id));
+  // who is here comes first, and those who left stand apart
+  const gone = devices.filter((d) => !d.online && !hidden.has(d.device_id));
+  const groups = unknown ? [[...online, ...gone]] : [online, gone];
   const chosen = onRole && devices.find((d) => d.device_id === picked && d.device_id !== selfId && d.role);
   if (devices.length === 0 && !onInvite) return null;
   return (
@@ -90,6 +91,9 @@ export function FriendsBar({ devices, selfId, unknown = false, onInvite, onRole,
           </button>
         )}
       </div>
+      {groups.map((listed, away) => (listed.length > 0 || (away === 0 && gone.length === 0)) && (
+      <div key={away} className={away ? "pt-1" : ""}>
+      {away > 0 && <h3 className="mb-2 text-xs font-medium text-muted">Not here now</h3>}
       <ul className="flex flex-wrap gap-2">
         {listed.map((d) => {
           const self = d.device_id === selfId;
@@ -113,7 +117,7 @@ export function FriendsBar({ devices, selfId, unknown = false, onInvite, onRole,
             </li>
           );
         })}
-        {away.length > AWAY_SHOWN && (
+        {away === groups.length - 1 && left.length > AWAY_SHOWN && (
           <li>
             <button type="button" aria-expanded={all} onClick={() => setAll(!all)} className="press min-h-11 rounded-full px-4 text-sm font-medium text-muted underline underline-offset-2">
               {all ? "Show fewer" : `${hidden.size} more not here now`}
@@ -121,6 +125,8 @@ export function FriendsBar({ devices, selfId, unknown = false, onInvite, onRole,
           </li>
         )}
       </ul>
+      </div>
+      ))}
       {chosen && (
         <RoleChoice
           key={chosen.device_id}
@@ -190,8 +196,8 @@ function RoleChoice({ guest, name, onCancel, onRole, onRemove }: { guest: boolea
     <div ref={box} className="fade scroll-mb-24 space-y-3 rounded-key p-3 ring-1 ring-line" role="group" aria-label={name}>
       <p className="text-sm">
         {guest
-          ? `${name} is a guest: playback, volume and voice. An owner also gets the touchpad, the keyboard and this TV's settings.`
-          : `${name} is an owner. A guest keeps playback, volume and voice, and loses the touchpad, the keyboard and this TV's settings.`}
+          ? `${name} is a guest: playback, volume, tabs and voice. An owner also gets the touchpad, the keyboard and this TV's settings.`
+          : `${name} is an owner. A guest keeps playback, volume, tabs and voice, and loses the touchpad, the keyboard and this TV's settings.`}
       </p>
       <div className="grid grid-cols-2 gap-2">
         <button type="button" onClick={onCancel} className="press keycap min-h-11 text-sm font-medium">

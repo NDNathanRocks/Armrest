@@ -29,6 +29,17 @@ function siteLetter(url: string): string {
   return (host.split(".").at(-2) ?? host).charAt(0);
 }
 
+/** The ids in the order they had, with new ones where the TV lists them. */
+export function steady(before: string[], now: string[]): string[] {
+  const kept = before.filter((id) => now.includes(id));
+  now.forEach((id, i) => {
+    if (kept.includes(id)) return;
+    const next = now.slice(i + 1).find((other) => kept.includes(other));
+    kept.splice(next === undefined ? kept.length : kept.indexOf(next), 0, id);
+  });
+  return kept;
+}
+
 /**
  * The TV browser's open tabs, the one on screen first: tap one to put it on the TV, ✕ to close
  * it. Browsers keep their tab strip out of an extension's (and the touchpad's) reach, so this is
@@ -42,9 +53,17 @@ export function TabList({ tabs, disabled, onShow, onClose, onNewTab }: Props) {
   // a new list from the TV replaces the guesses (React's "adjust state on a prop change")
   const signature = tabs.map((t) => `${t.id}:${t.active ? 1 : 0}`).join(",");
   const [seen, setSeen] = useState(signature);
+  const onScreen = tabs.find((t) => t.active)?.id ?? null;
+  const [wasOnScreen, setWasOnScreen] = useState(onScreen);
+  // The TV puts the tab on screen first. Here the rows stay where they are while they are looked
+  // at: a row that is tapped must not leave from under the thumb. New ones go where the TV has them.
+  const [order, setOrder] = useState(() => tabs.map((t) => t.id));
   if (seen !== signature) {
     setSeen(signature);
-    setChosen(null);
+    setOrder(steady(order, tabs.map((t) => t.id)));
+    // only news of what is on screen settles the guess: a list in another order says nothing yet
+    if (onScreen !== wasOnScreen || (chosen !== null && !tabs.some((t) => t.id === chosen))) setChosen(null);
+    setWasOnScreen(onScreen);
     // a second tab closed just after the first is still in this list: it stays out of sight
     setClosing(new Set([...closing].filter((id) => tabs.some((t) => t.id === id))));
   }
@@ -57,8 +76,11 @@ export function TabList({ tabs, disabled, onShow, onClose, onNewTab }: Props) {
     return () => clearTimeout(undo);
   }, [chosen, closing]);
 
-  const visible = tabs.filter((t) => !closing.has(t.id));
-  const shown = expanded ? visible : visible.slice(0, COLLAPSED_ROWS);
+  const visible = tabs.filter((t) => !closing.has(t.id)).sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+  const top = visible.slice(0, COLLAPSED_ROWS);
+  const live = visible.find((t) => t.id === (chosen ?? onScreen));
+  // the one on screen is never among the rows that are folded away
+  const shown = expanded ? visible : live && !top.includes(live) ? [live, ...top.slice(0, -1)] : top;
   const hidden = visible.length - shown.length;
   const rows = useListMotion<HTMLUListElement>(shown.map((t) => t.id).join());
   const activeId = chosen ?? visible.find((t) => t.active)?.id ?? null;

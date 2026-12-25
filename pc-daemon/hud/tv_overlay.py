@@ -65,8 +65,8 @@ QR_CARD = QR_TILE + 2 * QR_EDGE
 QR_MARGIN = design.TV_MARGIN
 QR_PAD = 12  # on top of the code's own white border (hud/qr.py)
 QR_HEAD = 138  # the app's name, and what this is for
-QR_CAPTION = 66  # "Scan to pair"
-QR_CODE_LINES = 138  # "No camera? Open", the address, and the code
+QR_CAPTION = 72  # "Scan to pair"
+QR_CODE_LINES = 180  # "No camera? Open", the address, and the code
 
 
 class TvOverlay(QWidget):
@@ -360,13 +360,14 @@ class TvOverlay(QWidget):
         p.drawText(beside, Qt.AlignmentFlag.AlignVCenter, APP_NAME)
         line(y + 80 * s, 40 * s, font(design.TV_LABEL * s), "Your phone is the remote", TEXT_2)
         y += (QR_HEAD + QR_TILE + 12) * s
-        line(y, 44 * s, font(design.TV_CAPTION * s, QFont.Weight.Bold), card.caption)
+        line(y, 48 * s, font(design.TV_TEXT * s, QFont.Weight.Bold), card.caption)
         if card.code:  # no camera: the address and the code, both read from the sofa
-            line(y + 44 * s, 34 * s, font(24 * s), "No camera? Type this code at", TEXT_2)
-            line(y + 76 * s, 40 * s, font(design.TV_CAPTION * s, SEMI), site_of(card.url))
-            spaced = font(44 * s, QFont.Weight.Bold)
+            how = "No camera? Type this code at"
+            line(y + 54 * s, 40 * s, font(design.TV_CAPTION * s), how, TEXT_2)
+            line(y + 96 * s, 46 * s, font(design.TV_TEXT * s, SEMI), site_of(card.url))
+            spaced = font(60 * s, QFont.Weight.Bold)
             spaced.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, 3 * s)
-            line(y + 114 * s, 60 * s, spaced, card.code, LAMP)
+            line(y + 146 * s, 78 * s, spaced, card.code, LAMP)
 
 
 def site_of(url: str) -> str:

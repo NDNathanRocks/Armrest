@@ -20,7 +20,7 @@ import { AppsRow } from "./components/AppsRow";
 import { BookmarkList } from "./components/BookmarkList";
 import { QuestionCard } from "./components/QuestionCard";
 import { Suggestions } from "./components/Suggestions";
-import { TimerList } from "./components/TimerList";
+import { TimerList, timerAgain } from "./components/TimerList";
 import { Toasts, isGlance } from "./components/Toasts";
 import { TouchPad } from "./components/TouchPad";
 import { TypeMode } from "./components/TypeMode";
@@ -178,7 +178,7 @@ export default function App() {
   useArrivals(devices.map((d) => ({ ...d, name: names.get(d.device_id) ?? d.name })), connected && view.hasSnapshot, self?.deviceId ?? null, (name) => !inviteOpen && actions.notify(`${name} joined`));
   const progress = Object.values(view.pending).at(-1) ?? null;
   const lastIsError = view.log.at(-1)?.level === "error";
-  // A guest phone (set on the PC) gets media, volume and voice: no touchpad, keys or PC settings.
+  // A guest phone (set on the PC) gets playback, volume, tabs and voice: no touchpad, keys or PC settings.
   // Windows app, Mac app or browser extension: show what this TV's agent can do (an older PC by
   // its version), and on the extension say where whole-computer features live.
   // Until this TV answers, draw the controls it had last time (not a guess that swaps later).
@@ -195,7 +195,7 @@ export default function App() {
     const before = wasGuest.current;
     wasGuest.current = roleKnown ? guest : null;
     if (!roleKnown || before === null || before === guest) return;
-    notify(guest ? "You're a guest now: playback, volume and voice." : "You're an owner now. The touchpad, the keyboard and this TV's settings are yours too.", true);
+    notify(guest ? "You're a guest now: playback, volume, tabs and voice." : "You're an owner now. The touchpad, the keyboard and this TV's settings are yours too.", true);
   }, [roleKnown, guest, notify]);
   useEffect(() => {
     if (roleKnown && roomId) rememberGuest(roomId, guest);
@@ -381,7 +381,7 @@ export default function App() {
   // Slide the new tab in from the side it sits on.
   const tabIndex = tabs.findIndex((t) => t.id === tab);
   const [lastIndex, setLastIndex] = useState(tabIndex);
-  const from = tabIndex >= lastIndex ? "8px" : "-8px";
+  const from = tabIndex >= lastIndex ? "28px" : "-28px";
   const chooseTab = (next: Tab) => {
     setLastIndex(tabIndex);
     setTab(next);
@@ -532,7 +532,7 @@ export default function App() {
       className={
         twoColumn
           ? "mx-auto grid w-full max-w-5xl flex-1 grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] gap-4 sm:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))]"
-          : "mx-auto flex w-full max-w-md flex-1 flex-col gap-4 px-4 md:max-w-3xl md:gap-5 md:px-6 lg:max-w-5xl pb-[calc(env(safe-area-inset-bottom)+6rem)] pt-[calc(env(safe-area-inset-top)+1rem)]"
+          : "mx-auto flex w-full max-w-md flex-1 flex-col gap-4 px-4 md:max-w-3xl md:gap-5 md:px-6 lg:max-w-5xl xl:max-w-6xl pb-[calc(env(safe-area-inset-bottom)+6rem)] pt-[calc(env(safe-area-inset-top)+1rem)]"
       }
       data-layout={twoColumn ? "landscape" : "portrait"}
       onPointerDownCapture={pressedInVain}
@@ -611,17 +611,17 @@ export default function App() {
       {showGuide && !live && !waking && view.connection === "idle" && pairParams === null && <div className="contents short:hidden">{guide}</div>}
 
       {/* on its side there is no room above the keys: it waits until the phone is upright */}
-      {welcome && !twoColumn && roomId && (
-        <div className="short:hidden">
-        <Welcome
-          guest={guest}
-          onDone={() => {
-            markWelcomed(roomId);
-            setWelcomedRoom(roomId);
-          }}
-        />
-        </div>
-      )}
+      <div className="contents short:hidden">
+        <Unfold open={welcome && !twoColumn} inColumn>
+          <Welcome
+            guest={guest}
+            onDone={() => {
+              if (roomId) markWelcomed(roomId);
+              setWelcomedRoom(roomId);
+            }}
+          />
+        </Unfold>
+      </div>
 
       {shared && (
         <aside className="card-surface rise flex items-center gap-3 rounded-card p-3 text-sm" role="status" aria-label="Shared link">
@@ -711,7 +711,7 @@ export default function App() {
           </div>
 
           <ViewStage key={tab}>
-          <div id="view" role="tabpanel" aria-label={tabs[tabIndex]?.aria} className={`view ${twoColumn ? "flex flex-col gap-4 short:gap-3" : columns}`} style={{ "--from": from } as CSSProperties}>
+          <div id="view" role="tabpanel" aria-label={tabs[tabIndex]?.aria} className={`view ${twoColumn ? "flex flex-col gap-4 short:gap-3" : columns} ${tab === "saved" && !twoColumn ? "xl:grid-cols-3" : ""}`} style={{ "--from": from } as CSSProperties}>
             {tab === "remote" && (
               <>
               <div className={column}>
@@ -781,13 +781,17 @@ export default function App() {
                   timers={view.room.timers}
                   now={tvNow}
                   disabled={!connected}
-                  onCancel={abilities.has("timer_cancel") ? (id) => void actions.sendButton("timer_cancel", { timer_id: id }) : undefined}
+                  onCancel={abilities.has("timer_cancel") ? (id) => {
+                    const timer = view.room.timers.find((t) => t.timer_id === id);
+                    const again = timer && timerAgain(timer, tvNow());
+                    actions.sendButton("timer_cancel", { timer_id: id }, again ? { say: again } : undefined);
+                  } : undefined}
                 />
                 {/* below the controls: it may come and go without moving them. On its side a phone has no room. */}
                 {connected && !twoColumn && (
                   <div className="contents short:hidden">
                     {showGuide ? (
-                      !welcome && guide
+                      !welcome && welcomedRoom !== roomId && guide // one tip at a visit is enough
                     ) : install.available && !installHidden ? (
                       <InstallBanner
                         onInstall={() => void install.install().then((done) => done && setInstallHidden(true))}
@@ -836,7 +840,7 @@ export default function App() {
                   abilities.has("tabs") && (
                     // an older PC can't list its tabs: step through them instead
                     <div className="grid grid-cols-3 gap-2" role="group" aria-label="Tabs on the TV">
-                      {([["prev_tab", "Tab left", "tabLeft"], ["new_tab", "New tab", "plus"], ["next_tab", "Tab right", "tabRight"]] as const).map(([action, label, icon]) => (
+                      {([["prev_tab", "Prev tab", "tabLeft"], ["new_tab", "New tab", "plus"], ["next_tab", "Next tab", "tabRight"]] as const).map(([action, label, icon]) => (
                         <button key={action} type="button" disabled={!connected} onClick={() => actions.sendButton(action)} className="press keycap min-h-12 gap-2 text-sm font-medium">
                           <Icon name={icon} size={18} />
                           {label}
@@ -847,9 +851,11 @@ export default function App() {
                 )}
                 {view.room.tab && <WatchOnPhone tab={view.room.tab} playing={view.room.now_playing} />}
               </div>
-              <div className={column}>
+              <div className={`${column} xl:contents`}>
+                <div className={column}>
                 {canShare && <OpenLink disabled={!connected} onOpen={openLink} />}
                 {hasApps && <AppsRow disabled={!connected} onOpen={sendCommand} />}
+                </div>
                 <BookmarkList items={view.room.bookmarks} disabled={!connected} onCommand={sendCommand} />
               </div>
               </>

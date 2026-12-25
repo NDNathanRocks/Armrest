@@ -732,7 +732,7 @@ def start_hud(rt: Runtime, settings: Settings, host: str, port: int) -> asyncio.
         # Windows notifications are kept to the few things worth it: a phone that can now
         # control this PC is one (it may not be yours)
         detail = (
-            " as a guest: media, volume and voice. Make it an owner on the Phones page."
+            " as a guest: playback, volume, tabs and voice. Make it an owner on the Phones page."
             if role == "guest"
             else "."
         )

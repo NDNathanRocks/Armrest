@@ -580,7 +580,7 @@ export function SettingsSheet({
                   {has("remove_guests") ? (
                     <>
                       <p className="pt-1 text-xs text-muted">
-                        Friends who scan the QR join as guests: playback, volume and voice, no touchpad or keyboard. When they leave, make a
+                        Friends who scan the QR join as guests: playback, volume, tabs and voice, no touchpad or keyboard. When they leave, make a
                         new code and their phones stop working.
                       </p>
                       <AskFirst

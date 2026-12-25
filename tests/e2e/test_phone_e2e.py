@@ -117,7 +117,7 @@ def test_daemon_restart_reconnects_without_reload_and_controls_gate_correctly(
     daemon.start()
     wait_badge(page, "Connected", timeout=40_000)
     expect(play).to_be_enabled()
-    page.get_by_role("button", name="Next").click()
+    page.get_by_role("button", name="Next", exact=True).click()
     expect(page.get_by_text("Next", exact=True).first).to_be_visible(timeout=10_000)
     assert [e for e in page.errors if "WebSocket" not in e] == []  # type: ignore[attr-defined]
 
@@ -203,10 +203,10 @@ def test_server_side_rate_limit_rejections_are_explained_and_recoverable(
     )
     page.goto(stub.url)
     wait_badge(page, "Connected")
-    page.get_by_role("button", name="Next").click()
+    page.get_by_role("button", name="Next", exact=True).click()
     expect(page.get_by_text("too many taps", exact=False)).to_be_visible(timeout=5_000)
     stub.reject_commands = False
-    page.get_by_role("button", name="Next").click()  # UI is not stuck in a "busy" state
+    page.get_by_role("button", name="Next", exact=True).click()  # UI is not stuck in a "busy" state
     assert any(m["type"] == "cmd.button" for m in stub.messages)
 
 

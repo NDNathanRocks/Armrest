@@ -107,7 +107,7 @@ export function QRScanner({ connection, hasPairParams, paired, pairing = false, 
     return (
       <section className="mx-auto w-full max-w-xl rounded-card border border-warn/40 bg-warn/10 p-5 text-center" role="alert">
         <h2 className="text-lg font-semibold">This phone is no longer paired</h2>
-        <p className="mt-2 text-sm text-fg-2">Scan the QR code on the TV again, or type the code under it.</p>
+        <p className="mt-2 text-sm text-fg-2">{paired && "An owner may have taken it off the TV, or the TV has a new code. "}Scan the QR code on the TV again, or type the code under it.</p>
         <PairPanel onScan={onScan} onCode={onCode} busy={pairing} refused={refused} problem={problem} />
       </section>
     );

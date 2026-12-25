@@ -356,7 +356,7 @@ class WelcomeWizard(QWizard):
         side = QVBoxLayout()
         self.pair_who = _text(
             "The first phone is yours. Friends can scan it too: they join as guests, with "
-            "playback, volume and voice."
+            "playback, volume, tabs and voice."
         )
         side.addWidget(self.pair_who)
         self.pair_note = _text("Waiting for a phone...", muted=True)

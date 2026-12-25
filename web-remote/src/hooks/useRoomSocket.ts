@@ -27,7 +27,7 @@ export interface RoomSocketOptions {
 }
 
 export interface RoomActions {
-  sendButton(action: QuickAction, args?: Record<string, string | number | boolean>, undoTab?: string): boolean;
+  sendButton(action: QuickAction, args?: Record<string, string | number | boolean>, undoTab?: string | { say: string }): boolean;
   /** Ask the PC for a pairing code to show a friend (answer: view.invite). */
   requestInvite(): boolean;
   closeInvite(): void;

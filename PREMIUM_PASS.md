@@ -313,6 +313,29 @@ Severity: P0 broken or unsafe, P1 core flow wrong, P2 noticeable defect, P3 poli
 | AJ14 | P3 | (kept) | A passing word covers a sheet's title for two seconds | kept: anywhere else it would cover a control | accepted |
 | AJ15 | P2 | App.tsx, QuestionCard.tsx | (Used it myself) A question pushed the keys and the box it was asked in down the page, beside an older answer | it takes the place of the picture; the older answer goes; test | fixed |
 | AJ16 | P3 | graph.py | "puase" was read over only when the AI was missing, not when it had no idea | then too; tests | fixed |
+| AK1 | P2 | fastpath.py/.ts | Twelfth review: ordinary lengths ("1 hour and 30 minutes", "10 minute timer", "half an hour") set the wrong timer or none | `how_long()` reads them all, one place for PC and extension; phrases in the shared list | fixed |
+| AK2 | P2 | graph.py, service.ts | An answer to a question ("30") was planned as a new command | `plan_answer()` before anything else; the extension remembers the question for 60 s; tests | fixed |
+| AK3 | P2 | fastpath.py/.ts | "news" and "weather" took over real commands; "watch netflix", "search netflix for X" went wrong without an AI | fixed there; phrases | fixed |
+| AK4 | P2 | fastpath.py/.ts | Everyday volume and playback words not understood ("mute it", "max volume", "stop playing", "skip 30 seconds") | added; phrases | fixed |
+| AK5 | P2 | graph.py | Recovery ran finished steps again | only the step that failed; test | fixed |
+| AK6 | P2 | ddb.py, relay_router.py | Two pairing codes of one room worked at once on the relay: a removed phone could use the older one | the room keeps one, out-of-order messages do not bring an old one back; tests. **Needs a relay deploy** | fixed in code |
+| AK7 | P3 | bookmarks.py, edge_cdp.py | Saved pages with other alphabets not found; a Netflix seek could wait for ever | words of any alphabet; 2 s | fixed |
+| AK8 | P3 | roomReducer.ts | With the extension a finished timer was announced twice | once, in the TV's own words; test | fixed |
+| AL1 | P2 | TabList.tsx | Eighth scoring: after a tap the tab jumped to the top while "On screen" stayed on the old one for 4 s | the tap counts until the TV says otherwise; rows keep their places; the live one is never folded away; tests | fixed |
+| AL2 | P2 | usePlayClock.ts, NowPlayingCard.tsx | After a skip the clock stood still for 2.5 s, then jumped | it runs on from there, late reports are ignored, a skip that never happened is taken back; tests | fixed |
+| AL3 | P2 | VolumeSlider.tsx | A friend's volume was hidden for 1.5 s behind one's own | a level this phone never sent shows at once; test | fixed |
+| AL4 | P2 | QuestionCard.tsx, App.tsx | A question pushed the keys down 108 px, "Got it" pulled them up at once | the card is as tall as the player, choices go sideways; the welcome folds | fixed |
+| AL5 | P2 | OpenLink.tsx | Typed text without a link had no button and no reason | "Open" is there, and says why not; test | fixed |
+| AL6 | P3 | TimerList.tsx, roomReducer.ts, Toasts.tsx | A timer cancelled by a slip was gone | "Undo" starts it again with the time it had left (part of feature 3); test | fixed |
+| AL7 | P3 | PairPanel.tsx, QRScanner.tsx | The example code looked typed in; focus lost after a refusal; wrong directions to the code; no reason for "no longer paired" | all four; tests | fixed |
+| AL8 | P3 | FriendsBar.tsx | "Connected 2" stood over four phones | who left stands under "Not here now"; test | fixed |
+| AL9 | P3 | tv_overlay.py | The TV's pairing card was hard to read from the sofa | code 60 px, address 34, the rest 30 or more | fixed |
+| AL10 | P3 | App.tsx, KeyPad, favorites.ts, texts everywhere | Tab left / Prev tab, Back page / Back; the guest's rights worded three ways | one name each; "playback, volume, tabs and voice" | fixed |
+| AL11 | P3 | Toasts.tsx, Sheet.tsx, PairPanel.tsx | "Time's up" covered a key and had no close button; the light theme's sheet handle was invisible; a blocked camera named no next step | fixed; test | fixed |
+| AL12 | P3 | AppsRow.tsx, App.tsx, NowPlayingCard.tsx | Large screens half empty; no times on a phone on its side | big app tiles, a third column from 1280 px; times beside "Playing" | fixed |
+| AL13 | P3 | window.py, health.py, room.py | The PC's Status page was a bare list | the answer in one line, and the living room lit as well as the app works; test | fixed |
+| AL15 | P3 | fakes.py | The practice run gave its tabs new numbers at each switch, and could not close, bring back or open one | as a browser does; test | fixed |
+| AL14 | P3 | (kept) | "iPhone 2" but "Pixel 8 (2)" | kept: "Pixel 8 2" reads as another model | accepted |
 
 ## Decisions
 - **Design direction, "lamplight":** the app is used on a sofa in a dim room, so the remote is a dark green room with one warm lamp. The lamp's

@@ -86,6 +86,10 @@ function CodeForm({ busy, refused, problem, onCode, onCancel }: { busy: boolean;
   const [text, setText] = useState(formatCodeInput(refused ?? ""));
   const code = normalizeCode(text);
   const wrong = !busy && refused !== null && text === formatCodeInput(refused);
+  const field = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (wrong) field.current?.focus(); // ready to be put right
+  }, [wrong]);
   const trouble = LOOKALIKES.test(text)
     ? "Codes never use 0, 1, I or O. Look at that letter again: it may be a Q, D, L or J."
     : wrong
@@ -104,7 +108,8 @@ function CodeForm({ busy, refused, problem, onCode, onCancel }: { busy: boolean;
         <input
           value={text}
           onChange={(e) => setText(formatCodeInput(e.target.value))}
-          placeholder="K7QM-4XPA"
+          placeholder="like K7QM-4XPA"
+          ref={field}
           aria-label="Pairing code"
           autoFocus
           autoCapitalize="characters"
@@ -113,7 +118,7 @@ function CodeForm({ busy, refused, problem, onCode, onCancel }: { busy: boolean;
           inputMode="text"
           aria-invalid={trouble !== null}
           aria-describedby={trouble ? "code-refused" : undefined}
-          className="field h-16 w-full min-w-0 px-2 text-center text-[clamp(1.375rem,7.2vw,1.875rem)] font-semibold tabular-nums tracking-[0.12em]"
+          className="field h-16 w-full min-w-0 px-2 text-center text-[clamp(1.375rem,7.2vw,1.875rem)] font-semibold tabular-nums tracking-[0.12em] placeholder:text-base placeholder:font-normal placeholder:tracking-normal"
         />
       </label>
       {trouble && (
@@ -122,8 +127,8 @@ function CodeForm({ busy, refused, problem, onCode, onCancel }: { busy: boolean;
         </p>
       )}
       <p className="text-xs text-muted">
-        No code on the TV? Say <b>"pair a friend"</b> on a paired phone, or open <b>{APP_NAME}</b> on the PC and
-        choose Phones. A code works once, for 10 minutes.
+        No code on the TV? Tap <b>Invite a friend</b> on a paired phone, or open <b>{APP_NAME}</b> on the PC, choose
+        Phones, then <b>Show it on the TV</b>. A code works once, for 10 minutes.
       </p>
       <div className="flex gap-2">
         <button type="button" onClick={onCancel} className="press keycap min-h-12 flex-1 rounded-key">
@@ -275,7 +280,7 @@ function Scanner({
         <button type="button" onClick={onCancel} className="press keycap min-h-12 flex-1 rounded-key">
           Cancel
         </button>
-        <button type="button" onClick={onTypeInstead} className="press keycap min-h-12 flex-[2] rounded-key font-semibold">
+        <button type="button" onClick={onTypeInstead} className={`press keycap min-h-12 flex-[2] rounded-key font-semibold ${problem ? "keycap-lit" : ""}`}>
           Type the code instead
         </button>
       </div>

@@ -47,7 +47,7 @@ Brave. A step-by-step guide for each, including the portable zip and the extensi
 3. **Scan the QR code** on the TV with your phone's camera and open the link. You're paired.
 4. **Try it:** tap the mic and say *"play some jazz on YouTube"*, or use the buttons.
 5. **Invite friends:** say *"pair a friend"* and the QR code comes back for them to scan. They join as
-   guests: playback, volume and voice.
+   guests: playback, volume, tabs and voice.
 
 ## What you can do
 
@@ -91,7 +91,7 @@ what's on the screen. The **[full list of commands](docs/COMMANDS.md)** has ever
 - Turn the phone on its side for a laptop-style layout: a big touchpad on the left, the remote on the right.
 
 ### Share it safely
-- **Owner and guest phones:** guests get playback, volume and voice. Only owners get the touchpad, the keyboard and
+- **Owner and guest phones:** guests get playback, volume, tabs and voice. Only owners get the touchpad, the keyboard and
   the settings.
 - **Several TVs on one phone:** "Living room" and "Bedroom", switched from the header.
 - Remove a phone at any time from the Armrest window on the PC, or make a new QR code so old ones stop working.

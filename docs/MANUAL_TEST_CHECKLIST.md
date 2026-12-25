@@ -21,6 +21,7 @@ devices can do. Tick each on the release candidate; note the phone/OS versions u
 | On its side: play and volume are on the first screen; the touchpad fills the left | ☐ | ☐ |
 | Set two timers, cancel one with its cross and the other by voice: both leave the TV and every phone | ☐ | ☐ |
 | Set two timers and say "cancel the timer": it asks which, and the one you tap goes | ☐ | ☐ |
+| Cancel a timer with its cross, then tap Undo: it runs again with the time it had left | ☐ | ☐ |
 | Pause and play a film from the phone a few times: its clock stops and goes on where it is | ☐ | ☐ |
 | Join as a guest while your phone plays its own music: the music goes on | ☐ | ☐ |
 | Close a tab with a search in it from the phone, then tap Undo: the same search is back on the TV | ☐ | ☐ |

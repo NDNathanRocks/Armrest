@@ -10,12 +10,15 @@ interface Props {
   onDismiss: () => void;
 }
 
-/** The assistant needs one more detail: answer by voice, by tapping a choice, or by typing. */
+/** The assistant needs one more detail: answer by voice, by tapping a choice, or by typing. As tall
+ * as the player whose place it takes, so nothing below moves; more choices are to the side. */
 export function QuestionCard({ ask, disabled, listening, onAnswer, onDismiss }: Props) {
+  // two rows of choices fit under a question of one line
+  const rows = ask.choices.length > 2 && ask.question.length <= 30 ? "grid-rows-2" : "grid-rows-1";
   return (
-    <section aria-label="Question" className="flex min-h-43 flex-col gap-3 card-surface rise rounded-card p-4 ring-2 ring-accent">
+    <section aria-label="Question" className="card-surface rise flex h-43 flex-col justify-between gap-2 rounded-card p-4 ring-2 ring-accent short:h-auto short:gap-1 short:p-2 short:pl-3">
       <div className="flex items-start justify-between gap-3">
-        <p className="text-lg font-semibold text-fg">{ask.question}</p>
+        <p className="line-clamp-2 text-lg font-semibold leading-snug text-fg short:line-clamp-1 short:text-base">{ask.question}</p>
         <button
           type="button"
           onClick={onDismiss}
@@ -25,16 +28,16 @@ export function QuestionCard({ ask, disabled, listening, onAnswer, onDismiss }: 
           <Icon name="close" size={16} />
         </button>
       </div>
-      {listening && <p className="text-xs text-bad">Listening for your answer…</p>}
+      {listening && <p className="-mt-2 text-xs text-bad short:hidden">Listening for your answer…</p>}
       {ask.choices.length > 0 && (
-        <ul className="flex flex-wrap gap-2">
+        <ul className={`no-scrollbar -mx-4 grid auto-cols-max grid-flow-col gap-2 overflow-x-auto px-4 short:-mx-2 short:grid-rows-1 short:px-2 ${rows}`}>
           {ask.choices.map((choice) => (
             <li key={choice}>
               <button
                 type="button"
                 disabled={disabled}
                 onClick={() => onAnswer(choice)}
-                className="press keycap min-h-11 rounded-key px-4 text-sm text-fg disabled:opacity-40"
+                className="press keycap min-h-11 w-full justify-start whitespace-nowrap rounded-key px-4 text-sm text-fg disabled:opacity-40"
               >
                 {choice}
               </button>

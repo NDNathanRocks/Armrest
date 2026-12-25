@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 import time
 from dataclasses import replace
+from urllib.parse import urlsplit
 
 from executors.base import (
     ActionResult,
@@ -47,7 +48,10 @@ class FakeBrowser:
         self.park_spot: tuple[int, int] | None = (960, 800)
         self.can_seek = True  # a media element exists on the page
         self.fail_verify_times = 0  # number of play commands that do not take effect
-        # the tab list (the phone's Browse tab), the one on screen first; [0] follows the snapshot
+        # the tab list (the phone's Browse tab), the one on screen first: that is the snapshot
+        self.tab_id = "T1"
+        self.tabs_made = 3
+        self.closed_titles: list[tuple[str, str]] = []
         self.other_tabs: list[dict[str, str]] = [
             {"id": "T2", "url": "https://music.youtube.com/", "title": "YouTube Music"},
             {"id": "T3", "url": "https://www.netflix.com/browse", "title": "Netflix"},
@@ -57,7 +61,8 @@ class FakeBrowser:
         self.calls.append(name)
 
     async def tab_list(self) -> list[dict[str, str]]:
-        return [{"id": "T1", "url": self.snap.url, "title": self.snap.title}, *self.other_tabs]
+        shown = {"id": self.tab_id, "url": self.snap.url, "title": self.snap.title}
+        return [shown, *self.other_tabs]
 
     async def activate_tab(self, tab_id: str) -> ActionResult:
         self._log(f"activate_tab:{tab_id}")
@@ -65,14 +70,29 @@ class FakeBrowser:
         found = next((t for t in tabs if t["id"] == tab_id), None)
         if found is None:
             return ActionResult(False, "dom", "That tab is no longer open.", "no_tab")
-        self.other_tabs = [t for t in tabs if t["id"] != tab_id]
-        self.other_tabs = [{**t, "id": f"T{i + 2}"} for i, t in enumerate(self.other_tabs)]
-        self.snap = self.snap.model_copy(update={"url": found["url"], "title": found["title"]})
+        if tab_id != self.tab_id:
+            self._show(found, [t for t in tabs if t["id"] != tab_id])
+        return ActionResult(True, "dom")
+
+    def _show(self, tab: dict[str, str], others: list[dict[str, str]]) -> None:
+        self.tab_id, self.other_tabs = tab["id"], others
+        self.snap = self.snap.model_copy(update={"url": tab["url"], "title": tab["title"]})
+
+    async def open_tab(self, url: str) -> ActionResult:
+        self._log(f"open_tab:{url}")
+        tabs = await self.tab_list()
+        self.tabs_made += 1
+        title = next((t for u, t in self.closed_titles if u == url), url)
+        self._show({"id": f"T{self.tabs_made}", "url": url, "title": title}, tabs)
         return ActionResult(True, "dom")
 
     async def close_tab_by_id(self, tab_id: str) -> ActionResult:
         self._log(f"close_tab:{tab_id}")
+        tabs = await self.tab_list()
+        self.closed_titles = [(t["url"], t["title"]) for t in tabs if t["id"] == tab_id]
         self.other_tabs = [t for t in self.other_tabs if t["id"] != tab_id]
+        if tab_id == self.tab_id and self.other_tabs:  # the next one comes on screen
+            self._show(self.other_tabs[0], self.other_tabs[1:])
         return ActionResult(True, "dom")
 
     async def navigate(self, url: str) -> ActionResult:
@@ -274,6 +294,34 @@ class PracticeBrowser(FakeBrowser):
         super().__init__()
         self._title = self.snap.title
         self._since = time.monotonic()
+        self._pages: dict[str, BrowserSnapshot] = {}  # what each tab was doing when it was left
+
+    def _show(self, tab: dict[str, str], others: list[dict[str, str]]) -> None:
+        self._pages[self.tab_id] = self.snap
+        super()._show(tab, others)
+        page = self._pages.get(tab["id"], BrowserSnapshot(url=tab["url"], title=tab["title"]))
+        self.snap = page.model_copy(update={"tab_count": len(others) + 1})
+        self._title = self.snap.title  # it goes on where it was
+
+    async def navigate(self, url: str) -> ActionResult:
+        host = (urlsplit(url).hostname or url).removeprefix("www.")
+        name = host.split(".")[-2] if "." in host else host
+        title = "YouTube" if name == "youtube" else name.capitalize()
+        self.snap = BrowserSnapshot(title=title, tab_count=self.snap.tab_count)
+        return await super().navigate(url)
+
+    async def browser_action(self, action: str) -> ActionResult:
+        tabs = await self.tab_list()
+        if action == "new_tab":
+            self.tabs_made += 1
+            self._show({"id": f"T{self.tabs_made}", "url": "", "title": "New tab"}, tabs)
+        elif action in ("next_tab", "prev_tab") and len(tabs) > 1:
+            await self.activate_tab(tabs[1 if action == "next_tab" else -1]["id"])
+        return await super().browser_action(action)
+
+    async def close_tab(self) -> ActionResult:
+        await self.close_tab_by_id(self.tab_id)
+        return await super().close_tab()
 
     async def snapshot(self) -> BrowserSnapshot:
         now, was = time.monotonic(), self._since

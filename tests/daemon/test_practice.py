@@ -27,3 +27,24 @@ async def test_the_practice_film_runs_stops_and_seeks(monkeypatch: pytest.Monkey
     assert (await browser.snapshot()).position_s == browser.LENGTH_S  # not past its end
     await browser.search_and_play("jazz", "youtube")
     assert (await browser.snapshot()).position_s == 0
+
+
+async def test_the_practice_tabs_act_like_a_browsers() -> None:
+    browser = fakes.PracticeBrowser()
+
+    async def tabs() -> list[str]:
+        return [t["id"] for t in await browser.tab_list()]
+
+    await browser.search_and_play("lofi", "youtube")
+    await browser.activate_tab("T3")
+    assert await tabs() == ["T3", "T1", "T2"]  # a tab keeps its id
+    assert (await browser.snapshot()).is_playing is None  # nothing runs in this one
+    await browser.activate_tab("T1")
+    snap = await browser.snapshot()
+    assert (snap.title, snap.is_playing, snap.tab_count) == ("lofi", True, 3)
+    await browser.close_tab_by_id("T1")  # the one on screen: the next one shows
+    assert await tabs() == ["T3", "T2"]
+    await browser.open_tab(snap.url)
+    assert (await browser.snapshot()).title == "lofi"
+    await browser.browser_action("new_tab")
+    assert len(await tabs()) == 4

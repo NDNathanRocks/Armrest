@@ -16,7 +16,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from activity import ActivityLog, Entry  # noqa: E402
 from contracts import DevicePresence, NowPlaying, RoomState  # noqa: E402
 from control import diagnostics, settings_file  # noqa: E402
-from control.health import Health, Row, rows  # noqa: E402
+from control.health import LOOK, Health, Row, at_a_glance, rows  # noqa: E402
 from control.ui_state import FRESH_ROOM_S, UiState, needs_welcome  # noqa: E402
 from licensing import Licence  # noqa: E402
 
@@ -139,6 +139,19 @@ def status(health: Health, **kw: object) -> dict[str, Row]:
         "phones_online": 1,
     } | kw
     return {r.name: r for r in rows(health, **args)}  # type: ignore[arg-type]
+
+
+def test_the_status_page_answers_in_one_line() -> None:
+    fine, amber, red = (
+        Row(n, t, "") for n, t in (("Voice", "good"), ("Phones", "warn"), ("AI", "bad"))
+    )
+    assert at_a_glance([fine])[0::2] == ("Everything works", 1.0)
+    head, where, light = at_a_glance([fine, amber])
+    assert (head, where) == ("One thing needs a look", "See Phones below.")
+    head, where, dim = at_a_glance([fine, amber, red])
+    assert (head, where) == ("2 things need a look", "See Phones and AI below.")
+    assert dim < light < 1.0  # the room is lit as well as the app works
+    assert "Needs a look" not in at_a_glance([Row(LOOK, "warn", "x")])[1]
 
 
 def test_a_healthy_app_is_all_green() -> None:

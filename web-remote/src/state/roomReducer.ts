@@ -68,6 +68,8 @@ export interface Toast {
   getApp?: boolean;
   /** A tab this phone just closed: "Undo" opens its page again. */
   undoTab?: string;
+  /** A timer this phone just cancelled: "Undo" says these words, which start it again. */
+  undoSay?: string;
   /** A pairing code or QR that did not work: a phone without a TV reads this in the form itself. */
   code?: boolean;
   /** Another phone's doing: its id ("iPhone: Paused"). */
@@ -138,7 +140,7 @@ export interface RoomView {
   /** The last words the TV could do nothing with, for the command bar to give back. */
   failed: { id: string; text: string } | null;
   /** command_id -> the page of the tab it closes, for "Undo". */
-  undoOf: Record<string, string>;
+  undoOf: Record<string, string | { say: string }>;
   /** command_id -> the button it was. */
   buttonOf: Record<string, string>;
   /** Why the last pairing code did not work, until the next try. */
@@ -154,7 +156,7 @@ export interface RoomView {
 export type RoomAction =
   | { type: "connection"; connection: Connection; at?: number }
   | { type: "clear_log" }
-  | { type: "sent"; messageId: string; commandId?: string; label?: string; at?: number; text?: string; undoTab?: string; button?: string }
+  | { type: "sent"; messageId: string; commandId?: string; label?: string; at?: number; text?: string; undoTab?: string | { say: string }; button?: string }
   | { type: "expire"; now: number; maxAgeMs: number }
   /** The connection died before anything sent since then was heard: those commands are gone. */
   | { type: "lost"; since: number; now: number }
@@ -309,7 +311,7 @@ function giveUp(view: RoomView, ids: string[], now: number, why: { id: string; s
 }
 
 /** A plain "Paused" makes way for the next one; a problem or a question stays until read. */
-export const passing = (t: Toast): boolean => t.kind !== "error" && !t.suggest && !t.getApp && !t.undoTab && !t.news;
+export const passing = (t: Toast): boolean => t.kind !== "error" && !t.suggest && !t.getApp && !t.undoTab && !t.undoSay && !t.news;
 
 /** Buttons whose effect this phone shows by itself: the key, the slider or the list changes. */
 const SHOWS_ITSELF = new Set(["mute", "vol_up", "vol_down", "tab_activate", "timer_cancel", "set_role", "phone_remove"]);
@@ -323,6 +325,12 @@ const showsItself = (view: RoomView, commandId: string): boolean => {
 /** The PC's words about its shutdown: a row with a button for owners says it already. */
 const countsDown = (view: RoomView, message: string): boolean =>
   message.startsWith("Shutting down in") && (view.room.agent?.capabilities ?? []).includes("phone_remove");
+
+const undoFor = (undo: string | { say: string } | undefined): Partial<Toast> => (!undo ? {} : typeof undo === "string" ? { undoTab: undo } : { undoSay: undo.say });
+
+/** The TV's own words for a timer this phone has announced already (useTimersDone). */
+const announced = (toasts: Toast[], message: string): Toast | undefined =>
+  toasts.find((t) => t.bell && (t.text === message || (t.text.startsWith("Sleep timer: time's up") && message.startsWith("Sleep timer"))));
 
 function pushToast(toasts: Toast[], toast: Toast): Toast[] {
   const next = toast.text.trim() ? toast : { ...toast, text: toast.kind === "error" ? "That didn't work" : "Done" };
@@ -478,6 +486,8 @@ function reduceMessage(view: RoomView, msg: Incoming): RoomView {
       const mine = command_id in view.pending;
       // (an answer that came after this phone gave up waiting is still this phone's)
       const theirs = !!by && !mine && !Object.values(view.commandOf).includes(command_id);
+      const said = mine ? undefined : announced(view.toasts, message);
+      if (said) return { ...view, toasts: view.toasts.map((t) => (t === said ? { ...t, text: message } : t)) }; // once is enough; the TV knows best how it went
       if (invite || view.invites.includes(command_id)) {
         // an invite is shown by its sheet, never as a toast, and never on a friend's phone
         if (!view.invites.includes(command_id)) return view;
@@ -517,10 +527,10 @@ function reduceMessage(view: RoomView, msg: Incoming): RoomView {
           // only the phone that asked is offered the follow-up, not its friends
           ...(mine && suggest ? { suggest: { label: suggest.label, text: suggest.text } } : {}),
           ...(mine && !ok && detail === "needs_app" ? { getApp: true } : {}),
-          ...(ok && view.undoOf[command_id] ? { undoTab: view.undoOf[command_id] } : {}),
+          ...(ok ? undoFor(view.undoOf[command_id]) : {}),
           ...(mine && command_id in view.textOf ? { typed: true } : {}),
           ...(theirs ? { by } : {}),
-          ...(ok && ((mine && showsItself(view, command_id)) || countsDown(view, message)) ? { quiet: true } : {}),
+          ...(ok && ((mine && !view.undoOf[command_id] && showsItself(view, command_id)) || countsDown(view, message)) ? { quiet: true } : {}),
         }),
       };
       if (theirs) return withLog(next, { id: msg.id, at: msgTime(msg), level: "ok", text: message, who: by });

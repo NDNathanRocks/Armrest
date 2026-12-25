@@ -152,6 +152,8 @@ def phone(out: Path) -> None:
             page.screenshot(path=str(out / "phone-390-friend-joined.png"))
             shot(friend, "390-guest")
             attempt("welcome", lambda: friend.get_by_role("button", name="Got it").click())
+            friend.reload()  # the home-screen tip waits for the next visit
+            friend.get_by_role("button", name="Play / Pause").wait_for(timeout=15_000)
             attempt("guide", lambda: friend.get_by_role("button", name="How").click())
             shot(friend, "390-guest-guide")
             page.evaluate("() => window.scrollTo(0, document.body.scrollHeight)")
@@ -267,6 +269,7 @@ def pc(out: Path) -> None:
                 window.show_status(broken)
                 grab(window, "status-problems")
                 window.show_status(healthy)
+                QTest.qWait(700)  # the room lights up
             grab(window, page.lower())
         window.quitting = True
         window.resize(780, 520)

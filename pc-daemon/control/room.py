@@ -1,5 +1,6 @@
-"""The picture beside the setup's steps: a dark living room that lights up as they are done, first
-the lamp, then the TV, and the phone when it is paired. Drawn from assets/room.svg."""
+"""The picture beside the setup's steps, and on the Status page: a dark living room that lights up
+as they are done, first the lamp, then the TV, and the phone when it is paired. Drawn from
+assets/room.svg."""
 
 from __future__ import annotations
 
@@ -13,6 +14,7 @@ from look import asset
 
 WIDTH = 240
 PARTS = ("lamp", "tv", "phone")
+TV_AND_LAMP = QRectF(0, 45, 240, 268)  # that part of the drawing, for a small place
 DIM = 0.12  # switched off, but there
 
 
@@ -30,10 +32,11 @@ def lights(done: float) -> dict[str, float]:
 
 
 class Room(QWidget):
-    def __init__(self) -> None:
+    def __init__(self, part: QRectF | None = None) -> None:
         super().__init__()
         self.setFixedWidth(WIDTH)
         self.setAccessibleName("")  # a picture: the steps say it all in words
+        self._part = part
         self._done = 0.0
         self._svg = QSvgRenderer(self)
         self._fade = QVariantAnimation(self)
@@ -54,6 +57,8 @@ class Room(QWidget):
     def _light(self, share: object) -> None:
         self._done = float(str(share))
         self._svg.load(QByteArray(drawing(lights(self._done))))
+        if self._part is not None:
+            self._svg.setViewBox(self._part)
         self.update()
 
     def paintEvent(self, _event: QPaintEvent) -> None:  # noqa: N802 - Qt API

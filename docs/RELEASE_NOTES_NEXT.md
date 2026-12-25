@@ -14,11 +14,11 @@ the trial and licences.
 
 ## New
 
-- **Cancel a timer** with the cross beside it, or say "cancel the timer".
+- **Cancel a timer** with the cross beside it, or say "cancel the timer". A slip? *Undo* starts it again with the time it had left.
 - **A shutdown counts down on every phone**, with a Cancel button for owners.
 - **Undo a closed tab**, and go back after a far jump in a film.
 - The TV shows the volume or the time while someone moves a slider.
-- **Friends join as guests** with playback, volume and voice. An owner taps a friend's name under *Connected* to make
+- **Friends join as guests** with playback, volume, tabs and voice. An owner taps a friend's name under *Connected* to make
   them an owner. When someone joins, your phone says so. Guests get a short
   welcome and buttons of their own; an owner can also remove a phone; two phones called "iPhone" are told apart by number and colour.
 - The PC tells you once when it is ready and when a phone has paired, starts with Windows if you like, and warns about

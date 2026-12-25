@@ -44,7 +44,7 @@ from PySide6.QtWidgets import (
 from brand import APP_NAME, PRIVACY_URL, SUPPORT_URL, TERMS_URL
 from contracts import DevicePresence, NowPlaying
 from control import settings_file
-from control.health import Row
+from control.health import Row, at_a_glance
 from control.icons import icon
 from control.qt_common import (
     STYLE,
@@ -57,6 +57,7 @@ from control.qt_common import (
     show_screen,
     spawn,
 )
+from control.room import TV_AND_LAMP, Room
 from control.widgets import ChoiceSlider, PageList, WheelGuard
 from design import ACCENT, FG, INK, KEY, MUTED, RADIUS_KEY
 from look import font, load_fonts
@@ -627,6 +628,24 @@ class ControlWindow(QWidget):
     def _status_page(self) -> QWidget:
         page, layout = _page("Status", "What works right now, and how to fix what doesn't.")
         self._status_rows: list[Row] | None = None
+        self._status_hero = QFrame()  # the answer at a glance; the rows below say why
+        self._status_hero.setObjectName("card")
+        self._status_hero.hide()
+        hero = QHBoxLayout(self._status_hero)
+        hero.setContentsMargins(20, 12, 12, 12)
+        words = QVBoxLayout()
+        self._status_head = _label("")
+        self._status_head.setStyleSheet("font-size: 16pt; font-weight: 700;")
+        self._status_more = _label("", "muted")
+        words.addStretch(1)
+        words.addWidget(self._status_head)
+        words.addWidget(self._status_more)
+        words.addStretch(1)
+        hero.addLayout(words, 1)
+        self._status_room = Room(TV_AND_LAMP)
+        self._status_room.setFixedSize(132, 148)
+        hero.addWidget(self._status_room)
+        layout.addWidget(self._status_hero)
         self._status_box = QVBoxLayout()
         layout.addLayout(self._status_box)
         self._status_note = _label("", "muted")
@@ -636,6 +655,7 @@ class ControlWindow(QWidget):
 
     def _status_failed(self) -> None:
         self._status_rows = None
+        self._status_hero.hide()
         _clear(self._status_box)
         self._status_box.addWidget(
             _label("Couldn't check this PC. Trying again in a few seconds.", "muted")
@@ -647,6 +667,11 @@ class ControlWindow(QWidget):
         self._status_rows = rows
         focus = self._kept_focus()
         _clear(self._status_box)
+        head, more, lit = at_a_glance(rows)
+        self._status_head.setText(head)
+        self._status_more.setText(more)
+        self._status_room.show_done(lit)
+        self._status_hero.show()
         for row in rows:
             card = QFrame()
             card.setObjectName("item")
@@ -707,8 +732,8 @@ class ControlWindow(QWidget):
         page, layout = _page(
             "Phones",
             "Every phone that scanned this TV's QR code. The first is yours; later ones join as "
-            "guests (playback, volume and voice, no touchpad or keyboard) until you untick Guest. "
-            "Remove cuts a phone off; a new QR code removes every guest.",
+            "guests (playback, volume, tabs and voice, no touchpad or keyboard) until you untick "
+            "Guest. Remove cuts a phone off; a new QR code removes every guest.",
         )
         self._phones_box = QVBoxLayout()
         layout.addLayout(self._phones_box)
@@ -812,7 +837,7 @@ class ControlWindow(QWidget):
             guest.setAccessibleName(f"Guest: {who}")
             guest.setProperty("keep", f"guest:{device.device_id}")
             guest.setToolTip(
-                "Guests get media, volume and voice: no touchpad, keyboard or settings."
+                "Guests get playback, volume, tabs and voice: no touchpad, keyboard or settings."
             )
             self._phone_widgets[device.device_id] = (seen, guest)
             guest.toggled.connect(
@@ -836,7 +861,7 @@ class ControlWindow(QWidget):
         touchpad and keyboard."""
         self.backend.set_guest(device_id, guest)
         self._phones_note.setText(
-            f"{name} is a guest now: playback, volume and voice only."
+            f"{name} is a guest now: playback, volume, tabs and voice only."
             if guest
             else f"{name} is an owner now: it can also use the touchpad and keyboard, and manage "
             "other phones. Tick Guest to undo."

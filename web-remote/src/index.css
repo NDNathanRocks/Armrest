@@ -219,11 +219,11 @@ button:not(:disabled) {
 /* Switching tabs: the new view comes in from the side its tab is on. */
 @keyframes view-in {
   from { /* no fade: the page never goes dark between two tabs */
-    transform: translateX(var(--from, 8px));
+    transform: translateX(var(--from, 28px));
   }
 }
 .view {
-  animation: view-in 160ms var(--ease-out) both;
+  animation: view-in 220ms var(--ease-out) both;
 }
 
 /* A friend joined: the lamp lights over the used code, then lets the next one through. */

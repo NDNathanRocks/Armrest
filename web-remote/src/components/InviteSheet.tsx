@@ -159,8 +159,8 @@ export function InviteSheet({ invite, blocked = null, onRequest, deviceCount, de
         </button>
         <p className="mt-3 text-xs text-muted">
           {guestsByDefault
-            ? `A friend who joins is a guest: playback, volume and voice, no touchpad or keyboard. To give them the full remote, ${rolesHere ? "tap their name under Connected" : `untick Guest in ${APP_NAME} on the PC`}.${canRemoveGuests ? " A new QR code in Settings removes every guest." : ""}`
-            : `A friend who joins gets the full remote, touchpad included. To limit them to playback, volume and voice, make them a guest in ${APP_NAME} on the PC.`}{" "}
+            ? `A friend who joins is a guest: playback, volume, tabs and voice, no touchpad or keyboard. To give them the full remote, ${rolesHere ? "tap their name under Connected" : `untick Guest in ${APP_NAME} on the PC`}.${canRemoveGuests ? " A new QR code in Settings removes every guest." : ""}`
+            : `A friend who joins gets the full remote, touchpad included. To limit them to playback, volume, tabs and voice, make them a guest in ${APP_NAME} on the PC.`}{" "}
           Anyone who sees this code in time can join, so only show it to people you trust.
         </p>
     </Sheet>

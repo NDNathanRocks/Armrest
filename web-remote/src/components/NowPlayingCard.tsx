@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { NowPlaying } from "../protocol";
 import { lookFor } from "../utils/lockScreen";
 import { createThrottle } from "../utils/throttle";
@@ -69,16 +69,16 @@ export function NowPlayingCard({ playing, pageUrl, pending, jump, onSeek, stale 
 
 function PlayingBody({ playing, pageUrl, pending, jump, onSeek, stale }: { jump?: { by: number; n: number }; playing: NowPlaying; pageUrl?: string | null; pending: string | null; onSeek?: (s: number) => void; stale: boolean }) {
   const [broken, setBroken] = useState<string | null>(null); // a picture that would not load
-  const [landed, setLanded] = useState<number | null>(null); // where you let go, until the PC reports back
+  const [held, setHeld] = useState<number | null>(null); // where the finger is
   const [left, setLeft] = useState<number | null>(null); // where a far jump started, to go back to
   const from = useRef<number | null>(null);
   const isPlaying = playing.is_playing && !stale;
-  const since = usePlayClock(playing.position_s ?? 0, !!playing.is_playing, stale);
+  const [since, jumpTo] = usePlayClock(playing.position_s ?? 0, !!playing.is_playing, stale);
   useEffect(() => {
-    if (landed === null) return;
-    const id = setTimeout(() => setLanded(null), 2500);
+    if (held === null) return;
+    const id = setTimeout(() => setHeld(null), 2500); // the page took the finger to scroll
     return () => clearTimeout(id);
-  }, [landed]);
+  }, [held]);
   useEffect(() => {
     if (left === null) return;
     const id = setTimeout(() => setLeft(null), BACK_MS);
@@ -95,20 +95,24 @@ function PlayingBody({ playing, pageUrl, pending, jump, onSeek, stale }: { jump?
   const duration = playing.duration_s ?? 0;
   const known = Number.isFinite(duration) && duration > 0;
   const clock = Math.min(known ? duration : Infinity, since);
-  const now = landed ?? clock;
-  const [jumped, setJumped] = useState(jump?.n ?? 0);
-  if (jump && jump.n !== jumped) {
-    setJumped(jump.n);
-    setLanded(Math.max(0, Math.min(known ? duration : Infinity, now + jump.by)));
-  }
+  const now = held ?? clock;
+  const jumped = useRef(jump?.n ?? 0);
+  const skipped = jump?.n ?? 0;
+  const target = Math.max(0, Math.min(known ? duration : Infinity, now + (jump?.by ?? 0)));
+  useLayoutEffect(() => {
+    if (skipped === jumped.current) return;
+    jumped.current = skipped;
+    jumpTo(target);
+  }, [skipped, target, jumpTo]);
   const wideArt = playing.source === "youtube" && !playing.app; // video stills are 16:9, covers are square
   const artSize = `h-[72px] flex-none rounded-key object-cover shadow-key short:h-11 ${wideArt ? "w-32 short:w-20" : "w-[72px] short:w-11"}`;
   const look = lookFor(playing, "", pageUrl);
   const pct = known ? Math.min(100, (now / duration) * 100) : 0;
 
   return (
-    <section className="card-surface rise rounded-card p-4 short:p-3" aria-label="Now playing">
-      <div className="relative flex gap-3.5">
+    <section className="card-surface rise group rounded-card p-4 short:p-3" aria-label="Now playing">
+      {/* the time over the finger is read, not the title behind it */}
+      <div className="relative flex gap-3.5 transition-opacity duration-150 group-has-[[data-dragging]]:opacity-30">
         {playing.thumbnail_url && playing.thumbnail_url !== broken ? (
           // most sites' pictures are not allowed here (public/_headers), or have expired
           <img src={playing.thumbnail_url} onError={() => setBroken(playing.thumbnail_url ?? null)} alt="" className={artSize} referrerPolicy="no-referrer" />
@@ -125,6 +129,7 @@ function PlayingBody({ playing, pageUrl, pending, jump, onSeek, stale }: { jump?
             </span>
             {/* app: Spotify, VLC... playing on the PC itself, outside the TV browser (PC 0.6.0+) */}
             {playing.app ?? SOURCES[playing.source ?? "other"]} · {stale ? `Last seen ${playing.is_playing ? "playing" : "paused"}` : isPlaying ? "Playing" : "Paused"}
+            {known && <span className="hidden flex-none tabular-nums short:inline">{`${formatClock(now)} / ${formatClock(duration)}`}</span>}
           </p>
           {pending && <p className="late mt-1 text-xs text-accent">{pending}</p>}
         </div>
@@ -141,14 +146,15 @@ function PlayingBody({ playing, pageUrl, pending, jump, onSeek, stale }: { jump?
             valueText={`${formatClock(now)} of ${formatClock(duration)}`}
             onChange={(v) => {
               from.current ??= now;
-              setLanded(v);
+              setHeld(v);
               throttle.push(v);
             }}
             onCommit={(v) => {
               const start = from.current ?? now;
               from.current = null;
               setLeft(Math.abs(v - start) >= FAR_S ? start : null);
-              setLanded(v);
+              setHeld(null);
+              jumpTo(v);
               throttle.flush(v);
             }}
             className="relative h-11 cursor-pointer"
@@ -181,7 +187,7 @@ function PlayingBody({ playing, pageUrl, pending, jump, onSeek, stale }: { jump?
             <button
               type="button"
               onClick={() => {
-                setLanded(left);
+                jumpTo(left);
                 setLeft(null);
                 throttle.flush(left);
               }}
