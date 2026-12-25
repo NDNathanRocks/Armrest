@@ -37,9 +37,9 @@ export function phoneNames(devices: readonly DevicePresence[]): Map<string, stri
 /** Each phone's own colour, by its name here: "iPhone" and "iPhone 2" are far apart. One lightness
  * for every hue (oklch), so white letters read on all. */
 export function phoneColour(name: string): string {
-  const number = Number(/ (\d{1,3})$/.exec(name)?.[1] ?? 1);
+  const number = Number(/ \(?(\d{1,3})\)?$/.exec(name)?.[1] ?? 1);
   let hash = 0;
-  for (const ch of name.replace(/ \d{1,3}$/, "")) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
+  for (const ch of name.replace(/ \(?\d{1,3}\)?$/, "")) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
   return `oklch(0.45 0.09 ${((hash % 360) + number * 137) % 360})`;
 }
 
@@ -51,11 +51,13 @@ interface Props {
   selfId: string | null;
   /** Show "Invite" (an owner's phone, PC 0.8.0+): opens the invite QR on this phone. */
   onInvite?: () => void;
+  /** ...and take one off the TV's list (the TV lists "phone_remove"). */
+  onRemove?: (id: string) => void;
   /** An owner's phone can make another an owner or a guest (the TV lists "phone_roles"). */
   onRole?: (deviceId: string, role: "owner" | "guest") => void;
 }
 
-export function FriendsBar({ devices, selfId, onInvite, onRole }: Props) {
+export function FriendsBar({ devices, selfId, onInvite, onRole, onRemove }: Props) {
   const [picked, setPicked] = useState<string | null>(null);
   const online = devices.filter((d) => d.online);
   const names = phoneNames(devices);
@@ -125,6 +127,14 @@ export function FriendsBar({ devices, selfId, onInvite, onRole }: Props) {
             setPicked(null);
             onRole?.(chosen.device_id, role);
           }}
+          onRemove={
+            onRemove
+              ? () => {
+                  setPicked(null);
+                  onRemove(chosen.device_id);
+                }
+              : undefined
+          }
         />
       )}
     </section>
@@ -149,12 +159,29 @@ function Person({ device, name, self = false }: { device: DevicePresence; name: 
   );
 }
 
-function RoleChoice({ guest, name, onCancel, onRole }: { guest: boolean; name: string; onCancel: () => void; onRole: (role: "owner" | "guest") => void }) {
+function RoleChoice({ guest, name, onCancel, onRole, onRemove }: { guest: boolean; name: string; onCancel: () => void; onRemove?: () => void; onRole: (role: "owner" | "guest") => void }) {
+  const [asking, setAsking] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const quiet = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
     box.current?.scrollIntoView?.({ block: "nearest", behavior: quiet ? "auto" : "smooth" });
   }, []);
+  // the question takes the place of the choice: under it, it would open behind the bar at the bottom
+  if (asking && onRemove) {
+    return (
+      <div className="fade scroll-mb-24 space-y-3 rounded-key p-3 ring-1 ring-line" role="alertdialog" aria-label={`Remove ${name}`}>
+        <p className="text-sm">{`Remove ${name}? It needs a new code to come back.`}</p>
+        <div className="grid grid-cols-2 gap-2">
+          <button type="button" autoFocus onClick={() => setAsking(false)} className="press keycap min-h-11 text-sm font-medium">
+            Cancel
+          </button>
+          <button type="button" onClick={onRemove} className="press keycap min-h-11 bg-bad-fill px-2 text-sm font-semibold text-on-bad">
+            Remove
+          </button>
+        </div>
+      </div>
+    );
+  }
   return (
     <div ref={box} className="fade scroll-mb-24 space-y-3 rounded-key p-3 ring-1 ring-line" role="group" aria-label={name}>
       <p className="text-sm">
@@ -170,6 +197,11 @@ function RoleChoice({ guest, name, onCancel, onRole }: { guest: boolean; name: s
           {guest ? "Make owner" : "Make guest"}
         </button>
       </div>
+      {onRemove && (
+        <button type="button" onClick={() => setAsking(true)} className="press keycap min-h-11 w-full px-3 text-sm font-medium">
+          Remove this phone
+        </button>
+      )}
     </div>
   );
 }

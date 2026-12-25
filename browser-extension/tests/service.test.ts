@@ -111,6 +111,7 @@ function deps(over: Partial<ServiceDeps> = {}) {
     executor: { run } as unknown as Executor,
     role: (id) => (id === "guest" ? "guest" : "owner"),
     setRole: vi.fn(async () => undefined),
+    removePhone: vi.fn(async () => undefined),
     licence: { allows: () => true, refusal: () => "Trial ended" },
     buy: async () => "The Armrest website is open on the TV.",
     inviteCode: async () => ["K7QM4XPA", 540],
@@ -325,6 +326,19 @@ describe("an owner's phone manages the others", () => {
     expect((await s.handle(button("set_role", { device_id: "home", role: "king" }), "dev-1"))[0]!.payload).toMatchObject({ code: "bad_message" });
     expect(d.setRole).toHaveBeenCalledTimes(1);
   });
+});
+
+it("a phone takes itself off the list; only an owner's takes off another", async () => {
+  const phones = ["dev-1", "guest", "old"].map((id) => ({ device_id: id, name: id, online: id !== "old", last_seen: 1 }));
+  const { d } = deps({ onlineDevices: () => phones });
+  const s = new AgentService(d);
+  const remove = async (id: string, from: string) => (await s.handle(button("phone_remove", { device_id: id }), from))[0]!.payload;
+  expect(await remove("old", "guest")).toMatchObject({ code: "guest" });
+  expect(d.removePhone).not.toHaveBeenCalled();
+  expect(await remove("guest", "guest")).toMatchObject({ ok: true });
+  expect(await remove("old", "dev-1")).toMatchObject({ ok: true, message: "old removed" });
+  expect(vi.mocked(d.removePhone).mock.calls).toEqual([["guest"], ["old"]]);
+  expect(await remove("nobody", "dev-1")).toMatchObject({ ok: true, message: "That phone is already gone" });
 });
 
 describe("a phone removed while the relay was out of reach", () => {

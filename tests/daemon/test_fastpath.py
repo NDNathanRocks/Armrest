@@ -98,6 +98,7 @@ SERVICE_ONLY = (
     "buttons_share",
     "button_unshare",
     "set_role",
+    "phone_remove",
 )
 
 

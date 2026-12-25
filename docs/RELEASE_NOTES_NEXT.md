@@ -14,17 +14,20 @@ the trial and licences.
 ## New
 
 - **Cancel a timer** with the cross beside it, or say "cancel the timer".
+- **A shutdown counts down on every phone**, with a Cancel button for owners.
 - **Undo a closed tab**, and go back after a far jump in a film.
 - The TV shows the volume or the time while someone moves a slider.
 - **Friends join as guests** with playback, volume and voice. An owner taps a friend's name under *Connected* to make
   them an owner. When someone joins, your phone says so. Guests get a short
-  welcome and buttons of their own; two phones called "iPhone" are told apart by number and colour.
+  welcome and buttons of their own; an owner can also remove a phone; two phones called "iPhone" are told apart by number and colour.
 - The PC tells you once when it is ready and when a phone has paired, starts with Windows if you like, and warns about
   unsaved settings.
 - The TV's pairing card shows the address to open and the code in large letters, for phones without a camera.
 
 ## Better
 
+- Scanning the TV's QR code again no longer turns an owner into a guest, and a phone that forgets a TV leaves its list.
+- Say "pause in 10 minutes" or "set a pasta timer for 12 minutes".
 - A pairing code that is refused stays in its field, with the reason, so you can put it right.
 - A command that could not be sent goes back into its field with "Try again".
 - When the TV cannot be reached, the phone shows what it played last, and ways to go on.

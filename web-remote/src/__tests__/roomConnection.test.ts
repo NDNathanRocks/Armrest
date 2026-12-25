@@ -14,6 +14,7 @@ const saved: Pairing = {
   deviceName: "Pixel",
 };
 const params: PairParams = { roomId: "room-abcdef123", secret: "qr-secret-value-123456" };
+const elsewhere: PairParams = { ...params, roomId: "room-other4567" };
 
 interface Rig {
   conn: RoomConnection;
@@ -24,7 +25,7 @@ interface Rig {
   advance(ms: number): void;
 }
 
-function setup(initial: Pairing | null = saved, rng: () => number = () => 1, transport: Endpoint["transport"] = endpoint.transport): Rig {
+function setup(initial: Pairing | null = saved, rng: () => number = () => 1, transport: Endpoint["transport"] = endpoint.transport, tvs: Pairing[] = []): Rig {
   FakeSocket.reset();
   let clock = 1_000_000;
   const storage = {
@@ -46,6 +47,7 @@ function setup(initial: Pairing | null = saved, rng: () => number = () => 1, tra
     dispatch: (a) => actions.push(a),
     createSocket: (url) => new FakeSocket(url),
     deviceName: "Pixel",
+    known: (roomId) => tvs.find((p) => p.roomId === roomId) ?? null,
     onPaired: (p) => paired.push(p),
     onUnpaired: () => unpaired.push(1),
     rng,
@@ -149,10 +151,84 @@ describe("pairing", () => {
     expect(r.storage.save).not.toHaveBeenCalled();
   });
 
-  it("scanning a QR re-pairs even if a (possibly stale) pairing exists", async () => {
+  const query = (name: string) => new URL(FakeSocket.last.url).searchParams.get(name);
+  const said = (r: Rig) => r.actions.flatMap((a) => (a.type === "toast" ? [a.toast.text] : []));
+
+  it("scanning the QR of a TV it is paired with keeps the phone who it is (an owner stays the owner)", async () => {
     const r = setup(saved);
     await r.conn.start(params);
-    expect(new URL(FakeSocket.last.url).searchParams.get("pair")).toBe("1");
+    expect(query("token")).toBe("tok.en.1");
+    expect(r.paired).toEqual([saved]); // done with the link: the secret leaves the address bar
+    FakeSocket.last.open();
+    FakeSocket.last.receive(incoming("state.snapshot", { rev: 1 } as never));
+    await flush();
+    expect(said(r)).toEqual(["Already paired with this TV"]);
+    expect(FakeSocket.last.types()).toEqual(["state.sync"]);
+  });
+
+  it("the same for a TV it knows but is not using now", async () => {
+    const other = { ...saved, roomId: "room-other4567", deviceToken: "tok.other" };
+    const r = setup(saved, undefined, undefined, [other]);
+    await r.conn.start({ ...params, roomId: "room-other4567" });
+    expect(query("token")).toBe("tok.other");
+    expect(r.storage.saved).toEqual(other);
+  });
+
+  it("but pairs anew when that TV says it does not know the phone, or does not let it in", async () => {
+    const told = setup(saved);
+    await told.conn.start(params);
+    FakeSocket.last.open();
+    FakeSocket.last.receive(incoming("pair.denied", { reason: "revoked" }));
+    await flush();
+    expect(query("pair")).toBe("1");
+    const shut = setup(saved);
+    await shut.conn.start(params);
+    for (let i = 0; i < 2; i++) {
+      FakeSocket.last.drop();
+      shut.advance(5_000);
+    }
+    expect(query("pair")).toBe("1");
+    expect(told.unpaired.concat(shut.unpaired)).toEqual([]);
+  });
+
+  it("a phone an owner removed says so at once, instead of trying for ever", async () => {
+    const r = setup(saved);
+    await r.conn.start(null);
+    FakeSocket.last.open();
+    FakeSocket.last.receive(incoming("state.snapshot", { rev: 1 } as never));
+    FakeSocket.last.drop(4403);
+    await flush();
+    expect(connections(r).at(-1)).toBe("rejected");
+    expect(r.storage.saved).toBeNull();
+    const sockets = FakeSocket.instances.length;
+    r.advance(60_000);
+    expect(FakeSocket.instances).toHaveLength(sockets);
+    expect(r.unpaired).toHaveLength(1);
+  });
+
+  it("a code for a TV it is paired with does not make it a second phone", async () => {
+    const r = setup(saved, undefined, undefined, [saved]);
+    r.conn.startWithCode("AAAA2222");
+    FakeSocket.last.open();
+    FakeSocket.last.receive(incoming("pair.granted", { device_id: "dev-2", device_token: "tok.new", expires_at: 2_000_000_000, room_id: saved.roomId }));
+    await flush();
+    expect(query("token")).toBe("tok.en.1");
+    FakeSocket.last.open();
+    const d = (device_id: string, role: string) => ({ device_id, name: "iPhone", online: true, last_seen: 1, role });
+    FakeSocket.last.receive(incoming("state.snapshot", { rev: 1, devices: [d("dev-1", "owner"), d("dev-2", "guest")] } as never));
+    await flush();
+    expect(FakeSocket.last.sent.at(-1)).toMatchObject({ type: "cmd.button", payload: { action: "phone_remove", args: { device_id: "dev-2" } } });
+    // and should the TV refuse the old one, the new one is the way in
+    const gone = setup(saved, undefined, undefined, [saved]);
+    gone.conn.startWithCode("AAAA2222");
+    FakeSocket.last.open();
+    FakeSocket.last.receive(incoming("pair.granted", { device_id: "dev-2", device_token: "tok.new", expires_at: 2_000_000_000, room_id: saved.roomId }));
+    await flush();
+    FakeSocket.last.open();
+    FakeSocket.last.receive(incoming("pair.denied", { reason: "revoked" }));
+    await flush();
+    expect(query("token")).toBe("tok.new");
+    expect(gone.storage.saved?.deviceId).toBe("dev-2");
   });
 
   it("refreshed tokens pushed by the relay replace the stored one", async () => {
@@ -452,7 +528,7 @@ describe("pairing with the TV's short code", () => {
 
   it("an old QR code does not cost the phone the TV it has", async () => {
     const r = setup(saved);
-    await r.conn.start(params);
+    await r.conn.start(elsewhere);
     FakeSocket.last.open();
     FakeSocket.last.receive(incoming("pair.denied", { reason: "invalid_secret" }));
     await flush();
@@ -534,7 +610,7 @@ describe("a network that changes under the phone", () => {
 
   it("unpairing while a new token is being saved stays unpaired", async () => {
     const r = setup();
-    await r.conn.start(params);
+    await r.conn.start(elsewhere);
     const sock = FakeSocket.last;
     sock.open();
     let finish: () => void = () => undefined;
@@ -613,7 +689,7 @@ describe("a QR whose TV never answers (its room was deleted)", () => {
 
   it("goes back to the TV this phone already has", async () => {
     const r = setup();
-    await r.conn.start(params);
+    await r.conn.start(elsewhere);
     await fail(r);
     expect(new URL(FakeSocket.last.url).searchParams.get("token")).toBe("tok.en.1");
     expect(r.actions.some((a) => a.type === "toast" && /QR code/.test(a.toast.text))).toBe(true);

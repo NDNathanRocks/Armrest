@@ -595,6 +595,10 @@ class CommandService:
         if isinstance(msg, CmdButton) and msg.payload.action == "buy":
             self._publish_result(msg.payload.command_id, True, self._buy(), device_id)
             return []
+        if isinstance(msg, CmdButton) and msg.payload.action == "phone_remove":
+            return self._handle_leave(
+                msg.payload.command_id, str(msg.payload.args["device_id"]), device_id
+            )
         if self.licence is not None and not self.licence.allows():
             return [self._error("trial_ended", self.licence.refusal())]
         if isinstance(msg, CmdButton) and msg.payload.action == "invite":
@@ -718,6 +722,21 @@ class CommandService:
         )
         return []
 
+    def _handle_leave(self, command_id: str, leaving: str, device_id: str) -> list[Message]:
+        """A phone that forgets this TV takes itself off the list; an owner's phone can take off
+        any other, for the ones nobody has any more."""
+        if leaving != device_id and self.is_guest(device_id):
+            return [self._error("guest", "Only the TV owner's phones can do that.")]
+        if not self._limiter.allow(device_id):
+            return [self._error("rate_limited", "Slow down", retryable=True)]
+        phone = next((d for d in self._known_devices() if d.device_id == leaving), None)
+        if phone is None or leaving in AT_THE_PC:
+            self._publish_result(command_id, True, "That phone is already gone", device_id)
+            return []
+        self.revoke_device(leaving)
+        self._publish_result(command_id, True, f"{phone.name} removed", device_id)
+        return []
+
     async def _handle_tab(
         self, command_id: str, action: str, tab_id: str, device_id: str
     ) -> list[Message]:
@@ -728,7 +747,8 @@ class CommandService:
         name = TAB_ACTIONS[action]
         run = getattr(self._browser, name, None)
         if run is None:
-            return [self._error("unsupported", "This TV can't list its tabs.")]
+            what = "bring tabs back" if action == "tab_reopen" else "list its tabs"
+            return [self._error("unsupported", f"This TV can't {what}.")]
         tab = next((t for t in self.state.state.tabs if t.id == tab_id), None)
         target, said = tab_id, f"Showing {tab_name(tab)}"
         closing = ""

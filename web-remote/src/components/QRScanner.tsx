@@ -84,9 +84,11 @@ export function QRScanner({ connection, hasPairParams, paired, pairing = false, 
             <PairPanel onScan={onScan} onCode={onCode} busy={pairing} refused={pairing ? null : refused} problem={problem} />
           ) : (
             <div className="mt-3 flex gap-2">
-              <button type="button" onClick={() => setRepair(true)} className="press keycap min-h-11 flex-1 text-sm font-medium">
-                Pair again
-              </button>
+              {!phoneOffline && (
+                <button type="button" onClick={() => setRepair(true)} className="press keycap min-h-11 flex-1 text-sm font-medium">
+                  Pair again
+                </button>
+              )}
               {onRetry && (
                 <button type="button" onClick={onRetry} className="press keycap keycap-lit min-h-11 flex-[2] text-sm font-semibold">
                   Try now

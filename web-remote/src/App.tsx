@@ -112,21 +112,19 @@ export default function App() {
   const typeInput = useRef<HTMLTextAreaElement | null>(null);
   const [inviteOpen, setInviteOpen] = useState(false);
   const [theme, setTheme] = useState<ThemeChoice>(loadTheme);
-  useEffect(() => {
-    applyTheme(theme);
-    return followSystem(theme, () => applyTheme(theme));
-  }, [theme]);
+  useEffect(() => void applyTheme(loadTheme()), []);
+  useEffect(() => followSystem(theme, () => applyTheme(theme)), [theme]);
   const chooseTheme = (next: ThemeChoice) => {
-    crossFade(() => {
-      applyTheme(next);
-      flushSync(() => setTheme(next));
-    });
+    // the choice moves first (it may add a row), then the colours fade: two pictures of the same page
+    flushSync(() => setTheme(next));
+    crossFade(() => applyTheme(next));
     saveTheme(next);
   };
 
   const { view, actions } = useRoomSocket({
     endpoint,
     pairParams: link,
+    known: (roomId) => loadTvs().find((t) => t.pairing.roomId === roomId)?.pairing ?? null,
     onPaired: (pairing) => {
       setSelf(pairing);
       setLinkUsed(true);
@@ -140,7 +138,8 @@ export default function App() {
       setPairingInApp(false); // e.g. a typed code failed and the TV we had reconnects
       setTvs(rememberTv(pairing));
     },
-    onUnpaired: () => {
+    onUnpaired: (removedFrom) => {
+      if (removedFrom) setTvs(forgetTv(removedFrom));
       setSelf(null);
       setLinkUsed(true);
       setPairingInApp(false);
@@ -311,6 +310,8 @@ export default function App() {
   };
   // Forget only this TV; with others left, switch to one of them instead of unpairing.
   const forgetThisTv = async () => {
+    // so that nobody finds a phone on the TV's list that will never come back
+    if (connected && self && abilities.has("phone_remove")) actions.sendButton("phone_remove", { device_id: self.deviceId });
     const rest = self ? forgetTv(self.roomId) : tvs;
     setTvs(rest);
     const next = rest[0];
@@ -443,7 +444,9 @@ export default function App() {
   // A passing word ("Paused") takes the app's name's place in the header, while that is in sight
   const [headerSpot, setHeaderSpot] = useState<HTMLElement | null>(null);
   const sheetOpen = settingsOpen || inviteOpen || logOpen;
-  const inHeader = !twoColumn && headSeen && !sheetOpen && !typing && !(paired && tvs.length > 1);
+  const [tabsSpot, setTabsSpot] = useState<HTMLElement | null>(null);
+  const [topRef, atTop] = useInView();
+  const inHeader = !twoColumn && atTop && !sheetOpen && !(paired && tvs.length > 1);
   const glancing = inHeader && toasts.some(isGlance);
   // (not on a phone on its side: there the room is short, and it would lie on the touchpad)
   const miniShown = !twoColumn && live && connected && !typing && nowPlaying !== null && (tab !== "remote" || !keysSeen);
@@ -485,6 +488,7 @@ export default function App() {
       {/* portrait: "contents", so everything below is laid out by <main> as before */}
       <div className={twoColumn ? "flex min-w-0 flex-col gap-4 pb-24 pt-3 short:gap-3" : "contents"}>
       <span ref={headRef} className="pointer-events-none absolute top-0 h-12 w-px" aria-hidden />
+      <span ref={topRef} className="pointer-events-none absolute top-[calc(env(safe-area-inset-top)+0.75rem)] h-px w-px" aria-hidden />
       <header className={`flex flex-wrap items-center justify-between gap-x-2 gap-y-1 ${oneRow ? "short:fixed short:right-[max(1rem,env(safe-area-inset-right))] short:top-3.5 short:z-30" : ""}`}>
         <div className={`relative flex min-h-11 min-w-20 flex-1 items-center ${oneRow ? "short:contents" : ""}`}>
           <h1
@@ -545,7 +549,7 @@ export default function App() {
         phoneOffline={phoneOffline}
       />
 
-      {showGuide && !welcome && (connected || (view.connection === "idle" && pairParams === null)) && (
+      {showGuide && !welcome && !twoColumn && (connected || (view.connection === "idle" && pairParams === null)) && (
         <HomeScreenGuide
           owner={paired && !guest && abilities.has("phone_roles")}
           onDismiss={() => {
@@ -658,6 +662,7 @@ export default function App() {
               </button>
             ))}
           </nav>
+          <div ref={setTabsSpot} role="status" aria-live="polite" className="pointer-events-none absolute inset-x-0 top-full" />
           </div>
 
           <ViewStage key={tab}>
@@ -723,7 +728,7 @@ export default function App() {
                 <Unfold open={!view.room.now_playing} inColumn>
                   <Suggestions disabled={!connected} recents={recents} onSend={sendCommand} />
                 </Unfold>
-                <TimerList
+                <TimerList guest={guest}
                   timers={view.room.timers}
                   now={tvNow}
                   disabled={!connected}
@@ -741,6 +746,7 @@ export default function App() {
                   selfId={self?.deviceId ?? null}
                   onInvite={canInvite ? () => setInviteOpen(true) : undefined}
                   onRole={abilities.has("phone_roles") && !guest ? (id, role) => void actions.sendButton("set_role", { device_id: id, role }) : undefined}
+                  onRemove={abilities.has("phone_remove") && !guest ? (id) => void actions.sendButton("phone_remove", { device_id: id }) : undefined}
                 />
               </div>
               </>
@@ -830,7 +836,8 @@ export default function App() {
         toasts={toasts}
         names={names}
         header={inHeader ? headerSpot : null}
-        place={sheetOpen || typing || !live ? "top" : twoColumn ? "pad" : "tabs"}
+        tabs={!inHeader && !sheetOpen && !twoColumn ? tabsSpot : null}
+        place={twoColumn && !sheetOpen ? "pad" : "top"}
         onDismiss={actions.dismiss} onSuggest={sendCommand} onUndo={reopenTab} />
       {typing && (
         <TypeMode

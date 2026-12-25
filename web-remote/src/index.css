@@ -179,10 +179,14 @@ button:not(:disabled) {
   animation: shake 280ms ease-in-out;
 }
 
+/* "Sending…": only when it takes long enough to wonder. */
+.late {
+  animation: fade var(--t-quick) ease-out 350ms both;
+}
+
 /* Switching tabs: the new view comes in from the side its tab is on. */
 @keyframes view-in {
-  from {
-    opacity: 0.4; /* the page never goes blank between two tabs */
+  from { /* no fade: the page never goes dark between two tabs */
     transform: translateX(var(--from, 8px));
   }
 }
@@ -374,9 +378,11 @@ button:not(:disabled) {
 @media (prefers-reduced-motion: reduce) {
   .rise,
   .pop,
-  .view,
   .joined {
     animation-name: fade;
+  }
+  .view {
+    animation: none;
   }
   .jiggle,
   .shake,

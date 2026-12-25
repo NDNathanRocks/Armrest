@@ -17,9 +17,10 @@ export const PENDING_MAX_AGE_MS = 45_000;
 export interface RoomSocketOptions {
   endpoint: Endpoint;
   pairParams: PairParams | null;
+  known?: (roomId: string) => Pairing | null;
   onPaired?: (pairing: Pairing) => void;
   onRestored?: (pairing: Pairing) => void;
-  onUnpaired?: () => void;
+  onUnpaired?: (removedFrom?: string) => void;
   storage?: PairingStorage;
   createSocket?: (url: string) => SocketLike;
   deviceName?: string;
@@ -67,9 +68,10 @@ export function useRoomSocket(options: RoomSocketOptions): { view: RoomView; act
       dispatch,
       createSocket: latest.current.createSocket ?? browserSocketFactory,
       deviceName: latest.current.deviceName ?? guessDeviceName(),
+      known: (roomId) => latest.current.known?.(roomId) ?? null,
       onPaired: (p) => latest.current.onPaired?.(p),
       onRestored: (p) => latest.current.onRestored?.(p),
-      onUnpaired: () => latest.current.onUnpaired?.(),
+      onUnpaired: (removedFrom) => latest.current.onUnpaired?.(removedFrom),
     });
     connection.current = conn;
     void conn.start(latest.current.pairParams);

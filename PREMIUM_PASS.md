@@ -244,6 +244,21 @@ Severity: P0 broken or unsafe, P1 core flow wrong, P2 noticeable defect, P3 poli
 | AC5 | P3 | docs/PRIVACY.md | The policy did not name the tab list, nor the small script on each page | both described; public pages made again | fixed |
 | AC6 | P3 | edge_cdp.py | Two phones closing the same tab opened a stray one | only a tab that is there is closed; real-Edge test | fixed |
 | AC7 | P3 | start_daemon.ps1 | (From source only) A restart emptied the log that said why it crashed | a file for each start; tried with a program that crashes | fixed |
+| AD1 | P2 | roomConnection.ts | (Fourth scoring) Scanning the TV's QR again on a paired phone made it a new guest: the owner lost their rights and a ghost stayed on the list | the phone keeps the pairing it has; the link or code is used only when the TV refuses it, and the second copy a code makes is taken off the list; tests | fixed |
+| AD2 | P2 | service.py, service.ts, FriendsBar.tsx | Forgetting a TV left the phone on everybody's list, and a lost phone could be removed only at the PC | `phone_remove`: a phone leaves by itself, an owner removes any other after a question (belongs to feature 1); tests on PC, extension, phone | fixed |
+| AD3 | P2 | timers.py, graph.py, TimerList.tsx | A shutdown in one minute could be stopped only by knowing the words | it counts down with the timers and has a Cancel button; owners only; older phones show it as a timer; tests | fixed |
+| AD4 | P3 | roomReducer.ts | The last command's error stayed next to the next one's success | the next command clears it; test | fixed |
+| AD5 | P3 | Toasts.tsx, App.tsx | Short notices covered the tabs or were cut off when the page was scrolled a little | they hang under the tabs, in the page's own layout; test | fixed |
+| AD6 | P3 | SiteTile.tsx | YouTube and YouTube Music were both a red Y | a play sign and a note; test | fixed |
+| AD7 | P3 | fastpath.py, fastpath.ts | "Pause in 10 minutes" and "set a pasta timer for 12 minutes" needed the AI | understood at once on PC and extension; shared cases | fixed |
+| AD8 | P3 | index.css | Changing tabs flashed an almost empty page | the page slides, it does not fade | fixed |
+| AD9 | P3 | NowPlayingCard.tsx | "Sending" flickered on every press | shown only when it takes longer than 350 ms | fixed |
+| AD10 | P3 | App.tsx | Changing the theme showed text twice for a moment | the layout changes first, then only the colours fade | fixed |
+| AD11 | P3 | App.tsx | On its side, the home-screen tip pushed the remote away | shown only upright | fixed |
+| AD14 | P2 | roomConnection.ts, FriendsBar.tsx | (Found while trying AD2) A phone that an owner removed kept trying to reconnect and never said why; the question before removing opened behind the bar at the bottom | "This phone is no longer paired" at once, with the ways back; the question takes the panel's place; test, tried with three phones | fixed |
+| AD15 | P3 | Toasts.tsx | On its side, an error covered the field to correct | it shows over the touchpad half | fixed |
+| AD12 | P3 | QRScanner.tsx, service.py | An offline phone was offered to pair again; Undo failing talked about listing tabs | no such button without a network; its own words; test | fixed |
+| AD13 | P3 | agent.test.ts | The licence test failed now and then: its broken signature was sometimes the real one (1 run in about 1,000) | it always changes a character in the middle | fixed |
 
 ## Decisions
 - **Design direction, "lamplight":** the app is used on a sofa in a dim room, so the remote is a dark green room with one warm lamp. The lamp's
@@ -274,6 +289,6 @@ Severity: P0 broken or unsafe, P1 core flow wrong, P2 noticeable defect, P3 poli
   licences. That is a business decision, left to the owner.
 
 ## Features added (max 3)
-1. **Owners manage phones from their phone** (tap a friend under "Connected"). Needed for F2: every iPhone that uses the home-screen app pairs twice, and the fix must not send its owner to the PC. Old PCs do not list `phone_roles`, so the phone shows names only there.
+1. **Owners manage phones from their phone** (tap a friend under "Connected"): make them an owner or a guest, or remove them. Needed for F2: every iPhone that uses the home-screen app pairs twice, and the fix must not send its owner to the PC. Old PCs do not list `phone_roles`, so the phone shows names only there.
 2. **Timers can be cancelled** (a cross on each timer, or "cancel the timer"). A sleep timer you cannot stop shuts the film off: the flow was half a flow. PC and extension; older PCs do not list `timer_cancel`, so the phone shows no cross.
 3. **Undo**: a tab closed from the phone can be brought back for a few seconds ("Undo"), and a far jump in a film taken back ("Back to 25:43"). Both are one thumb's slip on a phone in the dark, and neither could be repaired from the sofa. Older PCs do not list `tab_reopen`, so the phone shows no Undo there.

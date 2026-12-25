@@ -307,7 +307,7 @@ function giveUp(view: RoomView, ids: string[], now: number, why: { id: string; s
 export const passing = (t: Toast): boolean => t.kind !== "error" && !t.suggest && !t.getApp && !t.undoTab && !t.news;
 
 /** Buttons whose effect this phone shows by itself: the key, the slider or the list changes. */
-const SHOWS_ITSELF = new Set(["mute", "vol_up", "vol_down", "tab_activate", "timer_cancel", "set_role"]);
+const SHOWS_ITSELF = new Set(["mute", "vol_up", "vol_down", "tab_activate", "timer_cancel", "set_role", "phone_remove"]);
 /** The same, while there is something playing to show it on. */
 const SHOWS_ON_PLAYER = new Set(["play_pause", "seek_fwd_10", "seek_back_10"]);
 const showsItself = (view: RoomView, commandId: string): boolean => {
@@ -398,7 +398,9 @@ export function roomReducer(view: RoomView, action: RoomAction): RoomView {
       if (action.commandId && action.undoTab) undoOf[action.commandId] = action.undoTab;
       const buttonOf = Object.fromEntries(Object.entries(view.buttonOf).filter(([id]) => id in pending));
       if (action.commandId && action.button) buttonOf[action.commandId] = action.button;
-      return { ...view, sent, commandOf, textOf, undoOf, buttonOf, pending, pendingAt };
+      // what went wrong before is not about this one
+      const toasts = action.commandId ? view.toasts.filter((t) => t.kind !== "error") : view.toasts;
+      return { ...view, toasts, sent, commandOf, textOf, undoOf, buttonOf, pending, pendingAt };
     }
     case "expire": {
       // The PC answers within ~25 s (its hard ceiling). A command still pending long after that

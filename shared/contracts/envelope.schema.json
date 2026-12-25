@@ -35,6 +35,7 @@
               "tab_list",
               "tab_reopen",
               "shared_buttons",
+              "phone_remove",
               "phone_roles",
               "bookmarks",
               "timers",
@@ -785,7 +786,8 @@
             "button_unshare",
             "tab_reopen",
             "timer_cancel",
-            "set_role"
+            "set_role",
+            "phone_remove"
           ],
           "title": "Action",
           "type": "string"

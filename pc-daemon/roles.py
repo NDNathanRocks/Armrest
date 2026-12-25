@@ -114,7 +114,7 @@ class RoleStore:
         label, n = given, 1
         while label.casefold() in taken:
             n += 1
-            label = f"{given} {n}"
+            label = f"{given} ({n})" if given[-1].isdigit() else f"{given} {n}"  # "Pixel 9 (2)"
         self._labels[device_id] = (given, label)
         self._save()
         return label

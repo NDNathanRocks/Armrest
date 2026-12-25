@@ -65,6 +65,8 @@ devices can do. Tick each on the release candidate; note the phone/OS versions u
 - ☐ Close the browser for 10 minutes, reopen: the extension reconnects without opening anything.
 - ☐ Leave it idle for an hour with a phone paired: commands still answer at once (the service worker stays awake).
 - ☐ Remove a phone in setup: it can't control the TV any more and must scan again.
+- ☐ Scan the TV's QR again with a phone that is already paired: it says "Already paired with this TV" and an owner stays the owner.
+- ☐ Say "shut down the PC": every phone counts down; Cancel on an owner's phone stops it.
 - ☐ "Forget this browser": every phone must pair again; a new QR is shown.
 
 ## Licence (each agent; build with a version >= 1.0.0 or a test key pair)

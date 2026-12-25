@@ -325,6 +325,35 @@ async def test_an_owner_can_make_another_phone_an_owner(env: AgentEnv, tmp_path:
         )
 
 
+async def test_a_phone_can_leave_and_an_owner_can_take_one_off(
+    env: AgentEnv, tmp_path: Path
+) -> None:
+    """Forgetting the TV on a phone, or losing the phone, left it on everyone's list for ever."""
+    service = service_for(env, tmp_path)
+    service.set_cloud_devices([phone("safari")])
+    service.set_cloud_devices([phone("safari"), phone("home"), phone("friend")])
+    revoked: list[str] = []
+    service.revoke_device = revoked.append  # type: ignore[method-assign]
+
+    async def remove(sender: str, device_id: str) -> list[Message]:
+        button = CmdButtonPayload(
+            command_id=new_id(),
+            idempotency_key=new_id(),
+            action="phone_remove",
+            args={"device_id": device_id},
+        )
+        return await service.handle_envelope(envelope(CmdButton, "r1", button), sender)
+
+    refused = await remove("friend", "home")
+    assert isinstance(refused[0], ErrorMsg) and revoked == []
+    assert await remove("friend", "friend") == []  # itself: any phone may
+    assert await remove("safari", "home") == []
+    assert await remove("safari", "nobody") == []  # already gone: no error, nothing revoked
+    assert revoked == ["friend", "home"]
+    with pytest.raises(ValueError):
+        CmdButtonPayload(command_id="c", idempotency_key="k", action="phone_remove", args={})
+
+
 async def test_input_that_does_nothing_is_explained(env: AgentEnv, tmp_path: Path) -> None:
     """On a Mac without Accessibility every tap was lost without a word."""
     service = service_for(env, tmp_path)

@@ -1,4 +1,4 @@
-import { siteTint } from "../utils/lockScreen";
+import { siteSign, siteTint } from "../utils/lockScreen";
 import { Icon, type IconName } from "./Icon";
 
 interface Props {
@@ -20,13 +20,15 @@ interface Props {
  */
 export function SiteTile({ site, letter, icon, iconSize = 16, className }: Props) {
   const tint = siteTint(site);
+  const sign = letter ? siteSign(site) : null;
   return (
     <span
       aria-hidden
-      data-letter={letter || undefined}
+      data-letter={(!sign && letter) || undefined}
       className={`flex flex-none items-center justify-center font-bold uppercase ${className} ${letter ? "text-[#fff] before:content-[attr(data-letter)]" : "bg-key-2"}`}
       style={letter ? { background: `radial-gradient(120% 120% at 50% 0%, ${tint}, color-mix(in oklab, ${tint} 22%, #0d1512) 82%)`, textShadow: "0 1px 3px rgb(0 0 0 / 0.5)" } : undefined}
     >
+      {sign && <Icon name={sign} size={iconSize} />}
       {!letter && <Icon name={icon} size={iconSize} />}
     </span>
   );

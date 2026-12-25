@@ -66,7 +66,7 @@ from llm.base import LLMError, TextLLM, brain_message
 from media_sessions import AppCommand, MediaApps
 from remote_input import key_combo_allowed
 from telemetry import AttrValue, Span, Telemetry, new_trace_id
-from timers import MAX_TIMER_MIN, TimerService
+from timers import MAX_TIMER_MIN, SHUTDOWN_TIMER, TimerService
 from voice import VoiceService, pref_message
 from voice.replies import written_message
 
@@ -305,6 +305,8 @@ def success_message(plan: IntentPlan) -> str:
                 "Say “cancel the shutdown” to stop it",
                 "cancel_shutdown": "Shutdown cancelled",
             }.get(str(step.args.get("action")), "Done")
+        if step.op == "timer_cancel" and step.args.get("timer_id") == SHUTDOWN_TIMER:
+            return "Shutdown cancelled"
         if step.op == "open_url":
             return "Opened your link on the TV"
     several = written_message(plan)
@@ -654,7 +656,10 @@ def build_graph(deps: AgentDeps) -> Any:
             action = str(a.get("action", ""))
             if action not in POWER_ACTIONS:
                 return ActionResult(False, "os", NOT_ABLE, "unsupported")
-            return await deps.os_ctl.power(action)  # narrowed by the POWER_ACTIONS check
+            done = await deps.os_ctl.power(action)  # narrowed by the POWER_ACTIONS check
+            if deps.timers is not None and done.ok and action in ("shutdown", "cancel_shutdown"):
+                deps.timers.shutting_down(action == "shutdown")
+            return done
         if op == "open_url":
             url = str(a.get("url", ""))
             if not shared_url_allowed(url):
@@ -715,6 +720,10 @@ def build_graph(deps: AgentDeps) -> Any:
             if deps.timers is None:
                 return ActionResult(False, "os", "timers unavailable")
             timer_id = str(a.get("timer_id", ""))
+            if timer_id == SHUTDOWN_TIMER:
+                done = await deps.os_ctl.power("cancel_shutdown")
+                deps.timers.shutting_down(False)
+                return done
             stopped = deps.timers.cancel(timer_id) if timer_id else deps.timers.cancel_all() > 0
             if stopped:
                 return ActionResult(True, "os")

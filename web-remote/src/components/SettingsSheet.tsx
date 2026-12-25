@@ -663,7 +663,7 @@ export function SettingsSheet({
             question={
               guest || tvs.length > 1
                 ? "Forget this TV? This phone stops being its remote, and needs the code on the TV to come back."
-                : "Forget the pairing? This phone stops being a remote. It needs the code on the TV to come back, and may then join as a guest."
+                : "Forget the pairing? This phone stops being a remote. It needs the code on the TV to come back, and joins as a guest if someone else owns the TV."
             }
             confirm="Forget"
             onConfirm={onUnpair}

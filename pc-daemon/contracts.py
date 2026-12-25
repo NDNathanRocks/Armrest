@@ -73,6 +73,9 @@ QuickAction = Literal[
     # PC 1.0.0+ (capability "phone_roles"), owners only: make another phone an owner or a guest.
     # args: device_id (RoomState.devices), role. Applied at once, never queued.
     "set_role",
+    # PC 1.0.0+ (capability "phone_remove"), args: device_id. A phone that forgets this TV takes
+    # itself off its list; an owner's phone can take any other off. Applied at once.
+    "phone_remove",
 ]
 
 PointerAction = Literal[
@@ -257,6 +260,7 @@ Capability = Literal[
     "tab_list",  # RoomState.tabs and the tab_activate / tab_close buttons
     "tab_reopen",  # the tab_reopen button: undo closing a tab
     "shared_buttons",  # RoomState.shared_buttons and the buttons_share / button_unshare buttons
+    "phone_remove",  # the phone_remove button: a phone leaves, or an owner takes one off the list
     "phone_roles",  # the set_role button: an owner's phone makes another an owner or a guest
     "bookmarks",
     "timers",
@@ -383,6 +387,15 @@ class CmdButtonPayload(_Model):
                 or not 0 < len(device_id) <= 64
             ):
                 raise ValueError("set_role needs only device_id and role (owner or guest)")
+            return self
+        if self.action == "phone_remove":
+            device_id = self.args.get("device_id")
+            if (
+                set(self.args) != {"device_id"}
+                or not isinstance(device_id, str)
+                or not 0 < len(device_id) <= 64
+            ):
+                raise ValueError("phone_remove needs only device_id")
             return self
         if self.action == "timer_cancel":
             timer_id = self.args.get("timer_id")

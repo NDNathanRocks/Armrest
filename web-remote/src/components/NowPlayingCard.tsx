@@ -128,7 +128,7 @@ function PlayingBody({ playing, pageUrl, pending, onSeek, stale }: { playing: No
             {/* app: Spotify, VLC... playing on the PC itself, outside the TV browser (PC 0.6.0+) */}
             {playing.app ?? SOURCES[playing.source ?? "other"]} · {stale ? `Last seen ${playing.is_playing ? "playing" : "paused"}` : isPlaying ? "Playing" : "Paused"}
           </p>
-          {pending && <p className="mt-1 text-xs text-accent">{pending}</p>}
+          {pending && <p className="late mt-1 text-xs text-accent">{pending}</p>}
         </div>
       </div>
 

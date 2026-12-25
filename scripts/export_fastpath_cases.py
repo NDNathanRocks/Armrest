@@ -40,6 +40,7 @@ NOT_PLANNED = {
     "buttons_share",
     "button_unshare",
     "set_role",
+    "phone_remove",
 }
 
 

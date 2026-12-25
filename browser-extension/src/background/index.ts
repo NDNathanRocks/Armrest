@@ -357,6 +357,11 @@ const service = new AgentService({
   executor,
   role: (id) => roleOf(roles, id),
   setRole,
+  removePhone: async (id) => {
+    await revokeDevice(id);
+    publishDevices();
+    pushStatus();
+  },
   licence,
   buy: async () => {
     await open(BUY_URL, { newTab: true });

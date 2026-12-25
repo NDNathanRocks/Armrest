@@ -2,6 +2,7 @@ import {
   makeEnvelope,
   parseIncoming,
   uuid,
+  type DevicePresence,
   type Modifier,
   type OutgoingPayloads,
   type OutgoingType,
@@ -16,6 +17,7 @@ import type { Pairing, PairingStorage } from "../utils/storage";
 
 export const WS_CONNECTING = 0;
 export const WS_OPEN = 1;
+
 
 /** The slice of WebSocket this class uses (lets tests inject a fake). */
 export interface SocketLike {
@@ -41,10 +43,13 @@ export interface ConnectionOptions {
   dispatch: (action: RoomAction) => void;
   createSocket: (url: string) => SocketLike;
   deviceName: string;
+  /** The pairing this phone already has with that TV, if any. */
+  known?: (roomId: string) => Pairing | null;
   onPaired?: (pairing: Pairing) => void;
   /** A saved pairing is being used (the app was reopened): who this phone is. */
   onRestored?: (pairing: Pairing) => void;
-  onUnpaired?: () => void;
+  /** ``removedFrom``: an owner took this phone off that TV (undefined: it left by itself). */
+  onUnpaired?: (removedFrom?: string) => void;
   rng?: () => number;
   now?: () => number;
   heartbeatMs?: number;
@@ -88,10 +93,17 @@ const CLOCK_SLACK_MS = 2_000;
 /** Most text one paste sends, and the most one message holds (contracts.py InputTextPayload). */
 const MAX_PASTE = 2000;
 const TEXT_PART = 200;
+/** The PC closes a phone's socket with this when an owner removed it (local_api.py). */
+const REMOVED = 4403;
 const NO_ANSWER = "Couldn't reach the TV. Check your connection and try the code again.";
 
 export class RoomConnection {
   private mode: Mode = { kind: "none" };
+  /** Scanned again a TV this phone is paired with: it stays who it is (an owner stays the owner).
+   * This is the way in should the TV not know it any more. */
+  private spare: Mode | null = null;
+  /** The second copy of this phone that pairing by code made on the TV: to be taken off its list. */
+  private double: string | null = null;
   private socket: SocketLike | null = null;
   private generation = 0;
   private attempts = 0;
@@ -125,15 +137,23 @@ export class RoomConnection {
 
   // ------------------------------------------------------------------ lifecycle
 
-  /** Scanning the QR (params) always pairs; otherwise a saved pairing reconnects silently. */
+  /** Scanning the QR (params) pairs, or finds the pairing this phone already has with that TV;
+   * otherwise a saved pairing reconnects silently. */
   async start(params: PairParams | null): Promise<void> {
     const gen = ++this.generation;
     this.clearTimers();
     this.attempts = 0; // failures with another TV or an older QR code do not count against this one
     this.handshakeFailures = 0;
-    const saved = params ? null : await this.opts.storage.load();
+    this.spare = null;
+    this.double = null;
+    const saved = await this.opts.storage.load();
     if (gen !== this.generation) return; // stopped (or restarted by StrictMode) while loading
-    if (params) {
+    const own = params && (saved?.roomId === params.roomId ? saved : (this.opts.known?.(params.roomId) ?? null));
+    if (params && own) {
+      this.show(own.roomId);
+      await this.keep(own, { kind: "pair", roomId: params.roomId, secret: params.secret });
+      if (gen !== this.generation) return;
+    } else if (params) {
       this.show(params.roomId);
       this.mode = { kind: "pair", roomId: params.roomId, secret: params.secret };
     } else if (saved) {
@@ -147,6 +167,29 @@ export class RoomConnection {
       return;
     }
     this.connect();
+  }
+
+  /** Go on as the phone this TV already knows, with another way in should it not. */
+  private async keep(own: Pairing, spare: Mode): Promise<void> {
+    this.mode = { kind: "token", pairing: own };
+    this.spare = spare;
+    await this.opts.storage.save(own);
+    this.opts.onPaired?.(own);
+  }
+
+  /** The TV does not know this phone any more after all. */
+  private useSpare(): boolean {
+    if (this.mode.kind !== "token" || !this.spare) return false;
+    this.mode = this.spare;
+    this.spare = null;
+    this.double = null;
+    this.handshakeFailures = 0;
+    if (this.mode.kind === "token") {
+      void this.opts.storage.save(this.mode.pairing);
+      this.opts.onPaired?.(this.mode.pairing);
+    }
+    this.connect();
+    return true;
   }
 
   /** Another TV: what the last one was playing must not stay up until this one answers. */
@@ -182,6 +225,8 @@ export class RoomConnection {
     this.clearTimers();
     this.detachSocket(1000);
     this.handshakeFailures = 0;
+    this.spare = null;
+    this.double = null;
     this.mode = { kind: "code", code };
     this.connect();
   }
@@ -247,8 +292,10 @@ export class RoomConnection {
     sock.onmessage = (ev) => {
       if (live()) void this.handleMessage(ev.data);
     };
-    sock.onclose = () => {
-      if (live()) this.handleClosed();
+    sock.onclose = (ev) => {
+      if (!live()) return;
+      if (ev.code === REMOVED && this.opened && this.mode.kind === "token") void this.removed(this.mode.pairing);
+      else this.handleClosed();
     };
     sock.onerror = () => undefined; // onclose always follows and drives the retry
   }
@@ -261,6 +308,11 @@ export class RoomConnection {
     this.handshakeFailures = 0;
     const msg = parseIncoming(data);
     if (!msg) return;
+    if (msg.type === "pair.denied" && this.useSpare()) return;
+    if (this.mode.kind === "token" && this.spare && msg.type === "state.snapshot") {
+      this.spare = null; // it does
+      this.opts.dispatch({ type: "toast", toast: { id: uuid(), kind: "info", text: "Already paired with this TV", mine: true } });
+    }
     if (msg.type === "pair.granted") {
       const roomId =
         this.mode.kind === "pair"
@@ -279,6 +331,15 @@ export class RoomConnection {
         deviceName: this.opts.deviceName,
       };
       const gen = this.generation;
+      const own = this.mode.kind === "code" ? (this.opts.known?.(roomId) ?? null) : null;
+      if (own && own.deviceId !== pairing.deviceId) {
+        // a code for a TV this phone is already paired with
+        this.show(roomId);
+        await this.keep(own, { kind: "token", pairing });
+        this.double = pairing.deviceId;
+        if (gen === this.generation) this.connect();
+        return;
+      }
       await this.opts.storage.save(pairing);
       if (gen !== this.generation) return; // removed, or another TV picked, while it was saved
       if (this.shown && this.shown !== roomId) {
@@ -323,8 +384,19 @@ export class RoomConnection {
       const agent = msg.payload["agent" as keyof typeof msg.payload] as AgentInfo | null | undefined; // absent: an older PC
       this.orderedTyping = agent?.capabilities?.includes("ordered_typing") ?? false;
     }
-    if (msg.type === "state.snapshot" || msg.type === "state.patch") this.compareClocks(msg.ts);
+    if (msg.type === "state.snapshot" || msg.type === "state.patch") {
+      this.compareClocks(msg.ts);
+      this.dropDouble(msg.payload.devices as DevicePresence[] | undefined, this.mode);
+    }
     this.opts.dispatch({ type: "msg", msg });
+  }
+
+  private dropDouble(devices: DevicePresence[] | undefined, mode: Mode): void {
+    const listed = this.double && devices?.some((d) => d.device_id === this.double);
+    if (!listed || mode.kind !== "token") return;
+    const me = devices?.find((d) => d.device_id === mode.pairing.deviceId);
+    if (me?.role === "owner") this.sendButton("phone_remove", { device_id: this.double! });
+    this.double = null; // (a guest may not: an owner can)
   }
 
   private compareClocks(sentAtS: number): void {
@@ -349,6 +421,19 @@ export class RoomConnection {
     return true;
   }
 
+  /** An owner took this phone off the TV's list: say so, instead of trying for ever. */
+  private async removed(pairing: Pairing): Promise<void> {
+    this.mode = { kind: "none" };
+    this.clearTimers();
+    this.giveUpUnheard();
+    this.detachSocket(1000);
+    const gen = this.generation;
+    await this.opts.storage.clear();
+    if (gen !== this.generation) return;
+    this.opts.dispatch({ type: "connection", connection: "rejected", at: this.now() });
+    this.opts.onUnpaired?.(pairing.roomId);
+  }
+
   private handleClosed(): void {
     this.clearConnectTimer();
     this.stopHeartbeat();
@@ -368,6 +453,7 @@ export class RoomConnection {
       void this.giveUpOnQr(); // perhaps a QR from a TV whose room was deleted
       return;
     }
+    if (this.handshakeFailures >= 2 && this.useSpare()) return;
     const unreachable = this.handshakeFailures >= TOKEN_FAILURES_BEFORE_REPAIR_HINT;
     this.opts.dispatch({ type: "connection", connection: unreachable ? "unreachable" : "offline", at: this.now() });
     this.scheduleReconnect(unreachable ? SLOW_RETRY_MS : undefined);

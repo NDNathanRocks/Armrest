@@ -19,9 +19,11 @@ interface Props {
   disabled?: boolean;
   /** Stop a timer before it ends (the TV lists "timer_cancel"). */
   onCancel?: (id: string) => void;
+  /** A guest may stop a timer, not a shutdown. */
+  guest?: boolean;
 }
 
-export function TimerList({ timers, now = Date.now, disabled = false, onCancel }: Props) {
+export function TimerList({ timers, now = Date.now, disabled = false, onCancel, guest = false }: Props) {
   const [tick, setTick] = useState(now());
   const ids = timers.map((t) => t.timer_id).join();
   const [seen, setSeen] = useState(ids);
@@ -45,7 +47,20 @@ export function TimerList({ timers, now = Date.now, disabled = false, onCancel }
     <section aria-label="Active timers" className="space-y-2">
       <h2 className="heading">Timers</h2>
       <ul ref={rows} className="space-y-2">
-        {shown.map((t) => (
+        {shown.map((t) => t.action === "shutdown" ? (
+          <li key={t.timer_id} className="flex min-h-14 items-center gap-3 rounded-key bg-key-2 pl-4 pr-1.5 shadow-key ring-1 ring-warn/40">
+            <span className="flex-none text-warn" aria-hidden>
+              <Icon name="power" size={18} />
+            </span>
+            <span className="min-w-0 flex-1 text-sm font-semibold">Shutting down the PC</span>
+            <span className="flex-none text-lg font-semibold tabular-nums text-warn">{remainingLabel(t.ends_at, tick)}</span>
+            {onCancel && !guest && (
+              <button type="button" disabled={disabled} aria-label="Cancel the shutdown" onClick={() => onCancel(t.timer_id)} className="press keycap keycap-lit min-h-11 flex-none px-4 text-sm font-semibold">
+                Cancel
+              </button>
+            )}
+          </li>
+        ) : (
           <li key={t.timer_id} className={`flex min-h-12 items-center card-surface rounded-key pl-4 ${onCancel ? "pr-1" : "pr-4"}`}>
             <span className="min-w-0 flex-1 break-words py-3 text-sm text-fg">
               {t.label}

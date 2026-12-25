@@ -137,6 +137,12 @@ export function siteTint(name: string): string {
   return `hsl(${hash % 360} 55% 52%)`;
 }
 
+/** Two sites with the same letter and nearly the same red: a sign tells them apart. */
+export function siteSign(name: string): "note" | "play" | null {
+  const known = LOOKS.find((l) => l.match.test(name.replace(/^music\./, "youtube music ")))?.look.label;
+  return known === "YouTube Music" ? "note" : known === "YouTube" ? "play" : null;
+}
+
 /** The art's background: the same dark room as the app. */
 const NIGHT = THEME_COLOR.dark;
 

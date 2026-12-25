@@ -59,7 +59,7 @@ export function nameAll(names: Names, list: readonly DevicePresence[]): { names:
       delete next[d.device_id];
       const taken = new Set(Object.values(next).map(([, label]) => label.toLowerCase()));
       let label = given;
-      for (let n = 2; taken.has(label.toLowerCase()); n++) label = `${given} ${n}`;
+      for (let n = 2; taken.has(label.toLowerCase()); n++) label = /\d$/.test(given) ? `${given} (${n})` : `${given} ${n}`;
       next[d.device_id] = [given, label];
       changed = true;
     }

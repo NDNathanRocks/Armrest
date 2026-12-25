@@ -312,3 +312,8 @@ turn off my timer
 cancel all timers
 no more timers
 cancel the timer and pause
+pause in 10 minutes
+stop the music in 1 hour
+pause it in 30 mins
+set a pasta timer for 12 minutes
+start a tea timer for 90 seconds

@@ -63,6 +63,16 @@ def _seek(delta: int) -> IntentPlan:
     return _plan(Intent.MEDIA_CONTROL, [ActionStep(op="seek", args={"delta_s": delta})])
 
 
+def _timer(amount: int, unit: str, action: str, what: str = "") -> IntentPlan:
+    minutes = amount / 60 if unit[0] == "s" else amount * 60 if unit[0] == "h" else float(amount)
+    args: dict[str, str | int | float | bool] = {
+        "minutes": minutes,
+        "label": f"{amount} {unit}{what}",
+        "action": action,
+    }
+    return _plan(Intent.TIMER, [ActionStep(op="timer_start", args=args)], {"minutes": minutes})
+
+
 def _power(action: str) -> IntentPlan:
     return _plan(Intent.SYSTEM, [ActionStep(op="power", args={"action": action})])
 
@@ -696,24 +706,19 @@ def _plan_single(utterance: str) -> IntentPlan | None:
         t,
     )
     if m:
-        amount = int(m.group(2))
-        unit = (m.group(3) or "minutes")[0]
-        minutes = amount / 60 if unit == "s" else amount * 60 if unit == "h" else float(amount)
-        action = "pause" if m.group(1) else "notify"
-        return _plan(
-            Intent.TIMER,
-            [
-                ActionStep(
-                    op="timer_start",
-                    args={
-                        "minutes": minutes,
-                        "label": f"{amount} {m.group(3) or 'minutes'}",
-                        "action": action,
-                    },
-                )
-            ],
-            {"minutes": minutes},
-        )
+        return _timer(int(m.group(2)), m.group(3) or "minutes", "pause" if m.group(1) else "notify")
+
+    unit_of_time = r"(seconds?|secs?|minutes?|mins?|hours?|hrs?)"
+    m = re.fullmatch(rf"(?:pause|stop)(?: playing)?{_MEDIA_NOUN} in {_NUM} ?{unit_of_time}", t)
+    if m:
+        return _timer(int(m.group(1)), m.group(2), "pause")
+    m = re.fullmatch(
+        rf"(?:set |start )(?:a |an |my )?([a-z]+(?: [a-z]+)?) timer (?:for |of ){_NUM} ?"
+        rf"{unit_of_time}",
+        t,
+    )
+    if m:  # "set a pasta timer for 12 minutes"
+        return _timer(int(m.group(2)), m.group(3), "notify", f" ({m.group(1)})")
 
     if re.fullmatch(
         r"(?:cancel|stop|clear|delete|remove|end|turn off|switch off) "
@@ -785,7 +790,7 @@ def plan_button(
         raise ValueError("invite is handled by the service (pairing codes), never by the agent")
     if action in (
         *("tab_activate", "tab_close", "tab_reopen"),
-        *("buttons_share", "button_unshare", "set_role"),
+        *("buttons_share", "button_unshare", "set_role", "phone_remove"),
     ):
         raise ValueError(f"{action} is handled by the service, never by the agent")
     if action == "timer_cancel":

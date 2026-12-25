@@ -20,9 +20,8 @@ const GLANCE_LENGTH = 60;
 
 /** Where a passing word goes: into the header, or (that being out of sight) under the tabs, over
  * the touchpad of a phone on its side, or at the very top over a sheet. Never on a key in use. */
-export type GlancePlace = "tabs" | "pad" | "top";
+export type GlancePlace = "pad" | "top";
 const PLACE: Record<GlancePlace, string> = {
-  tabs: "inset-x-0 mt-[calc(env(safe-area-inset-top)+4.5rem)] justify-items-center px-4",
   pad: "left-0 w-1/2 mt-[calc(env(safe-area-inset-top)+5.25rem)] justify-items-center px-4",
   top: "inset-x-0 mt-[calc(env(safe-area-inset-top)+0.75rem)] justify-items-center px-4",
 };
@@ -169,6 +168,7 @@ export function Toasts({
   raised = false,
   names,
   header = null,
+  tabs = null,
   place = "top",
 }: {
   toasts: Toast[];
@@ -182,11 +182,14 @@ export function Toasts({
   names?: ReadonlyMap<string, string>;
   /** The spot in the header where a passing word is shown, while it is in sight. */
   header?: HTMLElement | null;
+  /** The spot right under the tabs, for when it is not. */
+  tabs?: HTMLElement | null;
   place?: GlancePlace;
 }) {
   const glances = toasts.filter(isGlance);
+  const spot = header ?? tabs;
   const passingWords = (
-    <ul className={header ? "absolute inset-0 grid items-center" : `pointer-events-none fixed top-0 z-[60] grid ${PLACE[place]}`}>
+    <ul className={header ? "absolute inset-0 grid items-center" : tabs ? "absolute inset-x-0 top-1 grid justify-items-center" : `pointer-events-none fixed top-0 z-[60] grid ${PLACE[place]}`}>
       {glances.map((t) => (
         <Glance key={t.id} toast={t} name={t.by ? names?.get(t.by) : undefined} inHeader={header !== null} onDismiss={onDismiss} />
       ))}
@@ -194,16 +197,16 @@ export function Toasts({
   );
   return (
     <>
-      {header && createPortal(passingWords, header)}
+      {spot && createPortal(passingWords, spot)}
       <div role="status" aria-live="polite">
-        {!header && passingWords}
+        {!spot && passingWords}
         <ul>
           {toasts.filter((t) => t.quiet).map((t) => (
             <Quiet key={t.id} toast={t} onDismiss={onDismiss} />
           ))}
         </ul>
         <ul
-          className={`pointer-events-none fixed inset-x-0 bottom-0 z-[60] mx-auto ${raised ? "mb-[calc(env(safe-area-inset-bottom)+5.5rem)]" : "mb-[calc(env(safe-area-inset-bottom)+1rem)]"} flex max-w-md flex-col gap-2 px-4`}
+          className={`pointer-events-none fixed inset-x-0 bottom-0 z-[60] mx-auto ${raised ? "mb-[calc(env(safe-area-inset-bottom)+5.5rem)]" : "mb-[calc(env(safe-area-inset-bottom)+1rem)]"} flex max-w-md flex-col gap-2 px-4 ${place === "pad" ? "short:mx-0 short:w-[46vw] short:pl-[max(1rem,env(safe-area-inset-left))]" : ""}`}
         >
           {toasts.filter((t) => !t.quiet && !isGlance(t)).map((t) => (
             <ToastItem key={t.id} toast={t} onDismiss={onDismiss} onSuggest={onSuggest} onUndo={onUndo} />

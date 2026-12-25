@@ -50,6 +50,7 @@ export interface ServiceDeps {
   executor: Executor;
   role: (deviceId: string) => Role;
   setRole: (deviceId: string, role: Role) => Promise<void>;
+  removePhone: (deviceId: string) => Promise<void>;
   licence: { allows(): boolean; refusal(): string };
   buy: () => Promise<string>;
   inviteCode: () => Promise<[string, number] | null>;
@@ -170,6 +171,7 @@ export class AgentService {
       const message = again ? "The shop page is already open on the TV." : await this.deps.buy();
       return [this.result(from, commandId, { ok: true, message }, performance.now())];
     }
+    if (action === "phone_remove") return this.removePhone(msg, from, commandId, String(args["device_id"] ?? ""));
     if (!this.deps.licence.allows()) return [this.error("trial_ended", this.deps.licence.refusal(), msg.id)];
     if (SLIDERS.has(action)) {
       if (!this.sliders.allow(from)) return [this.error("rate_limited", "Slow down", msg.id, true)];
@@ -284,6 +286,17 @@ export class AgentService {
     }
     await this.deps.setRole(other.device_id, role);
     return [this.result(from, commandId, { ok: true, message: `${other.name} is now ${role === "owner" ? "an owner" : "a guest"}` }, started)];
+  }
+
+  /** A phone that forgets this TV takes itself off the list; an owner's phone can take off any other. */
+  private async removePhone(msg: Envelope, from: string, commandId: string, leaving: string): Promise<Envelope[]> {
+    if (leaving !== from && this.deps.role(from) === "guest") return [this.error("guest", "Only the TV owner's phones can do that.", msg.id)];
+    if (!this.buttons.allow(from)) return [this.error("rate_limited", "Slow down", msg.id, true)];
+    const started = performance.now();
+    const phone = this.deps.onlineDevices().find((d) => d.device_id === leaving);
+    if (!phone) return [this.result(from, commandId, { ok: true, message: "That phone is already gone" }, started)];
+    await this.deps.removePhone(leaving);
+    return [this.result(from, commandId, { ok: true, message: `${phone.name} removed` }, started)];
   }
 
   private async invite(commandId: string, from: string, asked: string): Promise<Envelope[]> {

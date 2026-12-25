@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import asyncio
+import time
 from pathlib import Path
+from unittest.mock import AsyncMock
 
 import pytest
 from pydantic import ValidationError
@@ -15,6 +17,7 @@ from command_queue import CommandRequest
 from contracts import CmdButtonPayload
 from roles import RoleStore
 from support import AgentEnv
+from timers import SHUTDOWN_TIMER, TimerService
 
 
 @pytest.mark.parametrize(
@@ -210,3 +213,33 @@ async def test_the_service_hands_the_link_to_the_agent(env: AgentEnv, tmp_path: 
         assert f"open_saved:{url}" in env.browser.calls
     finally:
         await service.stop()
+
+
+async def test_a_shutdown_is_counted_down_with_the_timers_and_can_be_stopped_there(
+    env: AgentEnv,
+) -> None:
+    timers = TimerService(AsyncMock())
+    env.deps.timers = timers
+    run = env.runner().run
+
+    def say(text: str) -> CommandRequest:
+        return CommandRequest(
+            command_id=text, idempotency_key=text, device_id="d1", kind="text", text=text
+        )
+
+    timers.start(5, "5 minutes")
+    assert (await run(say("shut down the pc"))).ok
+    row = next(t for t in timers.list() if t.timer_id == SHUTDOWN_TIMER)
+    assert row.action == "shutdown" and 55 < row.ends_at - time.time() <= 60
+    assert (await run(say("cancel all timers"))).ok
+    assert [t.timer_id for t in timers.list()] == [SHUTDOWN_TIMER] and env.os.shutdown_pending
+    stop = CommandRequest(
+        command_id="x", idempotency_key="x", device_id="d1", kind="button",
+        action="timer_cancel", args={"timer_id": SHUTDOWN_TIMER},
+    )  # fmt: skip
+    stopped = await run(stop)
+    assert stopped.ok and stopped.message == "Shutdown cancelled"
+    assert timers.list() == [] and not env.os.shutdown_pending
+    assert guest_refusal([("timer_cancel", {"timer_id": SHUTDOWN_TIMER})]) is not None
+    assert guest_refusal([("timer_cancel", {"timer_id": "other"})]) is None
+    await timers.shutdown()
