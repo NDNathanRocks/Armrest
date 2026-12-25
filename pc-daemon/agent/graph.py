@@ -21,7 +21,7 @@ from urllib.parse import urlsplit
 from langgraph.graph import END, StateGraph
 from pydantic import ValidationError
 
-from agent.fastpath import plan_button, plan_text
+from agent.fastpath import plan_button, plan_text, plan_without_ai
 from agent.memory import ConversationMemory
 from agent.policy import (
     guest_refusal,
@@ -538,7 +538,9 @@ def build_graph(deps: AgentDeps) -> Any:
                 plan = await route_with_llm(state, span)
             except LLMError as exc:
                 span.set_error(exc)
-                return {"status": "failed", "final_message": brain_message(exc)}
+                plan = plan_without_ai(state.utterance)
+                if plan is None:
+                    return {"status": "failed", "final_message": brain_message(exc)}
         span.set_attribute("cj.intent", plan.intent.value if plan else "unknown")
         span.set_attribute("cj.intent_source", plan.source if plan else "llm")
         if deps.memory is not None:

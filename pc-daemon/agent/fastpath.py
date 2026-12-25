@@ -452,6 +452,36 @@ def plan_text(utterance: str) -> IntentPlan | None:
     return _plan_single(utterance) or _plan_web_question(utterance) or _plan_compound(utterance)
 
 
+# Points at the page, or is no name of anything: only a look at the screen could tell what it is.
+_NOT_A_NAME = re.compile(
+    r"(?:it|this|that|these|those|one|something|anything|another|more)"
+    r"(?: (?:one|video|song|episode|result|movie|show|page|else|again|now|here|next)s?)?"
+    r"|(?:number|episode|season|result)(?: .*)?"
+    r"|(?:the |my )?(?:first|second|third|last|next|previous|other|same)"
+    r"(?: (?:one|video|song|episode|result|movie|show))?"
+    r"|the (?:one|pilot|video|song|movie|show|tv|screen)(?: .*)?"
+    r"|(?:an? )?(?:video|song|movie|film|show|game|playlist|episode)s?"
+    r"|.* (?:and|then) (?:then )?(?:full ?screen|volume|mute|pause|turn|open|set|close|go|skip|"
+    r"play|search|make|put)\b.*"
+)
+
+
+def plan_without_ai(utterance: str) -> IntentPlan | None:
+    """ "play lofi", when no AI answers (or there is none): what YouTube finds. With one, plan_text
+    leaves these to it, because the thing meant may be on the page already."""
+    m = re.fullmatch(
+        r"(?:play|put on|listen to|watch)(?: me)?(?: some)? (.{2,100}?)(?: for (?:me|us))?"
+        r"(?: on (?:the )?(?:tv|screen))?",
+        normalize(utterance),
+    )
+    if m is None or _NOT_A_NAME.fullmatch(m.group(1)):
+        return None
+    elsewhere = "|".join(re.escape(n) for n in sorted(_OPEN_URLS, key=len, reverse=True))
+    if re.search(rf" (?:on|from|in|with) (?:{elsewhere})$", m.group(1)):
+        return None  # YouTube is not what was asked for
+    return _plan_site(f"play {m.group(1)} on youtube")
+
+
 _SEARCH_THEN_PICK = re.compile(
     r"^(?:search|look up|find|google)\b.+?\b(?:and|then|and then)\s+(?:play|open|click|pick|choose|"
     r"select|watch|put on|start)\b.+\b(?:with|by|featuring|feat|from|where|that|which|any|the "

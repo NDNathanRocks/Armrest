@@ -19,12 +19,13 @@ from typing import Any, get_args
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "pc-daemon"))
 
-from agent.fastpath import plan_button, plan_text  # noqa: E402
+from agent.fastpath import plan_button, plan_text, plan_without_ai  # noqa: E402
 from agent.state import IntentPlan  # noqa: E402
 from contracts import QuickAction  # noqa: E402
 from executors.subtitles import LANGUAGES, SPOKEN_LANGUAGES  # noqa: E402
 
 PHRASES = ROOT / "shared" / "fixtures" / "fastpath_phrases.txt"
+NO_AI = ROOT / "shared" / "fixtures" / "without_ai_phrases.txt"
 CASES = ROOT / "shared" / "fixtures" / "fastpath_cases.json"
 # the extension's copy of the language names (subtitles in any language, on any agent)
 LANGS = ROOT / "browser-extension" / "src" / "agent" / "languages.gen.json"
@@ -59,12 +60,14 @@ def plan_dict(plan: IntentPlan | None) -> dict[str, Any] | None:
 
 def build() -> str:
     phrases = [p for p in PHRASES.read_text(encoding="utf-8").splitlines() if p.strip()]
+    no_ai = [p for p in NO_AI.read_text(encoding="utf-8").splitlines() if p.strip()]
     buttons = [a for a in get_args(QuickAction) if a not in NOT_PLANNED]
     data = {
         "_generated_by": "scripts/export_fastpath_cases.py from pc-daemon/agent/fastpath.py",
         "spoken_languages": SPOKEN_LANGUAGES,
         "languages": {code: list(names) for code, names in LANGUAGES.items()},
         "phrases": [{"text": p, "plan": plan_dict(plan_text(p))} for p in phrases],
+        "without_ai": [{"text": p, "plan": plan_dict(plan_without_ai(p))} for p in no_ai],
         "buttons": [
             {"action": a, "plan": plan_dict(plan_button(a, {"url": "https://example.com/"}))}
             for a in buttons

@@ -226,3 +226,17 @@ async def test_what_the_fast_path_clicks_gets_past_the_click_gate(
         env.browser.calls
     )
     assert env.router.calls == []
+
+
+async def test_play_lofi_works_without_an_ai(env: AgentEnv) -> None:
+    """The setup promises it for a PC with no AI, and so does "Sorry, I did not catch that"."""
+    result = await env.runner().run(text("play lofi", "noai"))  # the stand-in AI has no answer
+    assert result.ok and result.message == "Playing lofi"
+    result = await env.runner().run(text("play the one with the cat", "noai2"))
+    assert not result.ok and "brain" in result.message  # that one does need it
+
+
+async def test_with_an_ai_play_lofi_is_still_its_to_decide(env: AgentEnv) -> None:
+    env.router.replies = [plan({"op": "click_item", "args": {"index": 1, "text": "lofi"}})]
+    await env.runner().run(text("play lofi", "ai"))
+    assert any(c.startswith("click_item") for c in env.browser.calls)

@@ -296,6 +296,7 @@ Severity: P0 broken or unsafe, P1 core flow wrong, P2 noticeable defect, P3 poli
 | AI1 | P2 | graph.py | (Eleventh review) "Skip the intro" (and recap, credits, opening) never worked on the PC: the check that a click was asked for wanted the button's exact words | what the fast path planned came from the user's words and passes; a model's plan is still checked, little words aside; every such phrase is tested through the gate | fixed |
 | AI2 | P3 | graph.py | The same check refused names in other scripts and names the app had put right ("you tube") | compared in any script; tests | fixed |
 | AI3 | P3 | index.ts | Extension: a phone removed from an owner's phone could pair again with the code it had seen | removing a phone replaces the code wherever it is done; test | fixed |
+| AI4 | P2 | fastpath.py, fastpath.ts, graph.py | (Every advertised phrase run through the real runner) "Play lofi", which the setup promises without an AI and the app itself suggests, answered "My brain is not set up" | when no AI answers, "play …" plays what YouTube finds, on the PC and in the extension; what points at the page ("the second one") still says what is missing; shared cases and tests | fixed |
 
 ## Decisions
 - **Design direction, "lamplight":** the app is used on a sofa in a dim room, so the remote is a dark green room with one warm lamp. The lamp's

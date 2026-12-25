@@ -384,6 +384,32 @@ export function planText(utterance: string): Plan | null {
   return planSingle(utterance) ?? planWebQuestion(utterance) ?? planCompound(utterance);
 }
 
+// Points at the page, or is no name of anything: only a look at the screen could tell what it is.
+const NOT_A_NAME =
+  String.raw`(?:it|this|that|these|those|one|something|anything|another|more)` +
+  String.raw`(?: (?:one|video|song|episode|result|movie|show|page|else|again|now|here|next)s?)?` +
+  String.raw`|(?:number|episode|season|result)(?: .*)?` +
+  String.raw`|(?:the |my )?(?:first|second|third|last|next|previous|other|same)` +
+  String.raw`(?: (?:one|video|song|episode|result|movie|show))?` +
+  String.raw`|the (?:one|pilot|video|song|movie|show|tv|screen)(?: .*)?` +
+  String.raw`|(?:an? )?(?:video|song|movie|film|show|game|playlist|episode)s?` +
+  String.raw`|.* (?:and|then) (?:then )?(?:full ?screen|volume|mute|pause|turn|open|set|close|go|skip|` +
+  String.raw`play|search|make|put)\b.*`;
+
+/** "play lofi" where no AI answers (there is none here): what YouTube finds. */
+export function planWithoutAi(utterance: string): Plan | null {
+  const m = full(
+    String.raw`(?:play|put on|listen to|watch)(?: me)?(?: some)? (.{2,100}?)(?: for (?:me|us))?` +
+      String.raw`(?: on (?:the )?(?:tv|screen))?`,
+    normalize(utterance),
+  );
+  const what = m && g(m, 1);
+  if (!what || full(NOT_A_NAME, what)) return null;
+  const elsewhere = byLengthDesc(Object.keys(OPEN_URLS).map(pyEscape)).join("|");
+  if (new RegExp(String.raw` (?:on|from|in|with) (?:${elsewhere})$`).test(what)) return null; // YouTube is not what was asked for
+  return planSite(`play ${what} on youtube`);
+}
+
 const SEARCH_THEN_PICK = new RegExp(
   String.raw`^(?:search|look up|find|google)\b.+?\b(?:and|then|and then)\s+(?:play|open|click|pick|choose|` +
     String.raw`select|watch|put on|start)\b.+\b(?:with|by|featuring|feat|from|where|that|which|any|the ` +

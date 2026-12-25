@@ -118,7 +118,7 @@ of the phone that taps it.
 
 ## The AI helper
 
-Anything else, such as *"put on the one with the cat"* or *"play the pilot"*, goes to the AI helper. It reads the
+Without it, *"play lofi"* plays what YouTube finds. Anything else, such as *"put on the one with the cat"* or *"play the pilot"*, goes to the AI helper. It reads the
 items on the current page and picks one. It stays on the site you're watching unless you say *search*, *YouTube* or
 *music*. It remembers your last few requests for about 30 minutes, so *"do that again in a new tab"* works. When it
 isn't sure, it asks and gives you choices to tap.

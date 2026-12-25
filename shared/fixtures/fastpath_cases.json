@@ -4348,6 +4348,320 @@
    }
   }
  ],
+ "without_ai": [
+  {
+   "text": "play lofi",
+   "plan": {
+    "intent": "media.play",
+    "slots": {
+     "query": "lofi",
+     "site": "youtube"
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "query": "lofi",
+       "source": "youtube",
+       "play": true
+      },
+      "expect": "video_playing"
+     }
+    ]
+   }
+  },
+  {
+   "text": "Play some jazz, please",
+   "plan": {
+    "intent": "media.play",
+    "slots": {
+     "query": "jazz",
+     "site": "youtube"
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "query": "jazz",
+       "source": "youtube",
+       "play": true
+      },
+      "expect": "video_playing"
+     }
+    ]
+   }
+  },
+  {
+   "text": "put on relaxing rain sounds",
+   "plan": {
+    "intent": "media.play",
+    "slots": {
+     "query": "relaxing rain sounds",
+     "site": "youtube"
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "query": "relaxing rain sounds",
+       "source": "youtube",
+       "play": true
+      },
+      "expect": "video_playing"
+     }
+    ]
+   }
+  },
+  {
+   "text": "watch the big bang theory",
+   "plan": {
+    "intent": "media.play",
+    "slots": {
+     "query": "the big bang theory",
+     "site": "youtube"
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "query": "the big bang theory",
+       "source": "youtube",
+       "play": true
+      },
+      "expect": "video_playing"
+     }
+    ]
+   }
+  },
+  {
+   "text": "listen to bruno mars",
+   "plan": {
+    "intent": "media.play",
+    "slots": {
+     "query": "bruno mars",
+     "site": "youtube"
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "query": "bruno mars",
+       "source": "youtube",
+       "play": true
+      },
+      "expect": "video_playing"
+     }
+    ]
+   }
+  },
+  {
+   "text": "play let it go",
+   "plan": {
+    "intent": "media.play",
+    "slots": {
+     "query": "let it go",
+     "site": "youtube"
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "query": "let it go",
+       "source": "youtube",
+       "play": true
+      },
+      "expect": "video_playing"
+     }
+    ]
+   }
+  },
+  {
+   "text": "play us and them",
+   "plan": {
+    "intent": "media.play",
+    "slots": {
+     "query": "us and them",
+     "site": "youtube"
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "query": "us and them",
+       "source": "youtube",
+       "play": true
+      },
+      "expect": "video_playing"
+     }
+    ]
+   }
+  },
+  {
+   "text": "play cooking videos for me",
+   "plan": {
+    "intent": "media.play",
+    "slots": {
+     "query": "cooking videos",
+     "site": "youtube"
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "query": "cooking videos",
+       "source": "youtube",
+       "play": true
+      },
+      "expect": "video_playing"
+     }
+    ]
+   }
+  },
+  {
+   "text": "play lofi on the tv",
+   "plan": {
+    "intent": "media.play",
+    "slots": {
+     "query": "lofi",
+     "site": "youtube"
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "query": "lofi",
+       "source": "youtube",
+       "play": true
+      },
+      "expect": "video_playing"
+     }
+    ]
+   }
+  },
+  {
+   "text": "play it",
+   "plan": null
+  },
+  {
+   "text": "play this one",
+   "plan": null
+  },
+  {
+   "text": "play the second one",
+   "plan": null
+  },
+  {
+   "text": "play the one with the cat",
+   "plan": null
+  },
+  {
+   "text": "play the pilot",
+   "plan": null
+  },
+  {
+   "text": "play something funny",
+   "plan": {
+    "intent": "media.play",
+    "slots": {
+     "query": "something funny",
+     "site": "youtube"
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "query": "something funny",
+       "source": "youtube",
+       "play": true
+      },
+      "expect": "video_playing"
+     }
+    ]
+   }
+  },
+  {
+   "text": "play something",
+   "plan": null
+  },
+  {
+   "text": "play this is america",
+   "plan": {
+    "intent": "media.play",
+    "slots": {
+     "query": "this is america",
+     "site": "youtube"
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "query": "this is america",
+       "source": "youtube",
+       "play": true
+      },
+      "expect": "video_playing"
+     }
+    ]
+   }
+  },
+  {
+   "text": "play one more time by daft punk",
+   "plan": {
+    "intent": "media.play",
+    "slots": {
+     "query": "one more time by daft punk",
+     "site": "youtube"
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "query": "one more time by daft punk",
+       "source": "youtube",
+       "play": true
+      },
+      "expect": "video_playing"
+     }
+    ]
+   }
+  },
+  {
+   "text": "play episode 5",
+   "plan": null
+  },
+  {
+   "text": "play a movie",
+   "plan": null
+  },
+  {
+   "text": "play the next episode",
+   "plan": null
+  },
+  {
+   "text": "play stranger things on netflix",
+   "plan": null
+  },
+  {
+   "text": "play lofi and then fullscreen",
+   "plan": null
+  },
+  {
+   "text": "put on the tv",
+   "plan": null
+  },
+  {
+   "text": "play",
+   "plan": null
+  },
+  {
+   "text": "pause",
+   "plan": null
+  },
+  {
+   "text": "make me a sandwich",
+   "plan": null
+  }
+ ],
  "buttons": [
   {
    "action": "play_pause",

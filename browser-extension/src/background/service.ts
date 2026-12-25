@@ -8,7 +8,7 @@
  * - an expired licence still shows the TV but refuses commands (Buy still works);
  * - anything only the desktop app can do answers "Get the Armrest app for full control".
  */
-import { type Plan, planButton, planText } from "../agent/fastpath";
+import { type Plan, planButton, planText, planWithoutAi } from "../agent/fastpath";
 import { guestRefusal } from "../agent/policy";
 import type { DevicePresence, Envelope, QuickAction } from "../protocol";
 import { envelope } from "../protocol";
@@ -225,7 +225,7 @@ export class AgentService {
     const said = String(p["text"] ?? "").slice(0, 500);
     if (!this.deps.licence.allows()) return [this.error("trial_ended", this.deps.licence.refusal(), msg.id)];
     if (!this.buttons.allow(from)) return [this.error("rate_limited", "Slow down", msg.id, true)];
-    const plan = planText(said);
+    const plan = planText(said) ?? planWithoutAi(said);
     if (!plan) {
       const outcome: Outcome = {
         ok: false,
