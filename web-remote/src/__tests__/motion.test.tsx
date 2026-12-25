@@ -22,8 +22,10 @@ describe("motion", () => {
     Reflect.deleteProperty(HTMLElement.prototype, "getAnimations");
   });
 
+  const gone: { id: string; frames: Keyframe[] }[] = []; // the pictures that closed rows leave
   function layout(reduced: boolean) {
     const calls: { id: string; frames: Keyframe[] }[] = [];
+    gone.length = 0;
     // 60 px rows, in the order they stand in the list
     vi.spyOn(HTMLElement.prototype, "offsetTop", "get").mockImplementation(function (this: HTMLElement) {
       return [...(this.parentElement?.children ?? [])].indexOf(this) * 60;
@@ -33,7 +35,7 @@ describe("motion", () => {
     Object.assign(HTMLElement.prototype, {
       getAnimations: () => [],
       animate(this: HTMLElement, frames: Keyframe[]) {
-        calls.push({ id: this.dataset["id"] ?? "", frames });
+        (this.dataset["ghost"] ? gone : calls).push({ id: this.dataset["id"] ?? "", frames });
       },
     });
     return calls;
@@ -45,6 +47,7 @@ describe("motion", () => {
     expect(calls).toEqual([]); // the first show is the page's own entrance
     rerender(<List ids={["a", "c", "d"]} />);
     expect(calls.map((c) => c.id)).toEqual(["c", "d"]);
+    expect(gone).toEqual([{ id: "b", frames: [{ opacity: 1 }, { opacity: 0 }] }]);
     expect(calls[0]?.frames[0]).toEqual({ transform: "translateY(60px)" });
     expect(calls[1]?.frames[0]).toMatchObject({ opacity: 0 });
   });
@@ -64,6 +67,7 @@ describe("motion", () => {
     const { rerender } = render(<List ids={["a", "b", "c"]} />);
     rerender(<List ids={["c", "d"]} />);
     expect(calls).toEqual([{ id: "d", frames: [{ opacity: 0 }, {}] }]);
+    expect(gone).toEqual([]);
   });
 
   it("the voice bars follow the microphone, and breathe only when its level is unknown", () => {

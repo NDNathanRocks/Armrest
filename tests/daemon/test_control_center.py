@@ -445,12 +445,18 @@ def test_phones_page_lists_and_removes_phones(qapp, tmp_path: Path) -> None:  # 
     window.open_page("Phones")
     texts = [w.text() for w in window.findChildren(QLabel)]
     assert "Jane's iPhone" in texts and "Connected now" in texts and "Last seen 2 h ago" in texts
-    from PySide6.QtWidgets import QCheckBox
+    from PySide6.QtWidgets import QPushButton
 
-    guest_boxes = [c for c in window.findChildren(QCheckBox) if c.text() == "Guest"]
-    assert len(guest_boxes) == 2 and not guest_boxes[0].isChecked()
-    guest_boxes[0].setChecked(True)
+    changes = [b for b in window.findChildren(QPushButton) if b.text().startswith("Make ")]
+    assert [b.text() for b in changes] == ["Make guest", "Make guest"]
+    assert "Owner" in texts
+    changes[0].click()
     assert backend.guests == {"d1": True}  # Jane's iPhone (online, listed first)
+    backend.phones[1] = backend.phones[1].model_copy(update={"role": "guest"})
+    window.refresh()
+    assert changes[1].text() == "Make owner"
+    changes[1].click()
+    assert backend.guests == {"d1": True, "d2": False}
     window.remove_phone("d2", "Sam's Pixel", confirm=False)
     assert backend.revoked == ["d2"]
     window.hide()
@@ -850,7 +856,7 @@ def test_a_refusal_stays_until_there_is_newer_news(qapp, tmp_path: Path) -> None
 
 @pytest.mark.gui
 async def test_a_refresh_keeps_the_focus_and_the_widgets(qapp, tmp_path: Path) -> None:  # type: ignore[no-untyped-def]
-    from PySide6.QtWidgets import QCheckBox, QPushButton
+    from PySide6.QtWidgets import QPushButton
 
     from control.window import ControlWindow
 
@@ -863,13 +869,12 @@ async def test_a_refresh_keeps_the_focus_and_the_widgets(qapp, tmp_path: Path) -
     assert [b for b in window.findChildren(QPushButton) if b.text() == fix[0].text()] == fix
 
     window.open_page("Phones")
-    box = [c for c in window.findChildren(QCheckBox) if c.text() == "Guest"][0]
+    box = [b for b in window.findChildren(QPushButton) if b.text() == "Make guest"][0]
     box.setFocus()
     backend.phones[0] = backend.phones[0].model_copy(update={"role": "guest"})
     window.refresh()
-    again = [c for c in window.findChildren(QCheckBox) if c.text() == "Guest"][0]
-    assert again is box and box.isChecked()  # shown in place
-    assert backend.guests == {}  # and not taken for the user ticking it
+    assert box.text() == "Make owner" and window.focusWidget() is box  # shown in place
+    assert backend.guests == {}  # and not taken for the user pressing it
     backend.phones.append(DevicePresence(device_id="d3", name="Ana", online=True, last_seen=1.0))
     window.refresh()
     focused = window.focusWidget()

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type CSSProperties } from "react";
 import { flushSync } from "react-dom";
 import { ConnectionBadge } from "./components/ConnectionBadge";
 import { FriendsBar, phoneNames } from "./components/FriendsBar";
@@ -20,7 +20,7 @@ import { AppsRow } from "./components/AppsRow";
 import { BookmarkList } from "./components/BookmarkList";
 import { QuestionCard } from "./components/QuestionCard";
 import { Suggestions } from "./components/Suggestions";
-import { TimerList, timerAgain } from "./components/TimerList";
+import { TimerList } from "./components/TimerList";
 import { Toasts, isGlance } from "./components/Toasts";
 import { TouchPad } from "./components/TouchPad";
 import { TypeMode } from "./components/TypeMode";
@@ -62,6 +62,7 @@ import { GetTheApp } from "./components/GetTheApp";
 import { applyPortraitLock, loadPortraitLock, loadTab, savePortraitLock, saveTab, useLandscape, type Tab } from "./utils/layout";
 import { clearLaunchAction, readLaunchAction } from "./utils/launch";
 import { linkNote } from "./utils/linkQuality";
+import { timerAgain } from "./utils/timerAgain";
 import { typeModeOff, typeModeReducer } from "./utils/typeMode";
 
 const TABS: readonly { id: Tab; label: string; aria?: string }[] = [
@@ -175,7 +176,11 @@ export default function App() {
     lastNudge.current = e.timeStamp;
     setNudge((n) => n + 1);
   };
-  useArrivals(devices.map((d) => ({ ...d, name: names.get(d.device_id) ?? d.name })), connected && view.hasSnapshot, self?.deviceId ?? null, (name) => !inviteOpen && actions.notify(`${name} joined`));
+  useArrivals(devices.map((d) => ({ ...d, name: names.get(d.device_id) ?? d.name })), connected && view.hasSnapshot, self?.deviceId ?? null, (name) => {
+    if (inviteOpen) return; // the sheet celebrates it
+    actions.welcomeFriend(name);
+    tap(20);
+  });
   const progress = Object.values(view.pending).at(-1) ?? null;
   const lastIsError = view.log.at(-1)?.level === "error";
   // A guest phone (set on the PC) gets playback, volume, tabs and voice: no touchpad, keys or PC settings.
@@ -289,9 +294,17 @@ export default function App() {
     tap();
     return actions.sendText(text);
   };
+  // Only what the TV could do something with is worth another tap
+  const typedHere = useRef(new Set<string>());
+  const worked = view.worked;
+  useEffect(() => {
+    if (!worked || !typedHere.current.delete(worked.text)) return;
+    const next = rememberCommand(worked.text);
+    setTimeout(() => setRecents(next), 0);
+  }, [worked]);
   const sendTyped = (text: string) => {
     const sent = sendCommand(text);
-    if (sent) setRecents(rememberCommand(text));
+    if (sent) typedHere.current.add(text);
     return sent;
   };
   const sendFavorite = (fav: Fav) => {
@@ -441,7 +454,8 @@ export default function App() {
   // a friend's first minute: one thing at a time, so tips wait until this is read
   const welcomedBefore = useMemo(() => wasWelcomed(roomId), [roomId]);
   const [welcomedRoom, setWelcomedRoom] = useState<string | null>(null);
-  const welcome = live && (guest || newTv === roomId) && view.hasSnapshot && !!roomId && !welcomedBefore && welcomedRoom !== roomId;
+  // (a TV this phone did not know gets its card with the page, not a moment after it)
+  const welcome = live && (newTv === roomId || (guest && view.hasSnapshot)) && !!roomId && !welcomedBefore && welcomedRoom !== roomId;
   // a phone with no TV reads what is wrong with its code in the form, not twice
   const remoteFavorites = guest && !ownFavorites ? GUEST_FAVORITES : favorites;
   // House lights (index.css .lamp): waiting low before pairing, off while the TV is out of reach,
@@ -455,7 +469,18 @@ export default function App() {
   const [boxRef, boxSeen] = useInView();
   const atBox = tab === "remote" && boxSeen && !settingsOpen && !inviteOpen && !logOpen;
   const answer = atBox ? view.toasts.findLast((t) => t.typed && isGlance(t)) : undefined;
+  // ...and once: it does not follow you to the next tab, or into Settings
+  const readAtBox = useRef<string[]>([]);
+  const { dismiss } = actions;
+  useLayoutEffect(() => {
+    if (atBox) return;
+    readAtBox.current.forEach(dismiss);
+    readAtBox.current = [];
+  }, [atBox, dismiss]);
   const trouble = atBox ? view.toasts.findLast((t) => t.typed && t.kind === "error" && !t.suggest && !t.getApp) : undefined;
+  useEffect(() => {
+    if (atBox) readAtBox.current = [answer?.id, trouble?.id].filter((id) => id !== undefined);
+  }, [atBox, answer?.id, trouble?.id]);
   const nowPlaying = useMemo(() => reportedPlaying && { ...reportedPlaying, is_playing: isPlaying }, [reportedPlaying, isPlaying]);
   const [jump, setJump] = useState({ by: 0, n: 0 });
   /** A button that shows what it does at once, and lets the TV catch up. */
@@ -471,7 +496,6 @@ export default function App() {
   });
   const lights = !live ? "low" : !connected ? "off" : nowPlaying?.is_playing ? "low" : "up";
   const typing = typeMode.on && live && inputAllowed;
-  const { dismiss } = actions;
   const oldProblem = typing ? problem : undefined;
   useEffect(() => {
     if (oldProblem) dismiss(oldProblem); // read by now, and it would lie over the keys
@@ -488,16 +512,24 @@ export default function App() {
   const [keysRef, keysSeen] = useInView();
   const [headRef, headSeen] = useInView(); // scrolled away: the tabs hold on to the top edge
   const outOfReach = live && view.connection === "unreachable";
-  const toasts = (live ? view.toasts : view.toasts.filter((t) => !t.code)).filter((t) => typing || (t !== answer && t !== trouble)).map((t) => (t.offline && outOfReach ? { ...t, quiet: true } : t));
+  const toasts = (live ? view.toasts : view.toasts.filter((t) => !t.code)).filter((t) => typing || (t !== answer && t !== trouble)).map((t) => (t.offline && outOfReach ? { ...t, quiet: true } : guest && t.by && t.undoSay ? { ...t, undoSay: undefined } : t));
   // A passing word ("Paused") takes the app's name's place in the header, while that is in sight
   const [headerSpot, setHeaderSpot] = useState<HTMLElement | null>(null);
   const sheetOpen = settingsOpen || inviteOpen || logOpen;
+  // What was said before a sheet opens is not laid over its buttons (a timer's bell still rings)
+  const said = useRef(view.toasts);
+  useEffect(() => {
+    said.current = view.toasts;
+  });
+  useLayoutEffect(() => {
+    if (sheetOpen) said.current.filter((t) => !t.bell).forEach((t) => dismiss(t.id));
+  }, [sheetOpen, dismiss]);
   const [tabsSpot, setTabsSpot] = useState<HTMLElement | null>(null);
   const [topRef, atTop] = useInView();
   const inHeader = !twoColumn && atTop && !sheetOpen && !(paired && tvs.length > 1);
   const glancing = inHeader && toasts.some(isGlance);
-  // (not on a phone on its side: there the room is short, and it would lie on the touchpad)
-  const miniShown = !twoColumn && live && connected && !typing && nowPlaying !== null && (tab !== "remote" || !keysSeen);
+  // (on a phone on its side it stands in its own column, where the keys are a short scroll away)
+  const miniShown = live && connected && !typing && nowPlaying !== null && (tab !== "remote" || (!twoColumn && !keysSeen));
   // From a tablet up, a view is two columns; on a phone they follow each other. In both, the first
   // column is what the TV is doing and how to tell it something.
   const columns = "grid grid-cols-1 gap-4 md:grid-cols-2 md:items-start md:gap-5";
@@ -509,6 +541,23 @@ export default function App() {
       onDismiss={() => {
         dismissGuide();
         setShowGuide(false);
+      }}
+    />
+  );
+  const mini = live && nowPlaying && (
+    <MiniPlayer
+      docked={twoColumn}
+      playing={nowPlaying}
+      shown={miniShown}
+      level={view.room.volume}
+      muted={isMuted}
+      onPress={(action) => {
+        tap();
+        press(action);
+      }}
+      onOpen={() => {
+        chooseTab("remote");
+        window.scrollTo({ top: 0, behavior: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
       }}
     />
   );
@@ -544,7 +593,7 @@ export default function App() {
         </div>
       )}
       {/* portrait: "contents", so everything below is laid out by <main> as before */}
-      <div className={twoColumn ? "flex min-w-0 flex-col gap-4 pb-24 pt-3 short:gap-3" : "contents"}>
+      <div className={twoColumn ? `flex min-w-0 flex-col gap-4 pt-3 short:gap-3 ${miniShown ? "" : "pb-24"}` : "contents"}>
       <span ref={headRef} className="pointer-events-none absolute top-0 h-12 w-px" aria-hidden />
       <span ref={topRef} className="pointer-events-none absolute top-[calc(env(safe-area-inset-top)+0.75rem)] h-px w-px" aria-hidden />
       <header className={`flex flex-wrap items-center justify-between gap-x-2 gap-y-1 ${oneRow ? "short:fixed short:right-[max(1rem,env(safe-area-inset-right))] short:top-4 short:z-30" : ""}`}>
@@ -612,9 +661,10 @@ export default function App() {
 
       {/* on its side there is no room above the keys: it waits until the phone is upright */}
       <div className="contents short:hidden">
-        <Unfold open={welcome && !twoColumn} inColumn>
+        <Unfold key={live ? "here" : "away"} open={welcome && !twoColumn} inColumn>
           <Welcome
             guest={guest}
+            known={view.hasSnapshot}
             onDone={() => {
               if (roomId) markWelcomed(roomId);
               setWelcomedRoom(roomId);
@@ -787,22 +837,6 @@ export default function App() {
                     actions.sendButton("timer_cancel", { timer_id: id }, again ? { say: again } : undefined);
                   } : undefined}
                 />
-                {/* below the controls: it may come and go without moving them. On its side a phone has no room. */}
-                {connected && !twoColumn && (
-                  <div className="contents short:hidden">
-                    {showGuide ? (
-                      !welcome && welcomedRoom !== roomId && guide // one tip at a visit is enough
-                    ) : install.available && !installHidden ? (
-                      <InstallBanner
-                        onInstall={() => void install.install().then((done) => done && setInstallHidden(true))}
-                        onDismiss={() => {
-                          dismissBanner();
-                          setInstallHidden(true);
-                        }}
-                      />
-                    ) : null}
-                  </div>
-                )}
               </div>
               {/* landscape on a phone: the touchpad is already the left half of the screen */}
               {inputAllowed && !twoColumn && <div className={`${column} md:row-span-2 md:h-full`}>{pad("full")}</div>}
@@ -819,6 +853,22 @@ export default function App() {
                   onRemove={abilities.has("phone_remove") && !guest ? (id) => void actions.sendButton("phone_remove", { device_id: id }) : undefined}
                 />
               </div>
+              {/* a tip, after everything you came for. On its side a phone has no room. */}
+              {connected && !twoColumn && (
+                <div className="md:col-span-2 empty:hidden short:hidden">
+                  {showGuide ? (
+                    !welcome && welcomedRoom !== roomId && guide // one tip at a visit is enough
+                  ) : install.available && !installHidden ? (
+                    <InstallBanner
+                      onInstall={() => void install.install().then((done) => done && setInstallHidden(true))}
+                      onDismiss={() => {
+                        dismissBanner();
+                        setInstallHidden(true);
+                      }}
+                    />
+                  ) : null}
+                </div>
+              )}
               </>
             )}
 
@@ -856,7 +906,7 @@ export default function App() {
                 {canShare && <OpenLink disabled={!connected} onOpen={openLink} />}
                 {hasApps && <AppsRow disabled={!connected} onOpen={sendCommand} />}
                 </div>
-                <BookmarkList items={view.room.bookmarks} disabled={!connected} onCommand={sendCommand} />
+                <BookmarkList items={view.room.bookmarks} disabled={!connected} canSave={!abilities.has("tab_list") || !!view.room.tab} onCommand={sendCommand} />
               </div>
               </>
             )}
@@ -888,25 +938,12 @@ export default function App() {
           </ViewStage>
         </>
       )}
+      {twoColumn && tab !== "remote" && mini}
       </div>
-      {live && nowPlaying && (
-        <MiniPlayer
-          playing={nowPlaying}
-          shown={miniShown}
-          level={view.room.volume}
-          muted={isMuted}
-          onPress={(action) => {
-            tap();
-            press(action);
-          }}
-          onOpen={() => {
-            chooseTab("remote");
-            window.scrollTo({ top: 0, behavior: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
-          }}
-        />
-      )}
+      {!twoColumn && mini}
       <Toasts
-        raised={miniShown || outOfReach}
+        raised={(miniShown && !twoColumn) || outOfReach}
+        overSheet={sheetOpen}
         toasts={toasts}
         names={names}
         header={inHeader ? headerSpot : null}

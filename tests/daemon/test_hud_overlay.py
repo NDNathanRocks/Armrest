@@ -16,7 +16,7 @@ from PySide6.QtGui import QColor, QImage  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
 from hud.qr import qr_matrix  # noqa: E402
-from hud.tv_overlay import TvOverlay  # noqa: E402
+from hud.tv_overlay import TvOverlay, initials, phone_colour  # noqa: E402
 from hud.viewmodel import HudViewModel  # noqa: E402
 
 URL = "https://pwa.example/?room=room-abcdef123&secret=abcdefghijklmnop"
@@ -89,12 +89,12 @@ def test_toasts_and_status_are_painted(qapp: QApplication) -> None:
     vm = HudViewModel(cloud_url=lambda: URL, lan_url=lambda: None, clock=lambda: clock[0])
     overlay = TvOverlay(vm)
     blank = render(overlay)
-    vm.handle_event("cmd.result", {"command_id": "c", "ok": True, "message": "Playing lofi"})
+    vm.handle_event("cmd.result", {"command_id": "c", "ok": True, "message": "Fullscreen on"})
     assert render(overlay).pixelColor(960, 70).alpha() < 30  # it fades in, not pops in
     clock[0] += 1.0
     shown = render(overlay)
     [(card, badge, text)] = overlay.toast_layout(vm.frame().toasts)
-    assert text == "Playing lofi"
+    assert text == "Fullscreen on"
     middle = shown.pixelColor(int(card.right() - 10), int(card.center().y()))  # past the text
     assert (
         middle.alpha() > 200 and max(middle.red(), middle.green(), middle.blue()) < 80
@@ -272,3 +272,46 @@ def test_the_overlay_follows_the_tv(qapp, monkeypatch: pytest.MonkeyPatch) -> No
     overlay._tick()
     assert overlay.geometry() == laptop.area
     overlay._timer.stop()
+
+
+def test_a_film_that_starts_and_a_friend_who_joins_come_up_in_lamplight(qapp: QApplication) -> None:
+    clock = [1000.0]
+    vm = HudViewModel(cloud_url=lambda: URL, lan_url=lambda: None, clock=lambda: clock[0])
+    overlay = TvOverlay(vm)
+    me = {"device_id": "a", "name": "Ana", "online": True, "last_seen": 1, "role": "owner"}
+    bob = {"device_id": "b", "name": "Bob", "online": True, "last_seen": 1, "role": "guest"}
+    vm.handle_event("state.snapshot", {"devices": [me]})
+    vm.handle_event("cmd.result", {"command_id": "c", "ok": True, "message": "Playing Dune"})
+    vm.handle_event("state.patch", {"devices": [me, bob]})
+    film, friend = vm.frame().toasts
+    assert (film.moment, film.name, film.detail) == ("film", "Dune", "Now playing")
+    assert (friend.moment, friend.name, friend.detail) == ("friend", "Bob", "Joined as a guest")
+    clock[0] += 0.3
+    early = render(overlay)
+    clock[0] += 1.0
+    late = render(overlay)
+    (_, tile, title), (_, face, name) = overlay.toast_layout(vm.frame().toasts)
+    assert (title, name) == ("Dune", "Bob")
+
+    def warmth(image: QImage) -> int:  # just beside the tile, where the lamp shines on the card
+        px = image.pixelColor(int(tile.right() + 8), int(tile.center().y()))
+        return px.red() - px.blue()
+
+    assert warmth(late) > warmth(early) > 0
+    edge = late.pixelColor(int(face.x() + 10), int(face.center().y()))
+    his = phone_colour("Bob")
+    for got, want in zip(edge.getRgb()[:3], his.getRgb()[:3], strict=True):
+        assert abs(got - want) <= 1
+    # Bob's phone locks and wakes up: that is no arrival
+    vm.handle_event("state.patch", {"devices": [me, {**bob, "online": False}]})
+    clock[0] += 60
+    vm.handle_event("state.patch", {"devices": [me, bob]})
+    assert [t.moment for t in vm.frame().toasts] == [None]
+
+
+def test_a_phone_has_the_colour_and_the_letters_it_has_on_the_phones() -> None:
+    # what a browser makes of the oklch() in FriendsBar.tsx, give or take the rounding
+    for name, letters in (("Sam's Pixel", "SP"), ("iPhone 2", "I"), ("Ana", "A"), ("7", "7")):
+        assert initials(name) == letters
+    assert phone_colour("iPhone") != phone_colour("iPhone 2")
+    assert phone_colour("iPhone 2") == phone_colour("iPhone (2)")

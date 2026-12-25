@@ -6,6 +6,8 @@ taking focus or mouse input. All content decisions live in HudViewModel; this fi
 
 from __future__ import annotations
 
+import math
+import re
 from urllib.parse import urlsplit
 
 from PySide6.QtCore import QPointF, QRect, QRectF, Qt, QTimer
@@ -52,10 +54,14 @@ TEXT = QColor(design.FG)
 TEXT_2 = QColor(design.FG_2)
 LAMP = QColor(design.ACCENT)
 TOAST_H = 88
+MOMENT_H = 136  # a film starts, a friend sits down: two lines, in lamplight
+MOMENT_S = 0.9  # how long the light takes to come up
 TOAST_IN_S = 0.22  # fade and slide in
 SEMI = QFont.Weight.DemiBold
 WHITE = QColor(255, 255, 255)
 INK = QColor(design.CANVAS)
+DARK_INK = QColor(design.INK)
+ROUND = Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin
 
 # QR card geometry in px at 1080p (scaled by screen height). Big on purpose: it must scan from the
 # sofa, and it disappears as soon as someone is paired.
@@ -132,7 +138,8 @@ class TvOverlay(QWidget):
     def _animating(self) -> bool:
         now = self._vm.now()
         return any(
-            now - t.shown_at < TOAST_IN_S or t.expires_at - now < TOAST_OUT_S + 0.6
+            now - t.shown_at < (MOMENT_S if t.moment else TOAST_IN_S)
+            or t.expires_at - now < TOAST_OUT_S + 0.6
             for t in self._frame.toasts
         )
 
@@ -231,20 +238,33 @@ class TvOverlay(QWidget):
     def _toast_font(self, s: float) -> QFont:
         return font(design.TV_TEXT * s, SEMI)
 
+    def _moment_font(self, s: float) -> QFont:
+        return font(design.TV_TITLE * s, QFont.Weight.Bold)
+
     def toast_layout(self, toasts: tuple[ToastItem, ...]) -> list[tuple[QRectF, QRectF, str]]:
         """Each toast's card and badge (circle) rects at rest, and the text that fits."""
         s = self._scale()
-        metrics = QFontMetrics(self._toast_font(s))
-        h, pad, badge, gap = TOAST_H * s, 20 * s, 48 * s, 18 * s
+        plain, big = QFontMetrics(self._toast_font(s)), QFontMetrics(self._moment_font(s))
+        pad, gap = 20 * s, 18 * s
         widest = self.width() * 0.6
         out: list[tuple[QRectF, QRectF, str]] = []
         y = design.TV_MARGIN * s
-        room = widest - pad * 2 - badge - gap - 10 * s
-        texts = [metrics.elidedText(t.text, Qt.TextElideMode.ElideRight, int(room)) for t in toasts]
         # one width for all: a stack of ragged cards reads as clutter from the sofa
-        longest = max((metrics.horizontalAdvance(t) for t in texts), default=0)
-        w = pad * 2 + badge + gap + longest + 10 * s
-        for text in texts:
+        w = 0.0
+        rows: list[tuple[str, float, float]] = []
+        for t in toasts:
+            moment = t.moment is not None
+            metrics, h, badge = (
+                (big, MOMENT_H * s, 88 * s) if moment else (plain, TOAST_H * s, 48 * s)
+            )
+            around = pad * 2 + badge + gap + 10 * s
+            text = metrics.elidedText(
+                t.name or t.text, Qt.TextElideMode.ElideRight, int(widest - around)
+            )
+            under = QFontMetrics(font(design.TV_CAPTION * s)).horizontalAdvance(t.detail)
+            w = max(w, around + max(metrics.horizontalAdvance(text), under))
+            rows.append((text, h, badge))
+        for text, h, badge in rows:
             card = QRectF((self.width() - w) / 2, y, w, h)
             out.append((card, QRectF(card.x() + pad, y + (h - badge) / 2, badge, badge), text))
             y += h + 12 * s
@@ -265,22 +285,26 @@ class TvOverlay(QWidget):
             p.translate(0, dy)
             radius = design.RADIUS_CARD * s
             p.setPen(Qt.PenStyle.NoPen)
-            for i in range(18, 0, -1):  # a soft shadow under the card, for any picture behind
+            for i in range(12, 0, -1):  # a soft shadow under the card, for any picture behind
                 spread = i * s  # a pixel at a time: no steps to see on a bright picture
-                p.setBrush(QColor(0, 0, 0, 3))
+                p.setBrush(QColor(0, 0, 0, 2))
                 p.drawRoundedRect(
                     card.adjusted(-spread, -spread + 6 * s, spread, spread + 6 * s),
                     radius + spread,
                     radius + spread,
                 )
             self._card(p, card, radius, s)
+            if toast.moment:
+                up = min(1.0, max(0.0, (now - toast.shown_at) / MOMENT_S))
+                self._paint_moment(p, toast, card, badge, text, 1 - (1 - up) ** 3, s)
+                p.restore()
+                continue
             color = TOAST_COLORS[toast.kind]
             p.setPen(Qt.PenStyle.NoPen)
             p.setBrush(QColor(design.KEY))
             p.drawRoundedRect(badge, design.RADIUS_KEY * s, design.RADIUS_KEY * s)
             p.setBrush(Qt.BrushStyle.NoBrush)
-            round_ = Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin
-            p.setPen(QPen(color, 5 * s, Qt.PenStyle.SolidLine, *round_))
+            p.setPen(QPen(color, 5 * s, Qt.PenStyle.SolidLine, *ROUND))
             for stroke in TOAST_MARKS[toast.kind]:
                 side = badge.width()
                 p.drawPolyline([badge.topLeft() + QPointF(x * side, y * side) for x, y in stroke])
@@ -291,6 +315,54 @@ class TvOverlay(QWidget):
             )
             p.drawText(text_rect, Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft, text)
             p.restore()
+
+    def _paint_moment(
+        self,
+        p: QPainter,
+        toast: ToastItem,
+        card: QRectF,
+        badge: QRectF,
+        text: str,
+        light: float,
+        s: float,
+    ) -> None:
+        """The lamp comes up over a film that starts, or over the friend who has just joined, in
+        the colour their phone has everywhere."""
+        radius = design.RADIUS_CARD * s
+        glow = QRadialGradient(badge.center(), card.width() * (0.35 + 0.4 * light))
+        for at, alpha in ((0.0, 90 * light), (1.0, 0.0)):
+            shade = QColor(LAMP)
+            shade.setAlpha(int(alpha))
+            glow.setColorAt(at, shade)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(glow)
+        p.drawRoundedRect(card, radius, radius)
+        if toast.moment == "film":
+            p.setBrush(LAMP)
+            p.drawRoundedRect(badge, design.RADIUS_KEY * s, design.RADIUS_KEY * s)
+            side = badge.width()
+            corners = ((0.38, 0.28), (0.74, 0.5), (0.38, 0.72))
+            p.setPen(QPen(DARK_INK, 5 * s, Qt.PenStyle.SolidLine, *ROUND))
+            p.setBrush(DARK_INK)
+            p.drawPolygon([badge.topLeft() + QPointF(x * side, y * side) for x, y in corners])
+        else:
+            p.setBrush(phone_colour(toast.name))
+            p.drawEllipse(badge)
+            p.setFont(font(design.TV_TEXT * s, QFont.Weight.Bold))
+            p.setPen(WHITE)
+            p.drawText(badge, Qt.AlignmentFlag.AlignCenter, initials(toast.name))
+        left, wide = badge.right() + 18 * s, card.right() - badge.right()
+        first, second = (
+            QRectF(left, card.y() + 18 * s, wide, 40 * s),
+            QRectF(left, card.y() + 58 * s, wide, 58 * s),
+        )
+        beside = Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft
+        p.setFont(font(design.TV_CAPTION * s))
+        p.setPen(TEXT_2)
+        p.drawText(first, beside, toast.detail)
+        p.setFont(self._moment_font(s))
+        p.setPen(TEXT)
+        p.drawText(second, beside, text)
 
     def _paint_timers(self, p: QPainter, frame: HudFrame, s: float) -> None:
         """Top right: each timer's name, and its time in the lamp's colour."""
@@ -368,6 +440,42 @@ class TvOverlay(QWidget):
             spaced = font(60 * s, QFont.Weight.Bold)
             spaced.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, 3 * s)
             line(y + 146 * s, 78 * s, spaced, card.code, LAMP)
+
+
+def initials(name: str) -> str:
+    """As on the phones (FriendsBar.tsx): "Sam's Pixel 2" is SP."""
+    words = re.sub(r"[()\[\]{}\"'#.,]", " ", name).split()
+    words = [w for w in words if not w.isdigit()] or words or ["?"]
+    return (words[0][0] + (words[-1][0] if len(words) > 1 else "")).upper()
+
+
+def phone_colour(name: str) -> QColor:
+    """The colour this phone has in everybody's list (phoneColour in FriendsBar.tsx)."""
+    m = re.search(r" \(?(\d{1,3})\)?$", name)
+    number, base = (int(m.group(1)), name[: m.start()]) if m else (1, name)
+    hashed = 0
+    for ch in base:
+        hashed = (hashed * 31 + int.from_bytes(ch.encode("utf-16-le")[:2], "little")) % 2**32
+    return _oklch(0.45, 0.09, (hashed % 360 + number * 137) % 360)
+
+
+def _oklch(light: float, chroma: float, hue: float) -> QColor:
+    a, b = chroma * math.cos(math.radians(hue)), chroma * math.sin(math.radians(hue))
+    lms = (
+        (light + 0.3963377774 * a + 0.2158037573 * b) ** 3,
+        (light - 0.1055613458 * a - 0.0638541728 * b) ** 3,
+        (light - 0.0894841775 * a - 1.2914855480 * b) ** 3,
+    )
+    to_rgb = (
+        (4.0767416621, -3.3077115913, 0.2309699292),
+        (-1.2684380046, 2.6097574011, -0.3413193965),
+        (-0.0041960863, -0.7034186147, 1.7076147010),
+    )
+    rgb = []
+    for row in to_rgb:
+        c = min(1.0, max(0.0, sum(k * v for k, v in zip(row, lms, strict=True))))
+        rgb.append(12.92 * c if c <= 0.0031308 else 1.055 * c ** (1 / 2.4) - 0.055)
+    return QColor.fromRgbF(*rgb)
 
 
 def site_of(url: str) -> str:

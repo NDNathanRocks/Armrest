@@ -305,6 +305,14 @@ class PracticeBrowser(FakeBrowser):
 
     async def navigate(self, url: str) -> ActionResult:
         host = (urlsplit(url).hostname or url).removeprefix("www.")
+        if urlsplit(url).path in ("", "/"):  # as the real one does (edge_cdp.py)
+            there = [t["id"] for t in self.other_tabs if host in t["url"]]
+            if self.snap.is_playing or self.snap.duration_s:
+                self.snap = self.snap.model_copy(update={"is_playing": False})
+                if not there:
+                    await self.browser_action("new_tab")
+            if there:
+                return await self.activate_tab(there[0])
         name = host.split(".")[-2] if "." in host else host
         title = "YouTube" if name == "youtube" else name.capitalize()
         self.snap = BrowserSnapshot(title=title, tab_count=self.snap.tab_count)

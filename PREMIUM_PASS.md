@@ -350,6 +350,21 @@ Severity: P0 broken or unsafe, P1 core flow wrong, P2 noticeable defect, P3 poli
 | AM12 | P3 | os_controller.py `key_combo` | A shortcut failed with the pointer in a corner. | The corner stop is off, as for the other keys. | fixed |
 | AM13 | P3 | site_policy.py | `google.evil.com` counted as Google's search page. | Only .com, .cat and country addresses. | fixed |
 | AM14 | P3 | both planners | Without an AI, "five minutes", "volume thirty", "1.5 hours", "skip 10", "volume up 10", "alarm for 10 minutes" were not understood. | They are, on the PC and in the extension. | fixed |
+| AN1 | P2 | edge_cdp.py, fakes.py, extension executor | A tap on Netflix loaded it over the film that was playing. | A film that is on is paused and keeps its tab; a site that is open already comes on screen. | fixed |
+| AN2 | P2 | recents.ts, App.tsx | "Recent" offered commands that had failed, and "turn off the pc". | Only what worked is kept, and never a power command (old ones are dropped). | fixed |
+| AN3 | P2 | Toasts.tsx, App.tsx | Messages lay over a sheet's buttons. | What was said is taken away when a sheet opens; new messages stand at the top. | fixed |
+| AN4 | P2 | Welcome.tsx, App.tsx | The page jumped when a phone joined. | The welcome is there from the first frame and holds the place of the longer text. | fixed |
+| AN5 | P3 | App.tsx | The same answer was shown twice, in the box and after a change of tab. | An answer read in the box goes with the box. | fixed |
+| AN6 | P3 | App.tsx, MiniPlayer.tsx | A phone on its side had no playback keys on Browse and Keys. | The small player stands at the foot of the right column. | fixed |
+| AN7 | P3 | App.tsx | The home-screen tip stood among the controls. | It comes after everything else on the page. | fixed |
+| AN8 | P3 | FriendsBar.tsx | Guests who had left piled up. | One is shown, the others are folded away. | fixed |
+| AN9 | P3 | roomReducer.ts, timerAgain.ts | A guest could stop a timer and only the guest was offered Undo. | Owners get it too, with the name of who stopped it. | fixed |
+| AN10 | P3 | useListMotion.ts | A closed tab left a hole at once. | A picture of the row fades while the others close the gap. | fixed |
+| AN11 | P3 | TouchPad, Toasts, KeyPad, BookmarkList, SettingsSheet | Undo lay on the touchpad's hint, dots ran through it, F-keys had another typeface, an empty tab could be saved, a tablet was called a phone. | Each put right. | fixed |
+| AN12 | P3 | tv_overlay.py, tokens.json | Second lines on the TV were too small, with a halo round the cards. | Larger sizes, lighter shadow. | fixed |
+| AN13 | P3 | control/window.py, room-wide.svg | The PC's Status picture was cropped; the Guest tick box did not say what it did. | The whole picture; the role in words, with Make owner / Make guest. | fixed |
+| AN14 | P3 | tv_overlay.py, viewmodel.py, index.css | The moments that matter (a film starts, a friend arrives) looked like any message. | The lamp comes up for both, on the TV and on the phone; the film's picture opens like a curtain. | fixed |
+| AN15 | P2 | roles.py | If another program held roles.json for a moment as the PC started, it read as "no roles", and every guest became an owner. | It is read again for up to 2 s. | fixed |
 
 ## Decisions
 - **Design direction, "lamplight":** the app is used on a sofa in a dim room, so the remote is a dark green room with one warm lamp. The lamp's
@@ -375,6 +390,7 @@ Severity: P0 broken or unsafe, P1 core flow wrong, P2 noticeable defect, P3 poli
 - **Secret scan:** 14 patterns over all 1,856 objects in git history, no hits (gitleaks is not installed).
 - **Fourth full review (G2):** one P2 (W1) and the P3s W2-W18, all fixed. **First G8 scoring: failed** (6 to 7.5 of 10, 27 remarks); X1-X15 answer them.
   Declined: asking each friend for a name on joining. The relay keeps the name given at pairing, and a form before the remote costs more than it gives.
+- **Ninth G8 scoring (dbd2731): failed** (8, 7.5, 7.5, 8, 9, 7.5). AN1-AN14 answer it. Accepted: two steps of the PC's setup stay mostly empty; one thing is asked at a time.
 - The anonymous usage counts know the new "timer cancelled" button only after the relay is deployed; the button itself does not need the relay.
 - **The version stays 0.9.0.** 0.9.0 was cut on 2026-12-13, so a release of this branch needs a new number, and 1.0.0 would start the trial and
   licences. That is a business decision, left to the owner.

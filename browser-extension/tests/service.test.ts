@@ -357,6 +357,19 @@ describe("running plans in the browser", () => {
     expect(env.timer).not.toHaveBeenCalled();
   });
 
+  it("opening a site never costs anyone the film they are in", async () => {
+    const { planText } = await import("../src/agent/fastpath");
+    const openWith = async (film: object | null) => {
+      const pageAny = vi.fn(async (useful: (x: never) => boolean, name: string) => (name === "snapshot" ? (film && useful(film as never) ? film : null) : { ok: true, playing: false }));
+      const env = fakeEnv({ pageAny: pageAny as unknown as Env["pageAny"] });
+      await new Executor(env).run(planText("open netflix")!);
+      return { how: vi.mocked(env.open).mock.calls[0]![1], paused: pageAny.mock.calls.some((c) => c[1] === "media") };
+    };
+    expect(await openWith({ is_playing: true, duration_s: 6000 })).toEqual({ how: { site: true, newTab: true }, paused: true });
+    expect(await openWith({ is_playing: false, duration_s: 6000 })).toEqual({ how: { site: true, newTab: true }, paused: false }); // paused: it keeps its place
+    expect(await openWith({ is_playing: null, duration_s: 0 })).toEqual({ how: { site: true, newTab: false }, paused: false });
+  });
+
   it("says what is playing", async () => {
     const { planText } = await import("../src/agent/fastpath");
     const plan = planText("what's playing?")!;

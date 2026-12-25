@@ -46,7 +46,7 @@ export function phoneColour(name: string): string {
 }
 
 /** Phones that are not here now, before "Show more". */
-const AWAY_SHOWN = 3;
+const AWAY_SHOWN = 1;
 
 interface Props {
   devices: DevicePresence[];

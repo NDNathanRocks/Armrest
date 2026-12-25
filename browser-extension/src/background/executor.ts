@@ -28,7 +28,8 @@ export interface Env {
   /** Next / previous track: the site's media-key handler, else its skip button. */
   track(dir: "next" | "prev"): Promise<boolean>;
   tab():Promise<TabInfo | null>;
-  open(url: string, opts?: { newTab?: boolean }): Promise<void>;
+  /** ``site``: a site's own home page. A tab that has the site open already comes on screen instead. */
+  open(url: string, opts?: { newTab?: boolean; site?: boolean }): Promise<void>;
   nav(action: NavAction): Promise<boolean>;
   windowFullscreen(on: boolean): Promise<void>;
   waitForLoad(): Promise<void>;
@@ -69,7 +70,7 @@ const done = (message: string): Outcome => ({ ok: true, message });
 const ask = (question: string, choices: string[]): Outcome => ({ ok: true, message: question, ask: { question, choices: choices as AskPrompt["choices"] } });
 
 const NAMES: Record<string, string[]> = languages.names;
-const hostOf = (url: string): string => {
+export const hostOf = (url: string): string => {
   try {
     return new URL(url).hostname.replace(/^www\./, "");
   } catch {
@@ -308,7 +309,10 @@ export class Executor {
     if (a["url"] !== undefined) {
       const url = String(a["url"]);
       if (!urlAllowed(url)) return fail("That site can't be opened from a phrase.");
-      await this.env.open(url);
+      const home = new URL(url).pathname === "/"; // "open Netflix" must not cost anyone the film they are in
+      const film = home ? await this.env.pageAny((x) => x.is_playing === true || !!x.duration_s, "snapshot") : null;
+      if (film?.is_playing) await this.env.pageAny((x) => x.ok, "media", "pause");
+      await this.env.open(url, { site: home, newTab: !!film && (film.is_playing === true || !!film.duration_s) });
       return done(`Opening ${hostOf(url)}`);
     }
     const query = String(a["query"] ?? "").trim();

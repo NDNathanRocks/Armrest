@@ -13,7 +13,7 @@ import re
 from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any
-from urllib.parse import quote, quote_plus, urlparse
+from urllib.parse import quote, quote_plus, urlparse, urlsplit
 
 import httpx
 
@@ -476,6 +476,11 @@ async def _show(page: Any) -> None:
     another tab in a way we have not seen yet: then the page must not load out of sight."""
     with contextlib.suppress(Exception):
         await asyncio.wait_for(page.bring_to_front(), 3.0)
+
+
+def _same_site(one: str, other: str) -> bool:
+    hosts = [(urlsplit(url).hostname or "").removeprefix("www.") for url in (one, other)]
+    return hosts[0] == hosts[1] != ""
 
 
 def _is_new_tab(url: str) -> bool:
@@ -1036,11 +1041,29 @@ class EdgeCDP:
             return ActionResult(False, "dom", "I can't open that address.", "blocked")
 
         async def go(page: Any) -> ActionResult:
+            if urlsplit(url).path in ("", "/") and not _is_new_tab(page.url):
+                page = await self._tab_for_site(page, url)
+                if _same_site(page.url, url) and page is not self._page_ref:
+                    self._adopt(page)
+                    await _show(page)
+                    return ActionResult(True, "dom")
+                self._adopt(page)
             await page.goto(url, wait_until="domcontentloaded", timeout=15000)
             await _show(page)
             return ActionResult(True, "dom")
 
         return await self._guard(go)
+
+    async def _tab_for_site(self, page: Any, url: str) -> Any:
+        """ "Open Netflix" must not cost anyone the film they are in: the tab that has Netflix open
+        already comes on screen, and a film that is on is paused and keeps its tab."""
+        open_already = [p for p in page.context.pages if p is not page and _same_site(p.url, url)]
+        film = await self.snapshot()
+        if film.is_playing:
+            await _first_in_frames(page, ALLOWLISTED_JS["pause"])
+        if open_already:
+            return open_already[-1]
+        return await page.context.new_page() if film.is_playing or film.duration_s else page
 
     async def search_and_play(self, query: str, source: str, *, play: bool = True) -> ActionResult:
         """Search; with play=False stop on the results page so the user can choose what to open."""

@@ -16,7 +16,9 @@ the trial and licences.
 
 - **Cancel a timer** with the cross beside it, or say "cancel the timer". A slip? *Undo* starts it again with the time it had left.
 - **A shutdown counts down on every phone**, with a Cancel button for owners.
-- **Undo a closed tab**, and go back after a far jump in a film.
+- **Undo a closed tab**, and go back after a far jump in a film. When a guest stops a timer, the owner can undo that too.
+- **The room comes alive.** When a film starts, its picture opens like a curtain and the lamp comes up, on the phone and
+  on the TV. When a friend joins for the first time, the TV greets them by name.
 - The TV shows the volume or the time while someone moves a slider.
 - **Friends join as guests** with playback, volume, tabs and voice. An owner taps a friend's name under *Connected* to make
   them an owner. When someone joins, your phone says so. Guests get a short
@@ -33,6 +35,16 @@ the trial and licences.
 - Half a command is enough: say "timer", "volume" or just "netflix". With several timers running, "cancel the timer"
   asks which one.
 - Ask "what's playing?" or "what can you do?".
+- **Opening Netflix no longer costs you your film.** The film is paused and keeps its tab, and a site that is open already
+  comes on screen instead of loading again.
+- Without the AI helper the app understands much more: "volume thirty", "five minutes", "alarm for 10 minutes", "can you
+  play the news".
+- "Recent" keeps only commands that worked, and never one that turns the PC off.
+- Messages no longer cover the buttons of an open page, and the page no longer jumps when a phone joins.
+- On its side, the phone keeps play and volume at hand on every tab.
+- Friends who have left are folded away under *Connected*.
+- In the PC window, *Phones* says who is an owner and who is a guest, with a button to change it.
+- Text on the TV is larger, for the sofa.
 - Pausing no longer turns the film's clock back a few seconds.
 - A guest's phone keeps playing its own music. Lock-screen controls are there for guests too: switch them on in Settings.
 - Scanning the TV's QR code again no longer turns an owner into a guest, and a phone that forgets a TV leaves its list.
@@ -48,6 +60,19 @@ the trial and licences.
   there. Phones keep their names when others join.
 - A phone asks before it forgets a TV, and is told when it becomes an owner.
 - Every control works with a keyboard, a screen reader and voice control.
+
+## Safer
+
+- Guests stay guests when the PC restarts while another program holds the app's files.
+- A phone removed while the PC was offline is really removed: the PC asks again until it is.
+- A new pairing code replaces the older one at once (with the relay's new version).
+- The app no longer shows its technical description to other devices on your Wi-Fi.
+
+## Good to know
+
+- Typed text, the touchpad, *Invite* and the PC's settings are for owners. The first phone you pair is the owner.
+- Some protections of the online relay take effect when its new version is online; everything on your own Wi-Fi works
+  without it.
 
 ## Upgrading
 

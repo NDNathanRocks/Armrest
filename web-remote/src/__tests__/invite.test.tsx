@@ -81,7 +81,7 @@ describe("hand the remote to a friend", () => {
       sock.receive(incoming("state.patch", { rev: 2, devices: [me, { device_id: "dev-8", name: "Sam", online: true, last_seen: 2 }] }));
     });
     expect(invites(sock).length).toBe(before + 1); // the used code is replaced
-    expect(screen.getByText("Sam has the remote")).toBeInTheDocument();
+    expect(screen.getByText("Sam joined")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Done" }));
     expect(screen.queryByRole("dialog", { name: "Invite a friend" })).not.toBeInTheDocument();

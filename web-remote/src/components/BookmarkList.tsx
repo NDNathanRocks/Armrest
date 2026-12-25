@@ -4,6 +4,8 @@ import { Icon } from "./Icon";
 interface Props {
   items: Bookmark[];
   disabled: boolean;
+  /** A web page is on the TV: there is something to save. */
+  canSave?: boolean;
   /** Send a command to the TV (the same words you could say). */
   onCommand: (text: string) => void;
 }
@@ -17,7 +19,7 @@ function host(url: string): string {
 }
 
 /** Pages saved with "Save this page": tap one and the TV opens it in the tab it is showing. */
-export function BookmarkList({ items, disabled, onCommand }: Props) {
+export function BookmarkList({ items, disabled, canSave = true, onCommand }: Props) {
   return (
     <section aria-labelledby="saved-h" className="space-y-2">
       <div className="flex items-center justify-between">
@@ -26,7 +28,7 @@ export function BookmarkList({ items, disabled, onCommand }: Props) {
         </h2>
         <button
           type="button"
-          disabled={disabled}
+          disabled={disabled || !canSave}
           onClick={() => onCommand("save this page")}
           className="press -mr-3 flex min-h-11 items-center gap-1.5 rounded-key px-3 text-sm font-semibold text-accent disabled:opacity-40"
         >

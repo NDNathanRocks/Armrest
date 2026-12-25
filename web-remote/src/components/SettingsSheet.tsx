@@ -660,7 +660,7 @@ export function SettingsSheet({
               </span>
               <span className="min-w-0 flex-1">
                 <span className="block text-base font-semibold">Activity</span>
-                <span className="block truncate text-xs text-muted">{logProblem ? "The last thing didn't work: see why" : "What this phone sent and what the TV did"}</span>
+                <span className="block truncate text-xs text-muted">{logProblem ? "The last thing didn't work: see why" : `What this ${thisDevice()} sent and what the TV did`}</span>
               </span>
               <span className="-rotate-90 text-muted" aria-hidden>
                 <Icon name="chevronDown" size={18} />
@@ -671,11 +671,11 @@ export function SettingsSheet({
 
         <div className="mt-6">
           <AskFirst
-            label={tvs.length > 1 ? "Forget this TV" : "Forget this phone"}
+            label={tvs.length > 1 ? "Forget this TV" : `Forget this ${thisDevice()}`}
             question={
               guest || tvs.length > 1
-                ? "Forget this TV? This phone stops being its remote, and needs the code on the TV to come back."
-                : "Forget the pairing? This phone stops being a remote. It needs the code on the TV to come back, and joins as a guest if someone else owns the TV."
+                ? `Forget this TV? This ${thisDevice()} stops being its remote, and needs the code on the TV to come back.`
+                : `Forget the pairing? This ${thisDevice()} stops being a remote. It needs the code on the TV to come back, and joins as a guest if someone else owns the TV.`
             }
             confirm="Forget"
             onConfirm={onUnpair}

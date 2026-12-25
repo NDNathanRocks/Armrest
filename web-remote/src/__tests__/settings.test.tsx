@@ -105,6 +105,9 @@ describe("suggestions", () => {
 
     fireEvent.change(screen.getByLabelText("Type a command"), { target: { value: "go fullscreen" } });
     fireEvent.submit(screen.getByLabelText("Type a command").closest("form")!);
+    expect(localStorage.getItem("cj.recentCommands")).toBeNull(); // not before the TV has done it
+    const id = (FakeSocket.last.sent.findLast((m) => m["type"] === "cmd.text")!["payload"] as { command_id: string }).command_id;
+    await act(async () => FakeSocket.last.receive(incoming("cmd.result", { command_id: id, ok: true, message: "Fullscreen on", tier_used: "dom", latency_ms: 9 })));
     expect(JSON.parse(localStorage.getItem("cj.recentCommands") ?? "[]")).toEqual(["go fullscreen"]);
   });
 });

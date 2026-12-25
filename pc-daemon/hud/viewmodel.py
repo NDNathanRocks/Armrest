@@ -6,12 +6,14 @@ the toast queue, QR policy, timers and status text are unit-testable without a d
 
 from __future__ import annotations
 
+import re
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from typing import Any, Literal
 
 ToastKind = Literal["ok", "error", "info"]
+Moment = Literal["film", "friend"]
 Tone = Literal["good", "warn", "bad"]
 
 
@@ -21,6 +23,10 @@ class ToastItem:
     kind: ToastKind
     expires_at: float
     shown_at: float = 0.0  # when it appeared: the overlay fades it in from here
+    # a film starts, a friend sits down: a bigger card, with the name in it and a word about it
+    moment: Moment | None = None
+    name: str = ""
+    detail: str = ""
     slider: bool = False  # a volume or timeline drag: its next value takes this one's place
 
 
@@ -136,9 +142,17 @@ class HudViewModel:
     def _wants_qr(self, now: float) -> bool:
         return self._pinned or now < self._qr_until or not (self._ever_online or self._suppressed)
 
-    def toast(self, text: str, kind: ToastKind = "info", ttl_s: float | None = None) -> None:
+    def toast(
+        self,
+        text: str,
+        kind: ToastKind = "info",
+        ttl_s: float | None = None,
+        moment: Moment | None = None,
+        name: str = "",
+        detail: str = "",
+    ) -> None:
         now = self._clock()
-        item = ToastItem(text, kind, now + (ttl_s or self._ttl), now)
+        item = ToastItem(text, kind, now + (ttl_s or self._ttl), now, moment, name, detail)
         self._toasts = [t for t in self._toasts if t.text != text] + [item]
         self._toasts = self._toasts[-self._max :]
 
@@ -167,7 +181,10 @@ class HudViewModel:
         elif event_type == "cmd.result":
             self._progress.pop(str(payload.get("command_id", "")), None)
             message = str(payload.get("message", "")).strip()
-            if message:
+            started = re.fullmatch(r"Playing (?!at )(.+)", message)
+            if started and payload.get("ok"):
+                self.toast(message, "ok", None, "film", started.group(1), "Now playing")
+            elif message:
                 self.toast(message, "ok" if payload.get("ok") else "error")
         elif event_type == "agent.progress":
             node, status = str(payload.get("node", "")), str(payload.get("status", ""))
@@ -182,14 +199,20 @@ class HudViewModel:
         if "timers" in payload:
             self._timers = list(payload["timers"])
         if "devices" in payload:
+            known = set(self._devices)
             before = {i for i, d in self._devices.items() if d.get("online")}
             self._devices = {d["device_id"]: d for d in payload["devices"]}
             after = {i for i, d in self._devices.items() if d.get("online")}
             if announce:
                 for device_id in sorted(after - before):
-                    self.toast(
-                        f"{self._devices[device_id].get('name', 'A phone')} connected", "info"
-                    )
+                    device = self._devices[device_id]
+                    name = str(device.get("name") or "A phone")
+                    if device_id in known:
+                        self.toast(f"{name} connected", "info")
+                    else:  # the first time here: a friend sat down
+                        guest = device.get("role") == "guest"
+                        joined = "Joined as a guest" if guest else "Has the remote"
+                        self.toast(f"{name} connected", "info", None, "friend", name, joined)
             if after:
                 if announce and after - before and self._wants_qr(self._clock()):
                     # someone just scanned it: show it worked for a moment, then clear the picture

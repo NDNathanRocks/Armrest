@@ -118,7 +118,7 @@ else the app needs an AI model ("the brain"). Without one you will hear *"That n
   ten minutes. When a friend joins, the next code appears on its own.
 - **Owners and guests.** The first phone you pair is the owner. Every phone paired after it (a friend who scanned the
   TV's QR, or used your invite) joins as a **guest**: playback, volume, saved pages and voice, but no touchpad,
-  keyboard, PC settings or invites. To make a phone an owner (your own second phone, say), untick **Guest** next to
+  keyboard, PC settings or invites. To make a phone an owner (your own second phone, say), press **Make owner** next to
   it in the Armrest window on the PC (Phones). When friends leave, open **Settings > TV screen** on your phone and tap
   **New QR code · remove guests**: the old QR and codes stop working and every guest phone is cut off; your phones
   keep working. **Remove every other phone** cuts off every phone but the one you are holding. A guest phone that

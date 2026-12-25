@@ -28,6 +28,8 @@ const PLACE: Record<GlancePlace, string> = {
 
 interface ItemProps {
   toast: Toast;
+  /** Whose doing it is, when a friend's. */
+  name?: string;
   onDismiss: (id: string) => void;
   onSuggest?: (text: string) => void;
   onUndo?: (tabId: string) => void;
@@ -46,14 +48,15 @@ function useGone(id: string, ms: number, onDismiss: (id: string) => void): void 
 
 /** "Paused", or "iPhone: Paused" with that phone's colour when a friend did it. */
 function Glance({ toast, name, inHeader, onDismiss }: { toast: Toast; name?: string; inHeader: boolean; onDismiss: (id: string) => void }) {
-  useGone(toast.id, GLANCE_MS, onDismiss);
+  useGone(toast.id, toast.friend ? TOAST_MS : GLANCE_MS, onDismiss);
+  const who = toast.friend ?? (toast.by ? name : undefined);
   return (
     <li
       className={`toast toast-top flex max-w-full items-center gap-2 text-sm font-semibold leading-tight text-fg ${inHeader ? "" : "rounded-full bg-key-2 px-4 py-2.5 shadow-float"}`}
     >
-      {toast.by && name && (
-        <span aria-hidden className="flex size-6 flex-none items-center justify-center rounded-full text-[0.625rem] text-[#fff]" style={{ background: phoneColour(name) }}>
-          {initials(name)}
+      {who && (
+        <span aria-hidden className={`flex size-6 flex-none items-center justify-center rounded-full text-[0.625rem] text-[#fff] ${toast.friend ? "arrive" : ""}`} style={{ background: phoneColour(who) }}>
+          {initials(who)}
         </span>
       )}
       <span className={`${inHeader ? "line-clamp-2 break-words" : "truncate"} min-w-0`}>
@@ -69,7 +72,7 @@ function Quiet({ toast, onDismiss }: { toast: Toast; onDismiss: (id: string) => 
   return <li className="sr-only">{toast.text}</li>;
 }
 
-function ToastItem({ toast, onDismiss, onSuggest, onUndo }: ItemProps) {
+function ToastItem({ toast, name, onDismiss, onSuggest, onUndo }: ItemProps) {
   const ms = toast.suggest || toast.getApp ? SUGGEST_TOAST_MS : toast.undoTab || toast.undoSay ? UNDO_TOAST_MS : toast.news ? NEWS_TOAST_MS : TOAST_MS;
   useGone(toast.id, ms, onDismiss);
 
@@ -128,8 +131,8 @@ function ToastItem({ toast, onDismiss, onSuggest, onUndo }: ItemProps) {
   if (toast.undoTab || toast.undoSay) {
     const { undoTab, undoSay } = toast;
     return (
-      <li className="toast pointer-events-auto mx-auto flex max-w-full items-center gap-1 rounded-bed bg-key-2 pl-5 pr-1 text-sm font-semibold text-fg shadow-float">
-        <span className="min-w-0 truncate py-3">{toast.text}</span>
+      <li className="toast pointer-events-auto flex w-full items-center justify-between gap-1 rounded-bed bg-key-2 pl-5 pr-1 text-sm font-semibold text-fg shadow-float">
+        <span className="min-w-0 truncate py-3">{toast.by && name ? `${name}: ` : ""}{toast.text}</span>
         <button
           type="button"
           onClick={() => {
@@ -188,6 +191,7 @@ export function Toasts({
   header = null,
   tabs = null,
   place = "top",
+  overSheet = false,
 }: {
   toasts: Toast[];
   /** Something else sits on the bottom edge: stay above it. */
@@ -203,6 +207,8 @@ export function Toasts({
   /** The spot right under the tabs, for when it is not. */
   tabs?: HTMLElement | null;
   place?: GlancePlace;
+  /** A sheet is open: its buttons are at the bottom, so what is said now is said at the top. */
+  overSheet?: boolean;
 }) {
   const glances = toasts.filter(isGlance);
   const spot = header ?? tabs;
@@ -226,10 +232,11 @@ export function Toasts({
           ))}
         </ul>
         <ul
-          className={`pointer-events-none fixed inset-x-0 bottom-0 z-[60] mx-auto ${raised ? "mb-[calc(env(safe-area-inset-bottom)+5.5rem)]" : "mb-[calc(env(safe-area-inset-bottom)+1rem)]"} flex max-w-md flex-col gap-2 px-4 ${place === "pad" ? "short:mx-0 short:w-[46vw] short:pl-[max(1rem,env(safe-area-inset-left))]" : ""}`}
+          data-over-sheet={overSheet || undefined}
+          className={`pointer-events-none fixed inset-x-0 z-[60] mx-auto ${overSheet ? "top-0 mt-[calc(env(safe-area-inset-top)+0.75rem)]" : "bottom-0"} ${overSheet ? "" : raised ? "mb-[calc(env(safe-area-inset-bottom)+5.5rem)]" : "mb-[calc(env(safe-area-inset-bottom)+1rem)]"} flex max-w-md flex-col gap-2 px-4 ${place === "pad" ? "short:mx-0 short:w-[46vw] short:pl-[max(1rem,env(safe-area-inset-left))]" : ""}`}
         >
           {toasts.filter((t) => !t.quiet && !isGlance(t)).map((t) => (
-            <ToastItem key={t.id} toast={t} onDismiss={onDismiss} onSuggest={onSuggest} onUndo={onUndo} />
+            <ToastItem key={t.id} toast={t} name={t.by ? names?.get(t.by) : undefined} onDismiss={onDismiss} onSuggest={onSuggest} onUndo={onUndo} />
           ))}
         </ul>
       </div>,

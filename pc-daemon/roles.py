@@ -18,6 +18,7 @@ from __future__ import annotations
 import contextlib
 import json
 import logging
+import time
 from collections.abc import Iterable
 from pathlib import Path
 from typing import Literal
@@ -27,6 +28,19 @@ from datafiles import atomic_write_text
 log = logging.getLogger(__name__)
 
 Role = Literal["owner", "guest"]
+READ_TRIES = 20
+READ_WAIT_S = 0.1
+
+
+def _read(path: Path) -> str:
+    """The saved roles. A virus scanner or a sync tool may hold the file for a moment as the PC
+    starts: that must not read as "no roles saved", which would make every guest an owner."""
+    for _ in range(READ_TRIES):
+        try:
+            return path.read_text(encoding="utf-8")
+        except PermissionError:
+            time.sleep(READ_WAIT_S)
+    return path.read_text(encoding="utf-8")
 
 
 class RoleStore:
@@ -45,7 +59,7 @@ class RoleStore:
         self._adopting = True
         if path is not None:
             try:
-                data = json.loads(path.read_text(encoding="utf-8"))
+                data = json.loads(_read(path))
                 self._guests = {d for d in data.get("guests", []) if isinstance(d, str)}
                 if isinstance(data.get("owners"), list):
                     self._owners = {d for d in data["owners"] if isinstance(d, str)}

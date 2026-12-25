@@ -1,4 +1,5 @@
 import type { AgentInfo, Bookmark, LicenseState, SharedButton, TabEntry, TabInfo, TierUsed } from "../contracts.gen";
+import { timerAgain } from "../utils/timerAgain";
 import type { DevicePresence, Incoming, NowPlaying, TimerInfo, VoicePrefs } from "../protocol";
 
 /**
@@ -74,6 +75,8 @@ export interface Toast {
   code?: boolean;
   /** Another phone's doing: its id ("iPhone: Paused"). */
   by?: string;
+  /** This friend has just joined. */
+  friend?: string;
   /** An answer to words typed or said on this phone. */
   typed?: boolean;
   /** The control that was pressed shows it already: said to a screen reader only. */
@@ -139,6 +142,10 @@ export interface RoomView {
   textOf: Record<string, string>;
   /** The last words the TV could do nothing with, for the command bar to give back. */
   failed: { id: string; text: string } | null;
+  /** The last words that did what they said, for the "Recent" row. */
+  worked: { id: string; text: string } | null;
+  /** A timer that is gone from the list: the words that start it again, and when (the TV's time). */
+  gone: { say: string; at: number } | null;
   /** command_id -> the page of the tab it closes, for "Undo". */
   undoOf: Record<string, string | { say: string }>;
   /** command_id -> the button it was. */
@@ -227,6 +234,8 @@ export const initialView: RoomView = {
   commandOf: {},
   textOf: {},
   failed: null,
+  worked: null,
+  gone: null,
   undoOf: {},
   buttonOf: {},
   codeProblem: null,
@@ -317,6 +326,9 @@ export const passing = (t: Toast): boolean => t.kind !== "error" && !t.suggest &
 const SHOWS_ITSELF = new Set(["mute", "vol_up", "vol_down", "tab_activate", "timer_cancel", "set_role", "phone_remove"]);
 /** The same, while there is something playing to show it on. */
 const SHOWS_ON_PLAYER = new Set(["play_pause", "seek_fwd_10", "seek_back_10"]);
+/** The TV's words for it. */
+const TIMER_CANCELLED = "Timer cancelled";
+const GONE_MS = 3000;
 const showsItself = (view: RoomView, commandId: string): boolean => {
   const button = view.buttonOf[commandId] ?? "";
   return SHOWS_ITSELF.has(button) || (SHOWS_ON_PLAYER.has(button) && view.room.now_playing !== null);
@@ -457,6 +469,13 @@ function reduceMessage(view: RoomView, msg: Incoming): RoomView {
       const rev = msg.payload["rev"];
       if (typeof rev !== "number" || rev <= view.room.rev) return view; // stale or malformed
       const merged = mergePatch(view.room, msg.payload) as RoomSnapshot;
+      const left = view.room.timers.filter((t) => !merged.timers.some((m) => m.timer_id === t.timer_id));
+      const say = left.length === 1 ? timerAgain(left[0]!, msgTime(msg)) : undefined;
+      if (say) {
+        // the news that a friend stopped it may have come first
+        const told = view.toasts.map((t) => (t.by && !t.undoSay && t.text === TIMER_CANCELLED ? { ...t, undoSay: say } : t));
+        view = { ...view, toasts: told, gone: { say, at: msgTime(msg) } };
+      }
       return { ...view, room: normalizeRoom(merged), needsSync: view.needsSync || rev > view.room.rev + 1 };
     }
     case "presence":
@@ -503,6 +522,8 @@ function reduceMessage(view: RoomView, msg: Incoming): RoomView {
       if (theirs && !ok) return view; // what went wrong on a friend's phone is told there
       const pending = omit(view.pending, command_id);
       const pendingAt = omit(view.pendingAt, command_id);
+      const typed = mine ? view.textOf[command_id] : undefined;
+      const stopped = theirs && message === TIMER_CANCELLED && view.gone && Math.abs(msgTime(msg) - view.gone.at) < GONE_MS ? view.gone.say : undefined;
       const card: AskCard | null =
         mine && ask
           ? {
@@ -518,6 +539,8 @@ function reduceMessage(view: RoomView, msg: Incoming): RoomView {
         pending,
         pendingAt,
         failed: ok || !mine ? view.failed : gaveUp(view, command_id, msg.id),
+        worked: ok && typed && !ask ? { id: msg.id, text: typed } : view.worked,
+        gone: stopped ? null : view.gone,
         ask: mine ? card : view.ask, // my next result closes my open question
         toasts: card ? view.toasts.filter((t) => !t.typed) : pushToast(view.toasts, {
           id: msg.id,
@@ -528,6 +551,7 @@ function reduceMessage(view: RoomView, msg: Incoming): RoomView {
           ...(mine && suggest ? { suggest: { label: suggest.label, text: suggest.text } } : {}),
           ...(mine && !ok && detail === "needs_app" ? { getApp: true } : {}),
           ...(ok ? undoFor(view.undoOf[command_id]) : {}),
+          ...(stopped ? { undoSay: stopped } : {}),
           ...(mine && command_id in view.textOf ? { typed: true } : {}),
           ...(theirs ? { by } : {}),
           ...(ok && ((mine && !view.undoOf[command_id] && showsItself(view, command_id)) || countsDown(view, message)) ? { quiet: true } : {}),
@@ -540,7 +564,7 @@ function reduceMessage(view: RoomView, msg: Incoming): RoomView {
         at: msgTime(msg),
         level: ok ? "ok" : "error",
         text: message,
-        ...(heard ? { detail: `You said “${heard}”` } : {}),
+        ...(heard ? { detail: typed ? `Sent “${typed}”` : `You said “${heard}”` } : {}),
         tech: `${detail ? `${detail}\n` : ""}${HOW[tier_used ?? "none"]}${Math.round(latency_ms ?? 0)} ms`,
       });
     }

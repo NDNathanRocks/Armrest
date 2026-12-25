@@ -57,7 +57,7 @@ from control.qt_common import (
     show_screen,
     spawn,
 )
-from control.room import TV_AND_LAMP, Room
+from control.room import Room
 from control.widgets import ChoiceSlider, PageList, WheelGuard
 from design import ACCENT, FG, INK, KEY, MUTED, RADIUS_KEY
 from look import font, load_fonts
@@ -632,7 +632,7 @@ class ControlWindow(QWidget):
         self._status_hero.setObjectName("card")
         self._status_hero.hide()
         hero = QHBoxLayout(self._status_hero)
-        hero.setContentsMargins(20, 12, 12, 12)
+        hero.setContentsMargins(20, 0, 0, 0)
         words = QVBoxLayout()
         self._status_head = _label("")
         self._status_head.setStyleSheet("font-size: 16pt; font-weight: 700;")
@@ -642,8 +642,8 @@ class ControlWindow(QWidget):
         words.addWidget(self._status_more)
         words.addStretch(1)
         hero.addLayout(words, 1)
-        self._status_room = Room(TV_AND_LAMP)
-        self._status_room.setFixedSize(132, 148)
+        self._status_room = Room(wide=True)
+        self._status_room.setFixedSize(306, 150)
         hero.addWidget(self._status_room)
         layout.addWidget(self._status_hero)
         self._status_box = QVBoxLayout()
@@ -732,8 +732,8 @@ class ControlWindow(QWidget):
         page, layout = _page(
             "Phones",
             "Every phone that scanned this TV's QR code. The first is yours; later ones join as "
-            "guests (playback, volume, tabs and voice, no touchpad or keyboard) until you untick "
-            "Guest. Remove cuts a phone off; a new QR code removes every guest.",
+            "guests: playback, volume, tabs and voice, no touchpad or keyboard. Make an owner of "
+            "whoever should have those too. A new QR code removes every guest.",
         )
         self._phones_box = QVBoxLayout()
         layout.addLayout(self._phones_box)
@@ -771,7 +771,7 @@ class ControlWindow(QWidget):
         layout.addWidget(self._phones_note)
         layout.addStretch(1)
         self._phones_key: tuple[object, ...] | None = None
-        self._phone_widgets: dict[str, tuple[QLabel, QCheckBox]] = {}
+        self._phone_widgets: dict[str, tuple[QLabel, QLabel, QPushButton]] = {}
         return page
 
     def new_qr(self, *, confirm: bool = True) -> None:
@@ -798,7 +798,7 @@ class ControlWindow(QWidget):
             self._build_phones(devices)
             self._restore_focus(focus)
         for device in devices:  # what changes often is shown in place: nothing loses the focus
-            seen, guest = self._phone_widgets[device.device_id]
+            seen, role, change = self._phone_widgets[device.device_id]
             seen.setText(
                 "Connected now"
                 if device.online
@@ -806,9 +806,11 @@ class ControlWindow(QWidget):
                 if device.last_seen
                 else "Not seen yet"
             )
-            guest.blockSignals(True)
-            guest.setChecked(device.role == "guest")
-            guest.blockSignals(False)
+            guest = device.role == "guest"
+            role.setText("Guest" if guest else "Owner")
+            change.setText("Make owner" if guest else "Make guest")
+            change.setAccessibleName(f"{change.text()}: {device.name or 'Phone'}")
+            change.setProperty("guest", guest)
         tv = self.backend.has_tv_qr()
         self._qr_on_tv.setVisible(tv)
         self._new_qr.setVisible(tv)
@@ -833,17 +835,21 @@ class ControlWindow(QWidget):
             who = device.name or "Phone"
             seen = _label("", "muted", wrap=False)
             line.addWidget(seen)
-            guest = QCheckBox("Guest")
-            guest.setAccessibleName(f"Guest: {who}")
-            guest.setProperty("keep", f"guest:{device.device_id}")
-            guest.setToolTip(
+            role = _label("", wrap=False)
+            role.setMinimumWidth(48)
+            line.addWidget(role)
+            change = _button("Make guest", "chip")
+            change.setProperty("keep", f"guest:{device.device_id}")
+            change.setToolTip(
                 "Guests get playback, volume, tabs and voice: no touchpad, keyboard or settings."
             )
-            self._phone_widgets[device.device_id] = (seen, guest)
-            guest.toggled.connect(
-                lambda on, d=device.device_id, n=who: self.set_guest(d, n, bool(on))
+            self._phone_widgets[device.device_id] = (seen, role, change)
+            change.clicked.connect(
+                lambda _=False, b=change, d=device.device_id, n=who: self.set_guest(
+                    d, n, not b.property("guest")
+                )
             )
-            line.addWidget(guest)
+            line.addWidget(change)
             remove = _button("Remove", "danger")
             remove.setAccessibleName(f"Remove {who}")
             remove.setProperty("keep", f"remove:{device.device_id}")
@@ -852,20 +858,22 @@ class ControlWindow(QWidget):
             )
             line.addWidget(remove)
             if device.device_id in AT_THE_PC:  # a browser on this PC: nothing to take away
-                guest.hide()
+                role.hide()
+                change.hide()
                 remove.hide()
             self._phones_box.addWidget(card)
 
     def set_guest(self, device_id: str, name: str, guest: bool) -> None:
-        """Change what a phone may do, and say what that means: unticking a box hands over the PC's
-        touchpad and keyboard."""
+        """Change what a phone may do, and say what that means: an owner gets the PC's touchpad
+        and keyboard."""
         self.backend.set_guest(device_id, guest)
         self._phones_note.setText(
             f"{name} is a guest now: playback, volume, tabs and voice only."
             if guest
             else f"{name} is an owner now: it can also use the touchpad and keyboard, and manage "
-            "other phones. Tick Guest to undo."
+            "other phones. Make guest takes that back."
         )
+        self.show_phones()
 
     def remove_phone(self, device_id: str, name: str, *, confirm: bool = True) -> None:
         if confirm and not _confirm(

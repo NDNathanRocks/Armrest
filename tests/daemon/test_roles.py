@@ -469,3 +469,22 @@ def test_a_phone_keeps_its_name_when_another_like_it_joins_and_after_a_restart(
     assert again.label("a", "iPhone") == "iPhone 2"  # the number is its name now
     assert again.label("b", " ") == "Phone"
     assert again.label("c", "iphone") == "iphone"  # free again since z is gone
+
+
+def test_a_file_held_by_another_program_does_not_make_guests_owners(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = tmp_path / "roles.json"
+    path.write_text('{"guests": ["g"], "owners": ["o"]}', encoding="utf-8")
+    real, held = Path.read_text, [True, True]
+
+    def read_text(self: Path, *args: str, **kw: str) -> str:
+        if self == path and held:
+            held.pop()
+            raise PermissionError(13, "in use by another program")
+        return real(self, *args, **kw)
+
+    monkeypatch.setattr("roles.READ_WAIT_S", 0)
+    monkeypatch.setattr(Path, "read_text", read_text)
+    store = RoleStore(path)
+    assert not held and store.role("g") == "guest" and store.role("o") == "owner"

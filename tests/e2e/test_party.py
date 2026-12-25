@@ -126,7 +126,8 @@ def test_three_phones_one_drops_out_and_the_pc_restarts(
     for page in phones:
         badge(page, "Connected", timeout=60_000)
         expect(page.get_by_text("Connected · 3")).to_be_visible(timeout=30_000)
-    friend.get_by_role("button", name="Next").click()
+    # (the practice app keeps no roles: whoever is back first owns it now, with a "Next tab" button)
+    friend.get_by_role("button", name="Next", exact=True).click()
     expect(friend.get_by_text("Next", exact=True).first).to_be_visible(timeout=10_000)
     for page in phones:
         assert [e for e in page.errors if "WebSocket" not in e] == []  # type: ignore[attr-defined]

@@ -12,6 +12,8 @@ interface Props {
   onPress: (action: QuickAction) => void;
   /** Back to the full controls. */
   onOpen: () => void;
+  /** On a phone on its side: at the foot of its column, beside the touchpad and not over it. */
+  docked?: boolean;
 }
 
 const LEVEL_MS = 1800;
@@ -20,7 +22,7 @@ const LEVEL_MS = 1800;
  * Pause and volume, always in reach: a slim bar that comes up only while something plays and the
  * real keys are scrolled away or on another tab.
  */
-export function MiniPlayer({ playing, shown, level, muted, onPress, onOpen }: Props) {
+export function MiniPlayer({ playing, shown, level, muted, onPress, onOpen, docked = false }: Props) {
   const [turned, setTurned] = useState(0); // counts the presses, so each one starts the moment again
   useEffect(() => {
     if (!turned) return;
@@ -39,7 +41,7 @@ export function MiniPlayer({ playing, shown, level, muted, onPress, onOpen }: Pr
       aria-label="Playback bar"
       inert={!shown}
       data-shown={shown}
-      className="tray under-fade fixed inset-x-0 bottom-0 z-30 mx-auto max-w-md px-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)]"
+      className={`tray under-fade z-30 ${docked ? "sticky bottom-0 mt-auto pb-[calc(env(safe-area-inset-bottom)+0.75rem)]" : "fixed inset-x-0 bottom-0 mx-auto max-w-md px-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)]"}`}
     >
       <div className="flex items-center gap-2 rounded-card bg-key-2 p-2 pl-4 shadow-float">
         <button type="button" onClick={onOpen} aria-label={`${playing.title}: show all controls`} className="press flex min-h-11 min-w-0 flex-1 items-center gap-2.5 text-left">

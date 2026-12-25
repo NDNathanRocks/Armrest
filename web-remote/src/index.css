@@ -165,7 +165,8 @@ button:not(:disabled) {
     opacity: 0;
     transform: translateY(16px);
   }
-  .toast-top {
+  .toast-top,
+  [data-over-sheet] .toast {
     transform: translateY(-16px);
   }
 }
@@ -263,6 +264,86 @@ button:not(:disabled) {
   animation: lamp-on 900ms var(--ease-out) 250ms both;
 }
 
+/* A film starts: its picture opens like a curtain, and the lamp comes up over the card for a
+   moment. The TV does the same (hud/tv_overlay.py). */
+@keyframes curtain {
+  from {
+    clip-path: inset(0 47% round var(--radius-key));
+  }
+  to {
+    clip-path: inset(0 round var(--radius-key));
+  }
+}
+.curtain {
+  animation: curtain 420ms var(--ease-out) both;
+}
+@keyframes glow {
+  50% {
+    opacity: 1;
+  }
+  from,
+  to {
+    opacity: 0;
+  }
+}
+@keyframes film-light {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  35% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    transform: none;
+  }
+}
+.film-light {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+}
+.film-light::before {
+  content: "";
+  position: absolute;
+  inset: -60% -10%;
+  background: radial-gradient(circle at 25% 45%, var(--color-lamp), transparent 60%);
+  animation: film-light 900ms var(--ease-out) both;
+}
+/* A friend sits down: their colour pops up beside their name, and the lamp nods. */
+@keyframes arrive {
+  from {
+    transform: scale(0.4);
+    box-shadow: 0 0 0 0 var(--color-accent);
+  }
+  55% {
+    transform: scale(1.12);
+  }
+  to {
+    transform: none;
+    box-shadow: 0 0 0 3px var(--color-accent);
+  }
+}
+.arrive {
+  animation: arrive 420ms var(--ease-out) both;
+}
+
+/* Text that holds the place of a longer one behind it. */
+.hold {
+  display: grid;
+}
+.hold > *,
+.hold[data-hold]::before {
+  grid-area: 1 / 1;
+}
+.hold[data-hold]::before {
+  content: attr(data-hold);
+  visibility: hidden;
+}
+
 /* A timer ran out: its bell rings, twice. */
 @keyframes ring {
   15%,
@@ -308,7 +389,7 @@ button:not(:disabled) {
   z-index: -1;
   background: linear-gradient(to top, var(--color-canvas) 60%, transparent);
 }
-@media (width >= 48rem) {
+@media (width >= 48rem) and (height >= 30rem) {
   .under-fade::before {
     content: none;
   }
@@ -448,7 +529,12 @@ button:not(:disabled) {
   [data-room="waking"] .room-light {
     animation-name: fade;
   }
+  .film-light::before {
+    animation-name: glow;
+  }
   .ring-bell,
+  .curtain,
+  .arrive,
   [data-room="waking"] .room-shade {
     animation: none;
   }

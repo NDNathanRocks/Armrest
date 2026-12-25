@@ -53,7 +53,7 @@ class Field:
 FIELDS: tuple[Field, ...] = (
     Field(
         "ARMREST_GEMINI_API_KEY",
-        "Google Gemini key",
+        "Google AI key (free)",
         "secret",
         "",
         section="In your own words",

@@ -9,7 +9,7 @@ import { shareableUrl } from "../agent/policy";
 import type { Bookmark, DevicePresence, Envelope, RoomState } from "../protocol";
 import { FROM_PHONES, envelope } from "../protocol";
 import { CrashReporter } from "./crash";
-import { type Env, Executor, type NavAction, type Outcome, type QrAction, type TabInfo } from "./executor";
+import { type Env, Executor, hostOf, type NavAction, type Outcome, type QrAction, type TabInfo } from "./executor";
 import { IdentityStore, pairingUrl, sha256Hex } from "./identity";
 import { PageInput, inputAllowed, setInputAllowed } from "./input";
 import { LicenceManager } from "./licence";
@@ -229,8 +229,16 @@ async function windowFullscreen(on: boolean): Promise<void> {
   }
 }
 
-async function open(url: string, opts: { newTab?: boolean } = {}): Promise<void> {
+async function open(url: string, opts: { newTab?: boolean; site?: boolean } = {}): Promise<void> {
   const tab = await tvTab();
+  if (tab && opts.site) {
+    const there = (await chrome.tabs.query({ windowId: tab.windowId })).findLast((t) => t.id !== tab.id && hostOf(t.url ?? "") === hostOf(url));
+    if (there?.id) {
+      await chrome.tabs.update(there.id, { active: true });
+      lastTvTab = there.id;
+      return;
+    }
+  }
   // never replace Armrest's own QR page: open beside it
   if (!tab?.id || opts.newTab || (tab.url ?? "").startsWith(TV_PAGE())) {
     const made = await chrome.tabs.create({ url, active: true, ...(tab ? { windowId: tab.windowId } : {}) });

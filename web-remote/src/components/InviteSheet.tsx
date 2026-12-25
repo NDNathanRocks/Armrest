@@ -27,7 +27,7 @@ interface Props {
 
 /** How long to wait before asking again when the PC had no code ready (the relay confirms it). */
 const RETRY_MS = 1500;
-/** How long the "Sam has the remote" card covers the used code. */
+/** How long the "Sam joined" card covers the used code. */
 const JOINED_MS = 3000;
 
 /** "K7QM4XPA" -> "K7QM-4XPA", as the TV shows it. */
@@ -122,7 +122,7 @@ export function InviteSheet({ invite, blocked = null, onRequest, deviceCount, de
           {joined && (
             <div className="joined absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 rounded-card bg-accent px-5 text-center text-ink" role="status">
               <Icon name="check" size={56} />
-              <p className="line-clamp-2 break-words text-xl font-semibold">{joined} has the remote</p>
+              <p className="line-clamp-2 break-words text-xl font-semibold">{joined} joined</p>
             </div>
           )}
           {link ? (
@@ -159,7 +159,7 @@ export function InviteSheet({ invite, blocked = null, onRequest, deviceCount, de
         </button>
         <p className="mt-3 text-xs text-muted">
           {guestsByDefault
-            ? `A friend who joins is a guest: playback, volume, tabs and voice, no touchpad or keyboard. To give them the full remote, ${rolesHere ? "tap their name under Connected" : `untick Guest in ${APP_NAME} on the PC`}.${canRemoveGuests ? " A new QR code in Settings removes every guest." : ""}`
+            ? `A friend who joins is a guest: playback, volume, tabs and voice, no touchpad or keyboard. To give them the full remote, ${rolesHere ? "tap their name under Connected" : `press Make owner in ${APP_NAME} on the PC`}.${canRemoveGuests ? " A new QR code in Settings removes every guest." : ""}`
             : `A friend who joins gets the full remote, touchpad included. To limit them to playback, volume, tabs and voice, make them a guest in ${APP_NAME} on the PC.`}{" "}
           Anyone who sees this code in time can join, so only show it to people you trust.
         </p>

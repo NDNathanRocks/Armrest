@@ -48,3 +48,17 @@ async def test_the_practice_tabs_act_like_a_browsers() -> None:
     assert (await browser.snapshot()).title == "lofi"
     await browser.browser_action("new_tab")
     assert len(await tabs()) == 4
+
+
+async def test_a_site_opens_beside_the_practice_film() -> None:
+    browser = fakes.PracticeBrowser()
+    await browser.search_and_play("dune", "youtube")
+    await browser.snapshot()
+    await browser.navigate("https://www.netflix.com/")  # open in T3 already
+    assert (await browser.tab_list())[0]["id"] == "T3"
+    await browser.activate_tab("T1")
+    film = await browser.snapshot()
+    assert film.title == "dune" and film.is_playing is False and film.duration_s
+    await browser.navigate("https://open.spotify.com/")
+    titles = [t["title"] for t in await browser.tab_list()]
+    assert titles[0] == "Spotify" and "dune" in titles

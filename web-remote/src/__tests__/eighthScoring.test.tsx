@@ -6,7 +6,7 @@ import { OpenLink } from "../components/OpenLink";
 import { PairPanel } from "../components/PairPanel";
 import { QRScanner } from "../components/QRScanner";
 import { COLLAPSED_ROWS, TabList, steady } from "../components/TabList";
-import { timerAgain } from "../components/TimerList";
+import { timerAgain } from "../utils/timerAgain";
 import { Toasts } from "../components/Toasts";
 import { VolumeSlider } from "../components/VolumeSlider";
 import type { NowPlaying, TabEntry } from "../contracts.gen";
