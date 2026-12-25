@@ -1,4 +1,5 @@
 import type { AskCard } from "../state/roomReducer";
+import { Icon } from "./Icon";
 
 interface Props {
   ask: AskCard;
@@ -12,16 +13,16 @@ interface Props {
 /** The assistant needs one more detail: answer by voice, by tapping a choice, or by typing. */
 export function QuestionCard({ ask, disabled, listening, onAnswer, onDismiss }: Props) {
   return (
-    <section aria-label="Question" className="space-y-3 card-surface rise rounded-card p-4 ring-2 ring-accent">
+    <section aria-label="Question" className="flex min-h-43 flex-col gap-3 card-surface rise rounded-card p-4 ring-2 ring-accent">
       <div className="flex items-start justify-between gap-3">
         <p className="text-lg font-semibold text-fg">{ask.question}</p>
         <button
           type="button"
           onClick={onDismiss}
           aria-label="Dismiss question"
-          className="min-h-11 min-w-11 flex-none rounded-key text-sm text-muted active:bg-key-2"
+          className="press -mr-2 -mt-2 flex size-11 flex-none items-center justify-center rounded-key text-muted"
         >
-          ✕
+          <Icon name="close" size={16} />
         </button>
       </div>
       {listening && <p className="text-xs text-bad">Listening for your answer…</p>}

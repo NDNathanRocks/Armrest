@@ -21,7 +21,7 @@ from urllib.parse import urlsplit
 from langgraph.graph import END, StateGraph
 from pydantic import ValidationError
 
-from agent.fastpath import plan_button, plan_text, plan_without_ai
+from agent.fastpath import plan_button, plan_text, plan_without_ai, respelled
 from agent.memory import ConversationMemory
 from agent.policy import (
     guest_refusal,
@@ -299,6 +299,15 @@ SITE_NAMES = {  # as the services write themselves
     "twitch": "Twitch",
     "spotify": "Spotify",
 }
+
+
+def _understood(plan: IntentPlan | None) -> bool:
+    return (
+        plan is not None
+        and plan.intent is not Intent.UNKNOWN
+        and bool(plan.steps)
+        and plan.confidence >= 0.35
+    )
 
 
 def how_long(minutes: float) -> str:
@@ -579,6 +588,9 @@ def build_graph(deps: AgentDeps) -> Any:
                 plan = plan_without_ai(state.utterance)
                 if plan is None:
                     return {"status": "failed", "final_message": brain_message(exc)}
+            talking = plan is not None and any(s.op in ("say", "ask") for s in plan.steps)
+            if not talking and not _understood(plan):  # perhaps only a slip of the thumb
+                plan = respelled(state.utterance) or plan
         span.set_attribute("cj.intent", plan.intent.value if plan else "unknown")
         span.set_attribute("cj.intent_source", plan.source if plan else "llm")
         if deps.memory is not None:
@@ -593,12 +605,7 @@ def build_graph(deps: AgentDeps) -> Any:
             if not plan.steps:
                 return {**update, "status": "done", "final_message": str(words)}
             return {**update, "status": "executing"}
-        if (
-            plan is None
-            or plan.intent is Intent.UNKNOWN
-            or not plan.steps
-            or plan.confidence < 0.35
-        ):
+        if not _understood(plan):
             return {
                 "plan": plan,
                 "status": "failed",

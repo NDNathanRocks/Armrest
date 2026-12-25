@@ -552,17 +552,22 @@ def _spelled(utterance: str) -> str:
     )
 
 
+def respelled(utterance: str) -> IntentPlan | None:
+    """ "puase": the plain command it was meant to be. None when nothing was misspelled."""
+    spelled = _spelled(utterance)
+    return plan_text(spelled) if spelled != normalize(utterance) else None
+
+
 def plan_without_ai(utterance: str) -> IntentPlan | None:
     """ "play lofi", when no AI answers (or there is none): what YouTube finds. With one, plan_text
     leaves these to it, because the thing meant may be on the page already. Slips of the thumb
     are put right here too."""
-    spelled = _spelled(utterance)
-    if spelled != normalize(utterance) and (plan := plan_text(spelled)) is not None:
+    if (plan := respelled(utterance)) is not None:
         return plan
     m = re.fullmatch(
         r"(?:play|put on|listen to|watch)(?: me)?(?: some)? (.{2,100}?)(?: for (?:me|us))?"
         r"(?: on (?:the )?(?:tv|screen))?",
-        spelled,
+        _spelled(utterance),
     )
     if m is None or _NOT_A_NAME.fullmatch(m.group(1)):
         return None

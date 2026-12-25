@@ -74,6 +74,15 @@ it("why the words did nothing stands under them, until they are changed", () => 
   expect(onAnswered).toHaveBeenCalledWith(failed.toasts[0]!.id);
 });
 
+it("a question clears the answer to the words before it", () => {
+  const send = (view: typeof initialView, commandId: string) => roomReducer(view, { type: "sent", commandId, label: "x", at: 1, text: "timer" } as never);
+  const done = roomReducer(send(initialView, "c1"), { type: "msg", msg: incoming("cmd.result", { command_id: "c1", ok: true, message: "Opened Netflix" }) });
+  expect(done.toasts).toHaveLength(1);
+  const asked = roomReducer(send(done, "c2"), { type: "msg", msg: incoming("cmd.result", { command_id: "c2", ok: true, message: "How long?", ask: { question: "How long?", choices: ["Timer 5 minutes"] } } as never) });
+  expect(asked.ask).toMatchObject({ question: "How long?" });
+  expect(asked.toasts).toHaveLength(0);
+});
+
 it("a timer that ran out rings", () => {
   render(<Toasts toasts={[{ id: "t", kind: "info", text: "Time's up: Pasta", mine: true, news: true, bell: true }]} onDismiss={vi.fn()} />);
   expect(screen.getByText("Time's up: Pasta").parentElement!.querySelector(".ring-bell")).not.toBeNull();

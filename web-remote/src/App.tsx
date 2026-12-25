@@ -715,7 +715,8 @@ export default function App() {
             {tab === "remote" && (
               <>
               <div className={column}>
-                {view.ask && (
+                {/* A question takes the place of the picture: the keys, and the box it was asked in, stay put */}
+                {view.ask ? (
                   <QuestionCard
                     ask={view.ask}
                     disabled={!connected}
@@ -726,7 +727,7 @@ export default function App() {
                     }}
                     onDismiss={actions.dismissAsk}
                   />
-                )}
+                ) : (
                 <NowPlayingCard
                   playing={nowPlaying}
                   jump={jump}
@@ -736,6 +737,7 @@ export default function App() {
                   stale={!connected || !selectPcOnline(view)}
                   fresh={welcome}
                 />
+                )}
                 <div ref={keysRef}>
                   <Transport
                     playing={isPlaying}

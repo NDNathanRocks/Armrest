@@ -311,6 +311,8 @@ Severity: P0 broken or unsafe, P1 core flow wrong, P2 noticeable defect, P3 poli
 | AJ12 | P3 | Favorites.tsx, SettingsSheet.tsx, App.tsx | Edit opened below the edge; with reduced motion a settings group jumped late; the home-screen tip pushed the controls down | scrolled into view; at once; the tip stands below the controls | fixed |
 | AJ13 | P3 | fakes.py | The practice run stepped 25 points per "louder" and kept Netflix's address | as Windows does: 2 a key; the address follows | fixed |
 | AJ14 | P3 | (kept) | A passing word covers a sheet's title for two seconds | kept: anywhere else it would cover a control | accepted |
+| AJ15 | P2 | App.tsx, QuestionCard.tsx | (Used it myself) A question pushed the keys and the box it was asked in down the page, beside an older answer | it takes the place of the picture; the older answer goes; test | fixed |
+| AJ16 | P3 | graph.py | "puase" was read over only when the AI was missing, not when it had no idea | then too; tests | fixed |
 
 ## Decisions
 - **Design direction, "lamplight":** the app is used on a sofa in a dim room, so the remote is a dark green room with one warm lamp. The lamp's

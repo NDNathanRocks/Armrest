@@ -322,3 +322,10 @@ async def test_a_slip_of_the_thumb_is_read_over_when_the_ai_is_down(env: AgentEn
     env.router.replies = [LLMError("down")]
     result = await env.runner().run(text("puase"))
     assert result.ok and result.message == "Paused"
+
+
+async def test_a_slip_of_the_thumb_is_read_over_when_the_ai_has_no_idea(env: AgentEnv) -> None:
+    unknown = json.dumps({"intent": "unknown", "confidence": 0.1, "slots": {}, "steps": []})
+    env.router.replies = [unknown, unknown]
+    assert (await env.runner().run(text("puase"))).message == "Paused"
+    assert not (await env.runner().run(text("florble the wibble", key="k2"))).ok

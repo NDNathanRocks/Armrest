@@ -509,7 +509,7 @@ function reduceMessage(view: RoomView, msg: Incoming): RoomView {
         pendingAt,
         failed: ok || !mine ? view.failed : gaveUp(view, command_id, msg.id),
         ask: mine ? card : view.ask, // my next result closes my open question
-        toasts: card ? view.toasts : pushToast(view.toasts, {
+        toasts: card ? view.toasts.filter((t) => !t.typed) : pushToast(view.toasts, {
           id: msg.id,
           kind: ok ? "ok" : "error",
           text: message,
