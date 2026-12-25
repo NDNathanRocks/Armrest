@@ -122,7 +122,7 @@ empty relay URL: `tests/e2e_support.daemon_env`); `scripts/relay_load.py` refuse
 goes to staging, gets tried there, and only then to production. To point a PC at staging while you try something, set
 `ARMREST_RELAY_WS_URL=wss://8legexbqk3.execute-api.us-east-2.amazonaws.com/staging` in `%APPDATA%\Armrest\config.env`
 (and put it back after). Both stacks share the account's Lambda concurrency: keep load tests small until the account
-limit is raised, and give staging `-Set ReservedConcurrency=50` after that so it can never starve production.
+limit is raised (and pass `-Set DailySharePercent=100,MessagesPerSourcePerDay=0` for one), and give staging `-Set ReservedConcurrency=50` after that so it can never starve production.
 
 ## Deploy the cloud relay (AWS)
 
@@ -196,7 +196,9 @@ The full text is in `plan.md` section 12.
   itself reported or words the user said, and only fixed JS snippets run. Ops such as key presses, QR control and
   settings (`USER_ONLY_OPS`) are refused unless they came from the user's own words.
 - Touchpad/keys refuse dangerous chords (`remote_input.py`); there is no Windows key.
-- Flooding is bounded: per-phone rate limits, capped queues and audio buffers, 64 KB frames, per-IP limits on the relay.
+- Flooding is bounded: per-phone rate limits, capped queues and audio buffers, 64 KB frames. On the relay each source
+  address has its own limits (connections, new rooms, messages a day: `common/budget.py`), and one day can use only a
+  tenth of the monthly cap (`DailySharePercent`): past that the relay rests until midnight UTC, not until the 1st.
 
 ## The other agents: Mac and the browser extension
 

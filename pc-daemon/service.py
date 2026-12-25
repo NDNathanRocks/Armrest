@@ -64,7 +64,7 @@ from contracts import (
 )
 from event_bus import EventBus
 from executors.base import ActionResult, Browser, OSController
-from media_sessions import MediaApps
+from media_sessions import AppMedia, MediaApps
 from remote_input import key_combo_allowed, sanitize_typed_text
 from roles import Role, RoleStore
 from shared_buttons import GalleryFull, SharedButtonStore
@@ -86,6 +86,7 @@ AUDIO_GRACE_S = 4.0  # how long a recording may still be missing parts after aud
 # The refresh after each command runs on the command worker: a browser that stops answering must
 # cost the next command a few seconds, never stop it (phones would say "No answer from the PC").
 STATE_REFRESH_TIMEOUT_S = 8.0
+SIDE_READ_TIMEOUT_S = 2.0  # what only adds to the picture: other players, the list of tabs
 # While a phone watches: how often to glance at Edge's tab list for a change worth a refresh
 TAB_WATCH_S = 1.5
 # A phone that holds the mouse button down and then says nothing (app killed, Wi-Fi gone without a
@@ -290,6 +291,9 @@ class CommandService:
         self._poll_s = state_poll_s
         self._idle_poll_s = idle_poll_s
         self._poll_wake = asyncio.Event()
+        self._refresh_no = 0  # refreshes overlap: the last one begun has the last word
+        self._refresh_shown = 0
+        self._volume_set_at = 0  # refreshes begun before this one read an older volume
         self.queue = CommandQueue(self._run_command, on_result=self._on_result)
         self._audio: dict[tuple[str, str], _AudioBuffer] = {}  # (device_id, command_id)
         self._limiter = TokenBucket(rate=4.0, burst=12.0)
@@ -802,9 +806,11 @@ class CommandService:
         if action == "volume_set":
             level = round(float(args["level"]))
             result = await self._os.set_volume(level)
-            if result.ok:
-                self.state.update(volume=level, muted=False)
-                self.on_level(f"Volume {level}%")
+            if not result.ok:
+                return [self._error("volume_failed", "The PC has no sound output right now")]
+            self._volume_set_at = self._refresh_no
+            self.state.update(volume=level, muted=False)
+            self.on_level(f"Volume {level}%")
             return []
         position = float(args["position_s"])
         async with self._seek_lock:  # in the order the slider sent them
@@ -1243,17 +1249,36 @@ class CommandService:
 
     # ------------------------------------------------------------------ state
 
+    async def _volume_now(self) -> tuple[int, bool] | None:
+        """None when there is nothing to read: the TV that carried the sound is off, say."""
+        try:
+            return await asyncio.wait_for(self._os.get_volume(), SIDE_READ_TIMEOUT_S)
+        except Exception:
+            log.debug("the volume could not be read; keeping the last one", exc_info=True)
+            return None
+
+    async def _app_media(self) -> AppMedia | None:
+        if self._apps is None:
+            return None
+        try:
+            return await asyncio.wait_for(self._apps.current(), SIDE_READ_TIMEOUT_S)
+        except Exception:
+            log.debug("the other players did not answer", exc_info=True)
+            return None
+
     async def refresh_state(self) -> None:
+        self._refresh_no += 1
+        this = self._refresh_no
         try:
             async with asyncio.timeout(STATE_REFRESH_TIMEOUT_S):
                 snap = await self._browser.snapshot()
-                level, muted = await self._os.get_volume()
         except TimeoutError:
             log.warning("state refresh gave up: the browser did not answer; keeping the last state")
             return
         except Exception:
             log.warning("state refresh failed", exc_info=True)
             return
+        sound = await self._volume_now()
         playing = (
             NowPlaying(
                 title=(snap.title or "Unknown")[:300],
@@ -1268,7 +1293,7 @@ class CommandService:
         )
         if playing is None or not playing.is_playing:
             playing = await self._edge_media() or playing
-        app = await self._apps.current() if self._apps is not None else None
+        app = await self._app_media()
         if app is not None and (playing is None or (app.is_playing and not playing.is_playing)):
             # the TV tab has nothing (or is paused) while Spotify & co play: show the app
             playing = NowPlaying(
@@ -1278,19 +1303,20 @@ class CommandService:
                 duration_s=round(app.duration_s) if app.can_seek else 0,
                 app=app.app,
             )
-        self._os.keep_awake(bool(playing and playing.is_playing))  # no sleep mid-video
         timers: list[TimerInfo] = self._timers.list()
         url = shareable_url(snap.url or "")
         tab = TabInfo(url=url, title=(snap.title or "")[:300]) if url else None
         tabs = await self._open_tabs()
-        self.state.update(
-            now_playing=playing,
-            tab=tab,
-            volume=level,
-            muted=muted,
-            timers=timers,
-            **({"tabs": tabs} if tabs is not None else {}),
-        )
+        if this < self._refresh_shown:
+            return  # one that began later is shown already: this one read an older screen
+        self._refresh_shown = this
+        self._os.keep_awake(bool(playing and playing.is_playing))  # no sleep mid-video
+        changes: dict[str, Any] = {"now_playing": playing, "tab": tab, "timers": timers}
+        if tabs is not None:
+            changes["tabs"] = tabs
+        if sound is not None and this > self._volume_set_at:
+            changes["volume"], changes["muted"] = sound
+        self.state.update(**changes)
 
     async def _open_tabs(self) -> list[TabEntry] | None:
         """The browser's tabs for the phone's tab list, the one on screen first; None when they
@@ -1299,7 +1325,7 @@ class CommandService:
         if read is None:
             return None
         try:
-            listed = await asyncio.wait_for(read(), 2.0)
+            listed = await asyncio.wait_for(read(), SIDE_READ_TIMEOUT_S)
         except Exception:
             return None
         if listed is None:
@@ -1322,7 +1348,7 @@ class CommandService:
         if read is None:
             return None
         try:
-            media = await asyncio.wait_for(read(), 2.0)
+            media = await asyncio.wait_for(read(), SIDE_READ_TIMEOUT_S)
         except Exception:
             return None
         if media is None or not media.is_playing:
@@ -1363,12 +1389,12 @@ class CommandService:
         coming online wakes the poller at once."""
         loop = asyncio.get_running_loop()
         while True:
+            self._poll_wake.clear()  # first: a call for news during the refresh asks for another
             try:
                 await self.refresh_state()
                 self.expire_guests()  # presence alone may not arrive again for a day
             except Exception:  # a full disk, an app that hangs: nothing restarts this loop
                 log.warning("state poll failed; trying again later", exc_info=True)
-            self._poll_wake.clear()
             seen = await self._signature() if self.phones_online else None
             due = loop.time() + (self._poll_s if self.phones_online else self._idle_poll_s)
             while (left := due - loop.time()) > 0:

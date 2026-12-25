@@ -11,6 +11,7 @@ from typing import Any
 
 from common import auth
 from common.apigw import Gateway
+from common.budget import spend
 from common.ddb import Store
 from common.models import (
     APP_KEYS,
@@ -61,6 +62,12 @@ def handler(event: dict[str, Any], context: Any = None) -> dict[str, Any]:
         gw.close(conn_id)
         return OK
     room_id = str(conn["room_id"])
+    source = conn.get("source")  # (connections made before this was kept have none)
+    if source is not None and not spend(store, str(source), 2):  # this one, and what it causes
+        text = "Too much was sent from here today. It works again tomorrow."
+        _error(gw, conn_id, room_id, "rate_limited", text)
+        gw.close(conn_id)
+        return OK
     try:
         msg = parse_envelope(event.get("body") or "")
     except EnvelopeError as exc:
@@ -93,6 +100,8 @@ def _from_pc(
             and c.get("authed")
             and (to is None or c.get("device_id") == to)
         ]
+        if len(phones) > 1 and conn.get("source") is not None:
+            spend(store, str(conn["source"]), len(phones) - 1)  # a copy each
         gw.broadcast(phones, stamp_sender(msg, room_id, "pc"))
         if kind == "cmd.result" and not conn.get("reports_results"):
             _count_result(store, msg["payload"])  # a PC sharing usage counts its own

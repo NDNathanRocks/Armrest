@@ -495,6 +495,28 @@ def test_the_store_build_hides_the_update_notice_setting(qapp, tmp_path: Path) -
 
 
 @pytest.mark.gui
+def test_set_up_later_on_a_mac_does_not_choose_for_you(
+    qapp, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:  # type: ignore[no-untyped-def]
+    """Starting at login is ticked on the second page: leaving on the first never showed it."""
+    from control import wizard as wizard_mod
+    from macos import login_item, permissions
+
+    asked: list[bool] = []
+    monkeypatch.setattr(wizard_mod.sys, "platform", "darwin")
+    monkeypatch.setattr(wizard_mod, "_browser", lambda: "Microsoft Edge")
+    monkeypatch.setattr(permissions, "accessibility_trusted", lambda: True)
+    monkeypatch.setattr(login_item, "set_enabled", asked.append)
+    for visit in (False, True):
+        wizard = wizard_mod.WelcomeWizard(FakeBackend(tmp_path), on_finished=lambda: None)
+        wizard.show()
+        if visit:
+            wizard.next()
+        wizard.finish_setup()
+        wizard.close()
+        assert asked == ([True] if visit else [])
+
+
 def test_the_wizard_saves_the_choices_and_marks_setup_done(qapp, tmp_path: Path) -> None:  # type: ignore[no-untyped-def]
     from PySide6.QtWidgets import QLabel
 

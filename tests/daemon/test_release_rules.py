@@ -55,6 +55,12 @@ def test_an_update_keeps_the_users_settings_and_stops_the_running_app() -> None:
     assert "RelaunchAfterSilentUpdate" in ISS  # a silent update starts the app again
 
 
+def test_unticking_the_sign_in_start_in_an_update_takes_it_away() -> None:
+    body = ISS[ISS.index("procedure CurStepChanged") : ISS.index("function EdgeInstalled")]
+    assert "StartupShown and not WizardIsTaskSelected('startup')" in body
+    assert "RegDeleteValue(HKCU, RunKey, '{#AppName}')" in body
+
+
 def test_only_the_uninstaller_can_delete_user_data_and_it_asks_first() -> None:
     deletes = [m.start() for m in re.finditer(r"DelTree\(", ISS)]
     assert deletes, "uninstall should still be able to remove user data when asked"

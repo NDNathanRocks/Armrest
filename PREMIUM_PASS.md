@@ -276,6 +276,14 @@ Severity: P0 broken or unsafe, P1 core flow wrong, P2 noticeable defect, P3 poli
 | AF7 | P3 | KeyPad.tsx, TypeMode.tsx, index.css | Square press shape on the arrow wheel, mixed arrow signs, cards missing in the first frames of a tab change, a "Recent" row flashing up | quarters of the ring, one set of icons, solid from the first frame, a running command is not "recent" yet | fixed |
 | AF8 | P3 | graph.py, WatchOnPhone.tsx, PairPanel.tsx | "Open Netflix" was answered with "Done"; a phone on its side was a "tablet"; a computer was told to scan | "Opened Netflix"; "phone"; the code comes first there; test | fixed |
 | AF9 | P3 | (kept) | Lock-screen controls are on by default; the touchpad moves down when timers run; the AI needs a key or a download | kept: the setting explains itself and existing phones rely on it; timers must be seen; plain commands need no AI | accepted |
+| AG1 | P2 | budget.py, spend_guard.py, template.yaml | (Tenth review) One stranger could use up the relay's monthly cap in about an hour, and it stayed off for everyone until the 1st | each source address has a daily share (100,000 messages; IPv6 by /64) and is then refused; one day can use a tenth of the monthly cap, checked every 5 minutes, and the relay is back at midnight UTC; tests | fixed (in force once the relay is deployed) |
+| AG2 | P3 | service.py | No sound output: the phones' whole picture stood still, and the volume slider failed in silence | the volume is read by itself; the slider says so; test | fixed |
+| AG3 | P3 | service.py | A slow look at the TV could overwrite a newer one | the last one begun wins, a volume just set stays; tests | fixed |
+| AG4 | P3 | service.py | A media player that never answers stopped the commands | 2 s at most; test | fixed |
+| AG5 | P3 | service.py | A phone arriving during a poll waited for the next one | it asks for its own; test | fixed |
+| AG6 | P3 | policy.ts | Extension: a long paste with emoji lost characters | whole characters are counted; test | fixed |
+| AG7 | P3 | Armrest.iss | Un-ticking the start at sign-in in an update did nothing | the entry goes; test | fixed |
+| AG8 | P3 | wizard.py | Mac: "Set up later" on the first page switched the start at login on | only once that page was seen; test | fixed |
 
 ## Decisions
 - **Design direction, "lamplight":** the app is used on a sofa in a dim room, so the remote is a dark green room with one warm lamp. The lamp's

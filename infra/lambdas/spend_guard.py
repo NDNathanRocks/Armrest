@@ -1,13 +1,16 @@
-"""Hard monthly cost cap for the relay (AWS has no built-in spending cap; budgets only email).
+"""Hard cost cap for the relay (AWS has no built-in spending cap; budgets only email).
 
-Runs hourly. It sums this calendar month's API Gateway messages and connects. Past
+Runs every few minutes. It sums this calendar month's API Gateway messages and connects. Past
 MONTHLY_MESSAGE_CAP it switches the relay off: stage throttle 0 and reserved concurrency 0 on the
 connect and router functions, so nothing more is billed (open sockets accrue only
 connection-minutes, a fraction of a cent). The owner is emailed. When a new month starts the count
 is back under the cap and the next run switches the relay on again.
 
+A single day may use DAILY_SHARE_PERCENT of the month's cap. Past that the relay rests until
+midnight (UTC), so a flood costs its users one evening and not the rest of the month.
+
 Phones keep working on the home Wi-Fi (LAN mode) while the relay is off. To switch it back on
-sooner, deploy with a higher MonthlyMessageCap: the next hourly run sees the count under the cap.
+sooner, deploy with a higher MonthlyMessageCap: the next run sees the count under the cap.
 (A plain redeploy is not enough: CloudFormation leaves alone what it believes unchanged.)
 """
 
@@ -34,9 +37,10 @@ def month_start(now: dt.datetime) -> dt.datetime:
     return now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
 
 
-def month_usage(cloudwatch: Any, api_id: str, now: dt.datetime) -> int:
-    """Messages + connects since the 1st of this month (UTC)."""
-    total = 0.0
+def usage(cloudwatch: Any, api_id: str, now: dt.datetime) -> tuple[int, int]:
+    """Messages + connects since the 1st of this month, and today (UTC)."""
+    total = today = 0.0
+    midnight = now.replace(hour=0, minute=0, second=0, microsecond=0)
     for metric in ("MessageCount", "ConnectCount"):
         resp = cloudwatch.get_metric_statistics(
             Namespace="AWS/ApiGateway",
@@ -47,8 +51,16 @@ def month_usage(cloudwatch: Any, api_id: str, now: dt.datetime) -> int:
             Period=86400,
             Statistics=["Sum"],
         )
-        total += sum(p["Sum"] for p in resp.get("Datapoints", []))
-    return int(total)
+        for point in resp.get("Datapoints", []):  # one for each day
+            total += point["Sum"]
+            if point.get("Timestamp", month_start(now)) >= midnight:
+                today += point["Sum"]
+    return int(total), int(today)
+
+
+def month_usage(cloudwatch: Any, api_id: str, now: dt.datetime) -> int:
+    """Messages + connects since the 1st of this month (UTC)."""
+    return usage(cloudwatch, api_id, now)[0]
 
 
 def is_switched_off(apigw: Any, api_id: str, stage: str) -> bool:
@@ -108,13 +120,28 @@ def run(
     cap = int(env["MONTHLY_MESSAGE_CAP"])
     functions = [f for f in env.get("GUARDED_FUNCTIONS", "").split(",") if f]
     topic = env.get("ALARM_TOPIC_ARN", "")
-    used = month_usage(cloudwatch, api_id, now)
+    used, today = usage(cloudwatch, api_id, now)
+    share = _int(env, "DAILY_SHARE_PERCENT", 100)
+    day_cap = cap * share // 100 if 0 < share < 100 else cap
+    over = used >= cap or today >= day_cap
     off = is_switched_off(apigw, api_id, stage)
     action = "none"
-    if used >= cap and not off:
+    if over and not off:
         switch_off(apigw, lam, api_id, stage, functions)
         action = "switched_off"
-        if topic:
+        if topic and used < cap:
+            sns.publish(
+                TopicArn=topic,
+                Subject="Armrest relay resting until midnight: daily share reached",
+                Message=(
+                    f"The relay handled {today:,} messages today, past the daily share of "
+                    f"{day_cap:,} ({used:,} of {cap:,} this month). It is off until midnight UTC, "
+                    "then on again by itself. Phones still work on the home Wi-Fi. If this is real "
+                    "growth and not someone flooding it, deploy infra/ with a higher "
+                    "DailySharePercent or MonthlyMessageCap."
+                ),
+            )
+        elif topic:
             sns.publish(
                 TopicArn=topic,
                 Subject="Armrest relay switched off: monthly cap reached",
@@ -123,10 +150,10 @@ def run(
                     "It is off until the 1st of next month (UTC) so it cannot cost more. "
                     "Phones still work on the home Wi-Fi. "
                     "To switch it back on sooner, deploy infra/ with a higher MonthlyMessageCap: "
-                    "it is on again within the hour."
+                    "it is on again within minutes."
                 ),
             )
-    elif used >= cap:
+    elif over:
         stop_functions(lam, functions)
     elif off:
         switch_on(
@@ -141,7 +168,7 @@ def run(
         )
         action = "switched_on"
     result = {"used": used, "cap": cap, "was_off": off, "action": action}
-    log.info("spend_guard %s", result)
+    log.info("spend_guard %s today=%s of %s", result, today, day_cap)
     return result
 
 

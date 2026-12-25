@@ -133,8 +133,8 @@ class Store:
 
     # ------------------------------------------------------------------ rate limits
 
-    def bump_counter(self, key: str, window_s: int) -> int:
-        """Count one event in the current fixed window for ``key``; returns the count so far.
+    def bump_counter(self, key: str, window_s: int, by: int = 1) -> int:
+        """Count ``by`` events in the current fixed window for ``key``; returns the count so far.
 
         Rows live in the idempotency table (same shape: pk + ttl) and expire with the window.
         """
@@ -144,10 +144,15 @@ class Store:
             Key={"pk": f"rate#{key}#{window}"},
             UpdateExpression="ADD n :one SET #t = if_not_exists(#t, :t)",
             ExpressionAttributeNames={"#t": "ttl"},
-            ExpressionAttributeValues={":one": 1, ":t": window + 2 * window_s},
+            ExpressionAttributeValues={":one": by, ":t": window + 2 * window_s},
             ReturnValues="UPDATED_NEW",
         )
         return int(resp["Attributes"]["n"])
+
+    def read_counter(self, key: str, window_s: int) -> int:
+        now = int(self._clock())
+        item = self._idem.get_item(Key={"pk": f"rate#{key}#{now - now % window_s}"}).get("Item")
+        return int((item or {}).get("n", 0))
 
     def clear_pc_connection(self, room_id: str, connection_id: str) -> None:
         try:
@@ -172,6 +177,7 @@ class Store:
         authed: bool,
         token_exp: float | None = None,
         pair_code_hash: str | None = None,
+        source: str | None = None,
     ) -> None:
         item: dict[str, Any] = {
             "connection_id": connection_id,
@@ -188,6 +194,8 @@ class Store:
             item["token_exp"] = int(token_exp)
         if pair_code_hash is not None:
             item["pair_code_hash"] = pair_code_hash  # the code this unpaired phone connected with
+        if source is not None:
+            item["source"] = source  # whose share of the relay its messages count towards
         self._connections.put_item(Item=item)
 
     def get_connection(self, connection_id: str) -> dict[str, Any] | None:

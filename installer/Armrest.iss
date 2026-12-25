@@ -227,7 +227,14 @@ end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
-  if CurStep = ssPostInstall then SaveGeminiKey;
+  if CurStep <> ssPostInstall then Exit;
+  SaveGeminiKey;
+  { un-ticked in an update: [Registry] only ever adds the entry }
+  if StartupShown and not WizardIsTaskSelected('startup') then
+  begin
+    RegDeleteValue(HKCU, RunKey, '{#AppName}');
+    RegDeleteValue(HKCU, RunKey, '{#OldDataDir}');
+  end;
 end;
 
 function EdgeInstalled: Boolean;

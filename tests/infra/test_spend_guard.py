@@ -123,6 +123,33 @@ def test_no_topic_still_switches_off() -> None:
     assert out["action"] == "switched_off" and sns.sent == []
 
 
+class OneBadDay(FakeCloudWatch):
+    """Little all month, a flood on one day."""
+
+    def __init__(self, before: float, flood: float, flooded: dt.datetime) -> None:
+        super().__init__(0, 0)
+        self.points = [
+            {"Sum": before, "Timestamp": dt.datetime(2026, 11, 3, tzinfo=dt.UTC)},
+            {"Sum": flood, "Timestamp": flooded.replace(hour=0)},
+        ]
+
+    def get_metric_statistics(self, **kw: Any) -> dict[str, Any]:
+        return {"Datapoints": self.points if kw["MetricName"] == "MessageCount" else []}
+
+
+def test_one_bad_day_costs_that_day_and_not_the_month() -> None:
+    env = {**ENV, "DAILY_SHARE_PERCENT": "10"}
+    api, lam, sns = FakeApiGw(), FakeLambda(), FakeSns()
+    out = spend_guard.run(api, lam, OneBadDay(200, 150, NOW), sns, env, NOW)
+    assert out["action"] == "switched_off" and api.settings["ThrottlingRateLimit"] == 0
+    assert "midnight" in sns.sent[0]["Subject"]
+    again = spend_guard.run(api, lam, OneBadDay(200, 150, NOW), sns, env, NOW)
+    assert again["action"] == "none" and len(sns.sent) == 1
+    tomorrow = NOW.replace(hour=0) + dt.timedelta(days=1, minutes=5)
+    out = spend_guard.run(api, lam, OneBadDay(200, 150, NOW), sns, env, tomorrow)
+    assert out["action"] == "switched_on" and api.settings["ThrottlingRateLimit"] == 20
+
+
 class _CfnLoader(yaml.SafeLoader):
     pass
 
@@ -136,9 +163,11 @@ def test_template_wires_the_guard() -> None:
         _CfnLoader,
     )
     assert tpl["Parameters"]["MonthlyMessageCap"]["Default"] > 0
+    assert 0 < tpl["Parameters"]["DailySharePercent"]["Default"] < 100
+    assert tpl["Parameters"]["MessagesPerSourcePerDay"]["Default"] > 0
     fn = tpl["Resources"]["SpendGuardFunction"]["Properties"]
     assert fn["Handler"] == "spend_guard.handler"
-    assert fn["Events"]["Hourly"]["Properties"]["Schedule"] == "rate(1 hour)"
+    assert fn["Events"]["Hourly"]["Properties"]["Schedule"] == "rate(5 minutes)"
     # the budget's notification list must stay as deployed: changing it makes CloudFormation replace the budget
     notes = tpl["Resources"]["CostBudget"]["Properties"]["NotificationsWithSubscribers"]
     assert [n["Notification"]["NotificationType"] for n in notes] == ["ACTUAL"]

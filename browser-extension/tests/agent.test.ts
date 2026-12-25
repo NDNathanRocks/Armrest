@@ -84,6 +84,9 @@ describe("the rules every agent shares", () => {
     expect(keyComboAllowed("meta", [])).toBe(false);
     expect(sanitizeTypedText("hi\r\nthere\u0007")).toBe("hi\nthere");
     expect(sanitizeTypedText("x".repeat(500))).toHaveLength(200);
+    const party = "\u{1F389}".repeat(200); // counted as the phone counts: whole characters
+    expect(sanitizeTypedText(party)).toBe(party);
+    expect(sanitizeTypedText("a" + party)).toBe("a" + "\u{1F389}".repeat(199));
   });
 
   it("the extension lists browser features, and the page touchpad once allowed", () => {

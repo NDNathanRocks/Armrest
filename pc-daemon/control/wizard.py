@@ -113,7 +113,9 @@ class WelcomeWizard(QWizard):
             self._privacy(),
             self._pair(),
         ):
-            self.addPage(page)
+            number = self.addPage(page)
+            if page in mac:
+                self._login_page = number
         ids = self.pageIds()
         for number, page_id in enumerate(ids, 1):
             step = self.page(page_id).findChild(QLabel, "step")
@@ -432,7 +434,7 @@ class WelcomeWizard(QWizard):
     def finish_setup(self) -> list[str]:
         """Save what was chosen (also when the wizard is closed early), then restart if needed."""
         self._pair_timer.stop()
-        if sys.platform == "darwin":
+        if sys.platform == "darwin" and self.hasVisitedPage(self._login_page):  # seen, so chosen
             self._login_item.set_enabled(self.start_at_login.isChecked())
         try:
             changed = settings_file.save(self.backend.config_path, self.choices())
