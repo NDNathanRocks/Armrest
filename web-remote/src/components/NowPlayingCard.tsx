@@ -128,7 +128,11 @@ function PlayingBody({ playing, pageUrl, pending, jump, onSeek, stale }: { jump?
               <i />
             </span>
             {/* app: Spotify, VLC... playing on the PC itself, outside the TV browser (PC 0.6.0+) */}
-            {playing.app ?? SOURCES[playing.source ?? "other"]} · {stale ? `Last seen ${playing.is_playing ? "playing" : "paused"}` : isPlaying ? "Playing" : "Paused"}
+            <span className={`min-w-0 truncate ${known && !stale ? "short:hidden" : ""}`}>
+              {playing.app ?? SOURCES[playing.source ?? "other"]} · {stale ? `Last seen ${playing.is_playing ? "playing" : "paused"}` : isPlaying ? "Playing" : "Paused"}
+            </span>
+            {/* on its side there is room for the times or for the word; the bars move while it plays */}
+            {known && !stale && <span className="hidden min-w-0 truncate short:inline">{playing.app ?? SOURCES[playing.source ?? "other"]}</span>}
             {known && <span className="hidden flex-none tabular-nums short:inline">{`${formatClock(now)} / ${formatClock(duration)}`}</span>}
           </p>
           {pending && <p className="late mt-1 text-xs text-accent">{pending}</p>}
