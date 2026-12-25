@@ -26,6 +26,7 @@ from brand import APP_NAME, GEMINI_KEY_URL, TAGLINE
 from control import settings_file
 from control.icons import icon_pixmap
 from control.qt_common import STYLE, ControlBackend, app_icon, qr_pixmap, show_screen, spawn
+from control.room import Room
 from design import ACCENT, BAD, GOOD, INK
 from look import load_fonts
 
@@ -101,7 +102,9 @@ class WelcomeWizard(QWizard):
         )
         self.setOption(QWizard.WizardOption.NoBackButtonOnStartPage)
         self.setOption(QWizard.WizardOption.NoCancelButtonOnLastPage)  # Finish is right there
-        self.resize(720, 560)
+        self.room = Room()
+        self.setSideWidget(self.room)
+        self.resize(880, 560)
         self._paired_at_start = len(backend.devices())
         self._celebrated = False
         mac = [self._mac_access()] if sys.platform == "darwin" else []
@@ -124,7 +127,15 @@ class WelcomeWizard(QWizard):
         frame = self.page(ids[0]).parentWidget()
         if frame is not None and (inside := frame.layout()) is not None:
             inside.setContentsMargins(0, 0, 0, 0)  # the lamplight reaches the window's edge
+        self.currentIdChanged.connect(self._light_room)
         self.finished.connect(lambda _code: self.finish_setup())
+
+    def _light_room(self, page_id: int) -> None:
+        ids = self.pageIds()
+        if page_id not in ids:
+            return  # -1: closing
+        behind = ids.index(page_id) / max(1, len(ids) - 1)
+        self.room.show_done(1.0 if self._celebrated else 0.2 + 0.55 * behind)
 
     # ------------------------------------------------------------------ pages
 
@@ -372,6 +383,7 @@ class WelcomeWizard(QWizard):
                 )
                 self.pair_note.setStyleSheet(f"color: {GOOD}; font-size: 14pt; font-weight: 600;")
                 self._celebrate()
+                self.room.show_done(1.0)
             return True
         return False
 

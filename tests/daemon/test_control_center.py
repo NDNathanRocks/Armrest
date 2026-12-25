@@ -1052,3 +1052,23 @@ def test_a_pasted_key_is_used_without_choosing_googles_ai_first(qapp, tmp_path: 
     assert wizard.use_gemini.isChecked()
     assert wizard.choices()["ARMREST_GEMINI_API_KEY"] == "AIzaSyExample123"
     wizard._pair_timer.stop()
+
+
+@pytest.mark.gui
+def test_the_setups_room_lights_up_step_by_step(qapp: object, tmp_path: Path) -> None:
+    from control.room import DIM, lights
+    from control.wizard import WelcomeWizard
+
+    assert lights(0.0) == {"lamp": DIM, "tv": DIM, "phone": DIM}
+    assert lights(1.0) == pytest.approx({"lamp": 1.0, "tv": 1.0, "phone": 1.0})
+    backend = FakeBackend(tmp_path)
+    wizard = WelcomeWizard(backend, on_finished=lambda: None)
+    wizard.restart()
+    seen = [lights(wizard.room._done)]
+    for _ in wizard.pageIds()[1:]:
+        wizard.next()
+        seen.append(lights(wizard.room._done))
+    assert seen[0]["lamp"] == pytest.approx(1.0) and seen[0]["tv"] == DIM
+    assert seen[-1]["tv"] == pytest.approx(1.0)
+    assert all(step["phone"] == DIM for step in seen)  # that light is for a phone that paired
+    wizard.close()

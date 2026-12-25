@@ -125,7 +125,7 @@ function PlayingBody({ playing, pageUrl, pending, jump, onSeek, stale }: { jump?
           <AppTile playing={playing} pageUrl={pageUrl} />
         )}
         <div className="min-w-0 flex-1">
-          <p key={playing.title} className="fade line-clamp-2 break-words text-lg font-semibold leading-snug text-fg short:line-clamp-1 short:text-base">{playing.title}</p>
+          <p key={playing.title} className="swap line-clamp-2 break-words text-lg font-semibold leading-snug text-fg short:line-clamp-1 short:text-base">{playing.title}</p>
           <p className="mt-1 flex items-center gap-2 text-sm text-fg-2 short:mt-0">
             <span className={`eq text-accent ${isPlaying ? "eq-on" : ""}`} aria-hidden>
               <i />

@@ -9,7 +9,7 @@ import { Sheet } from "./Sheet";
  * more by itself (scan or code) after it is added, and the TV takes it for a new phone: a guest,
  * until this one (the owner) says otherwise.
  */
-export function HomeScreenGuide({ owner = false, onDismiss }: { owner?: boolean; onDismiss?: () => void }) {
+export function HomeScreenGuide({ owner = false, wide = false, onDismiss }: { owner?: boolean; wide?: boolean; onDismiss?: () => void }) {
   const [open, setOpen] = useState(false);
   const steps = [
     <>
@@ -33,7 +33,7 @@ export function HomeScreenGuide({ owner = false, onDismiss }: { owner?: boolean;
   ];
   return (
     <>
-      <aside className="card-surface rise mx-auto flex w-full max-w-xl items-center gap-1 rounded-card pl-4 pr-1" aria-label={`${APP_NAME} on your home screen`}>
+      <aside className={`card-surface rise mx-auto flex w-full max-w-xl items-center gap-1 rounded-card pl-4 pr-1 ${wide ? "md:max-w-3xl" : ""}`} aria-label={`${APP_NAME} on your home screen`}>
         <button type="button" onClick={() => setOpen(true)} className="press flex min-h-12 min-w-0 flex-1 items-center gap-3 text-left text-sm">
           <span className="flex-none text-accent" aria-hidden>
             <Icon name="share" size={18} />

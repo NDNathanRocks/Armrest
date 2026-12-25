@@ -1,3 +1,4 @@
+import { thisDevice } from "../utils/thisDevice";
 import { Icon } from "./Icon";
 
 /** The first minute with a TV, once for each: what this phone may do here. */
@@ -9,7 +10,7 @@ export function Welcome({ guest, onDone }: { guest: boolean; onDone: () => void 
       </span>
       <div className="min-w-0 flex-1">
         <h2 id="welcome-h" className="text-base font-semibold">
-          {guest ? "You're a guest here" : "This phone is your remote now"}
+          {guest ? "You're a guest here" : `This ${thisDevice()} is your remote now`}
         </h2>
         <p className="text-sm text-muted">
           {guest

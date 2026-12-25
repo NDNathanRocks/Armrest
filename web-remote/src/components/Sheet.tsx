@@ -48,6 +48,7 @@ function pictureOf(root: HTMLElement, scrim: HTMLElement | null, panel: HTMLElem
     el.removeAttribute("id");
     el.removeAttribute("data-testid");
   }
+  for (const el of picture.querySelectorAll(".unfold")) el.setAttribute("data-still", ""); // or it would open once more
   document.body.append(picture);
   copy!.lastElementChild!.scrollTop = panel.lastElementChild!.scrollTop;
   return { picture, scrim: shade, panel: copy! };

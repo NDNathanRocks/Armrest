@@ -39,6 +39,8 @@ it("Settings counts down with the TV, not by itself: a cancel elsewhere ends it"
   fireEvent.click(screen.getByRole("button", { name: /PC power/ }));
   expect(screen.getByRole("button", { name: /^Cancel the shutdown · (29|30) s left$/ })).toBeInTheDocument();
   rerender(sheet(0));
+  expect(screen.queryByRole("button", { name: /shutdown/ })).toBeNull(); // nothing to cancel any more
+  rerender(sheet(undefined)); // an older PC does not say whether one is coming: then it can always be asked
   expect(screen.getByRole("button", { name: "Cancel a shutdown" })).toBeInTheDocument();
 });
 

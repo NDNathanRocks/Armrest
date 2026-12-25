@@ -155,3 +155,32 @@ def test_play_is_on_the_first_screen_with_the_phone_on_its_side(
         "el => el.getBoundingClientRect().bottom"
     )
     assert bottom <= PHONES[name]["height"]
+
+
+def _bottom(page: Page, what: str, name: str) -> float:
+    found = page.get_by_label(name) if what == "label" else page.get_by_role(what, name=name)  # type: ignore[arg-type]
+    return float(found.first.evaluate("el => el.getBoundingClientRect().bottom"))
+
+
+@pytest.mark.parametrize("name", list(PHONES))
+def test_someone_new_sees_the_way_in_at_once(
+    phone: PhoneFactory, daemon: Daemon, name: str
+) -> None:
+    page = phone(PHONES[name])
+    page.goto(daemon.url)
+    scan = page.get_by_role("button", name="Scan the code on the TV")
+    expect(scan).to_be_visible()
+    page.wait_for_timeout(500)
+    assert _bottom(page, "button", "Scan the code on the TV") <= PHONES[name]["height"]
+    assert page.evaluate(FITS) == [] and slides_sideways(page) == 0
+
+
+def test_a_guest_has_volume_and_words_at_hand_with_the_phone_on_its_side(
+    phone: PhoneFactory, daemon: Daemon
+) -> None:
+    pair(phone(), daemon)
+    guest = phone({"width": 844, "height": 390}, user_agent="Pixel 10) Android")
+    pair(guest, daemon)
+    guest.wait_for_timeout(600)
+    assert _bottom(guest, "button", "Mute") <= 390
+    assert _bottom(guest, "label", "Type a command") <= 390

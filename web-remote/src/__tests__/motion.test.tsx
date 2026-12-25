@@ -49,6 +49,16 @@ describe("motion", () => {
     expect(calls[1]?.frames[0]).toMatchObject({ opacity: 0 });
   });
 
+  it("the card shrinks with its rows, so none is cut off on its way", () => {
+    const calls = layout(false);
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) {
+      return this.children.length * 60;
+    });
+    const { rerender } = render(<List ids={["a", "b", "c"]} />);
+    rerender(<List ids={["a", "c"]} />);
+    expect(calls.at(-1)?.frames).toEqual([{ height: "180px" }, { height: "120px" }]);
+  });
+
   it("with reduced motion nothing moves, new rows only fade", () => {
     const calls = layout(true);
     const { rerender } = render(<List ids={["a", "b", "c"]} />);

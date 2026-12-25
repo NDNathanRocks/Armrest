@@ -103,6 +103,15 @@ button:not(:disabled) {
     transform: scale(0.86);
   }
 }
+/* One thing in place of another: never a moment with neither. */
+@keyframes swap {
+  from {
+    opacity: 0.45;
+  }
+}
+.swap {
+  animation: swap var(--t-move) var(--ease-out) both;
+}
 .rise {
   animation: rise var(--t-move) var(--ease-out) both;
 }

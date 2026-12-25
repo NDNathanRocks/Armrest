@@ -8,6 +8,7 @@ the trial and licences.
 - The phone, the PC window, the setup, the TV and the browser extension share one design: a dark room lit by one warm
   lamp. The lamp's yellow is always the thing to press.
 - **Nothing scrolls away.** The tabs stay at the top of the phone, and a slim bar keeps play and volume at hand.
+- The setup and the phone's first page show what Armrest is: a living room that lights up as you go.
 - With the phone on its side, everything you need fits on the first screen, on small phones too.
 - Messages say what happened: "Paused", "Volume 40%", "Forward 10 seconds".
 
@@ -27,6 +28,7 @@ the trial and licences.
 ## Better
 
 - Play, pause, mute and the 10-second keys answer at once, also on a slow connection.
+- What the TV did with your words is said right where you typed them.
 - When a timer ends, every phone says so.
 - Scanning the TV's QR code again no longer turns an owner into a guest, and a phone that forgets a TV leaves its list.
 - Say "pause in 10 minutes" or "set a pasta timer for 12 minutes".

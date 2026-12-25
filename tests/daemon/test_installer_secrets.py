@@ -44,7 +44,12 @@ def test_the_build_never_bundles_an_env_file() -> None:
     assert any("BUILD_INFO" in ln for ln in data_lines)
     assert any('"pc-daemon", "assets"' in ln for ln in data_lines)
     kinds = {p.suffix for p in (ROOT / "pc-daemon" / "assets").rglob("*") if p.is_file()}
-    assert kinds == {".ttf", ".png", ".txt"}  # typeface, marks, the typeface's licence
+    assert kinds == {
+        ".ttf",
+        ".png",
+        ".txt",
+        ".svg",
+    }  # typeface, marks, its licence, the setup's picture
 
 
 def test_the_build_script_scans_the_output_for_the_builders_own_keys() -> None:

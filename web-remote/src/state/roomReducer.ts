@@ -72,6 +72,8 @@ export interface Toast {
   code?: boolean;
   /** Another phone's doing: its id ("iPhone: Paused"). */
   by?: string;
+  /** An answer to words typed or said on this phone. */
+  typed?: boolean;
   /** The control that was pressed shows it already: said to a screen reader only. */
   quiet?: boolean;
   /** Nothing went out: there is no connection. Not said over the card that says why. */
@@ -514,6 +516,7 @@ function reduceMessage(view: RoomView, msg: Incoming): RoomView {
           ...(mine && suggest ? { suggest: { label: suggest.label, text: suggest.text } } : {}),
           ...(mine && !ok && detail === "needs_app" ? { getApp: true } : {}),
           ...(ok && view.undoOf[command_id] ? { undoTab: view.undoOf[command_id] } : {}),
+          ...(mine && ok && command_id in view.textOf ? { typed: true } : {}),
           ...(theirs ? { by } : {}),
           ...(ok && ((mine && showsItself(view, command_id)) || countsDown(view, message)) ? { quiet: true } : {}),
         }),

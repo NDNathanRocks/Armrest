@@ -369,7 +369,7 @@ describe("the app", () => {
 
     // "Lock to portrait" keeps the upright layout
     fireEvent.click(screen.getByRole("button", { name: "Settings" }));
-    fireEvent.click(screen.getByRole("button", { name: /This phone/ }));
+    fireEvent.click(screen.getByRole("button", { name: /This computer/ }));
     fireEvent.click(screen.getByRole("switch", { name: "Lock to portrait" }));
     fireEvent.click(screen.getByRole("button", { name: "Done" }));
     expect(screen.getByRole("main")).toHaveAttribute("data-layout", "portrait");

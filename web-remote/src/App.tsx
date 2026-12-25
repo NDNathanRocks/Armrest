@@ -7,6 +7,7 @@ import { Favorites } from "./components/Favorites";
 import { Icon } from "./components/Icon";
 import { KeyPad } from "./components/KeyPad";
 import { LogPanel } from "./components/LogPanel";
+import { Mark } from "./components/Mark";
 import { NowPlayingCard } from "./components/NowPlayingCard";
 import { QRScanner, readPairCode, readPairParams, stripPairParams } from "./components/QRScanner";
 import { CODE_FAILED, type PairParams } from "./connection/roomConnection";
@@ -90,6 +91,8 @@ export default function App() {
   const [self, setSelf] = useState<Pairing | null>(null);
   const [chosenTab, setTab] = useState<Tab>(loadTab);
   const [logOpen, setLogOpen] = useState(false);
+  const [logFrom, setLogFrom] = useState<"settings" | "page">("page"); // closing it goes back there
+  const [woke, setWoke] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [recents, setRecents] = useState<string[]>(loadRecents);
   const [micMode, setMicMode] = useState<MicMode>(loadMicMode);
@@ -152,6 +155,11 @@ export default function App() {
   });
 
   const connected = view.connection === "online";
+  if (!woke && view.connection !== "idle") setWoke(true);
+  useEffect(() => {
+    const id = setTimeout(() => setWoke(true), 1000); // nothing came of it: say what there is to do
+    return () => clearTimeout(id);
+  }, []);
   const pairingNow = pairingInApp && view.connection !== "idle"; // a refused code ends as "idle"
   // Paired = we hold a token, i.e. either this session paired or a saved pairing is reconnecting.
   const paired = self !== null || (pairParams === null && !pairingNow && view.connection !== "idle");
@@ -441,6 +449,10 @@ export default function App() {
   const problem = view.toasts.findLast((t) => t.kind === "error")?.id;
   const [isPlaying, flipPlaying] = useInstant(reportedPlaying?.is_playing, problem);
   const [isMuted, flipMuted] = useInstant(view.room.muted, problem);
+  // What the TV answered to words from this phone is said where they were typed, while that is in
+  // sight; everything else that passes by goes into the header.
+  const [boxRef, boxSeen] = useInView();
+  const answer = tab === "remote" && boxSeen && !settingsOpen && !inviteOpen && !logOpen ? view.toasts.findLast((t) => t.typed && isGlance(t)) : undefined;
   const nowPlaying = useMemo(() => reportedPlaying && { ...reportedPlaying, is_playing: isPlaying }, [reportedPlaying, isPlaying]);
   const [jump, setJump] = useState({ by: 0, n: 0 });
   /** A button that shows what it does at once, and lets the TV catch up. */
@@ -464,12 +476,16 @@ export default function App() {
   // Phone on its side: a laptop-like layout, touchpad on the left filling the height.
   const twoColumn = landscape && live && inputAllowed;
   // ...and there the tabs and Settings share a row, as long as there is nothing else to say in it
-  const oneRow = twoColumn && connected && tvs.length <= 1;
+  // (a guest has no touchpad beside the keys, and as little height)
+  const oneRow = landscape && live && connected && tvs.length <= 1;
+  // The first moment of a visit: a phone that knows its TV is about to say "Connecting…", not
+  // "Not paired", and has no use for the way to pair.
+  const waking = !woke && view.connection === "idle" && pairParams === null && tvs.length > 0;
   // the slim bar stands in for the big keys while those are out of sight
   const [keysRef, keysSeen] = useInView();
   const [headRef, headSeen] = useInView(); // scrolled away: the tabs hold on to the top edge
   const outOfReach = live && view.connection === "unreachable";
-  const toasts = (live ? view.toasts : view.toasts.filter((t) => !t.code)).map((t) => (t.offline && outOfReach ? { ...t, quiet: true } : t));
+  const toasts = (live ? view.toasts : view.toasts.filter((t) => !t.code)).filter((t) => typing || t !== answer).map((t) => (t.offline && outOfReach ? { ...t, quiet: true } : t));
   // A passing word ("Paused") takes the app's name's place in the header, while that is in sight
   const [headerSpot, setHeaderSpot] = useState<HTMLElement | null>(null);
   const sheetOpen = settingsOpen || inviteOpen || logOpen;
@@ -518,11 +534,12 @@ export default function App() {
       <div className={twoColumn ? "flex min-w-0 flex-col gap-4 pb-24 pt-3 short:gap-3" : "contents"}>
       <span ref={headRef} className="pointer-events-none absolute top-0 h-12 w-px" aria-hidden />
       <span ref={topRef} className="pointer-events-none absolute top-[calc(env(safe-area-inset-top)+0.75rem)] h-px w-px" aria-hidden />
-      <header className={`flex flex-wrap items-center justify-between gap-x-2 gap-y-1 ${oneRow ? "short:fixed short:right-[max(1rem,env(safe-area-inset-right))] short:top-3.5 short:z-30" : ""}`}>
+      <header className={`flex flex-wrap items-center justify-between gap-x-2 gap-y-1 ${oneRow ? "short:fixed short:right-[max(1rem,env(safe-area-inset-right))] short:top-4 short:z-30" : ""}`}>
         <div className={`relative flex min-h-11 min-w-20 flex-1 items-center ${oneRow ? "short:contents" : ""}`}>
           <h1
-            className={`${twoColumn ? "max-sm:sr-only" : ""} ${oneRow ? "short:sr-only" : ""} whitespace-nowrap text-xl font-bold tracking-tight transition-opacity duration-150 ${glancing ? "opacity-0" : ""}`}
+            className={`${twoColumn ? "max-sm:sr-only" : ""} ${oneRow ? "short:sr-only" : ""} flex items-center gap-2 whitespace-nowrap text-xl font-bold tracking-tight transition-opacity duration-150 ${glancing ? "opacity-0" : ""}`}
           >
+            <Mark />
             {APP_NAME}
           </h1>
           <div ref={setHeaderSpot} role="status" aria-live="polite" className="pointer-events-none absolute inset-0" />
@@ -556,16 +573,16 @@ export default function App() {
           ) : (
             // no Settings before pairing: a pairing that fails can still be looked into
             lastIsError && (
-              <button type="button" onClick={() => setLogOpen(true)} className="press keycap fade min-h-11 px-3 text-sm font-medium">
+              <button type="button" onClick={() => (setLogFrom("page"), setLogOpen(true))} className="press keycap fade min-h-11 px-3 text-sm font-medium">
                 What went wrong?
               </button>
             )
           )}
-          <ConnectionBadge view={view} transport={endpoint.transport} brief={oneRow} phoneOffline={phoneOffline} nudge={nudge} />
+          <ConnectionBadge view={waking ? { ...view, connection: "connecting" } : view} transport={endpoint.transport} brief={oneRow} phoneOffline={phoneOffline} nudge={nudge} />
         </div>
       </header>
 
-      <QRScanner
+      {!waking && <QRScanner
         connection={view.connection}
         hasPairParams={pairParams !== null}
         paired={paired}
@@ -576,11 +593,13 @@ export default function App() {
         problem={view.codeProblem === CODE_FAILED ? null : view.codeProblem}
         onRetry={actions.retry}
         phoneOffline={phoneOffline}
-      />
+      />}
 
-      {showGuide && !welcome && !twoColumn && (connected || (view.connection === "idle" && pairParams === null)) && (
+      <div className="contents short:hidden">{/* tips wait until the phone is upright */}
+      {showGuide && !waking && !welcome && !twoColumn && (connected || (view.connection === "idle" && pairParams === null)) && (
         <HomeScreenGuide
           owner={paired && !guest && abilities.has("phone_roles")}
+          wide={!paired}
           onDismiss={() => {
             dismissGuide();
             setShowGuide(false);
@@ -597,9 +616,11 @@ export default function App() {
           }}
         />
       )}
+      </div>
 
       {/* on its side there is no room above the keys: it waits until the phone is upright */}
       {welcome && !twoColumn && roomId && (
+        <div className="short:hidden">
         <Welcome
           guest={guest}
           onDone={() => {
@@ -607,6 +628,7 @@ export default function App() {
             setWelcomedRoom(roomId);
           }}
         />
+        </div>
       )}
 
       {shared && (
@@ -756,7 +778,7 @@ export default function App() {
                   </div>
                 )}
                 {/* while typing, the Type mode field is the only text field (one keyboard target) */}
-                {!typing && <CommandBar disabled={!connected} voice={voice} micMode={micMode} onSend={sendTyped} failed={view.failed} />}
+                {!typing && <div ref={boxRef}><CommandBar answer={answer} onAnswered={actions.dismiss} disabled={!connected} voice={voice} micMode={micMode} onSend={sendTyped} failed={view.failed} /></div>}
                 <Unfold open={!view.room.now_playing} inColumn>
                   <Suggestions disabled={!connected} recents={recents.filter((r) => !Object.values(view.textOf).includes(r))} onSend={sendCommand} />
                 </Unfold>
@@ -886,6 +908,7 @@ export default function App() {
         <SettingsSheet
           onLog={() => {
             setSettingsOpen(false);
+            setLogFrom("settings");
             setLogOpen(true);
           }}
           logProblem={lastIsError}
@@ -944,7 +967,7 @@ export default function App() {
           onClose={closeInvite}
         />
       )}
-      {logOpen && <LogPanel entries={view.log} names={names} onClear={actions.clearLog} onClose={() => setLogOpen(false)} />}
+      {logOpen && <LogPanel entries={view.log} names={names} onClear={actions.clearLog} onClose={() => (setLogOpen(false), logFrom === "settings" && setSettingsOpen(true))} />}
     </main>
   );
 }

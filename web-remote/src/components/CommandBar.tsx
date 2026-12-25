@@ -6,6 +6,8 @@ import { Icon } from "./Icon";
 import { VoiceMeter } from "./VoiceMeter";
 
 const UNKNOWN = () => null;
+/** "Opened Netflix": how long it stays in the field. */
+const ANSWER_MS = 2600;
 
 interface Props {
   /** The connection is not up: typing still works, sending and the mic do not. */
@@ -15,6 +17,9 @@ interface Props {
   onSend: (text: string) => boolean;
   /** Words the TV could not do anything with: back in the field, to change them. */
   failed?: { id: string; text: string } | null;
+  /** What the TV did with the last words: said right here, where the eyes are. */
+  answer?: { id: string; text: string };
+  onAnswered?: (id: string) => void;
 }
 
 /**
@@ -22,7 +27,7 @@ interface Props {
  * (until 0.8.0 it was a dock pinned over the bottom of the screen, which got in the way), stays
  * one row tall until you talk, and only then grows into a short "listening" panel.
  */
-export function CommandBar({ disabled, voice, micMode, onSend, failed = null }: Props) {
+export function CommandBar({ disabled, voice, micMode, onSend, failed = null, answer, onAnswered }: Props) {
   const [text, setText] = useState("");
   const [seen, setSeen] = useState(failed?.id);
   /** The words in the field are the ones that did not work, untouched so far: saying it another
@@ -56,6 +61,16 @@ export function CommandBar({ disabled, voice, micMode, onSend, failed = null }: 
   }, [pending, disabled, text]);
 
   const talking = voice.active;
+  const answerId = answer?.id;
+  const answered = useRef(onAnswered);
+  useEffect(() => {
+    answered.current = onAnswered;
+  });
+  useEffect(() => {
+    if (!answerId) return;
+    const id = setTimeout(() => answered.current?.(answerId), ANSWER_MS);
+    return () => clearTimeout(id);
+  }, [answerId]);
   const panel = talking && (
         <div className={hold ? "px-3 pb-2 pt-3" : "p-3"} role="group" aria-label="Listening">
           <div className="flex items-center justify-between">
@@ -121,6 +136,17 @@ export function CommandBar({ disabled, voice, micMode, onSend, failed = null }: 
         {talking ? (
           <p className="flex h-12 flex-1 items-center px-4 text-base text-fg-2">Release to send</p>
         ) : (
+        <div className="relative min-w-0 flex-1">
+        <div role="status" aria-live="polite" className="pointer-events-none absolute inset-0 flex items-center">
+          {answer && !text && (
+            <p key={answer.id} className="fade flex min-w-0 items-center gap-2 px-4 text-base font-semibold text-fg">
+              <span className="flex-none text-good" aria-hidden>
+                <Icon name="check" size={20} />
+              </span>
+              <span className="truncate">{answer.text}</span>
+            </p>
+          )}
+        </div>
         <input
           ref={input}
           value={text}
@@ -137,12 +163,13 @@ export function CommandBar({ disabled, voice, micMode, onSend, failed = null }: 
             if (!text.trim()) voice.disarm(); // the keyboard closed without words: not waiting any more
           }}
           maxLength={500}
-          placeholder={voice.armed ? "Listening through the keyboard…" : "Say or type a command"}
+          placeholder={voice.armed ? "Listening through the keyboard…" : answer ? "" : "Say or type a command"}
           aria-label="Type a command"
           enterKeyHint="send"
           autoCapitalize="none"
-          className="h-12 min-w-0 flex-1 rounded-key bg-transparent px-4 text-base text-fg placeholder:text-muted outline-none"
+          className="h-12 w-full min-w-0 rounded-key bg-transparent px-4 text-base text-fg placeholder:text-muted outline-none"
         />
+        </div>
         )}
         {returned && hasText && !talking && (
           <button

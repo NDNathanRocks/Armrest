@@ -152,7 +152,10 @@ function ToastItem({ toast, onDismiss, onSuggest, onUndo }: ItemProps) {
     );
   }
   return (
-    <li className={`toast pointer-events-auto flex items-center gap-1 rounded-key bg-bad-fill pl-4 text-base font-medium text-on-bad shadow-float`} onClick={() => onDismiss(toast.id)}>
+    <li className={`toast pointer-events-auto flex items-center gap-1 rounded-bed bg-key-2 pl-4 text-base font-medium text-fg shadow-float ring-2 ring-bad/70`} onClick={() => onDismiss(toast.id)}>
+      <span className="mr-2 flex-none text-bad" aria-hidden>
+        <Icon name="alert" size={22} />
+      </span>
       <span className="min-w-0 flex-1 break-words py-3">{toast.text}</span>
       <button type="button" aria-label="Dismiss" className="press flex size-11 flex-none items-center justify-center rounded-key">
         <Icon name="close" size={16} />

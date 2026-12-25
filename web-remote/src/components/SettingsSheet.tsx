@@ -10,6 +10,7 @@ import type { MicMode } from "../hooks/useVoice";
 import { resetAppCache } from "../utils/resetCache";
 import type { PairParams } from "../connection/roomConnection";
 import { AskFirst } from "./AskFirst";
+import { thisDevice } from "../utils/thisDevice";
 import { Icon } from "./Icon";
 import { Sheet } from "./Sheet";
 import { PairPanel } from "./PairPanel";
@@ -159,6 +160,7 @@ function PowerSection({ disabled, onPower, shutdownMs }: { disabled: boolean; on
           </button>
         </div>
       )}
+      {(left > 0 || shutdownMs === undefined) && ( // an older PC does not say whether one is coming
       <button
         type="button"
         disabled={disabled}
@@ -171,6 +173,7 @@ function PowerSection({ disabled, onPower, shutdownMs }: { disabled: boolean; on
       >
         {left > 0 ? `Cancel the shutdown · ${left} s left` : "Cancel a shutdown"}
       </button>
+      )}
     </div>
   );
 }
@@ -616,7 +619,7 @@ export function SettingsSheet({
             </Group>
           )}
 
-          <Group title="This phone" hint="Lock screen · rotation · newest version" icon="phone" open={open === "phone"} onToggle={() => toggle("phone")}>
+          <Group title={`This ${thisDevice()}`} hint="Lock screen · rotation · newest version" icon="phone" open={open === "phone"} onToggle={() => toggle("phone")}>
             {onInstall && (
               <Row title="Install the app" detail="Puts the remote on your home screen: it opens full screen and faster, and stays paired.">
                 <button type="button" onClick={onInstall} className="press min-h-11 shrink-0 rounded-key bg-accent shadow-key px-4 text-sm font-semibold text-ink">

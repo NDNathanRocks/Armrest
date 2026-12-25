@@ -34,6 +34,11 @@ ANDROID = (
     "(KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36"
 )
 
+DESKTOP = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+    "(KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"
+)
+
 SIZES = {"390": (390, 844), "768": (768, 1024), "1440": (1440, 900)}
 
 
@@ -68,7 +73,7 @@ def phone(out: Path) -> None:
             touch = size[0] < 1000
             if owner and not fresh:
                 kw["storage_state"] = owner["state"]
-            kw.setdefault("user_agent", IPHONE if fresh else ANDROID)
+            kw.setdefault("user_agent", DESKTOP if not touch else IPHONE if fresh else ANDROID)
             ctx = browser.new_context(
                 viewport={"width": size[0], "height": size[1]},
                 device_scale_factor=2 if touch else 1,
@@ -205,6 +210,7 @@ def _qt() -> Any:
 def pc(out: Path) -> None:
     app = _qt()
     from PySide6.QtCore import QEventLoop, Qt
+    from PySide6.QtTest import QTest
     from PySide6.QtWidgets import QWidget
     from test_control_center import FakeBackend
 
@@ -271,6 +277,7 @@ def pc(out: Path) -> None:
         wizard.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
         wizard.show()
         for i in range(len(wizard.pageIds())):
+            QTest.qWait(650)  # the room beside the steps has finished lighting up
             grab(wizard, f"wizard-{i + 1}")
             wizard.next()
         backend.phones.append(

@@ -115,13 +115,13 @@ describe("returning phone", () => {
     fireEvent.click(screen.getByRole("button", { name: "Forget this phone" }));
     expect(localStorage.getItem("cj.pairing")).not.toBeNull(); // it asks first
     fireEvent.click(screen.getByRole("button", { name: "Forget" }));
-    expect(await screen.findByText(/Scan the code/)).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Scan the code on the TV" })).toBeInTheDocument();
     expect(localStorage.getItem("cj.pairing")).toBeNull();
   });
 
   it("with no saved pairing and no QR it explains how to pair", async () => {
     render(<App />);
-    expect(await screen.findByText(/Scan the code/)).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Scan the code on the TV" })).toBeInTheDocument();
     expect(FakeSocket.instances).toHaveLength(0);
   });
 

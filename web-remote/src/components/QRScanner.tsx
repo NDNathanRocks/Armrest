@@ -2,6 +2,8 @@ import { useState } from "react";
 import { APP_NAME, GET_URL, PRIVACY_URL, TAGLINE, TERMS_URL } from "../brand";
 import { normalizeCode, type PairParams } from "../connection/roomConnection";
 import type { Connection } from "../state/roomReducer";
+import { thisDevice } from "../utils/thisDevice";
+import { Room } from "./Room";
 import { PairPanel } from "./PairPanel";
 
 const ROOM_RE = /^[A-Za-z0-9_-]{8,64}$/;
@@ -134,22 +136,31 @@ export function QRScanner({ connection, hasPairParams, paired, pairing = false, 
 function Landing({ onScan, onCode, refused, problem, busy }: Pick<Props, "onScan" | "onCode" | "problem"> & { refused: string | null; busy: boolean }) {
   const [typing, setTyping] = useState(refused !== null); // then the form is all that matters
   const steps = [
-    { title: `Get ${APP_NAME} on the PC`, text: "The Windows PC that is plugged into your TV." },
-    { title: "Open it", text: "A QR code and a short code appear on the TV." },
-    { title: "Scan it, or type the code", text: "With the button below. This phone then remembers your TV." },
+    { title: `Open ${APP_NAME} on the PC`, text: "The Windows PC that is plugged into your TV. A code appears." },
+    { title: "Scan the code, or type it", text: `This ${thisDevice()} then remembers your TV.` },
   ];
   return (
-    <section className="card-surface rise mx-auto w-full max-w-xl rounded-card p-6" aria-labelledby="landing-title">
+    <section className="card-surface rise mx-auto w-full max-w-xl overflow-hidden rounded-card md:max-w-3xl" aria-labelledby="landing-title">
+      {/* side by side where there is room; the code form has the card to itself. On a phone on its
+          side the picture gives way: words left, buttons right, both on the first screen */}
+      <div className={typing ? "p-6" : "md:grid md:grid-cols-2 md:items-center short:block"}>
+      {!typing && (
+        <div className="px-6 pt-5 md:px-7 md:py-6 short:hidden">
+          <Room />
+        </div>
+      )}
+      <div className={typing ? "" : "px-6 pb-5 pt-4 md:py-7 md:pl-1 short:grid short:grid-cols-2 short:items-center short:gap-6 short:px-6 short:py-4"}>
+      <div>
       <h2 id="landing-title" className="text-2xl font-bold tracking-tight">
         {typing ? "Type the code" : `${TAGLINE}.`}
       </h2>
       {!typing && (
       <>
       <p className="mt-2 text-sm text-fg-2">
-        Your phone becomes the remote for the PC on your TV: voice, buttons, a touchpad and a keyboard. No accounts and no
-        Wi-Fi setup. Friends can scan the same code to join in.
+        Your phone becomes the remote for the PC on your TV: voice, buttons, a touchpad and a keyboard. No accounts, no
+        Wi-Fi setup.
       </p>
-      <ol className="mt-5 space-y-3">
+      <ol className="mt-4 space-y-3">
         {steps.map((s, i) => (
           <li key={s.title} className="flex gap-3">
             <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-sm bg-key text-accent shadow-key font-semibold">
@@ -164,6 +175,8 @@ function Landing({ onScan, onCode, refused, problem, busy }: Pick<Props, "onScan
       </ol>
       </>
       )}
+      </div>
+      <div>
       <PairPanel onScan={onScan} onCode={onCode} busy={busy} refused={refused} problem={problem} onTyping={setTyping} />
       {!typing && (
         <a href={GET_URL} className="press keycap mt-2 flex min-h-12 items-center justify-center rounded-key font-semibold">
@@ -175,6 +188,9 @@ function Landing({ onScan, onCode, refused, problem, busy }: Pick<Props, "onScan
         {" · "}
         <a href={TERMS_URL} className="underline underline-offset-2">Terms</a>
       </p>
+      </div>
+      </div>
+      </div>
     </section>
   );
 }

@@ -284,6 +284,15 @@ Severity: P0 broken or unsafe, P1 core flow wrong, P2 noticeable defect, P3 poli
 | AG6 | P3 | policy.ts | Extension: a long paste with emoji lost characters | whole characters are counted; test | fixed |
 | AG7 | P3 | Armrest.iss | Un-ticking the start at sign-in in an update did nothing | the entry goes; test | fixed |
 | AG8 | P3 | wizard.py | Mac: "Set up later" on the first page switched the start at login on | only once that page was seen; test | fixed |
+| AH1 | P2 | wizard.py, room.py, room.svg | (Sixth scoring) The PC's setup looked plain and its buttons stood off the text's edge | a drawn living room beside the steps lights up as they are done, the phone when it is paired; the footer is aligned; test | fixed |
+| AH2 | P2 | QRScanner.tsx, Room.tsx | The first page was a card of text | the same room as a picture, two steps instead of three, side by side on wide screens, words and buttons side by side on a phone on its side; e2e test: the scan button is on the first screen of every phone | fixed |
+| AH3 | P2 | ConnectionBadge.tsx, App.tsx | A red "PC offline" flashed while pairing worked, and the pairing page flashed on a reload | "Connecting…" until the relay or the PC has said something; tests | fixed |
+| AH4 | P2 | App.tsx | A guest's phone on its side showed neither volume nor the command box | header and tabs in one row, tips and the welcome wait for upright; e2e test | fixed |
+| AH5 | P2 | CommandBar.tsx, roomReducer.ts | The answer to typed words was easy to miss | it stands in the command box, where the words were; tests | fixed |
+| AH6 | P3 | thisDevice.ts, SettingsSheet.tsx | "This phone" on a computer; "Cancel a shutdown" with none coming | the device is named; the button only while one counts down (always for older PCs); tests | fixed |
+| AH7 | P3 | useListMotion.ts, Sheet.tsx, index.css | Small jumps: a closed tab cut off the row below it, a closing sheet folded its open section, a new title began blank | the card shrinks with its rows, the sheet stays as it was, the title starts half visible; test | fixed |
+| AH8 | P3 | Toasts.tsx | "Did not catch that" came as a heavy red bar | a calm card with a red mark | fixed |
+| AH9 | P3 | Mark.tsx | The app's sign was missing on the phone | the lit remote beside the name | fixed |
 
 ## Decisions
 - **Design direction, "lamplight":** the app is used on a sofa in a dim room, so the remote is a dark green room with one warm lamp. The lamp's
