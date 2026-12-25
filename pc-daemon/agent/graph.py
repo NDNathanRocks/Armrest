@@ -28,6 +28,7 @@ from agent.fastpath import (
     plan_text,
     plan_without_ai,
     respelled,
+    same_timer,
 )
 from agent.memory import ConversationMemory
 from agent.policy import (
@@ -338,27 +339,49 @@ def _named_timers(
     timers: TimerService, args: dict[str, str | int | float | bool]
 ) -> list[TimerInfo]:
     """The timers those words mean: "the pasta timer", "the sleep timer", or any."""
-    label = str(args.get("label", "")).lower().removesuffix("s")
+    label = str(args.get("label", ""))
     return [
         t
         for t in timers.list()
         if t.timer_id != SHUTDOWN_TIMER
-        and (not label or t.label.lower().removesuffix("s") == label)
+        and (not label or same_timer(t.label, label))
         and (args.get("kind") != "sleep" or t.action != "notify")
     ]
 
 
 def which_timer(plan: IntentPlan, timers: TimerService | None) -> IntentPlan:
-    """ "Cancel the timer" while several run: ask, instead of stopping someone's sleep timer."""
-    step = plan.steps[0] if len(plan.steps) == 1 else None
-    if step is None or step.op != "timer_cancel" or timers is None or {*step.args} - {"kind"}:
+    """ "Cancel the timer" while several run: ask, instead of stopping someone's sleep timer.
+    Asked before anything else of the same sentence is done."""
+    vague = [s for s in plan.steps if s.op == "timer_cancel" and not {*s.args} - {"kind"}]
+    if not vague or timers is None:
         return plan
-    labels = [t.label for t in _named_timers(timers, step.args)]
-    if len(labels) < 2:
+    meant = _named_timers(timers, vague[0].args)
+    if len(meant) < 2:
         return plan
-    choices = [*dict.fromkeys(f"Cancel the {label} timer" for label in labels[:5])]
+    asleep = [t for t in meant if t.action != "notify"]
+
+    def name(t: TimerInfo) -> str:
+        if t.action == "notify":
+            return t.label
+        return "sleep" if len(asleep) == 1 else f"{t.label} sleep"
+
+    choices = [*dict.fromkeys(f"Cancel the {name(t)} timer" for t in meant[:5])]
     ask = {"question": "Which timer?", "choices": "|".join([*choices, "Cancel all timers"])}
     return plan.model_copy(update={"steps": [ActionStep(op="ask", args={**ask})]})
+
+
+def _only_the_tv_knows(plan: IntentPlan | None) -> bool:
+    """A question about what plays, or a key that does one of two things: the plan does not say
+    which, so the answer is spoken as it was found."""
+    step = plan.steps[0] if plan is not None and len(plan.steps) == 1 else None
+    if step is None:
+        return False
+    key = step.args.get("key") if step.op == "media_key" else None
+    return (
+        step.op == "whats_playing"
+        or key == "play_pause"
+        or (key == "mute" and step.args.get("state") == "toggle")
+    )
 
 
 def success_message(plan: IntentPlan) -> str:
@@ -451,7 +474,10 @@ def success_message(plan: IntentPlan) -> str:
         return f"Volume {int(last.args.get('level', 0))}%"
     if last is not None and last.op == "seek":
         by = int(last.args.get("delta_s", 0))
-        return f"{'Forward' if by > 0 else 'Back'} {abs(by)} seconds"
+        if by <= -100_000:
+            return "From the start"
+        span = f"{abs(by)} seconds" if abs(by) < 60 else how_long(abs(by) / 60)
+        return f"{'Forward' if by > 0 else 'Back'} {span}"
     return "Fullscreen" if plan.intent is Intent.FULLSCREEN else "Done"
 
 
@@ -831,7 +857,9 @@ def build_graph(deps: AgentDeps) -> Any:
             if deps.timers is None:
                 return ActionResult(False, "os", "timers unavailable")
             minutes = float(a["minutes"])
-            if not 0 < minutes <= MAX_TIMER_MIN:
+            if minutes <= 0:
+                return ActionResult(False, "os", "A timer needs some time to run.", "unsupported")
+            if minutes > MAX_TIMER_MIN:
                 return ActionResult(False, "os", "Timers can run for up to 24 hours", "unsupported")
             deps.timers.start(minutes, str(a.get("label", "timer")), str(a.get("action", "notify")))
             return ActionResult(True, "os")
@@ -842,7 +870,11 @@ def build_graph(deps: AgentDeps) -> Any:
             if timer_id == SHUTDOWN_TIMER:
                 return await set_power("cancel_shutdown")
             if name := str(a.get("label") or a.get("kind") or "").lower():
-                named = [t.timer_id for t in _named_timers(deps.timers, a)]
+                # two of the same length: the plain timer before the sleep timer, the sooner first
+                meant = sorted(
+                    _named_timers(deps.timers, a), key=lambda t: (t.action != "notify", t.ends_at)
+                )
+                named = [t.timer_id for t in meant]
                 if not named:
                     return ActionResult(False, "os", f"There is no {name} timer.", "unsupported")
                 for each in named[1:] if a.get("every") else []:
@@ -1353,6 +1385,8 @@ class AgentRunner:
             span.set_attribute("cj.ok", ok)
             if not ok:
                 span.set_error(final.final_message or "failed")
+            if ok and spoken is None and _only_the_tv_knows(final.plan):
+                spoken = final.final_message
             self._announce(req, final.plan, ok, final.final_message or FAIL_MESSAGE, spoken)
             await self._remember(req, final, ok, ask_prompt)
             return CmdResultPayload(

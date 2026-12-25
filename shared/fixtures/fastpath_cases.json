@@ -5714,6 +5714,631 @@
      }
     ]
    }
+  },
+  {
+   "text": "pause and cancel the timer",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "parts": 2
+    },
+    "steps": [
+     {
+      "op": "media_key",
+      "args": {
+       "key": "pause"
+      },
+      "expect": "paused"
+     },
+     {
+      "op": "timer_cancel",
+      "args": {}
+     }
+    ]
+   }
+  },
+  {
+   "text": "cancel the timer and set a timer for 5 minutes",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 5.0,
+     "parts": 2
+    },
+    "steps": [
+     {
+      "op": "timer_cancel",
+      "args": {}
+     },
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 5.0,
+       "label": "5 minutes",
+       "action": "notify"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "cancel the 30 minutes sleep timer",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "timer_cancel",
+      "args": {
+       "label": "30 minutes",
+       "kind": "sleep"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "play saved by the bell on youtube",
+   "plan": {
+    "intent": "media.play",
+    "slots": {
+     "query": "saved by the bell",
+     "site": "youtube"
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "query": "saved by the bell",
+       "source": "youtube",
+       "play": true
+      },
+      "expect": "video_playing"
+     }
+    ]
+   }
+  },
+  {
+   "text": "play my favorite things",
+   "plan": null
+  },
+  {
+   "text": "play favorite crime",
+   "plan": null
+  },
+  {
+   "text": "play my saved page bbc",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "bookmark",
+      "args": {
+       "action": "open",
+       "name": "bbc"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "play the bookmark bbc",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "bookmark",
+      "args": {
+       "action": "open",
+       "name": "bbc"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "can you play the news",
+   "plan": null
+  },
+  {
+   "text": "let's watch the news",
+   "plan": null
+  },
+  {
+   "text": "i want to watch the news",
+   "plan": null
+  },
+  {
+   "text": "could you play the weather channel",
+   "plan": null
+  },
+  {
+   "text": "can you pause",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "media_key",
+      "args": {
+       "key": "pause"
+      },
+      "expect": "paused"
+     }
+    ]
+   }
+  },
+  {
+   "text": "could you please mute it",
+   "plan": {
+    "intent": "volume",
+    "slots": {},
+    "steps": [
+     {
+      "op": "media_key",
+      "args": {
+       "key": "mute",
+       "state": "on"
+      },
+      "expect": "muted"
+     }
+    ]
+   }
+  },
+  {
+   "text": "i'd like to watch netflix",
+   "plan": null
+  },
+  {
+   "text": "what's the volume",
+   "plan": null
+  },
+  {
+   "text": "what is the volume of the sun",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "query": "what is the volume of the sun"
+    },
+    "steps": [
+     {
+      "op": "web_search",
+      "args": {
+       "query": "what is the volume of the sun"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "how do i pair a friend",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "show_qr",
+      "args": {}
+     }
+    ]
+   }
+  },
+  {
+   "text": "where is the qr code",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "show_qr",
+      "args": {}
+     }
+    ]
+   }
+  },
+  {
+   "text": "where are my bookmarks",
+   "plan": null
+  },
+  {
+   "text": "how much time is left on the timer",
+   "plan": null
+  },
+  {
+   "text": "press enter and go back",
+   "plan": {
+    "intent": "browser.tab",
+    "slots": {
+     "parts": 2
+    },
+    "steps": [
+     {
+      "op": "press_key",
+      "args": {
+       "key": "enter"
+      }
+     },
+     {
+      "op": "browser_nav",
+      "args": {
+       "action": "back"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "click on search and rescue",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "text": "search and rescue"
+    },
+    "steps": [
+     {
+      "op": "click_text",
+      "args": {
+       "text": "search and rescue"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "set a timer for five minutes",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 5.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 5.0,
+       "label": "5 minutes",
+       "action": "notify"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "set a timer for twenty five minutes",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 25.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 25.0,
+       "label": "25 minutes",
+       "action": "notify"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "timer five minutes and thirty seconds",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 5.5
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 5.5,
+       "label": "5 minutes 30 seconds",
+       "action": "notify"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "pause and thirty seconds",
+   "plan": null
+  },
+  {
+   "text": "volume thirty",
+   "plan": {
+    "intent": "volume",
+    "slots": {
+     "level": 30
+    },
+    "steps": [
+     {
+      "op": "volume_set",
+      "args": {
+       "level": 30
+      },
+      "expect": "volume_set"
+     }
+    ]
+   }
+  },
+  {
+   "text": "volume a hundred",
+   "plan": {
+    "intent": "volume",
+    "slots": {
+     "level": 100
+    },
+    "steps": [
+     {
+      "op": "volume_set",
+      "args": {
+       "level": 100
+      },
+      "expect": "volume_set"
+     }
+    ]
+   }
+  },
+  {
+   "text": "volume up 10",
+   "plan": {
+    "intent": "volume",
+    "slots": {},
+    "steps": [
+     {
+      "op": "media_key",
+      "args": {
+       "key": "vol_up",
+       "repeat": 5
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "turn it down by 20",
+   "plan": {
+    "intent": "volume",
+    "slots": {},
+    "steps": [
+     {
+      "op": "media_key",
+      "args": {
+       "key": "vol_down",
+       "repeat": 10
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "1.5 hours",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 90.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 90.0,
+       "label": "1 hour 30 minutes",
+       "action": "notify"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "set a timer for 1.5 hours",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 90.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 90.0,
+       "label": "1 hour 30 minutes",
+       "action": "notify"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "set an alarm for 10 minutes",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 10.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 10.0,
+       "label": "10 minutes",
+       "action": "notify"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "set an alarm for 7",
+   "plan": null
+  },
+  {
+   "text": "skip 10",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "seek",
+      "args": {
+       "delta_s": 10
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "skip back 30",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "seek",
+      "args": {
+       "delta_s": -30
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "skip thirty seconds",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "seek",
+      "args": {
+       "delta_s": 30
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "pasta timer for 10 minutes",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 10.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 10.0,
+       "label": "Pasta",
+       "action": "notify"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "start a new timer for 10 minutes",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 10.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 10.0,
+       "label": "10 minutes",
+       "action": "notify"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "another timer for 10 minutes",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 10.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 10.0,
+       "label": "10 minutes",
+       "action": "notify"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "cancel timer for 10 minutes",
+   "plan": null
+  },
+  {
+   "text": "put on max volume",
+   "plan": {
+    "intent": "volume",
+    "slots": {
+     "level": 100
+    },
+    "steps": [
+     {
+      "op": "volume_set",
+      "args": {
+       "level": 100
+      },
+      "expect": "volume_set"
+     }
+    ]
+   }
+  },
+  {
+   "text": "play it on youtube",
+   "plan": null
+  },
+  {
+   "text": "play two and a half men",
+   "plan": null
+  },
+  {
+   "text": "search seven samurai",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "query": "seven samurai"
+    },
+    "steps": [
+     {
+      "op": "page_search",
+      "args": {
+       "query": "seven samurai"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "cancel the ten minute timer",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "timer_cancel",
+      "args": {
+       "label": "ten minute"
+      }
+     }
+    ]
+   }
   }
  ],
  "without_ai": [

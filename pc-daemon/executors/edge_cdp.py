@@ -1149,9 +1149,9 @@ class EdgeCDP:
         async def run(page: Any) -> ActionResult:
             for frame in page.frames:
                 try:
-                    kind = await frame.evaluate(script, text)
+                    kind = await asyncio.wait_for(frame.evaluate(script, text), 2.0)
                 except Exception:
-                    continue  # a frame that navigated away while we looked
+                    continue  # it navigated away while we looked, or never answers
                 if not kind:
                     continue
                 if kind == "option":

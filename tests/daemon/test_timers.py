@@ -152,7 +152,7 @@ async def test_cancel_the_timer_asks_which_when_several_run() -> None:
     assert asked.ask.choices == [
         "Cancel the 1 minute timer",  # the next to go off first
         "Cancel the Pasta timer",
-        "Cancel the 90 minutes timer",
+        "Cancel the sleep timer",
         "Cancel all timers",
     ]
     assert len(timers.list()) == 3  # asking stops nothing
@@ -243,3 +243,60 @@ def test_the_cancel_button_names_one_timer(args: dict[str, object]) -> None:
         CmdButtonPayload.model_validate(
             {"command_id": "c", "idempotency_key": "k", "action": "timer_cancel", "args": args}
         )
+
+
+async def test_which_timer_is_asked_first_and_any_way_of_saying_its_length_answers() -> None:
+    env = make_env()
+    timers = env.deps.timers = TimerService(lambda info: asyncio.sleep(0))
+    env.deps.memory = ConversationMemory()
+    runner = env.runner()
+    count = iter(range(100))
+
+    async def say(words: str) -> CmdResultPayload:
+        n = next(count)
+        return await runner.run(
+            _command(command_id=f"c{n}", idempotency_key=f"k{n}", kind="text", text=words)
+        )
+
+    async def left(answer: str, first: str = "cancel the timer") -> list[tuple[str, str]]:
+        timers.cancel_all()
+        for words in ("sleep timer 30 minutes", "timer for 30 minutes", "timer 60 minutes"):
+            await say(words)
+        env.os.keys.clear()
+        asked = await say(first)
+        assert asked.ask is not None and asked.ask.choices == [
+            "Cancel the sleep timer",
+            "Cancel the 30 minutes timer",
+            "Cancel the 60 minutes timer",
+            "Cancel all timers",
+        ]
+        assert len(timers.list()) == 3 and env.os.keys == []  # nothing is done yet
+        await say(answer)
+        return [(t.label, t.action) for t in timers.list()]
+
+    sleep, half, hour = ("30 minutes", "pause"), ("30 minutes", "notify"), ("60 minutes", "notify")
+    assert await left("30 minute", "pause and cancel the timer") == [sleep, hour]
+    assert await left("the thirty minute one") == [sleep, hour]
+    assert await left("1 hour", "cancel the timer and set a timer for 5 minutes") == [sleep, half]
+    assert await left("the first one") == [half, hour]
+    assert await left("45 minutes") == [sleep, half, hour]  # none of them, and no new one
+    assert (await say("timer 0")).message == "A timer needs some time to run."
+
+
+async def test_a_key_that_does_one_of_two_things_is_spoken_as_it_went() -> None:
+    env = make_env()
+    spoken: list[str | None] = []
+
+    class Voice:
+        def announce(self, *, spoken: str | None, **_: object) -> None:
+            heard.append(spoken)
+
+    heard = spoken
+    env.deps.voice = Voice()  # type: ignore[assignment]
+    runner = env.runner()
+    for n, words in enumerate(("what's playing", "pause", "restart")):
+        done = await runner.run(
+            _command(command_id=f"v{n}", idempotency_key=f"v{n}", kind="text", text=words)
+        )
+    assert spoken == ["Nothing is playing right now", None, None]
+    assert done.message == "From the start"

@@ -226,6 +226,7 @@ class WindowsOS:
         def press() -> ActionResult:
             import pyautogui
 
+            pyautogui.FAILSAFE = False
             pyautogui.hotkey(*keys)
             return ActionResult(True, "os")
 

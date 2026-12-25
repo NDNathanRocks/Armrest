@@ -336,6 +336,20 @@ Severity: P0 broken or unsafe, P1 core flow wrong, P2 noticeable defect, P3 poli
 | AL13 | P3 | window.py, health.py, room.py | The PC's Status page was a bare list | the answer in one line, and the living room lit as well as the app works; test | fixed |
 | AL15 | P3 | fakes.py | The practice run gave its tabs new numbers at each switch, and could not close, bring back or open one | as a browser does; test | fixed |
 | AL14 | P3 | (kept) | "iPhone 2" but "Pixel 8 (2)" | kept: "Pixel 8 2" reads as another model | accepted |
+| AM1 | P2 | graph.py `which_timer`, executor.ts | "Cancel the timer and set one for 5 minutes" stopped every timer without asking. | Every step that cancels "the timer" is checked before anything of the sentence is done; the extension asks first too. | fixed |
+| AM2 | P2 | `plan_answer`, `planAnswer` | "Which timer?" - "10 minute" started a new timer; "the first one" was not understood. | Lengths are compared as lengths, "first" and "last" count, and an answer never starts a timer. | fixed |
+| AM3 | P2 | `_plan_bookmarks`, `planBookmarks` | "Play saved by the bell" and "play my favorite things" looked for a saved page. | "Play" opens a saved page only when the words say page, site, link or bookmark. | fixed |
+| AM4 | P3 | `_named_timers`, `same_timer` | A timer could not be cancelled by the length the app itself had said ("1 hour" for 60 minutes). | Lengths are compared, not their spelling. | fixed |
+| AM5 | P3 | `which_timer` | A sleep timer and a timer of the same length looked the same in the question. | The sleep timer is called so; of two alike the plain and sooner one goes first. | fixed |
+| AM6 | P3 | edge_cdp.py `click_text` | A frame that never answers could hold up a click on words. | 2 seconds for each frame. | fixed |
+| AM7 | P3 | graph.py `_announce` | The TV said "Done" aloud after "what's playing", and the wrong word after play/pause. | What was found out is what is spoken. | fixed |
+| AM8 | P3 | `_FILLER`, `_plan_web_question` | "Can you play the news" and "what's the volume" became web searches. | "Can you", "let's" and "I want to" are taken off; questions about the remote itself are not searched for. "How do I pair a friend" shows the code. | fixed |
+| AM9 | P3 | `success_message` | "Restart" answered "Back 100000 seconds", long skips were told in seconds. | "From the start", and minutes from a minute on. | fixed |
+| AM10 | P3 | timer_start | "Timer for 0 minutes" was told about the 24-hour limit. | Its own words. | fixed |
+| AM11 | P3 | `plan_text` | "Press enter and go back" looked for that text on the page. | Two commands come before one text. | fixed |
+| AM12 | P3 | os_controller.py `key_combo` | A shortcut failed with the pointer in a corner. | The corner stop is off, as for the other keys. | fixed |
+| AM13 | P3 | site_policy.py | `google.evil.com` counted as Google's search page. | Only .com, .cat and country addresses. | fixed |
+| AM14 | P3 | both planners | Without an AI, "five minutes", "volume thirty", "1.5 hours", "skip 10", "volume up 10", "alarm for 10 minutes" were not understood. | They are, on the PC and in the extension. | fixed |
 
 ## Decisions
 - **Design direction, "lamplight":** the app is used on a sofa in a dim room, so the remote is a dark green room with one warm lamp. The lamp's

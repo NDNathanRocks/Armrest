@@ -48,3 +48,10 @@ def test_policy() -> None:
     assert not opens_freely(stream, ad, adblock=True)  # a third-party popup
     assert not opens_freely(stream, "about:blank", adblock=True)  # judged after it loads
     assert opens_freely(stream, ad, adblock=False)  # the user turned blocking off
+
+
+def test_only_googles_own_addresses_are_googles_search_page() -> None:
+    for host in ("google.com", "www.google.co.uk", "google.com.br", "google.de", "google.cat"):
+        assert is_search_page(f"https://{host}/search?q=cats")
+    for host in ("google.evil.com", "www.google.example.de", "google.com.evil.net"):
+        assert not is_search_page(f"https://{host}/search?q=cats")

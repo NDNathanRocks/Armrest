@@ -111,6 +111,15 @@ async def test_a_stuck_child_frame_cannot_stall_the_command() -> None:
     assert asyncio.get_running_loop().time() - started < 1
 
 
+async def test_a_stuck_frame_cannot_stall_a_click_on_words() -> None:
+    page = FakePage("https://a.example/")
+    page.frames = [FakeFrame(hang=True), FakeFrame(None)]  # type: ignore[attr-defined]
+    started = asyncio.get_running_loop().time()
+    clicked = await cdp_with([page]).click_text("skip intro")
+    assert (clicked.ok, clicked.fallback_reason) == (False, "text_not_found")
+    assert asyncio.get_running_loop().time() - started < 4
+
+
 class FakeLocator:
     def __init__(self, count: int | None) -> None:
         self._count = count  # None = the frame never answers

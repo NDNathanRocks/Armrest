@@ -325,11 +325,36 @@ describe("running plans in the browser", () => {
     expect(await ex.run(planText("cancel the sleep timer")!)).toMatchObject({ ok: false, message: "There is no sleep timer." });
     expect(env.cancelTimer).toHaveBeenCalledTimes(1);
     vi.mocked(env.timer).mockClear();
-    for (const words of ["timer 0", "timer 999 hours"]) expect(await ex.run(planText(words)!)).toMatchObject({ ok: false, message: "Timers can run for up to 24 hours" });
+    expect(await ex.run(planText("timer 999 hours")!)).toMatchObject({ ok: false, message: "Timers can run for up to 24 hours" });
+    expect(await ex.run(planText("timer 0")!)).toMatchObject({ ok: false, message: "A timer needs some time to run." });
     expect(env.timer).not.toHaveBeenCalled();
     expect((await ex.run(planText("cancel the egg timer")!)).message).toBe("There is no egg timer.");
     await ex.run(planText(which.ask!.choices![2]!)!);
     expect(env.cancelTimer).toHaveBeenLastCalledWith(undefined);
+  });
+
+  it("asks which timer before it does the rest, and takes any way of saying its length", async () => {
+    const running = [
+      { timer_id: "s", label: "30 minutes", ends_at: 1, action: "pause" as const },
+      { timer_id: "n", label: "30 minutes", ends_at: 2, action: "notify" as const },
+      { timer_id: "h", label: "60 minutes", ends_at: 3, action: "notify" as const },
+    ];
+    const env = fakeEnv({ timers: () => running });
+    const ex = new Executor(env);
+    const { planAnswer, planText } = await import("../src/agent/fastpath");
+    for (const words of ["cancel the timer and set a timer for 5 minutes", "pause and cancel the timer"]) {
+      const { ask } = await ex.run(planText(words)!);
+      expect(ask?.choices).toEqual(["Cancel the sleep timer", "Cancel the 30 minutes timer", "Cancel the 60 minutes timer", "Cancel all timers"]);
+    }
+    expect(env.timer).not.toHaveBeenCalled();
+    expect(env.cancelTimer).not.toHaveBeenCalled();
+    const choices = ["Cancel the sleep timer", "Cancel the 30 minutes timer", "Cancel the 60 minutes timer", "Cancel all timers"];
+    for (const [said, id] of [["30 minute", "n"], ["the thirty minute one", "n"], ["the 1 hour one", "h"], ["the first one", "s"], ["last", "h"], ["the sleep one", "s"]] as const) {
+      await ex.run(planAnswer("Which timer?", choices, said)!);
+      expect(env.cancelTimer).toHaveBeenLastCalledWith(id);
+    }
+    expect((await ex.run(planAnswer("Which timer?", choices, "45 minutes")!)).message).toBe("There is no 45 minutes timer.");
+    expect(env.timer).not.toHaveBeenCalled();
   });
 
   it("says what is playing", async () => {

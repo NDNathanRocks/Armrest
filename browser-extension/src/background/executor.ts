@@ -5,7 +5,7 @@
  * Whole-computer steps (power, screen off, spoken replies) are not failures here: the answer
  * says the Armrest app does them, matching the phone's "Get the Armrest app for full control".
  */
-import { type ArgValue, howLong, type Plan, type Step } from "../agent/fastpath";
+import { type ArgValue, howLong, type Plan, sameTimer, type Step } from "../agent/fastpath";
 import { sharedUrlAllowed, urlAllowed } from "../agent/policy";
 import languages from "../agent/languages.gen.json";
 import type { Item } from "../site/snippets.gen.js";
@@ -110,6 +110,8 @@ export class Executor {
   /** ``signal``: someone pressed Stop, or it took too long; what is left of the plan is dropped. */
   async run(plan: Plan, from = "", signal?: AbortSignal): Promise<Outcome> {
     let last: Outcome = done("Done");
+    const which = this.whichTimer(plan);
+    if (which) return which;
     for (const step of plan.steps) {
       if (signal?.aborted) return fail("Stopped");
       last = await this.step(step, from, signal);
@@ -117,6 +119,22 @@ export class Executor {
     }
     this.env.refresh();
     return last;
+  }
+
+  private timersMeant(a: Record<string, ArgValue>) {
+    const label = String(a["label"] ?? "");
+    return this.env.timers().filter((t) => (!label || sameTimer(t.label, label)) && (a["kind"] !== "sleep" || t.action !== "notify"));
+  }
+
+  /** "Cancel the timer" while several run: asked before anything else of the same sentence is done. */
+  private whichTimer(plan: Plan): Outcome | null {
+    const vague = plan.steps.find((s) => s.op === "timer_cancel" && Object.keys(s.args).every((k) => k === "kind"));
+    const meant = vague ? this.timersMeant(vague.args) : [];
+    if (meant.length < 2) return null;
+    const asleep = meant.filter((t) => t.action !== "notify").length;
+    const name = (t: (typeof meant)[number]) => (t.action === "notify" ? t.label : asleep === 1 ? "sleep" : `${t.label} sleep`);
+    const choices = new Set(meant.slice(0, 5).map((t) => `Cancel the ${name(t)} timer`));
+    return ask("Which timer?", [...choices, "Cancel all timers"]);
   }
 
   async step(step: Step, from = "", signal?: AbortSignal): Promise<Outcome> {
@@ -173,14 +191,10 @@ export class Executor {
         return this.bookmark(a);
       case "timer_cancel": {
         let id = String(a["timer_id"] ?? "");
-        const running = this.env.timers();
         const label = String(a["label"] ?? "").toLowerCase();
-        const same = (s: string) => s.toLowerCase().replace(/s$/, "") === label.replace(/s$/, "");
-        const meant = running.filter((t) => (!label || same(t.label)) && (a["kind"] !== "sleep" || t.action !== "notify"));
-        if (!label && !id && !a["every"] && meant.length > 1) {
-          const choices = new Set(meant.slice(0, 5).map((t) => `Cancel the ${t.label} timer`));
-          return ask("Which timer?", [...choices, "Cancel all timers"]);
-        }
+        // two of the same length: the plain timer before the sleep timer, the sooner first
+        const late = (t: { action?: string }) => (t.action === "notify" ? 0 : 1);
+        const meant = this.timersMeant(a).sort((x, y) => late(x) - late(y) || x.ends_at - y.ends_at);
         if (label || a["kind"]) {
           if (!meant.length) return fail(`There is no ${label || "sleep"} timer.`);
           if (a["every"]) for (const t of meant.slice(1)) await this.env.cancelTimer(t.timer_id);
@@ -191,7 +205,8 @@ export class Executor {
       }
       case "timer_start": {
         const minutes = Number(a["minutes"]);
-        if (!(minutes > 0 && minutes <= MAX_TIMER_MIN)) return fail("Timers can run for up to 24 hours");
+        if (minutes <= 0) return fail("A timer needs some time to run.");
+        if (!(minutes <= MAX_TIMER_MIN)) return fail("Timers can run for up to 24 hours");
         await this.env.timer(minutes, String(a["label"]), a["action"] === "pause" ? "pause" : "notify");
         const [span, name] = [howLong(minutes), String(a["label"])];
         if (a["action"] === "pause") return done(`Sleep timer: pausing in ${span}`);

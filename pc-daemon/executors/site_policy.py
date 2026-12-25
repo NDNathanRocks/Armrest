@@ -11,7 +11,7 @@ import re
 from urllib.parse import parse_qs, urlparse
 
 _SEARCH_HOSTS = (
-    r"(?:www\.)?google\.[a-z.]+",
+    r"(?:www\.)?google\.(?:com|cat|(?:com?\.)?[a-z]{2})",
     r"(?:www\.)?bing\.com",
     r"duckduckgo\.com",
     r"(?:[a-z]+\.)?search\.yahoo\.com",
