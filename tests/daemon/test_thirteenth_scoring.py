@@ -10,6 +10,7 @@ import pytest
 from agent.fastpath import plan_text, plan_without_ai
 from capabilities import DESKTOP
 from daemon.test_twelfth_scoring import Say, env, film, say
+from hud.viewmodel import called
 from support import AgentEnv
 
 __all__ = ["env", "say"]  # fixtures
@@ -138,3 +139,9 @@ async def test_who_may_type_is_told_by_name_and_a_timer_is_no_video(
     env.deps.is_guest = lambda _d: False
     odd = await say("timer potato please sometime")
     assert not odd.ok and odd.suggest is None
+
+
+def test_the_tv_calls_a_sleep_timer_one() -> None:
+    assert called({"label": "40 minutes", "action": "pause"}) == "Sleep timer"
+    assert called({"label": "40 minutes", "action": "notify"}) == "40 minutes"
+    assert called({"label": "Movie night", "action": "pause"}) == "Movie night"

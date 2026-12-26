@@ -902,7 +902,7 @@ export default function App() {
                   </div>
                 )}
                 {/* while typing, the Type mode field is the only text field (one keyboard target) */}
-                {!typing && <div ref={boxRef}><CommandBar answer={answer && { ...saying(answer), ...(answer.undoTab || answer.undoSay ? { onUndo: () => undo(answer) } : {}) }} trouble={trouble} onAnswered={actions.dismiss} onSuggest={sendCommand} onBusy={setBoxBusy} disabled={!connected} voice={voice} micMode={micMode} onSend={sendTyped} failed={view.failed} /></div>}
+                {!typing && <div ref={boxRef}><CommandBar answer={answer && { ...saying(answer), ...(answer.undoTab || answer.undoSay ? { onUndo: () => undo(answer) } : answer.text === "Tab closed" ? { onUndo: () => sendTyped("undo") } : {}) }} trouble={trouble} onAnswered={actions.dismiss} onSuggest={sendCommand} onBusy={setBoxBusy} disabled={!connected} voice={voice} micMode={micMode} onSend={sendTyped} failed={view.failed} /></div>}
                 <Unfold open={!view.room.now_playing} inColumn>
                   <Suggestions disabled={!connected} recents={recents.filter((r) => !Object.values(view.textOf).includes(r))} onSend={sendCommand} />
                 </Unfold>

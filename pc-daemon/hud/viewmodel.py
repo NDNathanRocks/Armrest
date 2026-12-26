@@ -68,6 +68,12 @@ def format_remaining(seconds: float) -> str:
     return f"{h}:{m:02d}:{s:02d}" if h else f"{m}:{s:02d}"
 
 
+def called(timer: dict[str, Any]) -> str:
+    """A sleep timer is one, on the phones and here: "40 minutes" beside its clock says nothing."""
+    label = str(timer.get("label", "Timer"))
+    return "Sleep timer" if timer.get("action") == "pause" and label[:1].isdigit() else label
+
+
 class HudViewModel:
     def __init__(
         self,
@@ -268,9 +274,7 @@ class HudViewModel:
         now = self._clock()
         self._toasts = [t for t in self._toasts if t.expires_at > now]
         timers = tuple(
-            TimerRow(
-                str(t.get("label", "Timer")), format_remaining(float(t.get("ends_at", now)) - now)
-            )
+            TimerRow(called(t), format_remaining(float(t.get("ends_at", now)) - now))
             for t in sorted(self._timers, key=lambda t: float(t.get("ends_at", 0)))
         )
         status, tone = self.status_line()

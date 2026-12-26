@@ -97,7 +97,7 @@ describe("timers", () => {
     expect(onCancel).toHaveBeenCalledWith("t1");
     rerender(<TimerList timers={timers} now={() => 1_000_000} />); // an older PC
     expect(screen.queryByRole("button")).toBeNull();
-    expect(screen.getByText("30 minutes")).toBeInTheDocument();
+    expect(screen.getByText("Sleep timer")).toBeInTheDocument();
   });
 });
 

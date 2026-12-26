@@ -70,7 +70,7 @@ export function TimerList({ timers, now = Date.now, disabled = false, onCancel, 
         ) : (
           <li key={t.timer_id} className={`flex min-h-12 items-center card-surface rounded-key pl-4 ${onCancel ? "pr-1" : "pr-4"}`}>
             <span className="min-w-0 flex-1 break-words py-3 text-sm text-fg">
-              {t.label}
+              {t.action === "pause" && /^\d/.test(t.label) ? "Sleep timer" : t.label}
               {t.action === "pause" && <span className="ml-2 text-xs text-muted">then pause</span>}
               {t.action === "sleep_display" && t.label !== "Screen off" && <span className="ml-2 text-xs text-muted">then screen off</span>}
             </span>

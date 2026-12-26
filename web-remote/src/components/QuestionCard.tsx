@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import type { AskCard } from "../state/roomReducer";
 import { Icon } from "./Icon";
 
@@ -21,8 +22,14 @@ export function shortChoice(choice: string, question = ""): string {
 /** The assistant needs one more detail: answer by voice, by tapping a choice, or by typing. At
  * least as tall as the player whose place it takes, so nothing below moves for a few choices. */
 export function QuestionCard({ ask, disabled, listening, onAnswer, onDismiss }: Props) {
+  // on a small phone the field is far below: a question nobody sees is never answered
+  const card = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    card.current?.scrollIntoView?.({ block: "nearest", behavior: still ? "auto" : "smooth" });
+  }, [ask.id]);
   return (
-    <section aria-label="Question" className="card-surface rise flex min-h-43 flex-col justify-between gap-2 rounded-card p-4 ring-2 ring-accent short:min-h-0 short:gap-1 short:p-2 short:pl-3">
+    <section ref={card} aria-label="Question" className="card-surface rise flex min-h-43 scroll-mt-24 flex-col gap-3 rounded-card p-4 ring-2 ring-accent short:min-h-0 short:gap-1 short:p-2 short:pl-3">
       <div className="flex items-start justify-between gap-3">
         <p className="line-clamp-2 text-lg font-semibold leading-snug text-fg short:line-clamp-1 short:text-base">{ask.question}</p>
         <button

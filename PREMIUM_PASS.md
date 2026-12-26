@@ -452,6 +452,7 @@ Severity: P0 broken or unsafe, P1 core flow wrong, P2 noticeable defect, P3 poli
 | AW9 | P3 | favorites.ts, Suggestions.tsx, recents.ts | No sleep timer to find; "Recent" kept things nobody repeats. | A *Sleep timer* button and idea; only what is worth repeating stays. | fixed |
 | AW10 | P3 | window.py, health.py | Settings' labels, the touchpad switch and the phones' columns were uneven; "AI brain" here, "AI helper" there. | Lined up; phones have their letters and colour; "AI helper"; the status rows stand there while checking. | fixed |
 | AW11 | P3 | graph.py, FriendsBar.tsx, SettingsSheet.tsx, QuestionCard.tsx | A guest who types was not told whom to ask; *Make guest* was the bright button; a heart for "Colour"; "30%" without its question. | All changed. | fixed |
+| AW12 | P3 | roomReducer.ts, QuestionCard.tsx, CommandBar.tsx, TimerList.tsx, viewmodel.py, App.tsx | Found while trying it: a friend's question showed on every phone; a question half out of view at 320 px; a warning sign on an offer; a sleep timer called "40 minutes"; "Tab closed" without *Undo*. | All changed. | fixed |
 
 ## Decisions
 - **Design direction, "lamplight":** the app is used on a sofa in a dim room, so the remote is a dark green room with one warm lamp. The lamp's

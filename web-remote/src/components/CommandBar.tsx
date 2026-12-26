@@ -65,6 +65,7 @@ export function CommandBar({ disabled, voice, micMode, onSend, failed = null, an
   }, [busy]);
   const [lastTrouble, setLastTrouble] = useState(trouble); // still there while it folds away
   if (trouble && trouble.id !== lastTrouble?.id) setLastTrouble(trouble);
+  const offers = !!lastTrouble?.suggest && lastTrouble.text.endsWith("?"); // a question back is no mistake
   const input = useRef<HTMLInputElement | null>(null);
   const hold = micMode === "hold" && voice.engine !== "keyboard";
   const micLabel = voice.engine === "keyboard" ? "Dictate with the keyboard" : hold ? "Hold to talk" : "Tap to talk";
@@ -295,8 +296,8 @@ export function CommandBar({ disabled, voice, micMode, onSend, failed = null, an
       <div aria-live="assertive">
         <Unfold open={!!trouble}>
           <p className="flex items-start gap-2 px-3 pb-2 pt-1 text-sm text-fg">
-            <span className={`mt-px flex-none ${lastTrouble?.kind === "ok" ? "text-good" : "text-bad"}`} aria-hidden>
-              <Icon name={lastTrouble?.kind === "ok" ? "check" : "alert"} size={18} />
+            <span className={`mt-px flex-none ${lastTrouble?.kind === "ok" ? "text-good" : offers ? "text-accent" : "text-bad"}`} aria-hidden>
+              <Icon name={lastTrouble?.kind === "ok" ? "check" : offers ? "search" : "alert"} size={18} />
             </span>
             <span className="min-w-0 break-words">{lastTrouble?.text}</span>
           </p>

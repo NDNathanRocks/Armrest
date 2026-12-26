@@ -4,6 +4,7 @@ import App from "../App";
 import { shortChoice } from "../components/QuestionCard";
 import { BELL_MS, Toasts } from "../components/Toasts";
 import { Track } from "../components/Track";
+import { initialView, roomReducer } from "../state/roomReducer";
 import { rememberCommand } from "../utils/recents";
 import { cancelledText, fiveMore, timerAgain } from "../utils/timerAgain";
 import { FakeSocket, incoming } from "./helpers";
@@ -101,6 +102,27 @@ describe("the command box answers the last words, and nothing older", () => {
   });
 });
 
+it("a tab closed by words comes back by the button beside its answer", async () => {
+  const tabs = (ids: string[]) => ids.map((id) => ({ id, title: id, site: "x.example", active: id === "b" }));
+  await returning({ tabs: tabs(["a", "b"]) });
+  type("close the tab");
+  await patch({ tabs: tabs(["a"]) });
+  await answer("Tab closed");
+  fireEvent.click(within(box()).getByRole("button", { name: "Undo" }));
+  expect(commands().at(-1)!.payload).toMatchObject({ action: "tab_reopen", args: { tab_id: "b" } });
+});
+
+it("what a friend is asked is not told here", async () => {
+  await returning();
+  await act(async () => FakeSocket.last.receive(incoming("cmd.result", { command_id: "x", ok: true, message: "Which timer?", by: "dev-2", ask: { question: "Which timer?", choices: ["Tea"] }, tier_used: "os", latency_ms: 5 } as never)));
+  expect(screen.queryByText(/Which timer/)).toBeNull();
+});
+
+it("a sleep timer is called one in the list", async () => {
+  await returning({ timers: [timer("40 minutes", { action: "pause" })] });
+  expect(screen.getByText("Sleep timer")).toBeTruthy();
+});
+
 describe("undo is about the last thing only", () => {
   it("does not reach back to a timer cancelled before other commands", async () => {
     await returning({ timers: [timer("Tea")] });
@@ -155,6 +177,14 @@ describe("timers", () => {
     expect(onDismiss).toHaveBeenCalledWith("b");
     expect([fiveMore(timer("7 pm")), fiveMore(timer("30 minutes", { action: "pause" }))]).toEqual(["timer 5 minutes", undefined]);
   });
+});
+
+it("a bell is answered when a friend gives it more time", () => {
+  const bell = { id: "b", kind: "info" as const, text: "Time's up: Eggs", mine: true, news: true, bell: true, more: "set a eggs timer for 300 seconds" };
+  const rung = roomReducer({ ...initialView, hasSnapshot: true }, { type: "toast", toast: bell });
+  const after = (label: string) => roomReducer(rung, { type: "msg", msg: incoming("state.patch", { rev: 1, timers: [timer(label)] } as never) as never }).toasts;
+  expect(after("Pasta")).toHaveLength(1);
+  expect(after("Eggs")).toHaveLength(0);
 });
 
 it("a bar that is half full is half as long", () => {

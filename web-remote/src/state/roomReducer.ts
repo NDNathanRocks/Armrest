@@ -506,6 +506,10 @@ function reduceMessage(view: RoomView, msg: Incoming): RoomView {
         const told = view.toasts.map((t) => ((t.by || t.typed) && !t.undoSay && t.text === TIMER_CANCELLED ? { ...t, text, undoSay: say } : t));
         view = { ...view, toasts: told, gone: { say, at: msgTime(msg), text } };
       }
+      // someone gave it five minutes more: the bell on the other phones is answered
+      const fresh = merged.timers.filter((t) => !view.room.timers.some((m) => m.timer_id === t.timer_id));
+      const answered = (t: Toast) => !!t.more && fresh.some((n) => t.text.toLowerCase().endsWith(`: ${n.label.toLowerCase()}`));
+      if (view.toasts.some(answered)) view = { ...view, toasts: view.toasts.filter((t) => !answered(t)) };
       return { ...view, room: normalizeRoom(merged), searched: view.searched && !merged.now_playing, needsSync: view.needsSync || rev > view.room.rev + 1 };
     }
     case "presence":
@@ -574,7 +578,8 @@ function reduceMessage(view: RoomView, msg: Incoming): RoomView {
         gone: stopped ? null : view.gone,
         searched: ok && (typed || LEAVES_RESULTS.has(view.buttonOf[command_id] ?? "") || theirs) ? SEARCHED.test(message) || (view.searched && KEEPS_RESULTS.test(message)) : view.searched,
         ask: mine ? card : view.ask, // my next result closes my open question
-        toasts: card ? view.toasts.filter((t) => !t.typed) : pushToast(view.toasts, {
+        // a friend is asked something: that is between them and the TV
+        toasts: theirs && ask ? view.toasts : card ? view.toasts.filter((t) => !t.typed) : pushToast(view.toasts, {
           id: msg.id,
           kind: ok ? "ok" : "error",
           text: stopped?.text ?? message,
