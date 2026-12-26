@@ -358,6 +358,8 @@ def timer_message(args: dict[str, str | int | float | bool]) -> str:
         return f"The {kind or named} {what} is back".replace("  ", " ")
     if args.get("action") == "pause":
         return f"Pausing {'at' if clock else 'in'} {span}"
+    if args.get("alarm") and not clock:  # "set an alarm for 20 minutes", "wake me in an hour"
+        return f"Alarm in {span}" + ("" if label[:1].isdigit() else f": {label}")
     if args.get("action") == "sleep_display":
         return f"Screen off {'at' if clock else 'in'} {span}"
     if not label or label in ("timer", clock) or label[0].isdigit():
@@ -844,7 +846,9 @@ def build_graph(deps: AgentDeps) -> Any:
             for t in some[:3]:
                 to_go = t.ends_at - time.time()
                 if is_alarm(t):
-                    alarms.append(f"{t.label} alarm in {how_long(max(1, round(to_go / 60)))}")
+                    timed = t.label[:1].isdigit() and not rings_by_the_clock(t.label)
+                    which = "alarm" if timed else f"{t.label} alarm"
+                    alarms.append(f"{which} in {how_long(max(1, round(to_go / 60)))}")
                     continue
                 plain = "" if len(some) == 1 and t.label[:1].isdigit() else t.label
                 name = {"pause": "Sleep", "sleep_display": "Screen off"}.get(t.action, plain)

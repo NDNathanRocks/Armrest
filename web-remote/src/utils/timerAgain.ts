@@ -16,14 +16,20 @@ export const isAlarm = (t: Pick<TimerInfo, "action" | "label" | "alarm">): boole
 export function cancelledText(timer: Pick<TimerInfo, "action" | "label" | "alarm">): string {
   const { action, label } = timer;
   if (action !== "notify") return action === "sleep_display" ? "Screen timer cancelled" : "Sleep timer cancelled";
+  if (isAlarm(timer) && /^\d+ /.test(label) && !BY_THE_CLOCK.test(label)) return "Alarm cancelled"; // "20 minutes" says when, not which
   if (isAlarm(timer)) return label.split(" ").length > 2 ? `Alarm cancelled: ${label}` : `${label} alarm cancelled`;
   if (/^\d/.test(label) || label.toLowerCase() === "timer") return "Timer cancelled";
   return label.split(" ").length > 2 ? `Timer cancelled: ${label}` : `${label} timer cancelled`;
 }
 
+/** What the TV calls five minutes more of something that has no name. */
+export const FIVE = "5 minutes";
 /** "Time's up: Eggs", and they need a little longer. */
-export function fiveMore(timer: TimerInfo): string | undefined {
-  const label = BY_THE_CLOCK.test(timer.label) ? "timer" : timer.label;
+export function fiveMore(timer: TimerInfo, back = false): string | undefined {
+  const plain = BY_THE_CLOCK.test(timer.label);
+  // an alarm stays one, on a TV that knows the words for it
+  if (back && isAlarm(timer)) return timerAgain({ ...timer, label: plain ? FIVE : timer.label, alarm: true, ends_at: 300 }, 0, true);
+  const label = plain ? "timer" : timer.label;
   return timer.action === "notify" ? timerAgain({ ...timer, label, ends_at: 300 }, 0) : undefined;
 }
 

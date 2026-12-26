@@ -387,6 +387,16 @@ button:not(:disabled) {
     mask-image: linear-gradient(to right, transparent, #000 1rem, #000 calc(100% - 1rem), transparent);
   }
 }
+/* A timer that rang is at the top until someone answers it: the sheet stays below it. */
+body[data-bell] .sheet {
+  max-height: calc(100% - env(safe-area-inset-top) - 5.25rem);
+}
+@media (width >= 48rem) {
+  body[data-bell] .sheet {
+    margin-top: 4.5rem; /* (it is in the middle of the screen here) */
+    max-height: calc(100% - 4.5rem);
+  }
+}
 /* What scrolls under it fades out, so it never looks like it cuts a key in half. */
 .under-fade::before {
   content: "";

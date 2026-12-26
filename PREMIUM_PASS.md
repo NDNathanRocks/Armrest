@@ -527,6 +527,17 @@ Severity: P0 broken or unsafe, P1 core flow wrong, P2 noticeable defect, P3 poli
 | BE7 | P3 | favorites.ts | An added row nobody filled stayed after Done. | It goes. | fixed |
 | BE8 | P3 | fastpath (both), CommandBar.tsx | "Remind me about pasta in 12 minutes" was not understood, and was cut off without a sign. | Understood; long words end in an ellipsis. | fixed |
 | BE9 | P3 | TimerList.tsx, FriendsBar.tsx | The timer beside the favourites had no name; "Make owner" was the brightest button. | Both. | fixed |
+| BF1 | P2 | fastpath (both) | (Twenty-third review, 855f4a0) "Remind me about the pasta" could not be cancelled, changed or asked about by its name. | The name is "Pasta", as everywhere. | fixed |
+| BF2 | P3 | timers.py, timers.ts | "Make it 20 minutes" made a timer of an alarm. | It stays one. | fixed |
+| BF3 | P3 | timerAgain.ts | "+5 min" did the same to an alarm that rings. | It stays one. | fixed |
+| BF4 | P3 | roomReducer.ts, useLastUndo.ts | "Undo" met the wrong words when answers came out of order or were lost. | The words that did nothing are remembered, not counted. | fixed |
+| BF5 | P3 | fastpath (both) | "Set an alarm for 20 minutes" was no alarm. | It is ("Alarm in 20 minutes"), and "wake me in ..." too. | fixed |
+| BF6 | P3 | TouchPad.tsx | A held scroll button could go on after the connection dropped (read in the code, not seen). | It stops, as the keys do. | fixed |
+| BG1 | P2 | Toasts.tsx, Sheet.tsx, index.css | (Eighteenth scoring, 855f4a0) "Time's up" hid the main button of a sheet, and Scroll on a phone on its side. | It rings at the top and the sheet stays below it; on its side it is on the empty touchpad. | fixed |
+| BG2 | P2 | CommandBar.tsx | "Timers cancelled. The ... alarm" was cut off before "stays". | A long answer is smaller and gets a third line. | fixed |
+| BG3 | P3 | App.tsx, useInView.ts | A hard edge above the tabs while the page was scrolled a little. | Their backing comes when they really hold on to the edge. | fixed |
+| BG4 | P3 | FriendsBar.tsx, setup.tsx | "Remove Leo? It needs..."; a full stop after the pairing code. | Both. | fixed |
+| BG5 | P3 | fastpath, Favorites.tsx, SettingsSheet.tsx | "Restart the pc" and "close netflix" are not understood; Subtitles and Fullscreen do not show that they are on; "Add another TV" has no Cancel. | Later: new commands, and pages do not say reliably whether subtitles are on. | accepted |
 
 ## Decisions
 - **Design direction, "lamplight":** the app is used on a sofa in a dim room, so the remote is a dark green room with one warm lamp. The lamp's
@@ -569,6 +580,8 @@ Severity: P0 broken or unsafe, P1 core flow wrong, P2 noticeable defect, P3 poli
 - **Sixteenth G8 scoring (8afc129): failed on polish only** (8.5, 8, 7.5, 8.5, 9, 8.5), held down by the website's pages. BC1-BC8 answer it.
 - **Twenty-second full review (G2, e4ff02d):** one P2 and ten P3; BD1-BD11 answer them.
 - **Seventeenth G8 scoring (e4ff02d): passed** (9, 8, 8, 8, 9, 8.5). BE1-BE9 answer what it still found.
+- **Twenty-third full review (G2, 855f4a0):** one P2 and four P3; BF1-BF6 answer them.
+- **Eighteenth G8 scoring (855f4a0): passed** (8.5, 8, 8, 8.5, 9, 8.5). BG1-BG4 answer what mattered most.
 - **"All timers" means timers.** A morning alarm that is lost by accident costs more than a second sentence.
 - **Publisher's details are never invented.** The pages leave blanks out and call themselves an early version until the owner has filled in and read them.
 - **A bare word is about what the TV itself has just begun** (a bell, the minute before a shutdown), and only then about the film.

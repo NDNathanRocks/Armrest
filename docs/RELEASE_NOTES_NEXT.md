@@ -45,7 +45,7 @@ the trial and licences.
 - What the TV did for you is said right where you typed, with *Undo* beside it: always about your last words,
   never about something older.
 - When a timer ends, every phone says so until someone has seen it: one answer stops it on all of them. Say "stop" or
-  "ok", or "snooze". Not done yet? Tap *+5 min*.
+  "ok", or "snooze". Not done yet? Tap *+5 min*. The bell never covers the buttons of an open page.
 - **Changed your mind about shutting down?** "Cancel", "no" or "undo" is enough.
 - Every button's name also works as words. So do "hello", "who is connected" and a timer called "fish and chips".
 - When a friend changes their name, your phone says so. A page you saved already shows a full heart.

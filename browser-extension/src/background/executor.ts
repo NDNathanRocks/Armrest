@@ -199,7 +199,7 @@ export class Executor {
         const name = t.action !== "notify" ? "Sleep" : some.length === 1 && /^\d/.test(t.label) ? "" : t.label;
         return `${name ? `${name}: ` : ""}${toGo(t) < 3600 ? clockText(toGo(t)) : howLong(Math.round(toGo(t) / 60))}`;
       });
-      const alarms = near.filter(isAlarm).map((t) => `${t.label} alarm in ${howLong(Math.max(1, Math.round(toGo(t) / 60)))}`);
+      const alarms = near.filter(isAlarm).map((t) => `${/^\d/.test(t.label) && !ringsByTheClock(t.label) ? "alarm" : `${t.label} alarm`} in ${howLong(Math.max(1, Math.round(toGo(t) / 60)))}`);
       const said = [...(each.length ? [`${each.join(", ")} left`] : []), ...alarms].join(", ");
       return told(said[0]!.toUpperCase() + said.slice(1));
     }
@@ -389,6 +389,7 @@ export class Executor {
           return done(`The ${named} ${alarm ? "alarm" : "timer"} is back`.replace("  ", " "));
         }
         if (a["action"] !== "notify") return done(`Pausing ${at ? "at" : "in"} ${span}`);
+        if (a["alarm"] && !at) return done(`Alarm in ${span}${/^\d/.test(name) ? "" : `: ${name}`}`); // "set an alarm for 20 minutes"
         return done(timerSet(span, name === at ? "" : name, at ? "Alarm" : "Timer"));
       }
       case "ask":

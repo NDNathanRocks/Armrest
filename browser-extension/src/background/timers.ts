@@ -127,7 +127,7 @@ export class SleepTimers {
     return this.change(async () => {
       const old = this.list.find((t) => t.timer_id === id);
       if (!old) return;
-      const changed = { ...old, label, ends_at: this.now() + minutes * 60, alarm: false };
+      const changed = { ...old, label, ends_at: this.now() + minutes * 60, alarm: isAlarm(old) };
       await this.save(this.list.map((t) => (t === old ? changed : t)));
       await this.deps.setAlarm(alarmName(changed), changed.ends_at * 1000);
     });

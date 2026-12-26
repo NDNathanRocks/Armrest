@@ -250,7 +250,7 @@ def _digits(t: str) -> str:
     return _NUMBER_WORDS.sub(number, t)
 
 
-def _timer(said: str, action: str, what: str = "") -> IntentPlan | None:
+def _timer(said: str, action: str, what: str = "", alarm: bool = False) -> IntentPlan | None:
     length = _length(said)
     if length is None:
         return None
@@ -259,6 +259,7 @@ def _timer(said: str, action: str, what: str = "") -> IntentPlan | None:
         "minutes": minutes,
         "label": what.capitalize() or name,
         "action": action,
+        **({"alarm": True} if alarm else {}),
     }
     return _plan(Intent.TIMER, [ActionStep(op="timer_start", args=args)], {"minutes": minutes})
 
@@ -1504,7 +1505,7 @@ _AND_ALL = (  # "... called fish and chips"
     rf"(?:(?:the|my|a|an|some) )?(?!(?:{_OFF}|the|new|another|sleep|me|us|now|it|this|that)\b)"
     rf"(?!.*\b(?:then|timer)\b)([a-z]+(?: [a-z]+){{0,2}} and (?!{_VERBS}\b)([a-z]+(?: [a-z]+)?))"
 )
-_ABOUT = r"(?:to|about|of)"
+_ABOUT = r"(?:to|(?:about|of)(?: (?:the|my|our|your|an?|some))?)"
 _THING = r"(?!.*\btimer\b)(.{2,60}?)"  # what to be reminded of, in any words
 _TIME = rf"({_CLOCK}|\d{{1,2}})"  # after "at": a number alone will do
 
@@ -1721,7 +1722,7 @@ def _plan_single(utterance: str) -> IntentPlan | None:
         return _timer(m.group(2), "pause" if m.group(1) else "notify")
     m = re.fullmatch(rf"{_SET_UP}(?:a |an |my |the )?alarm (?:for|in|to go off in) ({_LENGTH})", t)
     if m:
-        return _timer(m.group(1), "notify")
+        return _timer(m.group(1), "notify", alarm=True)
     m = re.fullmatch(  # "set a 10 minute timer", "half an hour sleep timer"
         rf"{_SET_UP}?(?:a |an )?({_LENGTH})"
         r" (?:(?!(?:and|to|the|my|for|of|on|more) )([a-z]+(?: [a-z]+)?) )?timer",
@@ -1812,7 +1813,7 @@ def _plan_single(utterance: str) -> IntentPlan | None:
         rf"(?:remind|wake|tell) (?:me|us)(?: up)? in ({_LENGTH})(?: {_ABOUT} {_THING})?", t
     )
     if m:
-        return _timer(m.group(1), "notify", m.group(2) or "")
+        return _timer(m.group(1), "notify", m.group(2) or "", alarm=t.startswith("wake"))
     m = re.fullmatch(  # "timer 10 minutes tea"
         rf"{_SET_UP}?(?:a |an )?timer (?:for )?({_LENGTH})"
         r" (?!(?:more|left|from|longer|later|please)\b)([a-z]+(?: [a-z]+)?)",

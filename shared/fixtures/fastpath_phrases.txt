@@ -696,3 +696,7 @@ remind me about the oven at 7 pm
 remind me at 18:30 about the match
 remind me of the match in 1 hour
 volume 120
+remind me about my pills at 8 pm
+remind me of a match in 1 hour
+wake me in 20 minutes
+set an alarm for 20 minutes

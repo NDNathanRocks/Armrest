@@ -247,6 +247,9 @@ function ScrollButton({
     timer.current = null;
   };
   useEffect(() => stop, []);
+  useEffect(() => {
+    if (disabled) stop(); // the connection went while it was held
+  }, [disabled]);
   const start = () => {
     if (disabled) return;
     stop();

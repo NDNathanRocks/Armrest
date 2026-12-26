@@ -6174,7 +6174,8 @@
       "args": {
        "minutes": 10.0,
        "label": "10 minutes",
-       "action": "notify"
+       "action": "notify",
+       "alarm": true
       }
      }
     ]
@@ -6562,7 +6563,8 @@
       "args": {
        "minutes": 30.0,
        "label": "30 minutes",
-       "action": "notify"
+       "action": "notify",
+       "alarm": true
       }
      }
     ]
@@ -10315,7 +10317,7 @@
       "op": "timer_start",
       "args": {
        "at": "7 pm",
-       "label": "The oven",
+       "label": "Oven",
        "action": "notify"
       }
      }
@@ -10334,7 +10336,7 @@
       "op": "timer_start",
       "args": {
        "at": "18:30",
-       "label": "The match",
+       "label": "Match",
        "action": "notify"
       }
      }
@@ -10353,7 +10355,7 @@
       "op": "timer_start",
       "args": {
        "minutes": 60.0,
-       "label": "The match",
+       "label": "Match",
        "action": "notify"
       }
      }
@@ -10371,6 +10373,84 @@
       "args": {
        "question": "The volume goes from 0 to 100. How loud?",
        "choices": "Volume 60|Volume 80|Volume 100"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "remind me about my pills at 8 pm",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "at": "8 pm"
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "at": "8 pm",
+       "label": "Pills",
+       "action": "notify"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "remind me of a match in 1 hour",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 60.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 60.0,
+       "label": "Match",
+       "action": "notify"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "wake me in 20 minutes",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 20.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 20.0,
+       "label": "20 minutes",
+       "action": "notify",
+       "alarm": true
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "set an alarm for 20 minutes",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 20.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 20.0,
+       "label": "20 minutes",
+       "action": "notify",
+       "alarm": true
       }
      }
     ]

@@ -211,11 +211,11 @@ export function timersCalled(labels: string[], said: string): number[] {
   return exact.length ? exact : near.length === 1 ? near : [];
 }
 
-function timer(said: string, action: "pause" | "notify" | "sleep_display", what = ""): Plan | null {
+function timer(said: string, action: "pause" | "notify" | "sleep_display", what = "", alarm = false): Plan | null {
   const long = length(said);
   if (!long) return null;
   const label = what ? what[0]!.toUpperCase() + what.slice(1) : long.name;
-  return plan("timer", [step("timer_start", { minutes: long.minutes, label, action })], { minutes: long.minutes });
+  return plan("timer", [step("timer_start", { minutes: long.minutes, label, action, ...(alarm ? { alarm } : {}) })], { minutes: long.minutes });
 }
 /** A timer that ends when the clock says that. */
 function alarm(clock: string, action: "pause" | "notify" | "sleep_display", what = ""): Plan | null {
@@ -1165,7 +1165,7 @@ const VERBS =
 const AND_ALL =
   String.raw`(?:(?:the|my|a|an|some) )?(?!(?:${OFF}|the|new|another|sleep|me|us|now|it|this|that)\b)` +
   String.raw`(?!.*\b(?:then|timer)\b)([a-z]+(?: [a-z]+){0,2} and (?!${VERBS}\b)([a-z]+(?: [a-z]+)?))`;
-const ABOUT = "(?:to|about|of)";
+const ABOUT = "(?:to|(?:about|of)(?: (?:the|my|our|your|an?|some))?)";
 /** What to be reminded of, in any words. */
 const THING = String.raw`(?!.*\btimer\b)(.{2,60}?)`;
 /** After "at": a number alone will do. */
@@ -1319,7 +1319,7 @@ function planSingle(utterance: string): Plan | null {
   k = full(String.raw`${SET_UP}?(?:a |an |my |the )?(?:new |another )?(sleep )?timer (?:for |of |to |in )?(${LENGTH}|\d{1,3})`, t);
   if (k) return timer(g(k, 2)!, g(k, 1) ? "pause" : "notify");
   k = full(String.raw`${SET_UP}(?:a |an |my |the )?alarm (?:for|in|to go off in) (${LENGTH})`, t);
-  if (k) return timer(g(k, 1)!, "notify");
+  if (k) return timer(g(k, 1)!, "notify", "", true);
   k = full(String.raw`${SET_UP}?(?:a |an )?(${LENGTH}) (?:(?!(?:and|to|the|my|for|of|on|more) )([a-z]+(?: [a-z]+)?) )?timer`, t); // "set a 10 minute timer"
   if (k) return g(k, 2) === "sleep" ? timer(g(k, 1)!, "pause") : timer(g(k, 1)!, "notify", g(k, 2));
   const longerBy = moreTime(t);
@@ -1374,7 +1374,7 @@ function planSingle(utterance: string): Plan | null {
     full(String.raw`remind (?:me|us) ${ABOUT} ${THING} in (${LENGTH})`, t);
   if (k) return timer(g(k, 2)!, "notify", g(k, 1)); // "set a timer called pasta for 10 minutes", "set timer for tea 3 min"
   k = full(String.raw`(?:remind|wake|tell) (?:me|us)(?: up)? in (${LENGTH})(?: ${ABOUT} ${THING})?`, t);
-  if (k) return timer(g(k, 1)!, "notify", g(k, 2));
+  if (k) return timer(g(k, 1)!, "notify", g(k, 2), t.startsWith("wake"));
   // "timer 10 minutes tea"
   k = full(String.raw`${SET_UP}?(?:a |an )?timer (?:for )?(${LENGTH}) (?!(?:more|left|from|longer|later|please)\b)([a-z]+(?: [a-z]+)?)`, t);
   if (k && full(CALLED, g(k, 2)!)) return timer(g(k, 1)!, "notify", g(k, 2));

@@ -229,7 +229,7 @@ function RoleChoice({ guest, name, onCancel, onRole, onRemove }: { guest: boolea
   if (asking && onRemove) {
     return (
       <div className="fade scroll-mb-24 space-y-3 rounded-key p-3 ring-1 ring-line" role="alertdialog" aria-label={`Remove ${name}`}>
-        <p className="text-sm">{`Remove ${name}? It needs a new code to come back.`}</p>
+        <p className="text-sm">{`Remove ${name}? That phone will need a new code to come back.`}</p>
         <div className="grid grid-cols-2 gap-2">
           <button type="button" autoFocus onClick={() => setAsking(false)} className="press keycap min-h-11 text-sm font-medium">
             Cancel

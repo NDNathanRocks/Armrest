@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useLayoutEffect } from "react";
 import { createPortal } from "react-dom";
 import { APP_NAME, GET_URL } from "../brand";
 import { initials, phoneColour } from "./FriendsBar";
@@ -233,6 +233,12 @@ export function Toasts({
   overSheet?: boolean;
 }) {
   const glances = toasts.filter(isGlance);
+  // a bell waits until it is answered: an open sheet makes room for it (index.css)
+  const rings = toasts.some((t) => t.bell && !t.quiet);
+  useLayoutEffect(() => {
+    document.body.toggleAttribute("data-bell", rings);
+    return () => document.body.removeAttribute("data-bell");
+  }, [rings]);
   const say = (some: Toast[], inHeader: boolean) => some.map((t) => (
     <Glance key={t.id} toast={t} name={t.by ? names?.get(t.by) : undefined} inHeader={inHeader} foot={!inHeader && place === "foot"} onDismiss={onDismiss} />
   ));
@@ -251,7 +257,7 @@ export function Toasts({
         </ul>
         <ul
           data-over-sheet={overSheet || undefined}
-          className={`pointer-events-none fixed inset-x-0 z-[60] mx-auto ${overSheet ? "top-0 mt-[calc(env(safe-area-inset-top)+0.75rem)]" : "bottom-0"} ${overSheet ? "" : raised ? "mb-[calc(env(safe-area-inset-bottom)+5.5rem)]" : "mb-[calc(env(safe-area-inset-bottom)+1rem)]"} flex max-w-md flex-col gap-2 px-4 ${place === "pad" ? "short:mx-0 short:w-[46vw] short:pl-[max(1rem,env(safe-area-inset-left))]" : ""}`}
+          className={`pointer-events-none fixed inset-x-0 z-[60] mx-auto ${overSheet ? "top-0 mt-[calc(env(safe-area-inset-top)+0.75rem)]" : "bottom-0"} ${overSheet ? "" : raised ? "mb-[calc(env(safe-area-inset-bottom)+5.5rem)]" : "mb-[calc(env(safe-area-inset-bottom)+1rem)]"} flex max-w-md flex-col gap-2 px-4 ${place === "pad" ? "short:bottom-auto short:top-0 short:mx-0 short:mb-0 short:mt-[calc(env(safe-area-inset-top)+5.25rem)] short:w-[46vw] short:pl-[max(1rem,env(safe-area-inset-left))]" : ""}`}
         >
           {place === "foot" && elsewhere}
           {toasts.filter((t) => !t.quiet && !isGlance(t)).map((t) => (

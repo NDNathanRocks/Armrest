@@ -83,7 +83,6 @@ function Pairing({ status, onShow }: { status: UiStatus; onShow: () => void }) {
           ) : (
             <span className="text-muted">the code shown here once you&apos;re online</span>
           )}
-          .
         </p>
         <button type="button" onClick={onShow} className="press keycap min-h-11 px-5 text-sm font-semibold">
           Show it full screen on the TV

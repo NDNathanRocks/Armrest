@@ -18,7 +18,7 @@ interface LastUndo {
 }
 
 /** What the word "undo" means now: not long after, and until it is done. */
-export function useLastUndo(toasts: readonly Toast[], playing: Said["room"]["now_playing"], steps: number): LastUndo {
+export function useLastUndo(toasts: readonly Toast[], playing: Said["room"]["now_playing"], steps: number, idle: readonly number[]): LastUndo {
   // when the TV last said where the film is: it has played on since
   const report = useRef({ position: 0, running: false, at: 0 });
   const [position, running] = [playing?.position_s ?? 0, !!playing?.is_playing];
@@ -31,16 +31,18 @@ export function useLastUndo(toasts: readonly Toast[], playing: Said["room"]["now
   }, []);
   const words = useRef<(Said & { step: number })[]>([]);
   const last = useRef<{ toast: Toast; at: number; steps: number } | null>(null);
-  const count = useRef(steps);
+  const count = useRef({ steps, idle });
+  /** Whether anything was done after that step: words that did nothing count for nothing. */
+  const acted = useCallback((since: number) => count.current.steps - since > count.current.idle.filter((s) => s > since).length, []);
   const offered = toasts.findLast((t) => t.undoTab || t.undoSay);
   useEffect(() => {
     if (offered && last.current?.toast.id !== offered.id) last.current = { toast: offered, at: Date.now(), steps };
-    count.current = steps;
-  }, [offered, steps]);
+    count.current = { steps, idle };
+  }, [offered, steps, idle]);
   const recall = useCallback(() => {
     const was = last.current;
-    return was && was.steps === count.current && Date.now() - was.at < UNDO_BY_WORD_MS ? was.toast : null;
-  }, []);
+    return was && !acted(was.steps) && Date.now() - was.at < UNDO_BY_WORD_MS ? was.toast : null;
+  }, [acted]);
   // (its id is kept: the message may still be on screen, and must not count as a new offer)
   const done = useCallback((id: string) => {
     if (last.current?.toast.id === id) last.current = { ...last.current, at: 0 };
@@ -50,19 +52,19 @@ export function useLastUndo(toasts: readonly Toast[], playing: Said["room"]["now
       last: recall,
       done,
       sent: (text, room) => {
-        const step = count.current + 1; // (they are a step themselves)
+        const step = count.current.steps + 1; // (they are a step themselves)
         words.current = [...words.current.filter((w) => w.step < step), { text, at: Date.now(), room, place: placeNow(), step }].slice(-5);
       },
       said: (room) => {
-        const was = words.current.findLast((w) => w.step <= count.current); // (those that did nothing count for nothing)
+        const was = words.current.findLast((w) => !count.current.idle.includes(w.step));
         const now = Date.now();
-        if (!was || count.current > was.step || now - was.at >= UNDO_BY_WORD_MS) return null;
+        if (!was || acted(was.step) || now - was.at >= UNDO_BY_WORD_MS) return null;
         return { text: was.text, back: undoSaid(was, room, placeNow(), now) };
       },
       forget: () => {
         words.current = [];
       },
     }),
-    [recall, done, placeNow],
+    [recall, done, placeNow, acted],
   );
 }

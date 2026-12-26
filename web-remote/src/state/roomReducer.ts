@@ -1,5 +1,5 @@
 import type { AgentInfo, Bookmark, LicenseState, SharedButton, TabEntry, TabInfo, TierUsed } from "../contracts.gen";
-import { cancelledText, timerAgain, timersAgain } from "../utils/timerAgain";
+import { cancelledText, FIVE, timerAgain, timersAgain } from "../utils/timerAgain";
 import type { DevicePresence, Incoming, NowPlaying, TimerInfo, VoicePrefs } from "../protocol";
 
 /**
@@ -166,6 +166,9 @@ export interface RoomView {
   shut: { id: string; at: number } | null;
   /** How many things this phone has told the TV to do: "undo" means the last one only. */
   steps: number;
+  /** Which step a command was that has no answer yet, and the latest steps that did nothing. */
+  stepOf: Record<string, number>;
+  idle: number[];
   /** Commands sent for words of this phone, as a button ("undo"): answered where the words were. */
   boxed: string[];
   /** command_id -> the page of the tab it closes, for "Undo". */
@@ -203,6 +206,7 @@ export type RoomAction =
 
 const MAX_TOASTS = 3;
 const MAX_SENT = 40;
+const MAX_IDLE = 20;
 const MAX_LOG = 80;
 /** How the TV carried a command out, for the activity log. */
 const HOW: Record<TierUsed, string> = {
@@ -263,6 +267,8 @@ export const initialView: RoomView = {
   gone: null,
   shut: null,
   steps: 0,
+  stepOf: {},
+  idle: [],
   boxed: [],
   undoOf: {},
   buttonOf: {},
@@ -341,6 +347,7 @@ function giveUp(view: RoomView, ids: string[], now: number, why: { id: string; s
     {
       ...ids.reduce(settle, view),
       failed,
+      idle: idly(view, ids),
       toasts: pushToast(view.toasts, { id: why.id, kind: "error", text: why.said, mine: true }),
     },
     { id: why.id, at: now, level: "error", text: why.text, detail: why.detail },
@@ -483,7 +490,10 @@ export function roomReducer(view: RoomView, action: RoomAction): RoomView {
       const toasts = action.commandId ? view.toasts.filter((t) => t.kind !== "error" && !(words && (t.typed || (t.mine && (passing(t) || t.undoTab || t.undoSay))))) : view.toasts;
       const boxed = view.boxed.filter((id) => id in pending);
       if (action.commandId && action.boxed) boxed.push(action.commandId);
-      return { ...view, steps: view.steps + 1, boxed, toasts, sent, commandOf, textOf, undoOf, buttonOf, pending, pendingAt };
+      const steps = view.steps + 1;
+      const stepOf = Object.fromEntries(Object.entries(view.stepOf).filter(([id]) => id in pending));
+      if (action.commandId) stepOf[action.commandId] = steps;
+      return { ...view, steps, stepOf, boxed, toasts, sent, commandOf, textOf, undoOf, buttonOf, pending, pendingAt };
     }
     case "expire": {
       // The PC answers within ~25 s (its hard ceiling). A command still pending long after that
@@ -513,7 +523,7 @@ export function roomReducer(view: RoomView, action: RoomAction): RoomView {
 }
 
 /** Words that never reached the TV did nothing: "undo" means what came before them. */
-const notSaid = (view: RoomView, command: string): number => (command in view.textOf ? view.steps - 1 : view.steps);
+const idly = (view: RoomView, commands: string[]): number[] => [...view.idle, ...commands.flatMap((id) => (id in view.textOf ? (view.stepOf[id] ?? []) : []))].slice(-MAX_IDLE);
 
 /** A bell that someone answered is over here too. */
 function quietBells(view: RoomView): RoomView {
@@ -543,7 +553,7 @@ function reduceMessage(view: RoomView, msg: Incoming): RoomView {
       // someone gave it five minutes more: the bell on the other phones is answered
       const fresh = merged.timers.filter((t) => !view.room.timers.some((m) => m.timer_id === t.timer_id));
       const answered = (t: Toast) =>
-        !!t.more && fresh.some((n) => (t.more === "timer 5 minutes" ? n.label === "5 minutes" : t.text.toLowerCase().endsWith(`: ${n.label.toLowerCase()}`)));
+        !!t.more && fresh.some((n) => (t.more === "timer 5 minutes" || t.more!.endsWith(`: ${FIVE}`) ? n.label === FIVE : t.text.toLowerCase().endsWith(`: ${n.label.toLowerCase()}`)));
       if (view.toasts.some(answered)) view = { ...view, toasts: view.toasts.filter((t) => !answered(t)) };
       // a tab this phone closed, by words or by a key: the news may have come first here too
       const shut = view.room.tabs.filter((t) => t.url && !merged.tabs.some((m) => m.id === t.id));
@@ -573,7 +583,7 @@ function reduceMessage(view: RoomView, msg: Incoming): RoomView {
           : msg.payload.reason === "queue_full"
             ? "The TV is busy. Try again in a few seconds."
             : "Command rejected";
-      const next = { ...view, pending, pendingAt, steps: notSaid(view, msg.payload.command_id), failed: gaveUp(view, msg.payload.command_id, msg.id), toasts: pushToast(view.toasts, { id: msg.id, kind: "error", text, mine: true }) };
+      const next = { ...view, pending, pendingAt, idle: idly(view, [msg.payload.command_id]), failed: gaveUp(view, msg.payload.command_id, msg.id), toasts: pushToast(view.toasts, { id: msg.id, kind: "error", text, mine: true }) };
       return withLog(next, { id: msg.id, at: msgTime(msg), level: "error", text, tech: `rejected: ${msg.payload.reason ?? "unknown"}` });
     }
     case "cmd.result": {
@@ -616,7 +626,7 @@ function reduceMessage(view: RoomView, msg: Incoming): RoomView {
         ...view,
         pending,
         pendingAt,
-        steps: typed && (!ok || detail === "answer") && !ask ? view.steps - 1 : view.steps, // nothing was done: "undo" means what came before
+        idle: typed && (!ok || detail === "answer") && !ask ? idly(view, [command_id]) : view.idle, // nothing was done: "undo" means what came before
         failed: ok || !mine ? view.failed : gaveUp(view, command_id, msg.id),
         worked: ok && typed && !ask ? { id: msg.id, text: typed } : view.worked,
         gone: stopped ? null : view.gone,
@@ -659,7 +669,7 @@ function reduceMessage(view: RoomView, msg: Incoming): RoomView {
       const command = msg.reply_to === null ? undefined : view.commandOf[msg.reply_to];
       if (command !== undefined && !(command in view.pending)) return view; // already answered
       if (command === undefined && msg.payload.code === "rate_limited") return view; // touchpad bursts: noise, not news
-      if (command !== undefined) view = { ...settle(view, command), steps: notSaid(view, command), failed: gaveUp(view, command, msg.id) };
+      if (command !== undefined) view = { ...settle(view, command), idle: idly(view, [command]), failed: gaveUp(view, command, msg.id) };
       if (msg.payload.code === "guest_present" || (msg.payload.code === "guest" && view.inviteAsked !== null)) {
         // the invite sheet says why, instead of a toast each time it would ask again
         return { ...view, inviteAsked: null, invite: null, inviteBlocked: msg.payload.message };

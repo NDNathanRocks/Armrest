@@ -90,9 +90,9 @@ class TimerService:
         """ "Make it 20 minutes": this long from now."""
         if not 0 < minutes <= MAX_TIMER_MIN:
             raise ValueError("timer must be between 0 and 24 hours")
-        ends_at = time.time() + minutes * 60
-        update = {"ends_at": ends_at, "label": label, "alarm": False}
-        changed = self._timers[timer_id].model_copy(update=update)
+        ends_at, old = time.time() + minutes * 60, self._timers[timer_id]
+        update = {"ends_at": ends_at, "label": label, "alarm": is_alarm(old)}
+        changed = old.model_copy(update=update)
         return self._run_until(changed, minutes * 60)
 
     def _run_until(self, info: TimerInfo, left: float) -> TimerInfo:

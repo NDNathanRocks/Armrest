@@ -153,7 +153,7 @@ async def test_more_than_full_volume_offers_the_loud_end(env: AgentEnv, say: Say
     [
         ("remind me about pasta in 12 minutes", "Pasta"),
         ("remind me in 12 minutes about pasta", "Pasta"),
-        ("remind me of the match in 1 hour", "The match"),
+        ("remind me of the match in 1 hour", "Match"),
         ("remind me to check pasta in 12 minutes", "Check pasta"),
     ],
 )

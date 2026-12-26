@@ -64,6 +64,7 @@ import { applyPortraitLock, loadPortraitLock, loadTab, savePortraitLock, saveTab
 import { clearLaunchAction, readLaunchAction } from "./utils/launch";
 import { linkNote } from "./utils/linkQuality";
 import { loadMyName, nameToTell, saveMyName } from "./utils/myName";
+import { useSheetOpen } from "./utils/sheets";
 import { fiveMore, timerAgain } from "./utils/timerAgain";
 import type { Undone } from "./utils/undoByWords";
 import { typeModeOff, typeModeReducer } from "./utils/typeMode";
@@ -300,7 +301,7 @@ export default function App() {
     const next = rememberCommand(worked.text);
     setTimeout(() => setRecents(next), 0);
   }, [worked]);
-  const lastUndo = useLastUndo(view.toasts, view.room.now_playing, view.steps);
+  const lastUndo = useLastUndo(view.toasts, view.room.now_playing, view.steps, view.idle);
   const sendTyped = (text: string) => {
     if (/^\s*undo(?: (?:that|it|this))?[.!]?\s*$/i.test(text)) {
       if (!guest && view.room.timers.some((t) => t.action === "shutdown")) return sendCommand("cancel the shutdown"); // nothing matters more
@@ -546,7 +547,8 @@ export default function App() {
   const [isMuted, flipMuted] = useInstant(view.room.muted, problem);
   const nowPlaying = useMemo(() => reportedPlaying && { ...reportedPlaying, is_playing: isPlaying }, [reportedPlaying, isPlaying]);
   const typing = typeMode.on && live && inputAllowed;
-  const sheetOpen = settingsOpen || inviteOpen || logOpen;
+  const someSheet = useSheetOpen();
+  const sheetOpen = settingsOpen || inviteOpen || logOpen || someSheet;
   // Phone on its side: a laptop-like layout, touchpad on the left filling the height.
   const twoColumn = landscape && live && inputAllowed;
   // the slim bar stands in for the big keys while those are out of sight
@@ -607,12 +609,12 @@ export default function App() {
   useTimersDone(view.room.timers, roomId, tvNow, (t) => {
     if (abilities.has("timer_seen") && t.action === "notify") return; // this TV says itself what rings
     tap(80);
-    actions.notify(timeIsUp(t), "bell", true, { more: fiveMore(t) });
+    actions.notify(timeIsUp(t), "bell", true, { more: fiveMore(t, abilities.has("timer_back")) });
   });
   useBells(view.room.ringing, (t) => {
     if (!opened.knew.includes(roomId) && t.ends_at * 1000 + clockAheadMs < opened.at) return; // it rang before this phone was here
     tap(80);
-    actions.notify(timeIsUp(t), "bell", true, { timer: t.timer_id, more: fiveMore(t) });
+    actions.notify(timeIsUp(t), "bell", true, { timer: t.timer_id, more: fiveMore(t, abilities.has("timer_back")) });
   });
   // said on the bar and still there when that goes: it is not said again somewhere else
   const barId = inBar?.id;
@@ -633,7 +635,7 @@ export default function App() {
   // The first moment of a visit: a phone that knows its TV is about to say "Connecting…", not
   // "Not paired", and has no use for the way to pair.
   const waking = !woke && view.connection === "idle" && pairParams === null && tvs.length > 0;
-  const [headRef, headSeen] = useInView(); // scrolled away: the tabs hold on to the top edge
+  const [barRef, barLoose] = useInView(true); // scrolled: the tabs hold on to the top edge
   const outOfReach = live && view.connection === "unreachable";
   // (a bell cannot be answered without the TV, and what to do about that is under it)
   const toasts = view.toasts.filter((t) => (live ? !(t.bell && outOfReach) : !t.code && !t.bell)).filter((t) => typing || (t !== answer && t !== trouble && t !== inBar && !(free && t.mine && undoes(t)))).map((t) => (t.offline && outOfReach ? { ...t, quiet: true } : guest && t.by && t.undoSay ? { ...t, undoSay: undefined } : t));
@@ -716,7 +718,6 @@ export default function App() {
       )}
       {/* portrait: "contents", so everything below is laid out by <main> as before */}
       <div className={twoColumn ? `flex min-w-0 flex-col gap-4 pt-3 short:gap-3 ${miniShown ? "" : "pb-24"}` : "contents"}>
-      <span ref={headRef} className="pointer-events-none absolute top-0 h-12 w-px" aria-hidden />
       <span ref={topRef} className="pointer-events-none absolute top-[calc(env(safe-area-inset-top)+0.75rem)] h-px w-px" aria-hidden />
       <header className={`flex flex-wrap items-center justify-between gap-x-2 gap-y-1 ${oneRow ? "short:fixed short:right-[max(1rem,env(safe-area-inset-right))] short:top-4 short:z-30" : ""}`}>
         <div className={`relative flex min-h-11 min-w-20 flex-1 items-center ${oneRow ? "short:contents" : ""}`}>
@@ -858,7 +859,7 @@ export default function App() {
             </aside>
           )}
 
-          <div className={`tabs-bar sticky top-0 z-20 -my-2 pb-2 pt-[calc(env(safe-area-inset-top)+0.5rem)] ${oneRow ? "short:order-first short:pr-18" : ""}`} data-stuck={!headSeen}>
+          <div ref={barRef} className={`tabs-bar sticky top-0 z-20 -my-2 pb-2 pt-[calc(env(safe-area-inset-top)+0.5rem)] ${oneRow ? "short:order-first short:pr-18" : ""}`} data-stuck={!barLoose}>
           <nav role="tablist" aria-label="Views" onKeyDown={arrowKeys} className="well relative grid auto-cols-fr grid-flow-col rounded-bed p-1 md:mx-auto md:w-full md:max-w-md">
             <span
               aria-hidden

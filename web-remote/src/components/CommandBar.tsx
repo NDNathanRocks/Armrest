@@ -191,7 +191,7 @@ export function CommandBar({ disabled, voice, micMode, onSend, failed = null, an
               <span className={`flex-none ${answer.told ? "text-accent" : "text-good"}`} aria-hidden>
                 <Icon name={answer.told ? "chat" : "check"} size={20} />
               </span>
-              <span className="line-clamp-2 min-w-0 leading-tight">{answer.text}</span>
+              <span className={`min-w-0 leading-tight ${answer.text.length > 40 ? "line-clamp-3 text-sm leading-none" : "line-clamp-2"}`}>{answer.text}</span>
             </p>
           )}
         </div>

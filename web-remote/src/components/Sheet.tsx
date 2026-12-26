@@ -1,6 +1,7 @@
 import { useEffect, useRef, type PointerEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useScrollLock } from "../hooks/useScrollLock";
+import { sheetOpened, topSheet } from "../utils/sheets";
 import { EASE_SHEET } from "../utils/tokens.gen";
 
 interface Props {
@@ -22,9 +23,6 @@ const FOCUSABLE = 'a[href],button:not([disabled]),input:not([disabled]),select:n
 const CLOSE_SHARE = 0.4;
 const CLOSE_SPEED = 0.5;
 const DRAG_SLOP = 6;
-
-/** Open sheets, the newest last: only that one answers Escape and Tab. */
-const open: symbol[] = [];
 
 function calm(): boolean {
   return typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -101,11 +99,11 @@ export function Sheet({ label, title, onClose, close, actions, tall, children }:
 
   useEffect(() => {
     const me = Symbol("sheet");
-    open.push(me);
+    const closed = sheetOpened(me);
     const opener = document.activeElement as HTMLElement | null;
     closeButton.current?.focus({ preventScroll: true });
     const onKey = (e: KeyboardEvent) => {
-      if (open[open.length - 1] !== me) return;
+      if (topSheet() !== me) return;
       if (e.key === "Escape") {
         e.preventDefault();
         leave.current();
@@ -126,7 +124,7 @@ export function Sheet({ label, title, onClose, close, actions, tall, children }:
     window.addEventListener("keydown", onKey);
     return () => {
       window.removeEventListener("keydown", onKey);
-      open.splice(open.indexOf(me), 1);
+      closed();
       if (opener?.isConnected && opener !== document.body) opener.focus({ preventScroll: true });
     };
   }, []);
