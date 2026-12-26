@@ -59,6 +59,7 @@ const SPOKEN_FIXES: [RegExp, string][] = [
   [/\b(?:yt|y t) music\b/g, "youtube music"],
   [/\byoutube[.,] music\b/g, "youtube music"],
   [/\bnew tab[.,] and\b/g, "new tab and"],
+  [/(\d) ?([ap])\. ?m\b\.?/g, "$1 $2m"], // as phones write "7 p.m."
 ];
 
 export function normalize(utterance: string): string {
@@ -176,6 +177,9 @@ function sameClock(label: string, said: string): boolean {
   if (!one || !other || one.hour !== other.hour || one.minute !== other.minute) return false;
   return one.half === other.half || !(one.half && other.half);
 }
+
+/** An alarm's name says when it rings: "7 pm". */
+export const ringsByTheClock = (label: string): boolean => minutesUntil(label.toLowerCase(), new Date(2000, 0, 1)) !== null;
 
 /** Which of these timers "the pasta timer" or "the 7 alarm" means. A time of day may leave out what only one alarm fits. */
 export function timersCalled(labels: string[], said: string): number[] {
@@ -681,8 +685,12 @@ function planTimerBack(utterance: string): Plan | null {
 }
 
 const LEFT = "(?:left|remaining|to go)";
-const HOW_LONG = String.raw`(?:how (?:long|much (?:time|longer)|many minutes)(?: (?:is|are|does|do))?(?: there)?)`;
-const ITS_NAME = String.raw`(?:the |my |this |that )?([a-z0-9:]+(?: [a-z0-9]+){0,3}?)(?: timer| alarm)?`;
+const HOW_LONG =
+  String.raw`(?:how (?:long|much (?:time|longer)|many minutes)(?: (?:is|are|does|do|has|have))?` +
+  String.raw`(?: (?:there|i|we|you))?(?: have)?(?: got)?)`;
+const ITS_NAME =
+  String.raw`(?:the |my |this |that )?(?!(?:the|my|i|we|you|has|have|is|are|does|do|there|got)\b)` +
+  String.raw`([a-z0-9:]+(?: [a-z0-9]+){0,3}?)(?: timer| alarm)?`;
 const TIME_LEFT =
   String.raw`${HOW_LONG} ${LEFT}(?: (?:on|of|in|for) ${ITS_NAME})?` +
   String.raw`|${HOW_LONG} ${ITS_NAME}(?: have| got)? ${LEFT}` +
@@ -690,8 +698,9 @@ const TIME_LEFT =
   String.raw`|when (?:does|will|is) (?:the|my) (?:([a-z0-9:]+(?: [a-z0-9]+)?) )?(?:timer|alarm)` +
   String.raw` (?:end|ring|go off|up|done|over|finish(?:ed)?)` +
   String.raw`|(?:what|which) (?:timers|alarms) are (?:running|on|set|there)|time left` +
-  String.raw`|show(?: me)? (?:the|my) (?:timers|alarms)`;
-const A_FILM = "(?:movie|film|video|show|episode|song|track|tv)";
+  String.raw`|show(?: me)? (?:the|my) (?:timers|alarms)` +
+  String.raw`|(?:when|what time) (?:is|are) (?:the|my) (?:next )?(?:timer|alarm)s?(?: set(?: for)?)?`;
+const A_FILM = "(?:movie|film|video|show|episode|song|track|tv|game|match|race|concert|programme?|clip)";
 const THANKS =
   String.raw`(?:(?:ok|okay|great|perfect|awesome|cool|nice|lovely|good)(?:,? )?)*` +
   String.raw`(?:thanks|thank you|thx|cheers|good job|well done|nice one)` +
@@ -1210,6 +1219,14 @@ function planSingle(utterance: string): Plan | null {
   const off = OFF;
   if (full(String.raw`${off} (?:(?:all|every|both)(?: the| my| of the| of my)? (?:sleep )?timers?|(?:the |my )?(?:sleep )?timers)|no (?:more )?timers?`, t))
     return cancelTimer({ every: true, ...asleep });
+  if (full(String.raw`${off} (?:(?:all|every|both)(?: the| my| of the| of my)? alarms?|(?:the |my )?alarms)`, t))
+    return cancelTimer({ every: true, kind: "alarm" }); // the pasta timer is none
+  k = full(
+    String.raw`${off} (?:(?:the|my|that) )?(?:timer|alarm) (?:for|at|called|named|set for)` +
+      String.raw` (?!.*\b(?:and|then)\b)(?:the |my )?([a-z0-9:]+(?: [a-z0-9]+){0,3})`,
+    t,
+  );
+  if (k) return cancelTimer({ label: (full(LENGTH, g(k, 1)!) && length(g(k, 1)!)?.name) || g(k, 1)! }); // "cancel the alarm at 7", "cancel the timer for the pasta"
   if (full(String.raw`${off} (?:(?:the|my|that) )?(?:(?:sleep )?timer|alarm)`, t)) return cancelTimer(asleep);
   k = full(String.raw`${off} (?:(?:the|my|that) )?(${LENGTH})( sleep)? timer`, t);
   if (k) return cancelTimer({ label: length(g(k, 1)!)?.name ?? g(k, 1)!, ...(g(k, 2) ? { kind: "sleep" } : {}) });

@@ -26,6 +26,7 @@ _SPOKEN_FIXES = (
     (re.compile(r"\b(?:yt|y t) music\b"), "youtube music"),
     (re.compile(r"\byoutube[.,] music\b"), "youtube music"),
     (re.compile(r"\bnew tab[.,] and\b"), "new tab and"),
+    (re.compile(r"(\d) ?([ap])\. ?m\b\.?"), r"\1 \2m"),  # as phones write "7 p.m."
 )
 
 
@@ -177,6 +178,11 @@ def same_timer(label: str, said: str) -> bool:
         return True
     one, other = _length(label), _length(_digits(said))
     return one is not None and other is not None and one[0] == other[0]
+
+
+def rings_by_the_clock(label: str) -> bool:
+    """An alarm's name says when it rings: "7 pm"."""
+    return minutes_until(label.lower(), datetime(2000, 1, 1)) is not None
 
 
 def timers_called(labels: list[str], said: str) -> list[int]:
@@ -846,8 +852,14 @@ def _plan_timer_back(utterance: str) -> IntentPlan | None:
 
 
 _LEFT = r"(?:left|remaining|to go)"
-_HOW_LONG = r"(?:how (?:long|much (?:time|longer)|many minutes)(?: (?:is|are|does|do))?(?: there)?)"
-_ITS_NAME = r"(?:the |my |this |that )?([a-z0-9:]+(?: [a-z0-9]+){0,3}?)(?: timer| alarm)?"
+_HOW_LONG = (
+    r"(?:how (?:long|much (?:time|longer)|many minutes)(?: (?:is|are|does|do|has|have))?"
+    r"(?: (?:there|i|we|you))?(?: have)?(?: got)?)"
+)
+_ITS_NAME = (
+    r"(?:the |my |this |that )?(?!(?:the|my|i|we|you|has|have|is|are|does|do|there|got)\b)"
+    r"([a-z0-9:]+(?: [a-z0-9]+){0,3}?)(?: timer| alarm)?"
+)
 _TIME_LEFT = re.compile(
     rf"{_HOW_LONG} {_LEFT}(?: (?:on|of|in|for) {_ITS_NAME})?"
     rf"|{_HOW_LONG} {_ITS_NAME}(?: have| got)? {_LEFT}"
@@ -856,8 +868,11 @@ _TIME_LEFT = re.compile(
     r" (?:end|ring|go off|up|done|over|finish(?:ed)?)"
     r"|(?:what|which) (?:timers|alarms) are (?:running|on|set|there)|time left"
     r"|show(?: me)? (?:the|my) (?:timers|alarms)"
+    r"|(?:when|what time) (?:is|are) (?:the|my) (?:next )?(?:timer|alarm)s?(?: set(?: for)?)?"
 )
-_A_FILM = re.compile(r"(?:movie|film|video|show|episode|song|track|tv)")
+_A_FILM = re.compile(
+    r"(?:movie|film|video|show|episode|song|track|tv|game|match|race|concert|programme?|clip)"
+)
 _THANKS = re.compile(
     r"(?:(?:ok|okay|great|perfect|awesome|cool|nice|lovely|good)(?:,? )?)*"
     r"(?:thanks|thank you|thx|cheers|good job|well done|nice one)"
@@ -1554,6 +1569,18 @@ def _plan_single(utterance: str) -> IntentPlan | None:
         t,
     ):
         return _cancel_timer(every=True, **asleep)
+    if re.fullmatch(
+        rf"{off} (?:(?:all|every|both)(?: the| my| of the| of my)? alarms?|(?:the |my )?alarms)", t
+    ):  # the pasta timer is none
+        return _cancel_timer(every=True, kind="alarm")
+    m = re.fullmatch(
+        rf"{off} (?:(?:the|my|that) )?(?:timer|alarm) (?:for|at|called|named|set for)"
+        r" (?!.*\b(?:and|then)\b)(?:the |my )?([a-z0-9:]+(?: [a-z0-9]+){0,3})",
+        t,
+    )
+    if m:  # "cancel the alarm at 7", "cancel the timer for the pasta"
+        length = _length(m[1]) if re.fullmatch(_LENGTH, m[1]) else None
+        return _cancel_timer(label=length[1] if length else m[1])
     if re.fullmatch(rf"{off} (?:(?:the|my|that) )?(?:(?:sleep )?timer|alarm)", t):
         return _cancel_timer(**asleep)
     m = re.fullmatch(rf"{off} (?:(?:the|my|that) )?({_LENGTH})( sleep)? timer", t)

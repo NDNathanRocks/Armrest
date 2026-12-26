@@ -6335,7 +6335,18 @@
   },
   {
    "text": "cancel timer for 10 minutes",
-   "plan": null
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "timer_cancel",
+      "args": {
+       "label": "10 minutes"
+      }
+     }
+    ]
+   }
   },
   {
    "text": "put on max volume",
@@ -8622,6 +8633,263 @@
   },
   {
    "text": "show me the timers",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "time_left",
+      "args": {}
+     }
+    ]
+   }
+  },
+  {
+   "text": "how long do I have left",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "time_left",
+      "args": {}
+     }
+    ]
+   }
+  },
+  {
+   "text": "how much time do we have left",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "time_left",
+      "args": {}
+     }
+    ]
+   }
+  },
+  {
+   "text": "how long has the rice timer got left",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "time_left",
+      "args": {
+       "label": "rice"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "how much time do I have left on the rice timer",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "time_left",
+      "args": {
+       "label": "rice"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "how many minutes are left in the game",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "time_left",
+      "args": {
+       "of": "film"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "when is my alarm",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "time_left",
+      "args": {}
+     }
+    ]
+   }
+  },
+  {
+   "text": "what time is my alarm set for",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "time_left",
+      "args": {}
+     }
+    ]
+   }
+  },
+  {
+   "text": "cancel the 7 p.m. alarm",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "timer_cancel",
+      "args": {
+       "label": "7 pm"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "cancel the alarm at 7",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "timer_cancel",
+      "args": {
+       "label": "7"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "cancel the alarm for 7 pm",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "timer_cancel",
+      "args": {
+       "label": "7 pm"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "cancel all alarms",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "timer_cancel",
+      "args": {
+       "every": true,
+       "kind": "alarm"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "cancel the timer for the pasta",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "timer_cancel",
+      "args": {
+       "label": "pasta"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "cancel the timer for 10 minutes",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "timer_cancel",
+      "args": {
+       "label": "10 minutes"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "set an alarm for 7 p.m.",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "at": "7 pm"
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "at": "7 pm",
+       "label": "7 pm",
+       "action": "notify"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "remind me at 6.30 p.m. to call mom",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "at": "6.30 pm"
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "at": "6.30 pm",
+       "label": "Call mom",
+       "action": "notify"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "how long do cats live",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "query": "how long do cats live"
+    },
+    "steps": [
+     {
+      "op": "web_search",
+      "args": {
+       "query": "how long do cats live",
+       "aside": true
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "how much time have we got left",
    "plan": {
     "intent": "timer",
     "slots": {},

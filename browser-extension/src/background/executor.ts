@@ -5,11 +5,11 @@
  * Whole-computer steps (power, screen off, spoken replies) are not failures here: the answer
  * says the Armrest app does them, matching the phone's "Get the Armrest app for full control".
  */
-import { type ArgValue, clockText, howLong, minutesUntil, normalize, type Plan, type Step, timersCalled } from "../agent/fastpath";
+import { type ArgValue, clockText, howLong, minutesUntil, normalize, type Plan, type Step, ringsByTheClock, timersCalled } from "../agent/fastpath";
 import { sharedUrlAllowed, urlAllowed } from "../agent/policy";
 import languages from "../agent/languages.gen.json";
 import type { Item } from "../site/snippets.gen.js";
-import type { Lib, LibCall, LibResult } from "../site/lib";
+import type { Lib, LibCall, LibResult, PageSnapshot } from "../site/lib";
 import type { AskPrompt } from "../contracts.gen";
 import type { Bookmark, TimerInfo } from "../protocol";
 import { CannotSave } from "./savedPages";
@@ -141,7 +141,8 @@ export class Executor {
 
   private timersMeant(a: Record<string, ArgValue>) {
     const label = String(a["label"] ?? "");
-    const some = this.env.timers().filter((t) => a["kind"] !== "sleep" || t.action !== "notify");
+    let some = this.env.timers().filter((t) => a["kind"] !== "sleep" || t.action !== "notify");
+    if (a["kind"] === "alarm" && some.some((t) => ringsByTheClock(t.label))) some = some.filter((t) => ringsByTheClock(t.label));
     return label ? timersCalled(some.map((t) => t.label), label).map((i) => some[i]!) : some;
   }
 
@@ -163,7 +164,9 @@ export class Executor {
     }
     const name = a["label"] ?? a["kind"];
     if (name) return fail(`There is no ${name} timer.`);
-    const snap = (await this.env.pageAny((x) => x.is_playing === true, "snapshot")) ?? (await this.env.pageAny((x) => !!x.duration_s, "snapshot"));
+    // (a page that extensions may not look into has nothing playing)
+    const seen = (what: (r: PageSnapshot) => boolean) => this.env.pageAny(what, "snapshot").catch(() => null);
+    const snap = (await seen((x) => x.is_playing === true)) ?? (await seen((x) => !!x.duration_s));
     if (snap?.duration_s && snap.position_s != null) return done(`${clockText(snap.duration_s - snap.position_s)} left of what's playing`);
     return fail(a["of"] ? "I can't tell how long is left." : "There is no timer running.");
   }
@@ -223,7 +226,7 @@ export class Executor {
         return done(String(a["text"]));
       case "web_search": {
         const query = String(a["query"]);
-        if (a["aside"] && (await this.env.pageAny((x) => x.is_playing === true, "snapshot"))?.is_playing) {
+        if (a["aside"] && (await this.env.pageAny((x) => x.is_playing === true, "snapshot").catch(() => null))?.is_playing) {
           // a question asked during the film: the answer must not cover it unasked
           return { ok: false, message: "The answer would cover what's playing. Search the web for it?", suggest: { label: "Search the web", text: `search the web for ${query.slice(0, 400)}` } };
         }
@@ -250,7 +253,7 @@ export class Executor {
         const label = String(a["label"] ?? "").toLowerCase();
         const meant = this.likeliest(a);
         if (label || a["kind"]) {
-          if (!meant.length) return fail(`There is no ${label || "sleep"} timer.`);
+          if (!meant.length) return fail(a["kind"] === "alarm" ? "There is no alarm timer." : `There is no ${label || "sleep"} timer.`);
           if (a["every"]) for (const t of meant.slice(1)) await this.env.cancelTimer(t.timer_id);
           id = meant[0]!.timer_id;
         }

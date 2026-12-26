@@ -453,6 +453,14 @@ Severity: P0 broken or unsafe, P1 core flow wrong, P2 noticeable defect, P3 poli
 | AW10 | P3 | window.py, health.py | Settings' labels, the touchpad switch and the phones' columns were uneven; "AI brain" here, "AI helper" there. | Lined up; phones have their letters and colour; "AI helper"; the status rows stand there while checking. | fixed |
 | AW11 | P3 | graph.py, FriendsBar.tsx, SettingsSheet.tsx, QuestionCard.tsx | A guest who types was not told whom to ask; *Make guest* was the bright button; a heart for "Colour"; "30%" without its question. | All changed. | fixed |
 | AW12 | P3 | roomReducer.ts, QuestionCard.tsx, CommandBar.tsx, TimerList.tsx, viewmodel.py, App.tsx | Found while trying it: a friend's question showed on every phone; a question half out of view at 320 px; a warning sign on an offer; a sleep timer called "40 minutes"; "Tab closed" without *Undo*. | All changed. | fixed |
+| AX1 | P2 | App.tsx, roomReducer.ts | *Undo* beside a tab closed by its key took back the volume of earlier. | *Undo* belongs to the tab itself: the TV's news says which one is gone. | fixed |
+| AX2 | P2 | useLastUndo.ts | "Undo" by word reached past a button pressed since. | Any later command, by word or key, ends it. | fixed |
+| AX3 | P3 | fastpath | "7 p.m.", "the alarm at 7", "the timer for the pasta" were not understood when cancelling. | Everyday words for it. | fixed |
+| AX4 | P3 | fastpath, graph.py, executor.ts | "Cancel all alarms" stopped the pasta timer too. | Only what rings by the clock. | fixed |
+| AX5 | P3 | fastpath | "How long do I have left", "when is my alarm", "… left in the game" searched the web. | They are answered. | fixed |
+| AX6 | P3 | executor.ts | On a page extensions may not look into, a question failed instead of being searched. | Such a page has nothing playing. | fixed |
+| AX7 | P3 | App.tsx | An older PC was asked to undo what it cannot. | The phone checks its abilities and says so. | fixed |
+| AX8 | P3 | roomReducer.ts, App.tsx | An unnamed bell stayed after *+5 min* elsewhere and hid friends' news; a length picked from the question could not be undone. | All three. | fixed |
 
 ## Decisions
 - **Design direction, "lamplight":** the app is used on a sofa in a dim room, so the remote is a dark green room with one warm lamp. The lamp's
@@ -487,6 +495,7 @@ Severity: P0 broken or unsafe, P1 core flow wrong, P2 noticeable defect, P3 poli
 - **Twelfth G8 scoring (cb18847): failed on clarity only** (8.5, 7.5, 8, 8.5, 8.5, 8). AU1-AU12 answer it.
 - **Eighteenth full review (G2, 9edf51b):** two P2 and eight P3; AV1-AV10 answer them.
 - **Thirteenth G8 scoring (9edf51b): failed on clarity only** (8.5, 7.5, 8, 8.5, 9, 8). AW1-AW11 answer it. The TV's small text stays: 30 px at 1080p reads from the sofa.
+- **Nineteenth full review (G2, ab02cce):** two P2 and six P3; AX1-AX8 answer them.
 - **The box answers the last words, and nothing older.** One rule for every answer, instead of a place for each kind.
 - **Ninth G8 scoring (dbd2731): failed** (8, 7.5, 7.5, 8, 9, 7.5). AN1-AN14 answer it. Accepted: two steps of the PC's setup stay mostly empty; one thing is asked at a time.
 - The anonymous usage counts know the new "timer cancelled" button only after the relay is deployed; the button itself does not need the relay.

@@ -297,7 +297,9 @@ export default function App() {
   };
   const sendCommand = (text: string) => {
     tap();
-    return actions.sendText(text);
+    const sent = actions.sendText(text);
+    if (sent) lastUndo.sent(text.trim(), view.room);
+    return sent;
   };
   // Only what the TV could do something with is worth another tap
   const typedHere = useRef(new Set<string>());
@@ -312,6 +314,10 @@ export default function App() {
     if (/^\s*undo(?: (?:that|it|this))?[.!]?\s*$/i.test(text)) {
       const last = lastUndo.last();
       const said = last ? null : lastUndo.said(view.room);
+      // an older TV cannot do everything back
+      const kind = said?.back?.kind;
+      const needs = kind === "timer" ? "timer_cancel" : kind === "tab" ? "tab_reopen" : undefined;
+      if (said && needs && !abilities.has(needs)) said.back = null;
       view.toasts.filter((t) => t.typed).forEach((t) => dismiss(t.id));
       if (last ? !undo(last) : said?.back && !takeBack(said.back)) return false; // nothing went out: the word stays in the field
       if (last || said?.back) lastUndo.forget();
@@ -322,7 +328,6 @@ export default function App() {
     const sent = sendCommand(text);
     if (sent) {
       typedHere.current.add(text.trim().slice(0, 500)); // as it is sent
-      lastUndo.sent(text.trim(), view.room);
     }
     return sent;
   };
@@ -361,7 +366,10 @@ export default function App() {
   /** By its button or by the word: once, and only when it went out. */
   const undo = (toast: Toast): boolean => {
     const sent = toast.undoTab ? reopenTab(toast.undoTab) : toast.undoSay ? sendCommand(toast.undoSay) : false;
-    if (sent) lastUndo.done(toast.id);
+    if (sent) {
+      lastUndo.done(toast.id);
+      lastUndo.forget();
+    }
     return sent;
   };
   const changeGrid = (grid: Grid) => (next: (string | null)[]) => {
@@ -902,7 +910,7 @@ export default function App() {
                   </div>
                 )}
                 {/* while typing, the Type mode field is the only text field (one keyboard target) */}
-                {!typing && <div ref={boxRef}><CommandBar answer={answer && { ...saying(answer), ...(answer.undoTab || answer.undoSay ? { onUndo: () => undo(answer) } : answer.text === "Tab closed" ? { onUndo: () => sendTyped("undo") } : {}) }} trouble={trouble} onAnswered={actions.dismiss} onSuggest={sendCommand} onBusy={setBoxBusy} disabled={!connected} voice={voice} micMode={micMode} onSend={sendTyped} failed={view.failed} /></div>}
+                {!typing && <div ref={boxRef}><CommandBar answer={answer && { ...saying(answer), ...(answer.undoTab || answer.undoSay ? { onUndo: () => undo(answer) } : {}) }} trouble={trouble} onAnswered={actions.dismiss} onSuggest={sendCommand} onBusy={setBoxBusy} disabled={!connected} voice={voice} micMode={micMode} onSend={sendTyped} failed={view.failed} /></div>}
                 <Unfold open={!view.room.now_playing} inColumn>
                   <Suggestions disabled={!connected} recents={recents.filter((r) => !Object.values(view.textOf).includes(r))} onSend={sendCommand} />
                 </Unfold>

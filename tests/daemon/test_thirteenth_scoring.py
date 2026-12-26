@@ -32,6 +32,12 @@ def said(words: str) -> tuple[str, dict[str, Any]]:
         ("when does the pasta timer go off", {"label": "pasta"}),
         ("how much time is left on the sleep timer", {"kind": "sleep"}),
         ("show me the timers", {}),
+        ("how long do I have left", {}),
+        ("how much time do we have left", {}),
+        ("how long has the rice timer got left", {"label": "rice"}),
+        ("how much time do I have left on the rice timer", {"label": "rice"}),
+        ("how many minutes are left in the game", {"of": "film"}),
+        ("when is my alarm", {}),
     ],
 )
 def test_how_long_is_left_is_known_here(words: str, args: dict[str, Any]) -> None:
@@ -145,3 +151,16 @@ def test_the_tv_calls_a_sleep_timer_one() -> None:
     assert called({"label": "40 minutes", "action": "pause"}) == "Sleep timer"
     assert called({"label": "40 minutes", "action": "notify"}) == "40 minutes"
     assert called({"label": "Movie night", "action": "pause"}) == "Movie night"
+
+
+@pytest.mark.parametrize(
+    "words",
+    ["cancel the 7 p.m. alarm", "cancel the alarm at 7", "cancel the alarm for 7 pm"]
+    + ["cancel all alarms", "cancel my alarms"],
+)
+async def test_an_alarm_is_cancelled_in_everyday_words(env: AgentEnv, say: Say, words: str) -> None:
+    await say("set a pasta timer for 9 minutes")
+    await say("set an alarm for 7 p.m.")
+    assert (await say(words)).ok
+    assert env.deps.timers is not None
+    assert [t.label for t in env.deps.timers.list()] == ["Pasta"]  # which is no alarm

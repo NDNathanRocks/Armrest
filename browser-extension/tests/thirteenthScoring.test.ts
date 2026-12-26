@@ -48,3 +48,17 @@ it("a thank you is no title", async () => {
   expect(planText("play it slower")?.steps[0]?.op).toBe("speed");
   expect(planText("set a timer for the pasta for 12 minutes")?.steps[0]?.args["label"]).toBe("Pasta");
 });
+
+it("a page that extensions may not look into has nothing playing", async () => {
+  const { env, run } = at({ pageAny: vi.fn(async () => { throw new Error("Open a web page on the TV first"); }) });
+  expect((await run("how tall is the eiffel tower")).ok).toBe(true);
+  expect(env.open).toHaveBeenCalled();
+  expect((await run("how long is left")).message).toBe("There is no timer running.");
+});
+
+it("all alarms are not all timers", async () => {
+  const cancelTimer = vi.fn(async () => true);
+  const { run } = at({ cancelTimer, timers: () => [rice, { ...rice, timer_id: "2", label: "7 pm" }, { ...rice, timer_id: "3", label: "8 pm" }] });
+  await run("cancel all alarms");
+  expect(cancelTimer.mock.calls.flat().sort()).toEqual(["2", "3"]);
+});

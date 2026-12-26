@@ -32,6 +32,7 @@ from agent.fastpath import (
     plan_text,
     plan_without_ai,
     respelled,
+    rings_by_the_clock,
     timers_called,
 )
 from agent.memory import ConversationMemory
@@ -412,6 +413,8 @@ def _named_timers(
         for t in timers.list()
         if t.timer_id != SHUTDOWN_TIMER and (args.get("kind") != "sleep" or t.action != "notify")
     ]
+    if args.get("kind") == "alarm":
+        some = [t for t in some if rings_by_the_clock(t.label)] or some
     return [some[i] for i in timers_called([t.label for t in some], label)] if label else some
 
 

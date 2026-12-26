@@ -11,7 +11,7 @@ interface LastUndo {
   done: (id: string) => void;
   /** Words went out: this is what the room was like. */
   sent: (text: string, room: Said["room"]) => void;
-  /** The last words, and what takes back what they did (null: nothing can). */
+  /** The last words, if nothing was done since, and what takes back what they did (null: nothing can). */
   said: (room: Said["room"]) => { text: string; back: Undone | null } | null;
   /** Taken back: "undo" once more has nothing left to do. */
   forget: () => void;
@@ -29,7 +29,7 @@ export function useLastUndo(toasts: readonly Toast[], playing: Said["room"]["now
     const { position: reported, running: on, at } = report.current;
     return reported + (on ? (Date.now() - at) / 1000 : 0);
   }, []);
-  const words = useRef<Said | null>(null);
+  const words = useRef<(Said & { step: number }) | null>(null);
   const last = useRef<{ toast: Toast; at: number; steps: number } | null>(null);
   const count = useRef(steps);
   const offered = toasts.findLast((t) => t.undoTab || t.undoSay);
@@ -50,12 +50,12 @@ export function useLastUndo(toasts: readonly Toast[], playing: Said["room"]["now
       last: recall,
       done,
       sent: (text, room) => {
-        words.current = { text, at: Date.now(), room, place: placeNow() };
+        words.current = { text, at: Date.now(), room, place: placeNow(), step: count.current + 1 }; // (they are a step themselves)
       },
       said: (room) => {
         const was = words.current;
         const now = Date.now();
-        if (!was || now - was.at >= UNDO_BY_WORD_MS) return null;
+        if (!was || count.current > was.step || now - was.at >= UNDO_BY_WORD_MS) return null;
         return { text: was.text, back: undoSaid(was, room, placeNow(), now) };
       },
       forget: () => {

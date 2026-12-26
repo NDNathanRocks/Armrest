@@ -103,7 +103,7 @@ describe("the command box answers the last words, and nothing older", () => {
 });
 
 it("a tab closed by words comes back by the button beside its answer", async () => {
-  const tabs = (ids: string[]) => ids.map((id) => ({ id, title: id, site: "x.example", active: id === "b" }));
+  const tabs = (ids: string[]) => ids.map((id) => ({ id, title: id, url: `https://${id}.example/`, active: id === "b" }));
   await returning({ tabs: tabs(["a", "b"]) });
   type("close the tab");
   await patch({ tabs: tabs(["a"]) });
@@ -196,4 +196,66 @@ it("recent commands are worth saying again", () => {
   for (const once of ["turn it down a bit", "play the first one", "how long left on tea", "thanks", "play it slower"]) expect(rememberCommand(once), once).toEqual([]);
   expect(rememberCommand("volume 30")).toEqual(["volume 30"]);
   expect(shortChoice("Volume 30", "Say or type things like these:")).toBe("Volume 30");
+});
+
+describe("the nineteenth review", () => {
+  const tabs = (ids: string[]) => ids.map((id) => ({ id, title: id, url: `https://${id}.example/`, active: id === "b" }));
+
+  it("Undo beside a tab closed by its key brings back that tab, not the volume of earlier", async () => {
+    await returning({ tabs: tabs(["a", "b"]) });
+    type("volume 80");
+    await patch({ volume: 80 });
+    await answer("Volume 80%");
+    fireEvent.click(screen.getByRole("button", { name: /Close tab/ }));
+    await patch({ tabs: tabs(["a"]) });
+    await answer("Tab closed");
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(commands().at(-1)!.payload).toMatchObject({ action: "tab_reopen", args: { tab_id: "b" } });
+  });
+
+  it("the word undo does not reach past a button pressed since", async () => {
+    await returning();
+    type("volume 80");
+    await patch({ volume: 80 });
+    await answer("Volume 80%");
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    await answer("Next");
+    const before = commands().length;
+    type("undo");
+    expect(commands()).toHaveLength(before);
+    expect(within(box()).getByText("Nothing to undo right now")).toBeTruthy();
+  });
+
+  it("a length picked from the question can be undone by the word", async () => {
+    await returning();
+    type("timer");
+    const id = commands().at(-1)!.payload.command_id;
+    await act(async () => FakeSocket.last.receive(incoming("cmd.result", { command_id: id, ok: true, message: "How long?", ask: { question: "How long should it run?", choices: ["Timer 5 minutes"] }, tier_used: "os", latency_ms: 5 } as never)));
+    fireEvent.click(screen.getByRole("button", { name: "Timer 5 minutes" }));
+    await patch({ timers: [timer("5 minutes", { ends_at: 300 })] });
+    await answer("Timer set for 5 minutes");
+    type("undo");
+    expect(commands().at(-1)!.payload).toMatchObject({ action: "timer_cancel" });
+  });
+
+  it("an older TV is not asked for what it cannot do", async () => {
+    await returning({ tabs: tabs(["a", "b"]), agent: { kind: "windows", name: "PC", capabilities: ["timers", "tabs", "tab_list"] } });
+    type("close the tab");
+    await patch({ tabs: tabs(["a"]) });
+    await answer("Tab closed");
+    expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
+    const before = commands().length;
+    type("undo");
+    expect(commands()).toHaveLength(before);
+    expect(within(box()).getByText("I can't undo “close the tab”")).toBeTruthy();
+  });
+
+  it("a bell without a name is answered too, and leaves room for what friends do", () => {
+    const bell = { id: "b", kind: "info" as const, text: "Time's up: 10 minutes", mine: true, news: true, bell: true, more: fiveMore(timer("10 minutes"))! };
+    const rung = roomReducer({ ...initialView, hasSnapshot: true }, { type: "toast", toast: bell });
+    const more = incoming("state.patch", { rev: 1, timers: [timer("5 minutes")] } as never) as never;
+    expect(roomReducer(rung, { type: "msg", msg: more }).toasts).toHaveLength(0);
+    const friend = incoming("cmd.result", { command_id: "x", ok: true, message: "Paused", by: "dev-2" } as never) as never;
+    expect(roomReducer(rung, { type: "msg", msg: friend }).toasts.map((t) => t.text)).toEqual(["Time's up: 10 minutes", "Paused"]);
+  });
 });

@@ -152,6 +152,8 @@ export interface RoomView {
   searched: boolean;
   /** A timer that is gone from the list: the words that start it again, and when (the TV's time). */
   gone: { say: string; at: number; text: string } | null;
+  /** A tab that is gone from the list, and when (the TV's time). */
+  shut: { id: string; at: number } | null;
   /** How many things this phone has told the TV to do: "undo" means the last one only. */
   steps: number;
   /** Commands sent for words of this phone, as a button ("undo"): answered where the words were. */
@@ -247,6 +249,7 @@ export const initialView: RoomView = {
   worked: null,
   searched: false,
   gone: null,
+  shut: null,
   steps: 0,
   boxed: [],
   undoOf: {},
@@ -342,6 +345,8 @@ const SHOWS_ON_PLAYER = new Set(["play_pause", "seek_fwd_10", "seek_back_10"]);
 /** The TV's words for it. */
 const TIMER_CANCELLED = "Timer cancelled";
 const GONE_MS = 3000;
+/** The PC's and the extension's words for a closed tab. */
+const TAB_CLOSED = new Set(["Tab closed", "Closed the tab"]);
 /** The TV's words after a search. */
 const SEARCHED = /^(?:Search(?:ed|ing)|Showing results)\b/;
 /** The TV's words for what leaves a page of results as it is. */
@@ -365,7 +370,7 @@ const announced = (toasts: Toast[], message: string): Toast | undefined =>
 
 function pushToast(toasts: Toast[], toast: Toast): Toast[] {
   const next = toast.text.trim() ? toast : { ...toast, text: toast.kind === "error" ? "That didn't work" : "Done" };
-  if (next.by && toasts.some((t) => t.news)) return toasts; // first what happened to this phone
+  if (next.by && toasts.some((t) => t.news && !t.bell)) return toasts; // first what happened to this phone
   // the same problem twice is one problem
   // (what only a screen reader is told does not take away what is being read)
   const makesWay = (t: Toast) => passing(t) && ((passing(next) && !next.quiet) || !!next.news);
@@ -508,8 +513,16 @@ function reduceMessage(view: RoomView, msg: Incoming): RoomView {
       }
       // someone gave it five minutes more: the bell on the other phones is answered
       const fresh = merged.timers.filter((t) => !view.room.timers.some((m) => m.timer_id === t.timer_id));
-      const answered = (t: Toast) => !!t.more && fresh.some((n) => t.text.toLowerCase().endsWith(`: ${n.label.toLowerCase()}`));
+      const answered = (t: Toast) =>
+        !!t.more && fresh.some((n) => (t.more === "timer 5 minutes" ? n.label === "5 minutes" : t.text.toLowerCase().endsWith(`: ${n.label.toLowerCase()}`)));
       if (view.toasts.some(answered)) view = { ...view, toasts: view.toasts.filter((t) => !answered(t)) };
+      // a tab this phone closed, by words or by a key: the news may have come first here too
+      const shut = view.room.tabs.filter((t) => t.url && !merged.tabs.some((m) => m.id === t.id));
+      if (shut.length === 1 && view.room.agent?.capabilities?.includes("tab_reopen")) {
+        const { id } = shut[0]!;
+        const told = view.toasts.map((t) => (t.mine && !t.undoTab && TAB_CLOSED.has(t.text) ? { ...t, undoTab: id } : t));
+        view = { ...view, toasts: told, shut: { id, at: msgTime(msg) } };
+      }
       return { ...view, room: normalizeRoom(merged), searched: view.searched && !merged.now_playing, needsSync: view.needsSync || rev > view.room.rev + 1 };
     }
     case "presence":
@@ -559,6 +572,7 @@ function reduceMessage(view: RoomView, msg: Incoming): RoomView {
       const typed = mine ? view.textOf[command_id] : undefined;
       const inBox = mine && (command_id in view.textOf || view.boxed.includes(command_id));
       const stopped = (theirs || inBox) && message === TIMER_CANCELLED && view.gone && Math.abs(msgTime(msg) - view.gone.at) < GONE_MS ? view.gone : undefined;
+      const shut = mine && TAB_CLOSED.has(message) && !view.undoOf[command_id] && view.shut && Math.abs(msgTime(msg) - view.shut.at) < GONE_MS ? view.shut.id : undefined;
       const card: AskCard | null =
         mine && ask
           ? {
@@ -576,6 +590,7 @@ function reduceMessage(view: RoomView, msg: Incoming): RoomView {
         failed: ok || !mine ? view.failed : gaveUp(view, command_id, msg.id),
         worked: ok && typed && !ask ? { id: msg.id, text: typed } : view.worked,
         gone: stopped ? null : view.gone,
+        shut: shut ? null : view.shut,
         searched: ok && (typed || LEAVES_RESULTS.has(view.buttonOf[command_id] ?? "") || theirs) ? SEARCHED.test(message) || (view.searched && KEEPS_RESULTS.test(message)) : view.searched,
         ask: mine ? card : view.ask, // my next result closes my open question
         // a friend is asked something: that is between them and the TV
@@ -589,6 +604,7 @@ function reduceMessage(view: RoomView, msg: Incoming): RoomView {
           ...(mine && !ok && detail === "needs_app" ? { getApp: true } : {}),
           ...(ok ? undoFor(view.undoOf[command_id]) : {}),
           ...(stopped ? { undoSay: stopped.say } : {}),
+          ...(shut ? { undoTab: shut } : {}),
           ...(inBox ? { typed: true } : {}),
           ...(theirs ? { by } : {}),
           ...(ok && ((mine && !inBox && !view.undoOf[command_id] && showsItself(view, command_id)) || countsDown(view, message)) ? { quiet: true } : {}),
