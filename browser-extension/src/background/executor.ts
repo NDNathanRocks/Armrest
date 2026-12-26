@@ -147,9 +147,10 @@ function bellMessage(timer: TimerInfo): string {
 const TOO_LONG = "Timers can run for up to 24 hours";
 const TOO_MANY = `${MAX_TIMERS} timers are running. Cancel one first.`;
 function noTimer(a: Record<string, ArgValue>): Outcome {
-  const name = String(a["label"] ?? a["kind"] ?? "").toLowerCase();
+  let name = String(a["named"] ?? a["label"] ?? a["kind"] ?? "").toLowerCase();
   if (name === "any") return fail("There is no timer or alarm to cancel.");
-  return fail(name ? `There is no ${name === "alarm" ? "alarm" : `${name} timer`}.` : "There is no timer running.");
+  if (a["kind"] === "sleep" && !name.endsWith("sleep")) name += " sleep";
+  return fail(name ? `There is no ${name === "alarm" ? "alarm" : `${name} ${a["alarm"] ? "alarm" : "timer"}`}.` : "There is no timer running.");
 }
 
 export class Executor {
@@ -174,7 +175,15 @@ export class Executor {
 
   private timersMeant(a: Record<string, ArgValue>) {
     const label = String(a["label"] ?? "");
-    let some = this.env.timers().filter((t) => a["kind"] !== "sleep" || t.action !== "notify");
+    const every = this.env.timers();
+    let some = every.filter((t) => a["kind"] !== "sleep" || t.action !== "notify");
+    if (a["kind"] === "sleep") {
+      // "Go to sleep" is a reminder's name, not a kind of timer
+      const name = String(a["named"] ?? `${label} sleep`.trim());
+      const notes = every.filter((t) => t.action === "notify");
+      const own = !some.length || name !== "sleep" ? timersCalled(notes.map((t) => t.label), name).map((i) => notes[i]!) : [];
+      if (own.length) return own;
+    }
     if (a["kind"] === "alarm") some = some.filter(isAlarm); // (the pasta timer is none)
     if (!label) return some;
     const called = timersCalled(some.map((t) => t.label), label).map((i) => some[i]!);

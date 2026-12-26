@@ -9,8 +9,8 @@ interface LastUndo {
   /** The last message that offered "Undo", if nothing was done since. */
   last: () => Toast | null;
   done: (id: string) => void;
-  /** Words went out: this is what the room was like. */
-  sent: (text: string, room: Said["room"]) => void;
+  /** Words went out: this is what the room was like, and the question they answered, if any. */
+  sent: (text: string, room: Said["room"], asked?: string) => void;
   /** The last words, if nothing was done since, and what takes back what they did (null: nothing can). */
   said: (room: Said["room"]) => { text: string; back: Undone | null } | null;
   /** Taken back: "undo" once more has nothing left to do. */
@@ -51,9 +51,9 @@ export function useLastUndo(toasts: readonly Toast[], playing: Said["room"]["now
     () => ({
       last: recall,
       done,
-      sent: (text, room) => {
+      sent: (text, room, asked = "") => {
         const step = count.current.steps + 1; // (they are a step themselves)
-        words.current = [...words.current.filter((w) => w.step < step), { text, at: Date.now(), room, place: placeNow(), step }].slice(-5);
+        words.current = [...words.current.filter((w) => w.step < step), { text, at: Date.now(), room, place: placeNow(), time: /how long|when should/i.test(asked), step }].slice(-5);
       },
       said: (room) => {
         const was = words.current.findLast((w) => !count.current.idle.includes(w.step));

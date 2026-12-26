@@ -7,6 +7,8 @@ export interface Said {
   room: Pick<RoomSnapshot, "volume" | "muted" | "timers" | "tabs" | "now_playing">;
   /** Where the film was then: the TV reports it every few seconds only. */
   place: number;
+  /** They answered "How long should it run?": "7 am" made a timer. */
+  time?: boolean;
 }
 
 export type Undone =
@@ -27,12 +29,12 @@ const JUMPED_S = 5;
  * What takes back words said a moment ago: the difference they made, if it is of the kind they
  * asked for (a friend may have changed something else meanwhile). Null when nothing can.
  */
-export function undoSaid({ text, at, room: before, place: from }: Said, room: Said["room"], place: number, now: number): Undone | null {
+export function undoSaid({ text, at, room: before, place: from, time }: Said, room: Said["room"], place: number, now: number): Undone | null {
   if (/volume|loud|quiet|mute|sound|silence|\bturn (?:it|the \w+)? ?(?:up|down)\b/i.test(text)) {
     if (room.volume !== before.volume) return { kind: "volume", level: before.volume };
     if (room.muted !== before.muted) return { kind: "mute" };
   }
-  if (TIMER.test(text) || /sleep|\b(?:in|at) (?:\d|an? |half|noon|midnight)|\d (?:h|m|s)/i.test(text)) {
+  if (time || TIMER.test(text) || /sleep|\b(?:in|at) (?:\d|an? |half|noon|midnight)|\d (?:h|m|s)/i.test(text)) {
     const added = room.timers.filter((t) => t.action !== "shutdown" && !before.timers.some((b) => b.timer_id === t.timer_id));
     if (added.length === 1) return { kind: "timer", id: added[0]!.timer_id };
   }

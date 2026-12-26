@@ -80,3 +80,30 @@ it("“previous” on Netflix goes back to the start its own way: a changed vide
   prev();
   expect(touched).toHaveBeenCalledWith(0);
 });
+
+it("a reminder to go to sleep is no sleep timer (BI1)", async () => {
+  const { say, timers } = await tv([]);
+  await say("set a sleep timer for 1 hour");
+  await say("remind me to go to sleep in 30 minutes");
+  const minutes = () => Object.fromEntries(timers.running().map((t) => [t.action, Math.round((t.ends_at - Date.now() / 1000) / 60)]));
+  await say("add 5 minutes to the go to sleep timer");
+  expect(minutes()).toEqual({ pause: 60, notify: 35 });
+  await say("make the go to sleep timer 10 minutes");
+  expect(minutes()).toEqual({ pause: 60, notify: 10 });
+  await say("make the 1 hour sleep timer 20 minutes");
+  expect(minutes()).toEqual({ pause: 20, notify: 10 });
+  await say("cancel the go to sleep timer");
+  expect(minutes()).toEqual({ pause: 20 });
+  await say("remind me to go to sleep at 11 pm");
+  const { question, choices } = (await say("cancel the timer")).ask!;
+  expect(planAnswer(question, choices!, "Cancel the Go to sleep alarm")!.steps[0]!.args).toEqual({ label: "Go to sleep", alarm: true });
+  expect((await say("cancel the 7 am alarm")).message).toBe("There is no 7 am alarm.");
+});
+
+it("a bare number says when the alarm rings (BI2)", async () => {
+  const { say } = await tv([]);
+  const { question, choices } = (await say("set an alarm")).ask!;
+  const args = (words: string) => planAnswer(question, choices!, words)!.steps[0]!.args;
+  for (const [words, minutes] of [["30", 30], ["thirty", 30], ["10", 10]] as const) expect(args(words), words).toMatchObject({ minutes, alarm: true });
+  for (const [words, at] of [["7", "7:00"], ["at 10", "10:00"]] as const) expect(args(words), words).toMatchObject({ at });
+});

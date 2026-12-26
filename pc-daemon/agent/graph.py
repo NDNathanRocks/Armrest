@@ -443,11 +443,14 @@ def _named_timers(
 ) -> list[TimerInfo]:
     """The timers those words mean: "the pasta timer", "the sleep timer", or any."""
     label = str(args.get("label", ""))
-    some = [
-        t
-        for t in timers.list()
-        if t.timer_id != SHUTDOWN_TIMER and (args.get("kind") != "sleep" or t.action != "notify")
-    ]
+    every = [t for t in timers.list() if t.timer_id != SHUTDOWN_TIMER]
+    some = [t for t in every if args.get("kind") != "sleep" or t.action != "notify"]
+    if args.get("kind") == "sleep":  # "Go to sleep" is a reminder's name, not a kind of timer
+        name = str(args.get("named") or f"{label} sleep".strip())
+        notes = [t for t in every if t.action == "notify"]
+        own = [notes[i] for i in timers_called([t.label for t in notes], name)]
+        if own and (not some or name != "sleep"):
+            return own
     if args.get("kind") == "alarm":  # (the pasta timer is none)
         some = [t for t in some if is_alarm(t)]
     if not label:
@@ -892,10 +895,12 @@ def build_graph(deps: AgentDeps) -> Any:
         return ActionResult(True, "os", observed={"say": said})
 
     def no_timer(a: dict[str, str | int | float | bool]) -> ActionResult:
-        name = str(a.get("label") or a.get("kind") or "").lower()
+        name = str(a.get("named") or a.get("label") or a.get("kind") or "").lower()
         if name == "any":
             return ActionResult(False, "os", "There is no timer or alarm to cancel.", "unsupported")
-        what = "alarm" if name == "alarm" else f"{name} timer"
+        if a.get("kind") == "sleep" and not name.endswith("sleep"):
+            name += " sleep"
+        what = "alarm" if name == "alarm" else f"{name} {'alarm' if a.get('alarm') else 'timer'}"
         gone = f"There is no {what}." if name else "There is no timer running."
         return ActionResult(False, "os", gone, "unsupported")
 

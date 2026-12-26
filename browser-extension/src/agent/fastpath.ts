@@ -399,9 +399,11 @@ const ALL = ["cancel all timers", "cancel everything"];
  * so it is taken as it is and not read as words of a command.
  */
 function chosenTimer(choice: string): Plan | null {
-  const { more, name, asleep } = choice.match(CHOSEN_TIMER)?.groups ?? {};
-  if (!name || name.toLowerCase() === "sleep") return planText(choice);
-  const kind: Record<string, ArgValue> = / alarm$/i.test(choice) ? { alarm: true } : asleep ? { kind: "sleep" } : {};
+  const { more, name: called, asleep } = choice.match(CHOSEN_TIMER)?.groups ?? {};
+  if (!called || called.toLowerCase() === "sleep") return planText(choice);
+  const alarm = / alarm$/i.test(choice);
+  const name = alarm ? called + (asleep ?? "") : called; // (one called "Go to sleep" is no sleep timer)
+  const kind: Record<string, ArgValue> = alarm ? { alarm: true } : asleep ? { kind: "sleep" } : {};
   if (more === undefined) return cancelTimer({ label: name, ...kind });
   const long = length(more.toLowerCase());
   return long && plan("timer", [step("timer_add", { minutes: long.minutes, label: name, ...kind })]);
@@ -409,9 +411,10 @@ function chosenTimer(choice: string): Plan | null {
 
 export function planAnswer(question: string, choices: string[], utterance: string): Plan | null {
   const t = normalize(utterance);
-  const said = digits(t.replace(/^(?:(?:make|set) it )?(?:(?:for|in|to|at|about) )?/, ""));
+  let said = digits(t.replace(/^(?:(?:make|set) it )?(?:(?:for|in|to|at|about) )?/, ""));
   if (question.endsWith(ASK_LOUD) && full(String.raw`\d{1,3}(?: percent|%)?`, said)) return planText(`volume ${said}`);
   const at = full(String.raw`(?:(?:make|set) it )?(?:for )?(?:at|until|till) (${CLOCK}|\d{1,2})`, digits(t));
+  if (question === ASK_ALARM && !at && /^\d{1,3}$/.test(said) && (Number(said) > 23 || choices.join(" ").includes(` ${said} minutes`))) said += " minutes"; // no hour of the day
   if (question === ASK_ALARM && (length(said) || full(CLOCK, said))) return planText(`set an alarm for ${said}`);
   if (at && [ASK_SLEEP, ASK_TIMER, ASK_ALARM].includes(question)) {
     const then = planText(`${question === ASK_SLEEP ? "pause at" : "alarm for"} ${g(at, 1)}`); // "at 7" is no length
@@ -1339,7 +1342,7 @@ function planSingle(utterance: string): Plan | null {
   const total = k && length(k.groups!["n"]!);
   if (k && total) {
     const name = itIs ? "" : (g(k, 1) ?? ""); // "make it 20 minutes"
-    return plan("timer", [step("timer_add", { minutes: total.minutes, total: true, ...(name.endsWith("sleep") ? { kind: "sleep" } : thisOne(name, t)) })]);
+    return plan("timer", [step("timer_add", { minutes: total.minutes, total: true, ...(name.endsWith(" sleep") ? { kind: "sleep", named: name } : thisOne(name, t)) })]); // "the 45 minutes sleep timer", or one called "Go to sleep"
   }
   const more = "(?:another |an extra )?";
   const longer = t.replace(new RegExp(String.raw`\bmore (?=${UNIT}\b)`, "g"), ""); // "5 more minutes"

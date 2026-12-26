@@ -66,6 +66,25 @@ it("“undo” passes over words that failed after others were sent, and those l
   expect(last()).toMatchObject({ action: "volume_set", args: { level: 45 } });
 });
 
+it("an answer to “When should it ring?” can be undone, and is no command to repeat (BI3, BI4)", async () => {
+  await arriving({ agent: { kind: "windows", name: "PC", capabilities: ["timers", "timer_cancel", "sliders"] } });
+  const box = () => screen.getByLabelText("Type a command");
+  const type = (words: string) => {
+    fireEvent.change(box(), { target: { value: words } });
+    fireEvent.submit(box().closest("form")!);
+    return (FakeSocket.last.sent.at(-1)!["payload"] as { command_id: string }).command_id;
+  };
+  const answer = (command_id: string, more: object) => act(async () => FakeSocket.last.receive(incoming("cmd.result", { command_id, ok: true, message: "", tier_used: "os", latency_ms: 5, ...more } as never)));
+  await answer(type("set an alarm"), { message: "When?", ask: { question: "When should it ring?", choices: ["Set an alarm for 7 am"] } });
+  const id = type("7 am");
+  await patch({ timers: [timer("a", "7 am", 9000, { alarm: true })] });
+  await answer(id, { message: "Alarm set for 7 am" });
+  expect(localStorage.getItem("cj.recentCommands") ?? "").not.toContain("7 am");
+  type("undo");
+  expect(JSON.stringify(FakeSocket.last.sent.at(-1))).toMatch(/timer_cancel|cancel/);
+  expect(document.body.textContent).not.toContain("I can't undo");
+});
+
 it("the countdown to a shutdown never starts above a minute, however long Settings was open", async () => {
   const now = vi.spyOn(Date, "now").mockReturnValue(1_000_000);
   await arriving({ agent: { kind: "windows", name: "PC", capabilities: ["timers", "timer_cancel", "power", "phone_remove", "sliders"] } });

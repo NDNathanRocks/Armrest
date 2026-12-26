@@ -1,4 +1,4 @@
-"""What the twenty-fourth full review found: an alarm and a timer with one name are two things, and
+"""What the twenty-fourth and twenty-fifth full reviews found: an alarm and a timer with one name are two things, and
 "set an alarm" sets an alarm."""
 
 from __future__ import annotations
@@ -81,3 +81,50 @@ async def test_set_an_alarm_sets_an_alarm(
     assert asked.ask is not None and asked.ask.question == "When should it ring?"
     assert (await say(answer)).message == message
     assert [alarm for _, alarm in left(env)] == [True]
+
+
+async def test_a_reminder_to_go_to_sleep_is_no_sleep_timer(env: AgentEnv, say: Say) -> None:
+    await say("remind me to go to sleep at 11 pm")
+    await say("set a pasta timer for 10 minutes")
+    asked = await say("cancel the timer")
+    assert asked.ask is not None and "Cancel the Go to sleep alarm" in asked.ask.choices
+    assert (await say("Cancel the Go to sleep alarm")).ok
+    assert left(env) == [("Pasta", False)]
+
+
+async def test_its_time_changes_and_the_sleep_timer_stays(env: AgentEnv, say: Say) -> None:
+    await say("set a sleep timer for 1 hour")
+    await say("remind me to go to sleep in 30 minutes")
+    assert env.deps.timers is not None
+
+    def minutes() -> dict[str, int]:
+        assert env.deps.timers is not None
+        now = env.deps.timers.list()
+        first = min(t.ends_at for t in now)
+        return {t.action: round((t.ends_at - first) / 60) for t in now}
+
+    assert minutes() == {"pause": 30, "notify": 0}
+    assert (await say("add 5 minutes to the go to sleep timer")).ok
+    assert minutes() == {"pause": 25, "notify": 0}
+    assert (await say("make the go to sleep timer 10 minutes")).ok
+    assert minutes() == {"pause": 50, "notify": 0}
+    assert (await say("make the 1 hour sleep timer 20 minutes")).ok
+    assert minutes() == {"pause": 10, "notify": 0}
+
+
+@pytest.mark.parametrize(
+    ("answer", "message"),
+    [("30", "Alarm in 30 minutes"), ("thirty", "Alarm in 30 minutes")]
+    + [
+        ("10", "Alarm in 10 minutes"),
+        ("7", "Alarm set for 7 "),
+        ("at 10", "Alarm set for 10 "),
+    ],
+)
+async def test_a_bare_number_says_when(say: Say, answer: str, message: str) -> None:
+    await say("set an alarm")
+    assert (await say(answer)).message.startswith(message)
+
+
+async def test_no_such_alarm(say: Say) -> None:
+    assert "There is no 7 am alarm." in (await say("cancel the 7 am alarm")).message

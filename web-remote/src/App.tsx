@@ -290,7 +290,7 @@ export default function App() {
   const sendCommand = (text: string) => {
     tap();
     const sent = actions.sendText(text);
-    if (sent) lastUndo.sent(text.trim(), view.room);
+    if (sent) lastUndo.sent(text.trim(), view.room, view.ask?.question);
     return sent;
   };
   // Only what the TV could do something with is worth another tap
@@ -319,9 +319,8 @@ export default function App() {
       return true;
     }
     const sent = sendCommand(text);
-    if (sent) {
-      typedHere.current.add(text.trim().slice(0, 500)); // as it is sent
-    }
+    // (an answer, "7 am", means nothing without its question)
+    if (sent && !view.ask) typedHere.current.add(text.trim().slice(0, 500)); // as it is sent
     return sent;
   };
   const takeBack = (back: Undone): boolean => {

@@ -544,6 +544,10 @@ Severity: P0 broken or unsafe, P1 core flow wrong, P2 noticeable defect, P3 poli
 | BH4 | P3 | fastpath (both) | "Set an alarm" asked how long, and set a timer. | "When should it ring?", and it sets an alarm. | fixed |
 | BH5 | P3 | SettingsSheet.tsx | The shutdown countdown could start at 100 s. | Never above 60. | fixed |
 | BH6 | P3 | dashboard/index.html | 7 days compared four days with three; a slow older answer replaced a newer one; Escape repeated the last button. | All three. | fixed |
+| BI1 | P3 | fastpath (both), graph.py, executor.ts | (Twenty-fifth review, e8cd930) A reminder called "Go to sleep" could not be picked or extended, and "make it 10 minutes" changed the sleep timer. | Its whole name counts first. "There is no 7 am alarm", not "timer". | fixed |
+| BI2 | P3 | fastpath (both) | "30" was no answer to "When should it ring?". | 30 minutes; "7" is still seven o'clock. | fixed |
+| BI3 | P3 | undoByWords.ts, useLastUndo.ts | "Undo" after the answer "7 am" did nothing. | The new timer is taken back. | fixed |
+| BI4 | P3 | App.tsx | Answers were offered again as recent commands. | Only words that work alone. | fixed |
 
 ## Decisions
 - **Design direction, "lamplight":** the app is used on a sofa in a dim room, so the remote is a dark green room with one warm lamp. The lamp's
@@ -589,6 +593,7 @@ Severity: P0 broken or unsafe, P1 core flow wrong, P2 noticeable defect, P3 poli
 - **Twenty-third full review (G2, 855f4a0):** one P2 and four P3; BF1-BF6 answer them.
 - **Eighteenth G8 scoring (855f4a0): passed** (8.5, 8, 8, 8.5, 9, 8.5). BG1-BG4 answer what mattered most.
 - **Twenty-fourth full review (G2, 6e0615a):** one P2 and seven P3; BH1-BH6 answer them.
+- **Twenty-fifth full review (G2, e8cd930):** no P0, P1 or P2; four P3; BI1-BI4 answer them. The same reviewer then read what it had left out.
 - **"All timers" means timers.** A morning alarm that is lost by accident costs more than a second sentence.
 - **Publisher's details are never invented.** The pages leave blanks out and call themselves an early version until the owner has filled in and read them.
 - **A bare word is about what the TV itself has just begun** (a bell, the minute before a shutdown), and only then about the film.

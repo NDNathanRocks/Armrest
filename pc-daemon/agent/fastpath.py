@@ -516,15 +516,18 @@ def _chosen_timer(choice: str) -> IntentPlan | None:
     m = _CHOSEN_TIMER.fullmatch(choice)
     if m is None or m["name"].lower() == "sleep":
         return plan_text(choice)
-    asleep: dict[str, str | bool] = {"kind": "sleep"} if m["asleep"] else {}
-    if choice.lower().endswith(" alarm"):
-        asleep = {"alarm": True}
+    name = m["name"]
+    asleep: dict[str, str | bool] = {}
+    if choice.lower().endswith(" alarm"):  # (one called "Go to sleep" is no sleep timer)
+        name, asleep = name + (m["asleep"] or ""), {"alarm": True}
+    elif m["asleep"]:
+        asleep = {"kind": "sleep"}
     if m["more"] is None:
-        return _cancel_timer(label=m["name"], **asleep)
+        return _cancel_timer(label=name, **asleep)
     more = _length(m["more"].lower())
     if more is None:
         return None
-    args = {"minutes": more[0], "label": m["name"], **asleep}
+    args = {"minutes": more[0], "label": name, **asleep}
     return _plan(Intent.TIMER, [ActionStep(op="timer_add", args={**args})])
 
 
@@ -538,6 +541,9 @@ def plan_answer(question: str, choices: list[str], utterance: str) -> IntentPlan
     at = re.fullmatch(
         rf"(?:(?:make|set) it )?(?:for )?(?:at|until|till) ({_CLOCK}|\d{{1,2}})", _digits(t)
     )
+    number = question == _ASK_ALARM and not at and re.fullmatch(r"\d{1,3}", said)
+    if number and (int(said) > 23 or f" {said} minutes" in " ".join(choices)):
+        said += " minutes"  # no hour of the day
     if question == _ASK_ALARM and (_length(said) or re.fullmatch(_CLOCK, said)):
         return plan_text(f"set an alarm for {said}")
     if at and question in (_ASK_SLEEP, _ASK_TIMER, _ASK_ALARM):  # "at 7" is no length
@@ -1762,7 +1768,10 @@ def _plan_single(utterance: str) -> IntentPlan | None:
     if m and (long := _length(m["n"])):  # "make it 20 minutes"
         name = (m[1] or "") if m.re.groups > 1 else ""
         args: dict[str, str | int | float | bool] = {"minutes": long[0], "total": True}
-        args.update({"kind": "sleep"} if name.endswith("sleep") else _this_one(name, t))
+        if name.endswith(" sleep"):  # "the 45 minutes sleep timer", or one called "Go to sleep"
+            args.update({"kind": "sleep", "named": name})
+        else:
+            args.update(_this_one(name, t))
         return _plan(Intent.TIMER, [ActionStep(op="timer_add", args=args)])
     more = r"(?:another |an extra )?"
     longer = re.sub(rf"\bmore (?={_UNIT}\b)", "", t)  # "5 more minutes"
