@@ -41,7 +41,12 @@ the trial and licences.
 - Play, pause, mute and the 10-second keys answer at once, also on a slow connection.
 - What the TV did with your words is said right where you typed them, with *Undo* beside it: always about your last words,
   never about something older.
-- When a timer ends, every phone says so until you have seen it. Not done yet? Tap *+5 min*.
+- When a timer ends, every phone says so until someone has seen it: one answer stops it on all of them. Say "stop" or
+  "ok", or "snooze". Not done yet? Tap *+5 min*.
+- **Changed your mind about shutting down?** "Cancel", "no" or "undo" is enough.
+- "Add 5 minutes" and "make it 20 minutes" work without naming the timer. "Good night" asks what the TV should do.
+- When one film follows another, its picture fades over the last one.
+- Favourites come before the touchpad, so your thumb can scroll the page.
 - **A question never covers your film.** "How tall is the Eiffel Tower" offers a web search while something plays;
   "search the web for…" does it at once.
 - "Play it slower", "make it louder" and "play that again" do that, instead of looking for a video.

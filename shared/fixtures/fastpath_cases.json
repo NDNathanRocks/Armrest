@@ -10718,6 +10718,21 @@
      }
     ]
    }
+  },
+  {
+   "action": "timer_seen",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "timer_seen",
+      "args": {
+       "timer_id": ""
+      }
+     }
+    ]
+   }
   }
  ]
 }

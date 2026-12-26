@@ -461,6 +461,16 @@ Severity: P0 broken or unsafe, P1 core flow wrong, P2 noticeable defect, P3 poli
 | AX6 | P3 | executor.ts | On a page extensions may not look into, a question failed instead of being searched. | Such a page has nothing playing. | fixed |
 | AX7 | P3 | App.tsx | An older PC was asked to undo what it cannot. | The phone checks its abilities and says so. | fixed |
 | AX8 | P3 | roomReducer.ts, App.tsx | An unnamed bell stayed after *+5 min* elsewhere and hid friends' news; a length picked from the question could not be undone. | All three. | fixed |
+| AY1 | P2 | timers.py, timers.ts, fastpath, graph.py, executor.ts, contracts.py, roomReducer.ts | No words stopped a timer that rang, and one answered on one phone went on ringing on the others. | The TV remembers what rings (`RoomState.ringing`, new button `timer_seen`, only on TVs that list it). "Stop", "ok", "snooze", "5 more minutes" and ✕ answer it, everywhere. | fixed |
+| AY2 | P2 | fastpath, graph.py, App.tsx | "Cancel", "no" and "undo" did not stop a shutdown that counted down. | For that minute they are about the shutdown (owners). | fixed |
+| AY3 | P2 | roomReducer.ts, CommandBar.tsx | "Not connected yet" under "Connected"; an old error under a new recording. | Gone when the TV is back; the microphone starts afresh. | fixed |
+| AY4 | P2 | NowPlayingCard.tsx, index.css | From one film to the next the picture was squeezed to a sliver, and the glow had an edge. | The new picture fades over the old one in the same frame; the curtain is for a start from nothing. | fixed |
+| AY5 | P3 | siteLetter.ts | `bbc.co.uk` went by "C". | Endings like `co.uk` are no name. | fixed |
+| AY6 | P3 | fastpath | "Add 5 minutes", "make it 20 minutes", "pause the timer", "close all tabs", "what's the time", "good night" did nothing useful. | Done, explained or asked. | fixed |
+| AY7 | P3 | App.tsx | A thumb that came down on the touchpad could not scroll to the favourites. | Favourites first. | fixed |
+| AY8 | P3 | graph.py, executor.ts | "Go to 1:05:00" in a film of 42 minutes jumped to its end. | "This one is only 42:00 long". | fixed |
+| AY9 | P3 | graph.py, executor.ts, viewmodel.py | An alarm was called a timer; more time did not say for which timer. | "Alarm set for 7 am", "It's 7 am", "Added 5 minutes to the pasta timer". | fixed |
+| AY10 | P3 | Favorites.tsx, SettingsSheet.tsx, wizard.py | Icons out of line when a name wraps; a long text for the lock screen; "paired" said twice at the end of the setup. | All three. | fixed |
 
 ## Decisions
 - **Design direction, "lamplight":** the app is used on a sofa in a dim room, so the remote is a dark green room with one warm lamp. The lamp's
@@ -496,6 +506,8 @@ Severity: P0 broken or unsafe, P1 core flow wrong, P2 noticeable defect, P3 poli
 - **Eighteenth full review (G2, 9edf51b):** two P2 and eight P3; AV1-AV10 answer them.
 - **Thirteenth G8 scoring (9edf51b): failed on clarity only** (8.5, 7.5, 8, 8.5, 9, 8). AW1-AW11 answer it. The TV's small text stays: 30 px at 1080p reads from the sofa.
 - **Nineteenth full review (G2, ab02cce):** two P2 and six P3; AX1-AX8 answer them.
+- **Fourteenth G8 scoring (ab02cce): failed on clarity and polish** (8.5, 7.5, 7.5, 8.5, 9, 8.5). AY1-AY10 answer it. Accepted: a question keeps its place for a minute (nothing jumps, and there is time to read); dark is the look people get first ("Auto" is in Settings).
+- **A bare word is about what the TV itself has just begun** (a bell, the minute before a shutdown), and only then about the film.
 - **The box answers the last words, and nothing older.** One rule for every answer, instead of a place for each kind.
 - **Ninth G8 scoring (dbd2731): failed** (8, 7.5, 7.5, 8, 9, 7.5). AN1-AN14 answer it. Accepted: two steps of the PC's setup stay mostly empty; one thing is asked at a time.
 - The anonymous usage counts know the new "timer cancelled" button only after the relay is deployed; the button itself does not need the relay.

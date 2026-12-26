@@ -288,7 +288,7 @@ def build_runtime(settings: Settings, *, dry_run: bool) -> Runtime:
             )
 
     def on_timers_changed() -> None:
-        service_ref[0].state.update(timers=timers.list())
+        service_ref[0].state.update(timers=timers.list(), ringing=timers.ringing())
 
     timers = TimerService(on_timer, on_change=on_timers_changed)
     deps.timers = timers

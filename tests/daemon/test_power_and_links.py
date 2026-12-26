@@ -88,7 +88,7 @@ async def test_shutdown_waits_and_can_be_cancelled(env: AgentEnv) -> None:
             text="shut down the pc",
         )
     )
-    assert result.ok and "cancel the shutdown" in result.message and env.os.shutdown_pending
+    assert result.ok and "Say “cancel” to stop it" in result.message and env.os.shutdown_pending
     cancelled = await env.runner().run(
         CommandRequest(
             command_id="c2", idempotency_key="k2", device_id="d1", kind="button",

@@ -85,6 +85,14 @@ export function CommandBar({ disabled, voice, micMode, onSend, failed = null, an
     return () => clearTimeout(id); // more words arrived: wait again
   }, [pending, disabled, text]);
 
+  /** The mic starts afresh: what did not work is not said over what comes now. */
+  const startOver = () => {
+    if (returned) {
+      setText("");
+      setReturned(false);
+    }
+    if (trouble) onAnswered?.(trouble.id);
+  };
   const talking = voice.active;
   const said = trouble ?? answer;
   const answerId = said?.id;
@@ -258,6 +266,7 @@ export function CommandBar({ disabled, voice, micMode, onSend, failed = null, an
               hold
                 ? undefined
                 : () => {
+                    if (!talking) startOver();
                     if (voice.engine === "keyboard") {
                       input.current?.focus(); // inside the tap, or iOS will not show the keyboard
                       voice.arm();
@@ -268,6 +277,7 @@ export function CommandBar({ disabled, voice, micMode, onSend, failed = null, an
               hold
                 ? (e) => {
                     e.currentTarget.setPointerCapture?.(e.pointerId); // a mouse may slide off before it lets go
+                    startOver();
                     voice.holdStart();
                   }
                 : undefined
@@ -280,6 +290,7 @@ export function CommandBar({ disabled, voice, micMode, onSend, failed = null, an
                 ? (e) => {
                     if ((e.key !== " " && e.key !== "Enter") || e.repeat) return;
                     e.preventDefault();
+                    startOver();
                     voice.holdStart();
                   }
                 : undefined

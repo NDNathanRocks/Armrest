@@ -277,11 +277,11 @@ def test_no_such_time(clock: str) -> None:
 async def test_an_alarm_for_a_time_of_day(env: AgentEnv, say: Say) -> None:
     timers = env.deps.timers
     assert timers is not None
-    assert (await say("set an alarm for 7pm")).message == "Timer set for 7 pm"
+    assert (await say("set an alarm for 7pm")).message == "Alarm set for 7 pm"
     assert (await say("pause at 11 pm")).message == "Pausing at 11 pm"
     assert (await say("turn off the tv at 11:30 pm")).message == "Screen off at 11:30 pm"
     named = await say("remind me at 18:30 to call mom")
-    assert named.message == "Call mom timer set for 18:30"
+    assert named.message == "Alarm set for 18:30: Call mom"
     ends = datetime.fromtimestamp(next(t for t in timers.list() if t.label == "7 pm").ends_at)
     assert (ends.hour, ends.minute) == (19, 0)
     assert (await say("cancel the 7 pm alarm")).ok

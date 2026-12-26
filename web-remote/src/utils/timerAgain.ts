@@ -7,7 +7,7 @@ const NOT_A_NAME = /^(?:an?|the|my|new|another|sleep|cancel|stop|clear|delete|re
 const REMINDER = /^(?!\d+ (?:hour|minute|second)s?\b)\S+ .{1,58}$/i;
 
 /** An alarm's name says when it rings: "7 pm", "7:30". */
-const BY_THE_CLOCK = /^(?:noon|midnight|\d{1,2}(?::\d\d)?(?: [ap]m)?)$/i;
+export const BY_THE_CLOCK = /^(?:noon|midnight|\d{1,2}(?::\d\d)?(?: [ap]m)?)$/i;
 
 /** What the TV's bare "Timer cancelled" is about. */
 export function cancelledText({ action, label }: Pick<TimerInfo, "action" | "label">): string {

@@ -8,7 +8,7 @@
  * - an expired licence still shows the TV but refuses commands (Buy still works);
  * - anything only the desktop app can do answers "Get the Armrest app for full control".
  */
-import { normalize, type Plan, planAnswer, planButton, planText, planWithoutAi } from "../agent/fastpath";
+import { type Bells, normalize, type Plan, planAnswer, planButton, planMoment, planText, planWithoutAi } from "../agent/fastpath";
 import { GUEST_REFUSAL, guestRefusal } from "../agent/policy";
 import type { DevicePresence, Envelope, QuickAction } from "../protocol";
 import { envelope } from "../protocol";
@@ -81,6 +81,8 @@ export interface ServiceDeps {
   /** Send to every phone (results the whole room sees, like the desktop app). */
   publish: (msg: Envelope) => void;
   onActivity?: () => void;
+  /** What rings: a bare "stop" is about that. */
+  bells: () => Bells;
 }
 
 /** A relay device id: what "to" may hold (contracts.py). */
@@ -240,7 +242,7 @@ export class AgentService {
     if (!this.buttons.allow(from)) return [this.error("rate_limited", "Slow down", msg.id, true)];
     const asked = this.asked.get(from);
     const answer = asked && performance.now() - asked.at < ANSWER_WITHIN_MS ? planAnswer(asked.question, asked.choices, said) : null;
-    const plan = answer ?? planText(said) ?? planWithoutAi(said);
+    const plan = planMoment(said, this.deps.bells()) ?? answer ?? planText(said) ?? planWithoutAi(said);
     if (!plan) {
       const typing = /^(?:type|write) \S/i.test(normalize(said)); // no words for YouTube, and not for guests
       if (typing && this.deps.role(from) === "guest") return [this.error("guest", this.refusal(), msg.id)];

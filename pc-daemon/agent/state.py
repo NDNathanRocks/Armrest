@@ -40,6 +40,7 @@ StepOp = Literal[
     "timer_add",  # {"minutes": 5}: more time for the one that runs, or {"label": "pasta"}
     # {"timer_id": ...}, {"label": "pasta"}, {"every": True}, or {} for the one that runs
     "timer_cancel",
+    "timer_seen",  # {"timer_id": ...}: its bell stops; {"minutes": 5} as well: and rings again
     "whats_playing",
     "time_left",  # {"label": "rice"}, {"kind": "sleep"}, {"of": "film"}, or {} for whatever runs
     # additions to the approved plan so every QuickAction maps to one explicit step

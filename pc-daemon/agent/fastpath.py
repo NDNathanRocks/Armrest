@@ -253,6 +253,103 @@ def _cancel_timer(**which: str | bool) -> IntentPlan:
     return _plan(Intent.TIMER, [ActionStep(op="timer_cancel", args={**which})])
 
 
+_RUNNING = (  # "the timer", "my pasta timer", "the 10 minute timer"
+    r"(?:the |my |that )?(?:(?!(?:the|my|that|a|new|another)\b)"
+    r"([a-z0-9]+(?: [a-z0-9]+){0,3}) )?timer"
+)
+# "5 more minutes", "add 5 minutes", "make it 5 minutes longer"
+_SOME_MORE = re.compile(
+    rf"(?:(?:add|give (?:me|it|us)|make it) )?(?:another |an extra )?(?P<n>{_LENGTH})"
+    r"(?P<so>(?: more| longer| extra)?)(?: on it| to it)?"
+)
+
+
+def _more_time(t: str) -> float | None:
+    """The minutes in "5 more minutes"; a length alone is a new timer."""
+    longer = re.sub(rf"\b(?:more|extra) (?={_UNIT}\b)", "", t)
+    m = _SOME_MORE.fullmatch(longer)
+    if (
+        m is None
+        or (longer == t == m["n"])
+        or (t.startswith("make it ") and longer == t and not m["so"])
+    ):
+        return None
+    long = _length(m["n"])
+    return long[0] if long else None
+
+
+# A bare word is about what this TV itself has just begun: the minute before the PC shuts down...
+_CALL_OFF = re.compile(
+    r"(?:no[, ]+)*(?:no|nope|cancel|stop|abort|undo|wait|hold on|never ?mind|don'?t|do not|oops"
+    r"|(?:cancel|stop|abort|undo) (?:it|that|this)|(?:don'?t|do not) do (?:it|that)"
+    rf"|{_OFF} (?:the |that )?(?:timer|countdown))(?: (?:please|no|wait|stop))*"
+)
+# ...or a timer that rings
+_QUIET = re.compile(
+    r"(?:dismiss|silence|quiet|shush|shut up|stop (?:the )?(?:ringing|beeping|noise)|be quiet)"
+    r"(?: (?:it|that|this))?"
+)
+_HEARD = re.compile(
+    r"stop(?: (?:it|that|this))?|ok(?:ay)?|got it|i (?:heard|hear) (?:it|that|you)|all ?right"
+    r"|(?:that'?s )?enough|done"
+)
+_SNOOZE = re.compile(
+    r"(?:snooze|remind me again)(?: (?:it|that|this|(?:the |my )?(?:timer|alarm)))?"
+    rf"(?: (?:for |in )?({_LENGTH}))?"
+)
+SNOOZE_MIN = 5.0
+# A bare "stop" is about the bell for this long; then it is about the film again.
+JUST_RANG_S = 120.0
+
+
+def _seen(timer_id: str, minutes: float | None = None) -> IntentPlan:
+    args: dict[str, str | int | float | bool] = {"timer_id": timer_id}
+    if minutes is not None:
+        args["minutes"] = minutes
+    return _plan(Intent.TIMER, [ActionStep(op="timer_seen", args=args)])
+
+
+def plan_moment(
+    utterance: str,
+    ringing: list[tuple[str, str]],
+    rang_ago_s: float,
+    running: bool,
+    shutting_down: bool,
+) -> IntentPlan | None:
+    """What "stop" means while a timer rings, or the PC is about to shut down. ``ringing``: the
+    id and the name of each, the latest last; ``running``: another timer still counts."""
+    t = normalize(utterance)
+    if shutting_down and not (ringing and t in ("ok", "okay")) and _CALL_OFF.fullmatch(t):
+        return _power("cancel_shutdown") if not running or "timer" not in t else None
+    if not ringing:
+        return None
+    fresh = rang_ago_s < JUST_RANG_S
+    every = "" if len(ringing) > 1 else ringing[0][0]
+    if _QUIET.fullmatch(t) or (fresh and _HEARD.fullmatch(t)):
+        return _seen(every)
+    m = re.fullmatch(
+        rf"(?:{_OFF}|dismiss|silence|mute|shut off) (?:(?:the|my|that|this) )?"
+        r"(?:(?!all\b|every\b|both\b|the\b|sleep\b)([a-z0-9:]+(?: [a-z0-9]+){0,3}?) )?"
+        r"(?:timer|alarm|bell)",
+        re.sub(r"^(?:turn|switch|shut) (.*\b(?:timer|alarm|bell)) off$", r"turn off \1", t),
+    )
+    if m and m[1]:
+        meant = timers_called([label for _, label in ringing], m[1])
+        return _seen(ringing[meant[-1]][0]) if meant else None
+    if m:
+        return _seen(every) if fresh or not running else None
+    if not running and re.fullmatch(
+        rf"{_OFF} (?:(?:all|every|both) (?:the |my )?|the |my )?(?:timer|alarm)s?", t
+    ):
+        return _seen(every)
+    m = _SNOOZE.fullmatch(t)
+    long = _length(m[1]) if m and m[1] else None
+    more = long[0] if long else SNOOZE_MIN if m else _more_time(t)
+    if more is not None and (m or fresh or not running):
+        return _seen(ringing[-1][0], more)
+    return None
+
+
 def _power(action: str) -> IntentPlan:
     return _plan(Intent.SYSTEM, [ActionStep(op="power", args={"action": action})])
 
@@ -294,6 +391,7 @@ def _ask(question: str, *choices: str) -> IntentPlan:
 _ASK_LOUD = "How loud?"
 _ASK_SLEEP = "Pause the TV in how long?"
 _ASK_TIMER = "How long should it run?"
+_AT_NIGHT = ("Turn off the screen", "Sleep timer 30 minutes", "Pause")
 _HOW_LOUD = ("Volume 20", "Volume 40", "Volume 60", "Volume 80", "Mute")
 _WHATS_PLAYING = re.compile(
     r"(?:what(?:'s|\u2019s|s| is)|what (?:song|video|movie|show) is)(?: this)?"
@@ -880,10 +978,38 @@ _THANKS = re.compile(
 )
 
 
+_CLOCK_PLEASE = re.compile(
+    r"(?:what(?:'s|\u2019s|s| is) the time|what time is it"
+    r"|(?:tell|show) me the time|do you (?:know|have) the time)(?: (?:now|right now|is it))?"
+)
+_GOOD_NIGHT = re.compile(
+    r"(?:ok(?:ay)? )?(?:good ?night|night night|nighty night|time for bed|bed ?time"
+    r"|i(?:'m|\u2019m|m| am) (?:going|off) to (?:bed|sleep))(?: (?:everyone|all|armrest|tv))?"
+)
+_NO_PAUSE = "A timer can't be paused. Say \u201cadd 5 minutes\u201d to give it more time."
+_ONE_TAB = "I close one tab at a time: say \u201cclose the tab\u201d, or pick them under Browse."
+
+
+def _say(text: str) -> IntentPlan:
+    return _plan(Intent.SYSTEM, [ActionStep(op="say", args={"text": text})])
+
+
 def _plan_small_talk(t: str) -> IntentPlan | None:
     """ "How long is left on the rice timer?": this TV knows. "Thanks" is no title."""
+    if _CLOCK_PLEASE.fullmatch(t):
+        return _plan(Intent.TIMER, [ActionStep(op="time_left", args={"of": "clock"})])
+    if _GOOD_NIGHT.fullmatch(t):
+        return _ask("Good night! And the TV?", *_AT_NIGHT)
+    if re.fullmatch(rf"(?:pause|hold|freeze|resume|unpause) (?!.*\b(?:and|then)\b){_RUNNING}s?", t):
+        return _say(_NO_PAUSE)
+    if re.fullmatch(
+        r"(?:close|shut|exit) (?:all|every|all of)(?: the| my| of the| of my)?(?: open)? tabs?"
+        r"|close everything",
+        t,
+    ):
+        return _say(_ONE_TAB)
     if _THANKS.fullmatch(t):
-        return _plan(Intent.SYSTEM, [ActionStep(op="say", args={"text": "You're welcome."})])
+        return _say("You're welcome.")
     m = _TIME_LEFT.fullmatch(t)
     if m is None:
         return None
@@ -1486,10 +1612,22 @@ def _plan_single(utterance: str) -> IntentPlan | None:
     if m:
         name = m.group(2) or ""
         return _timer(m.group(1), *(("pause",) if name == "sleep" else ("notify", name)))
-    running = (  # "the timer", "my pasta timer", "the 10 minute timer"
-        r"(?:the |my |that )?(?:(?!(?:the|my|that|a|new|another)\b)"
-        r"([a-z0-9]+(?: [a-z0-9]+){0,3}) )?timer"
+    if (longer_by := _more_time(t)) is not None:  # of the one that runs
+        return _plan(Intent.TIMER, [ActionStep(op="timer_add", args={"minutes": longer_by})])
+    if _SNOOZE.fullmatch(t):  # (while one rings, plan_moment came first)
+        return _seen("", SNOOZE_MIN)
+    running = _RUNNING
+    m = re.fullmatch(rf"(?:make|change|set) it (?:to |for )?(?P<n>{_LENGTH})", t) or re.fullmatch(
+        rf"(?:make|change|switch) {running} (?:to |last |for )?(?P<n>{_LENGTH})", t
     )
+    if m and (long := _length(m["n"])):  # "make it 20 minutes"
+        name = (m[1] or "") if m.re.groups > 1 else ""
+        args: dict[str, str | int | float | bool] = {"minutes": long[0], "total": True}
+        if name.endswith("sleep"):
+            args["kind"] = "sleep"
+        elif name:
+            args["label"] = name
+        return _plan(Intent.TIMER, [ActionStep(op="timer_add", args=args)])
     more = r"(?:another |an extra )?"
     longer = re.sub(rf"\bmore (?={_UNIT}\b)", "", t)  # "5 more minutes"
     m = re.fullmatch(
@@ -1681,6 +1819,8 @@ def plan_button(
         *("buttons_share", "button_unshare", "set_role", "phone_remove", "set_name"),
     ):
         raise ValueError(f"{action} is handled by the service, never by the agent")
+    if action == "timer_seen":
+        return _seen(str((args or {}).get("timer_id", "")))
     if action == "timer_cancel":
         timer_id = str((args or {}).get("timer_id", ""))
         return _plan(Intent.TIMER, [ActionStep(op="timer_cancel", args={"timer_id": timer_id})])

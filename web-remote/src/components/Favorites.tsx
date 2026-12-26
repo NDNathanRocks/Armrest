@@ -340,7 +340,7 @@ export function Favorites({
               className={`${tile} ${entering ? "rise" : ""} ${editing && !picked ? "jiggle" : ""} ${picked ? "scale-110 shadow-float transition-[scale]" : ""} ${lifted ? "shadow-float" : ""} ${drag?.over === i ? "scale-90 outline-3 outline-offset-2 outline-accent transition-[scale]" : ""}`}
             >
               {fav.icon ? <Icon name={fav.icon} size={20} /> : <span className="text-sm font-bold">{fav.label}</span>}
-              {fav.icon && <span className="line-clamp-2 px-0.5">{fav.label}</span>}
+              {fav.icon && <span className="line-clamp-2 min-h-[2lh] px-0.5">{fav.label}</span>}
             </button>
           );
         })}
@@ -471,7 +471,7 @@ function Picker({
           className={`keycap press flex min-h-[4.5rem] w-full flex-col items-center justify-center gap-1 rounded-bed px-1 text-center text-xs leading-tight ${fav.id === current ? "ring-2 ring-accent" : ""} `}
         >
           {fav.icon ? <Icon name={fav.icon} size={20} /> : <span className="text-sm font-bold">{fav.label}</span>}
-          {fav.icon && <span className="line-clamp-2">{fav.label}</span>}
+          {fav.icon && <span className="line-clamp-2 min-h-[2lh]">{fav.label}</span>}
           {inUse && fav.id !== current && <span className="absolute left-2 top-2 size-1.5 rounded-full bg-accent" aria-hidden />}
         </button>
         {extra}

@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import type { TimerInfo } from "../contracts.gen";
+import { BY_THE_CLOCK } from "../utils/timerAgain";
 
 /** The TV takes a finished timer off its list a moment before or after its time. */
 const EARLY_MS = 1500;
@@ -10,6 +11,7 @@ const LATE_MS = 120_000;
 export function timeIsUp({ action, label }: TimerInfo): string {
   if (action === "pause") return "Sleep timer: time's up, the TV pauses";
   if (action === "sleep_display") return "Sleep timer: time's up, the screen goes off";
+  if (BY_THE_CLOCK.test(label)) return `It's ${label.toLowerCase()}`;
   return `Time's up: ${label}`;
 }
 

@@ -312,6 +312,7 @@ export default function App() {
   const lastUndo = useLastUndo(view.toasts, view.room.now_playing, view.steps);
   const sendTyped = (text: string) => {
     if (/^\s*undo(?: (?:that|it|this))?[.!]?\s*$/i.test(text)) {
+      if (!guest && view.room.timers.some((t) => t.action === "shutdown")) return sendCommand("cancel the shutdown"); // nothing matters more
       const last = lastUndo.last();
       const said = last ? null : lastUndo.said(view.room);
       // an older TV cannot do everything back
@@ -583,9 +584,14 @@ export default function App() {
     return true;
   };
   useTimersDone(view.room.timers, roomId, tvNow, (t) => {
+    // this phone slept, and a friend has answered it by now
+    if (abilities.has("timer_seen") && t.action === "notify" && !view.room.ringing.some((r) => r.timer_id === t.timer_id)) return;
     tap(80);
-    actions.notify(timeIsUp(t), "bell", true, fiveMore(t));
+    actions.notify(timeIsUp(t), "bell", true, { timer: t.timer_id, more: fiveMore(t) });
   });
+  const answerBell = ({ timer }: Toast) => {
+    if (timer && view.room.ringing.some((r) => r.timer_id === timer)) actions.sendButton("timer_seen", { timer_id: timer });
+  };
   const lights = !live ? "low" : !connected ? "off" : nowPlaying?.is_playing ? "low" : "up";
   const oldProblem = typing ? problem : undefined;
   useEffect(() => {
@@ -925,11 +931,12 @@ export default function App() {
                   } : undefined}
                 />
               </div>
-              {/* landscape on a phone: the touchpad is already the left half of the screen */}
-              {inputAllowed && !twoColumn && <div className={`${column} md:row-span-2 md:h-full`}>{pad("full")}</div>}
+              {/* above the touchpad: a thumb that comes down on that moves the pointer, not the page */}
               <div className={column}>
                 <Favorites rows slots={remoteFavorites} connected={connected} keysAllowed={inputAllowed} abilities={abilities} onSend={sendFavorite} onChange={changeGrid("remote")} {...gallery} />
               </div>
+              {/* landscape on a phone: the touchpad is already the left half of the screen */}
+              {inputAllowed && !twoColumn && <div className={`${column} md:col-start-2 md:row-span-2 md:row-start-1 md:h-full`}>{pad("full")}</div>}
               <div className="md:col-span-2">
                 <FriendsBar
                   devices={devices}
@@ -1037,7 +1044,7 @@ export default function App() {
         names={names}
         header={inHeader ? headerSpot : null}
         place={sheetOpen || typing ? "top" : twoColumn ? "pad" : "foot"}
-        onDismiss={actions.dismiss} onSuggest={sendCommand} onUndo={undo} />
+        onDismiss={actions.dismiss} onAnswerBell={answerBell} onSuggest={sendCommand} onUndo={undo} />
       {typing && (
         <TypeMode
           disabled={!connected}

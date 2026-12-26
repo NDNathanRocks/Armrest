@@ -328,7 +328,7 @@ const timers = new SleepTimers({
   store: chromeLocal,
   setAlarm: (name, when) => chrome.alarms.create(name, { when }),
   clearAlarm: async (name) => void (await chrome.alarms.clear(name)),
-  onChange: (list) => state.update({ timers: list }),
+  onChange: (list, ringing) => state.update({ timers: list, ringing }),
   pause: async () => (await callAnyFrame((r) => r.ok, "media", "pause")) !== null,
   tell: (message) => {
     const result = { command_id: crypto.randomUUID(), ok: true, message, tier_used: "none", latency_ms: 0, heard: "", detail: "" };
@@ -386,7 +386,10 @@ const env: Env = {
   timer: (minutes, label, action) => timers.start(minutes, label, action),
   timers: () => timers.running(),
   extendTimer: (id, minutes) => timers.extend(id, minutes),
+  setTimer: (id, minutes, label) => timers.setLeft(id, minutes, label),
   cancelTimer: (id) => timers.cancel(id),
+  ringing: () => timers.ringing(),
+  timerSeen: (id) => timers.seen(id),
   qr,
   refresh: () => setTimeout(() => void poll(), 600),
 };
@@ -395,6 +398,7 @@ const executor = new Executor(env);
 const service = new AgentService({
   roomId: () => roomId,
   executor,
+  bells: () => ({ ringing: timers.ringing(), rangAgo: timers.rangAgo(), running: timers.running().length > 0 }),
   role: (id) => roleOf(roles, id),
   ownerName: () => {
     const names = new Set(Object.entries(called).flatMap(([id, name]) => (roleOf(roles, id) === "owner" ? [name] : [])));

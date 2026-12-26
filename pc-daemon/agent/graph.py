@@ -29,6 +29,7 @@ from agent.fastpath import (
     normalize,
     plan_answer,
     plan_button,
+    plan_moment,
     plan_text,
     plan_without_ai,
     respelled,
@@ -337,20 +338,41 @@ def _understood(plan: IntentPlan | None) -> bool:
 def timer_message(args: dict[str, str | int | float | bool]) -> str:
     """What was set, so a misheard number is noticed now and not when it goes off."""
     clock, label = str(args.get("at", "")), str(args.get("label", ""))
+    noun = "Alarm" if clock else "Timer"
     span = clock or how_long(float(args["minutes"]))
     if args.get("back"):  # an undo: "for 4 minutes 59 seconds" is not what anyone set
         kind = {"pause": "sleep", "sleep_display": "screen"}.get(str(args.get("action")), "")
         named = "" if label[:1].isdigit() or len(label.split()) > 2 else label.lower()
+        if not kind and rings_by_the_clock(label):
+            return f"The {label.lower()} alarm is back"
         return f"The {kind or named} timer is back".replace("  ", " ")
     if args.get("action") == "pause":
         return f"Pausing {'at' if clock else 'in'} {span}"
     if args.get("action") == "sleep_display":
         return f"Screen off {'at' if clock else 'in'} {span}"
     if not label or label in ("timer", clock) or label[0].isdigit():
-        return f"Timer set for {span}"
-    if len(label.split()) > 2:  # "turn off the oven" is no name for a timer
-        return f"Timer set for {span}: {label}"
+        return f"{noun} set for {span}"
+    if clock or len(label.split()) > 2:  # "turn off the oven" is no name for a timer
+        return f"{noun} set for {span}: {label}"
     return f"{label} timer set for {span}"
+
+
+def more_message(args: dict[str, str | int | float | bool], name: str) -> str:
+    """More time, or another length, and for which timer: "pasta timer"."""
+    span = how_long(float(args["minutes"]))
+    return (
+        f"{name[0].upper()}{name[1:]} changed to {span}"
+        if args.get("total")
+        else f"Added {span} to the {name}"
+    )
+
+
+def bell_message(label: str) -> str:
+    """What stopped ringing."""
+    if rings_by_the_clock(label):
+        return "Alarm stopped"
+    plain = label[:1].isdigit() or " " in label
+    return "Timer stopped" if plain else f"{label} timer stopped"
 
 
 def click_message(text: str) -> str:
@@ -456,7 +478,7 @@ def _only_the_tv_knows(plan: IntentPlan | None) -> bool:
         return False
     key = step.args.get("key") if step.op == "media_key" else None
     return (
-        step.op in ("whats_playing", "time_left")
+        step.op in ("whats_playing", "time_left", "timer_seen")
         or key == "play_pause"
         or (key == "mute" and step.args.get("state") == "toggle")
     )
@@ -494,20 +516,18 @@ def success_message(plan: IntentPlan) -> str:
             return {
                 "lock": "PC locked",
                 "sleep": "The PC is going to sleep",
-                "shutdown": f"Shutting down in {SHUTDOWN_DELAY_S} seconds. "
-                "Say “cancel the shutdown” to stop it",
+                "shutdown": f"Shutting down in {SHUTDOWN_DELAY_S} seconds. Say “cancel” to stop it",
                 "cancel_shutdown": "Shutdown cancelled",
             }.get(str(step.args.get("action")), "Done")
         if step.op == "timer_cancel" and step.args.get("timer_id") == SHUTDOWN_TIMER:
             return "Shutdown cancelled"
         if step.op == "timer_cancel" and step.args.get("every"):
-            return "Timers cancelled"
+            return "Alarms cancelled" if step.args.get("kind") == "alarm" else "Timers cancelled"
         if step.op == "timer_start" and len(plan.steps) == 1:
             return timer_message(step.args)
         if step.op == "timer_add" and len(plan.steps) == 1:
             name = str(step.args.get("label") or step.args.get("kind") or "")
-            which = f"the {name} timer" if name else "the timer"
-            return f"Added {how_long(float(step.args['minutes']))} to {which}"
+            return more_message(step.args, f"{name} timer".strip())
         if step.op == "open_url":
             address = plan.slots.get("address")
             return f"Opened {address}" if address else "Opened your link on the TV"
@@ -703,6 +723,16 @@ def build_graph(deps: AgentDeps) -> Any:
         owner = deps.owner_name()
         return f"Guests can't do that. Ask {owner}." if owner else GUEST_REFUSAL
 
+    def plan_now(utterance: str) -> IntentPlan | None:
+        """A bell, or a countdown to the PC's shutdown, is what a bare "stop" is about."""
+        if deps.timers is None:
+            return None
+        ringing = [(t.timer_id, t.label) for t in deps.timers.ringing()]
+        others = [t.action for t in deps.timers.list()]
+        shutting_down = "shutdown" in others
+        running = len(others) > shutting_down
+        return plan_moment(utterance, ringing, deps.timers.rang_ago(), running, shutting_down)
+
     @node("intent_router")
     async def intent_router(state: AgentState, span: Span) -> dict[str, Any]:
         plan = state.plan
@@ -718,7 +748,7 @@ def build_graph(deps: AgentDeps) -> Any:
             waiting = deps.memory.pending(state.issued_by) if deps.memory is not None else None
             if waiting is not None:
                 plan = plan_answer(waiting.question, waiting.choices, state.utterance)
-            plan = plan or plan_text(state.utterance)
+            plan = plan_now(state.utterance) or plan or plan_text(state.utterance)
             if (
                 plan is not None
                 and waiting is not None
@@ -758,6 +788,10 @@ def build_graph(deps: AgentDeps) -> Any:
 
     async def time_left(a: dict[str, str | int | float | bool]) -> ActionResult:
         """ "How long is left on the rice timer?": said right away, with the film going on."""
+        if a.get("of") == "clock":
+            now = datetime.now()
+            said = f"It's {now.hour % 12 or 12}:{now:%M} {'pm' if now.hour >= 12 else 'am'}"
+            return ActionResult(True, "os", observed={"say": said})
         some = _named_timers(deps.timers, a) if deps.timers is not None and "of" not in a else []
         if some:
             some.sort(key=lambda t: t.ends_at)
@@ -778,6 +812,24 @@ def build_graph(deps: AgentDeps) -> Any:
             return ActionResult(True, "dom", observed={"say": f"{left} left of what's playing"})
         gone = "I can't tell how long is left." if "of" in a else "There is no timer running."
         return ActionResult(False, "os", gone, "unsupported")
+
+    def stop_bell(timer_id: str, minutes: float) -> ActionResult:
+        """Answered on one phone, a timer stops ringing on all; ``minutes``: and rings again."""
+        ringing = deps.timers.ringing() if deps.timers is not None else []
+        meant = [t for t in ringing if timer_id in ("", t.timer_id)]
+        if deps.timers is None or not meant:
+            if timer_id:  # a friend was quicker
+                return ActionResult(True, "os", observed={"say": "Timer stopped"})
+            return ActionResult(False, "os", "No timer is ringing.", "unsupported")
+        for each in meant:
+            deps.timers.seen(each.timer_id)
+        said = "Timers stopped" if len(meant) > 1 else bell_message(meant[0].label)
+        if minutes > 0:
+            old = meant[-1].label
+            label = how_long(minutes) if old[:1].isdigit() else old
+            deps.timers.start(minutes, label)
+            said = timer_message({"minutes": minutes, "label": label})
+        return ActionResult(True, "os", observed={"say": said})
 
     async def set_power(action: PowerAction) -> ActionResult:
         """The countdown on the phones follows what Windows really does: a cancel that failed must
@@ -878,6 +930,11 @@ def build_graph(deps: AgentDeps) -> Any:
                 return ActionResult(False, "os", NO_SOUND, "unsupported")
             return res
         if op == "seek" and "to_s" in a:
+            film_s = (await deps.browser.snapshot()).duration_s or 0.0
+            if 0 < film_s < float(a["to_s"]):  # its very end would start the next one
+                return ActionResult(
+                    False, "dom", f"This one is only {clock_text(film_s)} long", "unsupported"
+                )
             return await deps.browser.seek_to(max(0.0, float(a["to_s"])))
         if op == "seek":
             return await deps.browser.seek(int(a["delta_s"]))
@@ -1003,7 +1060,18 @@ def build_graph(deps: AgentDeps) -> Any:
                 gone = f"There is no {name} timer." if name else "There is no timer running."
                 return ActionResult(False, "os", gone, "unsupported")
             try:
-                deps.timers.extend(meant[0].timer_id, float(a["minutes"]))
+                timer, minutes = meant[0], float(a["minutes"])
+                if a.get("total"):  # one called by its length gets the new one for a name
+                    plain = timer.label[:1].isdigit()
+                    label = how_long(minutes) if plain else timer.label
+                    deps.timers.set_left(timer.timer_id, minutes, label)
+                else:
+                    deps.timers.extend(timer.timer_id, minutes)
+                if not {"label", "kind"} & set(a):  # nobody said which one it is
+                    name = "" if timer.label[:1].isdigit() else timer.label.lower()
+                    kind = {"pause": "sleep", "sleep_display": "screen"}.get(timer.action, name)
+                    said = more_message(a, f"{kind} timer".strip())
+                    return ActionResult(True, "os", observed={"say": said})
             except ValueError:
                 return ActionResult(False, "os", "Timers can run for up to 24 hours", "unsupported")
             return ActionResult(True, "os")
@@ -1029,6 +1097,8 @@ def build_graph(deps: AgentDeps) -> Any:
                 return ActionResult(True, "os")
             gone = "That timer is already over." if timer_id else "There is no timer to cancel."
             return ActionResult(False, "os", gone, "unsupported")
+        if op == "timer_seen":
+            return stop_bell(str(a.get("timer_id", "")), float(a.get("minutes", 0.0)))
         if op == "time_left":
             return await time_left(a)
         if op == "whats_playing":

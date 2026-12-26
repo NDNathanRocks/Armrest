@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { NowPlaying } from "../protocol";
 import { lookFor } from "../utils/lockScreen";
+import { siteLetter } from "../utils/siteLetter";
 import { createThrottle } from "../utils/throttle";
 import { usePlayClock } from "../hooks/usePlayClock";
 import { Icon } from "./Icon";
@@ -46,6 +47,28 @@ interface Props {
   pick?: string | null;
 }
 
+/** A picture's address, or the frame of film drawn in its place. */
+interface Art {
+  url?: string | null;
+  tint: string;
+  letter: string;
+}
+
+function artOf(playing: NowPlaying, pageUrl?: string | null): Art {
+  const { tint, label } = lookFor(playing, "", pageUrl);
+  return { url: playing.thumbnail_url, tint, letter: label.includes(".") ? siteLetter(label) : label.charAt(0) };
+}
+
+function Picture({ art, className }: { art: Art; className: string }) {
+  const [broken, setBroken] = useState<string | null>(null); // one that would not load
+  return art.url && art.url !== broken ? (
+    // most sites' pictures are not allowed here (public/_headers), or have expired
+    <img src={art.url} onError={() => setBroken(art.url ?? null)} alt="" className={className} referrerPolicy="no-referrer" />
+  ) : (
+    <Still tint={art.tint} letter={art.letter} className={className} />
+  );
+}
+
 /** What this page showed last: a film opens its curtain when it starts, not each time you come back
  * to the tab. (undefined: the page has just been opened, and the film was on already.) */
 let lastShown: string | null | undefined;
@@ -57,10 +80,15 @@ export function NowPlayingCard({ playing, pageUrl, pending, jump, onSeek, stale 
   const title = playing?.title ?? (stale ? undefined : null); // undefined: not known yet
   const [seen, setSeen] = useState(lastShown);
   const [starts, setStarts] = useState<string | null>(null);
+  const [shown, setShown] = useState<Art | null>(null); // the picture on the card
+  const [before, setBefore] = useState<Art | null>(null); // ...and the one it took the place of
   if (title !== undefined && title !== seen) {
     setSeen(title);
+    setBefore(seen && title ? shown : null);
     if (seen !== undefined) setStarts(title);
   }
+  const art = playing && artOf(playing, pageUrl);
+  if (art?.url !== shown?.url || art?.tint !== shown?.tint || art?.letter !== shown?.letter) setShown(art);
   useEffect(() => remember(title), [title]);
   if (!playing) {
     return (
@@ -83,11 +111,10 @@ export function NowPlayingCard({ playing, pageUrl, pending, jump, onSeek, stale 
   }
   // A new title starts afresh. Position reports must NOT remount the body: that would cut short
   // a finger still dragging the seek bar (each seek makes the PC report a new position).
-  return <PlayingBody key={playing.title} starts={starts === playing.title} jump={jump} pageUrl={pageUrl} playing={playing} pending={pending} onSeek={onSeek} stale={stale} />;
+  return <PlayingBody key={playing.title} starts={starts === playing.title} art={art!} before={before} jump={jump} playing={playing} pending={pending} onSeek={onSeek} stale={stale} />;
 }
 
-function PlayingBody({ playing, starts, pageUrl, pending, jump, onSeek, stale }: { starts: boolean; jump?: { by: number; n: number }; playing: NowPlaying; pageUrl?: string | null; pending: string | null; onSeek?: (s: number) => void; stale: boolean }) {
-  const [broken, setBroken] = useState<string | null>(null); // a picture that would not load
+function PlayingBody({ playing, starts, art, before, pending, jump, onSeek, stale }: { starts: boolean; art: Art; before: Art | null; jump?: { by: number; n: number }; playing: NowPlaying; pending: string | null; onSeek?: (s: number) => void; stale: boolean }) {
   const [held, setHeld] = useState<number | null>(null); // where the finger is
   const [left, setLeft] = useState<number | null>(null); // where a far jump started, to go back to
   const from = useRef<number | null>(null);
@@ -124,21 +151,19 @@ function PlayingBody({ playing, starts, pageUrl, pending, jump, onSeek, stale }:
     jumpTo(target);
   }, [skipped, target, jumpTo]);
   const wideArt = playing.source === "youtube" && !playing.app; // video stills are 16:9, covers are square
-  const artSize = `${starts ? "curtain" : ""} h-[72px] flex-none rounded-key object-cover shadow-key short:h-11 ${wideArt ? "w-32 max-[350px]:w-24 short:w-20" : "w-[72px] short:w-11"}`;
-  const look = lookFor(playing, "", pageUrl);
+  // one film after another: the new picture comes up over the old one, in the same frame
+  const artSize = `${before ? "fade relative" : starts ? "curtain" : ""} h-[72px] flex-none rounded-key object-cover shadow-key short:h-11 ${wideArt ? "w-32 max-[350px]:w-24 short:w-20" : "w-[72px] short:w-11"}`;
   const pct = known ? Math.min(100, (now / duration) * 100) : 0;
 
   return (
-    <section className="card-surface rise group relative rounded-card p-4 short:p-3" aria-label="Now playing">
+    <section className={`card-surface ${before ? "" : "rise"} group relative rounded-card p-4 short:p-3`} aria-label="Now playing">
       {starts && <i className="film-light" aria-hidden />}
       {/* the time over the finger is read, not the title behind it */}
       <div className="relative flex gap-3.5 transition-opacity duration-150 group-has-[[data-dragging]]:opacity-30">
-        {playing.thumbnail_url && playing.thumbnail_url !== broken ? (
-          // most sites' pictures are not allowed here (public/_headers), or have expired
-          <img src={playing.thumbnail_url} onError={() => setBroken(playing.thumbnail_url ?? null)} alt="" className={artSize} referrerPolicy="no-referrer" />
-        ) : (
-          <Still tint={look.tint} letter={look.label.charAt(0)} className={artSize} />
-        )}
+        <div className="relative flex-none self-start">
+          {before && <Picture art={before} className="absolute inset-0 size-full rounded-key object-cover" />}
+          <Picture art={art} className={artSize} />
+        </div>
         <div className="min-w-0 flex-1">
           <p key={playing.title} className="swap line-clamp-2 break-words text-lg font-semibold leading-snug text-fg short:line-clamp-1 short:text-base">{playing.title}</p>
           <p className="mt-1 flex items-center gap-2 text-sm text-fg-2 short:mt-0">

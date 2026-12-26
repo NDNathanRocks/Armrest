@@ -63,7 +63,7 @@ it("an alarm rings the next time the clock says that", async () => {
   expect(minutesUntil("12:30", new Date(2026, 4, 1, 0, 10))).toBe(20);
   const timer = vi.fn(async () => undefined);
   const { run } = at("https://a.example/", { timer } as never);
-  expect((await run("set an alarm for 7pm")).message).toBe("Timer set for 7 pm");
+  expect((await run("set an alarm for 7pm")).message).toBe("Alarm set for 7 pm");
   expect((await run("pause at 11 pm")).message).toBe("Pausing at 11 pm");
   expect(timer).toHaveBeenCalledWith(expect.any(Number), "7 pm", "notify");
 });

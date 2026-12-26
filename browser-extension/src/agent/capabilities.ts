@@ -30,6 +30,7 @@ export const EXTENSION_CAPABILITIES: Capability[] = [
   "timers",
   "timer_cancel",
   "timer_back",
+  "timer_seen",
   "panic",
 ];
 

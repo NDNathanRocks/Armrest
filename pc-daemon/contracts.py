@@ -72,6 +72,8 @@ QuickAction = Literal[
     "tab_reopen",
     # PC 1.0.0+ (capability "timer_cancel"), args: timer_id (RoomState.timers).
     "timer_cancel",
+    # PC 1.0.0+ (capability "timer_seen"), args: timer_id (RoomState.ringing): stop its bell.
+    "timer_seen",
     # PC 1.0.0+ (capability "phone_roles"), owners only: make another phone an owner or a guest.
     # args: device_id (RoomState.devices), role. Applied at once, never queued.
     "set_role",
@@ -273,6 +275,7 @@ Capability = Literal[
     "timers",
     "timer_cancel",  # the timer_cancel button: stop a timer before it ends
     "timer_back",  # "bring back the timer with 299 seconds: Pasta" undoes cancelling one
+    "timer_seen",  # RoomState.ringing and the timer_seen button: one answer stops every bell
     "adblock",
     "panic",
 ]
@@ -295,6 +298,7 @@ class RoomState(_Model):
     volume: int = Field(default=50, ge=0, le=100)
     muted: bool = False
     timers: list[TimerInfo] = Field(default_factory=list)
+    ringing: list[TimerInfo] = Field(default_factory=list)  # ran out, and nobody has answered yet
     queue_depth: int = 0
     driver: str | None = None
     devices: list[DevicePresence] = Field(default_factory=list)
@@ -413,14 +417,14 @@ class CmdButtonPayload(_Model):
             ):
                 raise ValueError("phone_remove needs only device_id")
             return self
-        if self.action == "timer_cancel":
+        if self.action in ("timer_cancel", "timer_seen"):
             timer_id = self.args.get("timer_id")
             if (
                 set(self.args) != {"timer_id"}
                 or not isinstance(timer_id, str)
                 or not 0 < len(timer_id) <= 64
             ):
-                raise ValueError("timer_cancel needs only timer_id")
+                raise ValueError(f"{self.action} needs only timer_id")
             return self
         if self.action in ("tab_activate", "tab_close", "tab_reopen"):
             tab_id = self.args.get("tab_id")

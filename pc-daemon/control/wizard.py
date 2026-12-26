@@ -386,9 +386,7 @@ class WelcomeWizard(QWizard):
                     "Friends can join any time: the code is under Phones in this app, and they "
                     "come in as guests."
                 )
-                self.pair_note.setText(
-                    f"Paired with {name}.\n\nTry it: say \u201cplay lofi on YouTube\u201d."
-                )
+                self.pair_note.setText("Try it: say \u201cplay lofi on YouTube\u201d.")
                 self.pair_note.setStyleSheet(f"color: {GOOD}; font-size: 14pt; font-weight: 600;")
                 self._celebrate()
                 self._show_finish(paired=True)

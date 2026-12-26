@@ -19,6 +19,13 @@ MAX_TIMER_MIN = 24 * 60
 # The minute before the PC shuts down, listed with the timers so every phone (and the TV) counts
 # down and an owner can stop it. Windows does the shutting down; this row only shows it.
 SHUTDOWN_TIMER = "shutdown"
+# A timer that ran out rings until someone answers it, on any phone or by voice, or this long.
+RING_S = 600.0
+
+
+def _own_name(label: str) -> str:
+    """ "10 minutes" and "7 pm" only say when: all such timers go by no name."""
+    return "" if label[:1].isdigit() else label.lower()
 
 
 class TimerService:
@@ -27,6 +34,7 @@ class TimerService:
         self._on_change = on_change
         self._timers: dict[str, TimerInfo] = {}
         self._tasks: dict[str, asyncio.Task[None]] = {}
+        self._rung: dict[str, tuple[TimerInfo, float]] = {}  # and when it did
 
     def start(
         self, minutes: float, label: str, action: str = "notify", timer_id: str = ""
@@ -39,6 +47,10 @@ class TimerService:
             ends_at=time.time() + minutes * 60,
             action=action,
         )
+        if action == "notify":  # "five more minutes" answers the one that rang
+            for rung in self.ringing():
+                if _own_name(rung.label) == _own_name(label):
+                    del self._rung[rung.timer_id]
         self._timers[info.timer_id] = info
         self._tasks[info.timer_id] = asyncio.create_task(self._run(info, minutes * 60))
         self._changed()
@@ -50,8 +62,19 @@ class TimerService:
         left = old.ends_at - time.time() + minutes * 60
         if not minutes > 0 or left > MAX_TIMER_MIN * 60:
             raise ValueError("timer must be between 0 and 24 hours")
+        return self._run_until(old.model_copy(update={"ends_at": old.ends_at + minutes * 60}), left)
+
+    def set_left(self, timer_id: str, minutes: float, label: str) -> TimerInfo:
+        """ "Make it 20 minutes": this long from now."""
+        if not 0 < minutes <= MAX_TIMER_MIN:
+            raise ValueError("timer must be between 0 and 24 hours")
+        ends_at = time.time() + minutes * 60
+        changed = self._timers[timer_id].model_copy(update={"ends_at": ends_at, "label": label})
+        return self._run_until(changed, minutes * 60)
+
+    def _run_until(self, info: TimerInfo, left: float) -> TimerInfo:
+        timer_id = info.timer_id
         self._tasks.pop(timer_id).cancel()
-        info = old.model_copy(update={"ends_at": old.ends_at + minutes * 60})
         self._timers[timer_id] = info
         self._tasks[timer_id] = asyncio.create_task(self._run(info, max(0.0, left)))
         self._changed()
@@ -76,6 +99,23 @@ class TimerService:
         elif not soon:
             self.cancel(SHUTDOWN_TIMER)
 
+    def ringing(self) -> list[TimerInfo]:
+        """Those that ran out and nobody has answered, the latest last."""
+        now = time.time()
+        self._rung = {i: r for i, r in self._rung.items() if now - r[1] < RING_S}
+        return [info for info, _ in self._rung.values()]
+
+    def rang_ago(self) -> float:
+        """Seconds since the last one began to ring."""
+        return min((time.time() - at for _, at in self._rung.values()), default=float("inf"))
+
+    def seen(self, timer_id: str) -> bool:
+        """Someone answered: it stops on every phone."""
+        if self._rung.pop(timer_id, None) is None:
+            return False
+        self._changed()
+        return True
+
     def list(self) -> list[TimerInfo]:
         return sorted(self._timers.values(), key=lambda t: t.ends_at)
 
@@ -86,6 +126,7 @@ class TimerService:
         await asyncio.gather(*tasks, return_exceptions=True)
         self._tasks.clear()
         self._timers.clear()
+        self._rung.clear()
 
     async def _run(self, info: TimerInfo, seconds: float) -> None:
         try:
@@ -94,6 +135,8 @@ class TimerService:
             return
         self._timers.pop(info.timer_id, None)
         self._tasks.pop(info.timer_id, None)
+        if info.action == "notify":
+            self._rung[info.timer_id] = (info, time.time())
         self._changed()
         try:
             await self._on_fire(info)

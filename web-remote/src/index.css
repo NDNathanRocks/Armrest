@@ -289,7 +289,7 @@ button:not(:disabled) {
 @keyframes film-light {
   from {
     opacity: 0;
-    transform: scale(0.6);
+    transform: scale(0.92); /* never so small that its edge shows */
   }
   35% {
     opacity: 1;

@@ -42,6 +42,7 @@
               "timers",
               "timer_cancel",
               "timer_back",
+              "timer_seen",
               "adblock",
               "panic"
             ],
@@ -788,6 +789,7 @@
             "button_unshare",
             "tab_reopen",
             "timer_cancel",
+            "timer_seen",
             "set_role",
             "phone_remove",
             "set_name"
@@ -2975,6 +2977,13 @@
           "default": 0,
           "title": "Rev",
           "type": "integer"
+        },
+        "ringing": {
+          "items": {
+            "$ref": "#/$defs/TimerInfo"
+          },
+          "title": "Ringing",
+          "type": "array"
         },
         "shared_buttons": {
           "items": {

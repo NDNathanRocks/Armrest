@@ -4,9 +4,13 @@
  * waits for the saved list, and changes run one at a time.
  */
 import type { TimerInfo } from "../protocol";
+import { ringsByTheClock } from "../agent/fastpath";
 import type { KeyValueStore } from "./store";
 
 const KEY = "timers.v1";
+const RUNG = "timers.rung.v1";
+/** A timer that ran out rings until someone answers it, on any phone, or this long. */
+export const RING_S = 600;
 /** A timer whose alarm comes this late (the computer was off) is dropped, not acted on. */
 export const TOO_LATE_S = 300;
 export const MAX_TIMER_MIN = 24 * 60;
@@ -15,7 +19,8 @@ export interface TimerDeps {
   store: KeyValueStore;
   setAlarm: (name: string, when: number) => Promise<void> | void;
   clearAlarm: (name: string) => Promise<void> | void;
-  onChange: (timers: TimerInfo[]) => void;
+  /** The timers that run, and those that ran out and nobody has answered. */
+  onChange: (timers: TimerInfo[], ringing: TimerInfo[]) => void;
   /** False when there was nothing to pause; throws when the page could not be reached. */
   pause: () => Promise<boolean>;
   /** Tell the phones it is over. False when they cannot be reached yet. */
@@ -23,10 +28,13 @@ export interface TimerDeps {
   now?: () => number;
 }
 
+/** "10 minutes" and "7 pm" only say when: all such timers go by no name. */
+const ownName = (label: string) => (/^\d/.test(label) ? "" : label.toLowerCase());
 const alarmName = (t: TimerInfo) => `timer:${t.timer_id}`;
 
 export class SleepTimers {
   private list: TimerInfo[] = [];
+  private rung: { timer: TimerInfo; at: number }[] = [];
   private work: Promise<void>;
   /** What the phones have not heard: the alarm often wakes a worker that is not connected yet. */
   private unsaid: { message: string; at: number }[] = [];
@@ -40,7 +48,9 @@ export class SleepTimers {
   private async load(): Promise<void> {
     const saved = await this.deps.store.get(KEY).catch(() => null);
     this.list = (Array.isArray(saved) ? (saved as TimerInfo[]) : []).filter((t) => t.ends_at > this.now() - TOO_LATE_S);
-    this.deps.onChange(this.list);
+    const rung = await this.deps.store.get(RUNG).catch(() => null);
+    this.rung = Array.isArray(rung) ? (rung as { timer: TimerInfo; at: number }[]) : [];
+    this.deps.onChange(this.list, this.ringing());
     // Chrome may forget alarms when it restarts or updates the extension. Setting one again under
     // the same name replaces it, and one that is already due goes off now.
     for (const t of this.list) await this.deps.setAlarm(alarmName(t), t.ends_at * 1000);
@@ -55,12 +65,38 @@ export class SleepTimers {
   private async save(list: TimerInfo[]): Promise<void> {
     this.list = list;
     await this.deps.store.set(KEY, list);
-    this.deps.onChange(list);
+    this.deps.onChange(list, this.ringing());
+  }
+
+  private async setRung(rung: { timer: TimerInfo; at: number }[]): Promise<void> {
+    this.rung = rung;
+    await this.deps.store.set(RUNG, rung);
+  }
+
+  /** The latest last. */
+  ringing(): TimerInfo[] {
+    return this.rung.filter((r) => this.now() - r.at < RING_S).map((r) => r.timer);
+  }
+
+  /** Seconds since the last one began to ring. */
+  rangAgo(): number {
+    return Math.min(...this.rung.map((r) => this.now() - r.at)); // (none: Infinity)
+  }
+
+  /** Someone answered: it stops on every phone. */
+  seen(id: string): Promise<void> {
+    return this.change(async () => {
+      if (!this.rung.some((r) => r.timer.timer_id === id)) return;
+      await this.setRung(this.rung.filter((r) => r.timer.timer_id !== id));
+      this.deps.onChange(this.list, this.ringing());
+    });
   }
 
   start(minutes: number, label: string, action: "pause" | "notify"): Promise<void> {
     return this.change(async () => {
       const timer: TimerInfo = { timer_id: crypto.randomUUID().slice(0, 12), label, ends_at: this.now() + minutes * 60, action };
+      // "five more minutes" answers the one that rang
+      if (action === "notify" && this.rung.length) await this.setRung(this.rung.filter((r) => ownName(r.timer.label) !== ownName(label)));
       await this.save([...this.list, timer]);
       await this.deps.setAlarm(alarmName(timer), timer.ends_at * 1000);
     });
@@ -78,6 +114,17 @@ export class SleepTimers {
       await this.deps.setAlarm(alarmName(old), ends * 1000);
     });
     return longer;
+  }
+
+  /** "Make it 20 minutes": this long from now. */
+  setLeft(id: string, minutes: number, label: string): Promise<void> {
+    return this.change(async () => {
+      const old = this.list.find((t) => t.timer_id === id);
+      if (!old) return;
+      const changed = { ...old, label, ends_at: this.now() + minutes * 60 };
+      await this.save(this.list.map((t) => (t === old ? changed : t)));
+      await this.deps.setAlarm(alarmName(changed), changed.ends_at * 1000);
+    });
   }
 
   running(): TimerInfo[] {
@@ -102,8 +149,9 @@ export class SleepTimers {
     return this.change(async () => {
       const timer = this.list.find((t) => t.timer_id === id);
       if (!timer) return;
+      if (timer.action === "notify") await this.setRung([...this.rung.filter((r) => this.now() - r.at < RING_S), { timer, at: this.now() }]);
       await this.save(this.list.filter((t) => t.timer_id !== id));
-      this.say(timer.action === "pause" ? await this.pauseNow() : `Time's up: ${timer.label}`);
+      this.say(timer.action === "pause" ? await this.pauseNow() : ringsByTheClock(timer.label) ? `It's ${timer.label.toLowerCase()}` : `Time's up: ${timer.label}`);
     });
   }
 

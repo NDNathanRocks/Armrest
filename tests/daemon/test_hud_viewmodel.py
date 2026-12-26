@@ -170,7 +170,7 @@ class TestToasts:
             {"command_id": "t1", "node": "timer", "status": "fired", "detail": "Sleep timer"},
         )
         clock.now += 8
-        assert [t.text for t in vm.frame().toasts] == ["Timer done: Sleep timer"]
+        assert [t.text for t in vm.frame().toasts] == ["Time's up: Sleep timer"]
         clock.now += 3
         assert vm.frame().toasts == ()
 

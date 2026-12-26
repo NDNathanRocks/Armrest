@@ -127,6 +127,7 @@ QUICK_ACTIONS = frozenset(
         "phone_remove",
         "set_name",
         "timer_cancel",
+        "timer_seen",
     }
 )
 # PC -> every phone in the room (or one phone, with "to")

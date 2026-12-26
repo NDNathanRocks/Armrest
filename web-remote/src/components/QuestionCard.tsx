@@ -14,7 +14,8 @@ interface Props {
 /** Under "Which timer?" the name is enough: "Pasta", and not "Cancel the Pasta timer". */
 export function shortChoice(choice: string, question = ""): string {
   if (choice === "Cancel all timers") return "All of them";
-  const said = /^(?:(?:sleep )?timer (.+)|(?:cancel|add .+? to) the (.+?)(?: timer)?)$/i.exec(choice);
+  // ("Sleep timer 30 minutes" among other things to do keeps its name)
+  const said = question.startsWith("Good night") ? null : /^(?:(?:sleep )?timer (.+)|(?:cancel|add .+? to) the (.+?)(?: timer)?)$/i.exec(choice);
   const short = said?.[1] ?? said?.[2] ?? (question.endsWith("How loud?") ? /^volume (\d+)$/i.exec(choice)?.[1]?.concat("%") : undefined) ?? choice;
   return short[0]!.toUpperCase() + short.slice(1);
 }

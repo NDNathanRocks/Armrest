@@ -110,6 +110,7 @@ function deps(over: Partial<ServiceDeps> = {}) {
   const d: ServiceDeps = {
     roomId: () => "r1",
     executor: { run } as unknown as Executor,
+    bells: () => ({ ringing: [], rangAgo: Infinity, running: false }),
     role: (id) => (id === "guest" ? "guest" : "owner"),
     setRole: vi.fn(async () => undefined),
     setName: vi.fn(async (_id: string, name: string) => name),
@@ -284,6 +285,9 @@ function fakeEnv(over: Partial<Env> = {}): Env & { opened: string[] } {
     timers: () => [],
     cancelTimer: vi.fn(async () => true),
     extendTimer: vi.fn(async () => true),
+    setTimer: vi.fn(async () => undefined),
+    ringing: () => [],
+    timerSeen: vi.fn(async () => undefined),
     qr: vi.fn(async () => undefined),
     refresh: () => undefined,
     ...over,

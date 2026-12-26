@@ -53,7 +53,7 @@ You can chain several: *"mute, new tab and play lofi on YouTube"*.
 | "lock the PC" · "lock the screen" | Locks Windows |
 | "put the PC to sleep" | Sleeps the PC. You can't wake it from the phone: use its power button or keyboard |
 | "shut down the PC" · "turn off the computer" | Shuts down in one minute |
-| "cancel the shutdown" · "don't shut down" | Stops that |
+| "cancel" · "no" · "cancel the shutdown" | Stops that, for the whole minute |
 
 These need your own words (the AI helper can't do them), and guest phones can't use them. The same buttons are in
 Settings → PC power on the phone. "Turn off the TV" only blanks the screen.
@@ -119,7 +119,9 @@ of the phone that taps it.
 | "sleep timer 30 minutes" | Pauses the video when the time is up |
 | "turn off the tv in 30 minutes" | Turns the screen off when the time is up |
 | "set an alarm for 7 pm" · "wake me up at 7:30" · "remind me at 18:30 to call mom" · "pause at 11 pm" | The same, by the clock: the next time it says that. For minutes and for times of day, up to 24 hours ahead |
-| "add 5 minutes to the timer" · "extend the pasta timer by 10 minutes" | More time for a timer that runs |
+| "add 5 minutes" · "extend the pasta timer by 10 minutes" · "make it 20 minutes" | More time for a timer that runs, or another length |
+| "stop" · "ok" · "stop the timer", while one rings | Stops the bell on every phone; the film goes on |
+| "snooze" · "5 more minutes", while one rings | Rings again later |
 | "how long is left on the pasta timer" · "how much time is left" · "what timers are running" | Says it: for a timer, or for the film when no timer runs |
 | "timer" · "sleep timer" | Asks how long, with lengths to tap |
 | "cancel the timer" · "cancel the pasta timer" · "cancel all timers" | Stops the timer (with several running it asks which), the one you name, or all of them |
@@ -134,6 +136,8 @@ of the phone that taps it.
 |---|---|
 | "what can you do" · "help" | A few things to say, each one a button |
 | "what's playing" | The title |
+| "what's the time" | Says it |
+| "good night" | Offers to turn off the screen, set a sleep timer or pause |
 
 ## The AI helper
 

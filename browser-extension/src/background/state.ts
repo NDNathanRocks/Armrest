@@ -14,6 +14,7 @@ export function emptyState(): RoomState {
     volume: 100,
     muted: false,
     timers: [],
+    ringing: [],
     queue_depth: 0,
     driver: null,
     devices: [],

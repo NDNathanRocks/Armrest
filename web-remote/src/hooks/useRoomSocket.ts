@@ -54,7 +54,7 @@ export interface RoomActions {
   /** Somebody new is here. */
   welcomeFriend(name: string, id: string): void;
   /** "box": the answer to words typed here. ``more``: a bell's words for five minutes more. */
-  notify(text: string, news?: boolean | "bell" | "box", log?: boolean, more?: string): void;
+  notify(text: string, news?: boolean | "bell" | "box", log?: boolean, bell?: { timer: string; more?: string }): void;
   clearLog(): void;
 }
 
@@ -138,7 +138,7 @@ export function useRoomSocket(options: RoomSocketOptions): { view: RoomView; act
       dismiss: (id) => dispatch({ type: "dismiss", id }),
       dismissAsk: () => dispatch({ type: "dismiss_ask" }),
       welcomeFriend: (name, friendId) => dispatch({ type: "toast", toast: { id: uuid(), kind: "info", text: `${name} joined`, mine: true, friend: name, friendId } }),
-      notify: (text, news, log, more) => dispatch({ type: "toast", ...(log ? { at: Date.now() } : {}), toast: { id: uuid(), kind: "info", text, mine: true, ...(news === "box" ? { typed: true } : news ? { news: true } : {}), ...(news === "bell" ? { bell: true } : {}), ...(more ? { more } : {}) } }),
+      notify: (text, news, log, bell) => dispatch({ type: "toast", ...(log ? { at: Date.now() } : {}), toast: { id: uuid(), kind: "info", text, mine: true, ...(news === "box" ? { typed: true } : news ? { news: true } : {}), ...(news === "bell" ? { bell: true } : {}), ...bell } }),
       clearLog: () => dispatch({ type: "clear_log" }),
     }),
     [],

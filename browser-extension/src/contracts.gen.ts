@@ -107,6 +107,7 @@ export type Action =
   | "button_unshare"
   | "tab_reopen"
   | "timer_cancel"
+  | "timer_seen"
   | "set_role"
   | "phone_remove"
   | "set_name";
@@ -333,6 +334,7 @@ export type Capabilities = (
   | "timers"
   | "timer_cancel"
   | "timer_back"
+  | "timer_seen"
   | "adblock"
   | "panic"
 )[];
@@ -370,11 +372,16 @@ export type PcOnline = boolean;
 export type QueueDepth = number;
 export type RemoteInput = boolean;
 export type Rev = number;
+export type Action2 = string;
+export type EndsAt = number;
+export type Label1 = string;
+export type TimerId = string;
+export type Ringing = TimerInfo[];
 export type By1 = string;
 export type Id16 = string;
 export type Key1 = string | null;
 export type Kind1 = "key" | "say";
-export type Label1 = string;
+export type Label2 = string;
 /**
  * @maxItems 3
  */
@@ -398,10 +405,6 @@ export type Url2 = string;
  * @maxItems 25
  */
 export type Tabs = TabEntry[];
-export type Action2 = string;
-export type EndsAt = number;
-export type Label2 = string;
-export type TimerId = string;
 export type Timers = TimerInfo[];
 export type UpdateAvailable = string | null;
 export type Buttons = boolean;
@@ -845,6 +848,7 @@ export interface RoomState {
   queue_depth?: QueueDepth;
   remote_input?: RemoteInput;
   rev?: Rev;
+  ringing?: Ringing;
   shared_buttons?: SharedButtons;
   tab?: TabInfo | null;
   tabs?: Tabs;
@@ -899,6 +903,12 @@ export interface NowPlaying {
   thumbnail_url?: ThumbnailUrl;
   title: Title1;
 }
+export interface TimerInfo {
+  action?: Action2;
+  ends_at: EndsAt;
+  label: Label1;
+  timer_id: TimerId;
+}
 /**
  * A button in this TV's gallery (PC 0.9.0+, "shared_buttons"): every phone of the TV sees
  * it and can copy it into its own buttons. Tapping it runs as the tapping phone, with that
@@ -909,7 +919,7 @@ export interface SharedButton {
   id: Id16;
   key?: Key1;
   kind: Kind1;
-  label?: Label1;
+  label?: Label2;
   mods?: Mods1;
   text?: Text3;
 }
@@ -928,12 +938,6 @@ export interface TabEntry {
   id: Id17;
   title?: Title3;
   url?: Url2;
-}
-export interface TimerInfo {
-  action?: Action2;
-  ends_at: EndsAt;
-  label: Label2;
-  timer_id: TimerId;
 }
 /**
  * This TV's spoken-reply preferences (saved on the PC, so every phone sees the same).

@@ -12,6 +12,8 @@ from collections.abc import Callable
 from dataclasses import dataclass, replace
 from typing import Any, Literal
 
+from agent.fastpath import rings_by_the_clock
+
 ToastKind = Literal["ok", "error", "info"]
 Moment = Literal["film", "friend"]
 Tone = Literal["good", "warn", "bad"]
@@ -205,7 +207,11 @@ class HudViewModel:
         elif event_type == "agent.progress":
             node, status = str(payload.get("node", "")), str(payload.get("status", ""))
             if node == "timer" and status == "fired":
-                self.toast(f"Timer done: {payload.get('detail', '')}".strip(), "info", ttl_s=10.0)
+                label = str(payload.get("detail", ""))
+                over = (
+                    f"It's {label.lower()}" if rings_by_the_clock(label) else f"Time's up: {label}"
+                )
+                self.toast(over, "info", ttl_s=10.0)
             elif status == "start":
                 self._progress[str(payload.get("command_id", ""))] = _progress_label(node)
 

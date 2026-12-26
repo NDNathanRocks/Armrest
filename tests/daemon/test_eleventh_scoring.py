@@ -51,7 +51,9 @@ async def test_more_time_for_a_timer(env: AgentEnv, say: Say) -> None:
     assert (await say("add 5 minutes to the timer")).message == "There is no timer running."
     await say("set a pasta timer for 10 minutes")
     before = timers.list()[0]
-    assert (await say("add 5 minutes to the timer")).message == "Added 5 minutes to the timer"
+    assert (await say("add 5 minutes to the timer")).message == (
+        "Added 5 minutes to the pasta timer"
+    )
     after = timers.list()[0]
     assert after.timer_id == before.timer_id and after.label == before.label
     assert after.ends_at - before.ends_at == pytest.approx(300)

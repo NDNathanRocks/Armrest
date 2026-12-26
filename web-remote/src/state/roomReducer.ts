@@ -20,6 +20,8 @@ export interface RoomSnapshot {
   volume: number;
   muted: boolean;
   timers: TimerInfo[];
+  /** Those that ran out and nobody has answered (none from an older PC). */
+  ringing: TimerInfo[];
   queue_depth: number;
   driver: string | null;
   devices: DevicePresence[];
@@ -89,6 +91,8 @@ export interface Toast {
   news?: boolean;
   /** A timer ran out. */
   bell?: boolean;
+  /** ...this one: answered on any phone, it stops on all. */
+  timer?: string;
   /** ...and the words for five minutes more. */
   more?: string;
 }
@@ -212,6 +216,7 @@ export const emptyRoom: RoomSnapshot = {
   volume: 50,
   muted: false,
   timers: [],
+  ringing: [],
   queue_depth: 0,
   driver: null,
   devices: [],
@@ -339,7 +344,7 @@ function giveUp(view: RoomView, ids: string[], now: number, why: { id: string; s
 export const passing = (t: Toast): boolean => t.kind !== "error" && !t.suggest && !t.getApp && !t.undoTab && !t.undoSay && !t.news;
 
 /** Buttons whose effect this phone shows by itself: the key, the slider or the list changes. */
-const SHOWS_ITSELF = new Set(["mute", "vol_up", "vol_down", "tab_activate", "timer_cancel", "set_role", "phone_remove", "set_name"]);
+const SHOWS_ITSELF = new Set(["mute", "vol_up", "vol_down", "tab_activate", "timer_cancel", "timer_seen", "set_role", "phone_remove", "set_name"]);
 /** The same, while there is something playing to show it on. */
 const SHOWS_ON_PLAYER = new Set(["play_pause", "seek_fwd_10", "seek_back_10"]);
 /** The TV's words for it. */
@@ -417,7 +422,8 @@ export function roomReducer(view: RoomView, action: RoomAction): RoomView {
       if (action.connection === view.connection) return view;
       const retried = action.connection === "connecting" || action.connection === "online";
       // an offer that needs the TV makes way for the news that it is out of reach
-      const toasts = action.connection === "online" ? view.toasts : view.toasts.filter((t) => !t.suggest);
+      // (and once it is back, nobody needs to hear that it was not)
+      const toasts = view.toasts.filter((t) => (action.connection === "online" ? !t.offline : !t.suggest));
       const next = { ...view, connection: action.connection, toasts, codeProblem: retried ? null : view.codeProblem };
       return withLog(next, {
         id: `conn-${action.at ?? 0}-${action.connection}`,
@@ -515,6 +521,8 @@ function reduceMessage(view: RoomView, msg: Incoming): RoomView {
       const fresh = merged.timers.filter((t) => !view.room.timers.some((m) => m.timer_id === t.timer_id));
       const answered = (t: Toast) =>
         !!t.more && fresh.some((n) => (t.more === "timer 5 minutes" ? n.label === "5 minutes" : t.text.toLowerCase().endsWith(`: ${n.label.toLowerCase()}`)));
+      const quiet = view.room.ringing.filter((t) => !merged.ringing.some((m) => m.timer_id === t.timer_id)).map((t) => t.timer_id);
+      if (quiet.length) view = { ...view, toasts: view.toasts.filter((t) => !t.timer || !quiet.includes(t.timer)) };
       if (view.toasts.some(answered)) view = { ...view, toasts: view.toasts.filter((t) => !answered(t)) };
       // a tab this phone closed, by words or by a key: the news may have come first here too
       const shut = view.room.tabs.filter((t) => t.url && !merged.tabs.some((m) => m.id === t.id));

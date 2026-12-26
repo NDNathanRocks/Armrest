@@ -570,7 +570,9 @@ def test_the_wizard_saves_the_choices_and_marks_setup_done(qapp, tmp_path: Path)
     backend.phones.append(
         DevicePresence(device_id="d3", name="Ana's phone", online=True, last_seen=time.time())
     )
-    assert wizard.check_paired() and "Ana's phone" in wizard.pair_note.text()
+    assert wizard.check_paired() and "Try it" in wizard.pair_note.text()
+    said = wizard.page(wizard.pageIds()[-1]).findChild(QLabel, "subtitle").text()
+    assert said == "Ana's phone is now a remote for this PC."
     assert last.text() == "Finish" and last.property("lead")
     done = wizard.page(wizard.pageIds()[-1])
     assert done.findChild(QLabel, "title").text() == "You're all set"  # no longer "Scan the code"

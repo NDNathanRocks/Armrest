@@ -31,6 +31,8 @@ const PLACE: Record<Exclude<GlancePlace, "foot">, string> = {
 
 interface ItemProps {
   toast: Toast;
+  /** "Time's up" was seen here: it need not ring anywhere else. */
+  onAnswerBell?: (toast: Toast) => void;
   /** Whose doing it is, when a friend's. */
   name?: string;
   onDismiss: (id: string) => void;
@@ -75,7 +77,7 @@ function Quiet({ toast, onDismiss }: { toast: Toast; onDismiss: (id: string) => 
   return <li className="sr-only">{toast.text}</li>;
 }
 
-function ToastItem({ toast, name, onDismiss, onSuggest, onUndo }: ItemProps) {
+function ToastItem({ toast, name, onDismiss, onAnswerBell, onSuggest, onUndo }: ItemProps) {
   const ms = toast.suggest || toast.getApp ? SUGGEST_TOAST_MS : toast.undoTab || toast.undoSay ? UNDO_TOAST_MS : toast.more ? BELL_MS : toast.news ? NEWS_TOAST_MS : TOAST_MS;
   useGone(toast.id, ms, onDismiss);
 
@@ -168,7 +170,15 @@ function ToastItem({ toast, name, onDismiss, onSuggest, onUndo }: ItemProps) {
               +5 min
             </button>
           )}
-          <button type="button" aria-label="Dismiss" onClick={() => onDismiss(toast.id)} className="press flex size-11 flex-none items-center justify-center rounded-key">
+          <button
+            type="button"
+            aria-label="Dismiss"
+            onClick={() => {
+              onAnswerBell?.(toast);
+              onDismiss(toast.id);
+            }}
+            className="press flex size-11 flex-none items-center justify-center rounded-key"
+          >
             <Icon name="close" size={16} />
           </button>
         </li>
@@ -197,6 +207,7 @@ function ToastItem({ toast, name, onDismiss, onSuggest, onUndo }: ItemProps) {
 export function Toasts({
   toasts,
   onDismiss,
+  onAnswerBell,
   onSuggest,
   onUndo,
   raised = false,
@@ -209,6 +220,7 @@ export function Toasts({
   /** Something else sits on the bottom edge: stay above it. */
   raised?: boolean;
   onDismiss: (id: string) => void;
+  onAnswerBell?: (toast: Toast) => void;
   onSuggest?: (text: string) => void;
   /** Bring back a tab that was closed, or a timer. */
   onUndo?: (toast: Toast) => boolean | void;
@@ -246,7 +258,7 @@ export function Toasts({
         >
           {foot && words}
           {toasts.filter((t) => !t.quiet && !isGlance(t)).map((t) => (
-            <ToastItem key={t.id} toast={t} name={t.by ? names?.get(t.by) : undefined} onDismiss={onDismiss} onSuggest={onSuggest} onUndo={onUndo} />
+            <ToastItem key={t.id} toast={t} name={t.by ? names?.get(t.by) : undefined} onDismiss={onDismiss} onAnswerBell={onAnswerBell} onSuggest={onSuggest} onUndo={onUndo} />
           ))}
         </ul>
       </div>,

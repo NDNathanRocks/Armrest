@@ -205,6 +205,64 @@ function alarm(clock: string, action: "pause" | "notify" | "sleep_display", what
 const OFF = "(?:cancel|stop|clear|delete|remove|end|turn off|switch off)";
 const cancelTimer = (which: Record<string, ArgValue>): Plan => plan("timer", [step("timer_cancel", which)]);
 
+/** "the timer", "my pasta timer", "the 10 minute timer" */
+const RUNNING = String.raw`(?:the |my |that )?(?:(?!(?:the|my|that|a|new|another)\b)([a-z0-9]+(?: [a-z0-9]+){0,3}) )?timer`;
+/** "5 more minutes", "add 5 minutes", "make it 5 minutes longer" */
+const SOME_MORE =
+  String.raw`(?:(?:add|give (?:me|it|us)|make it) )?(?:another |an extra )?(?<n>${LENGTH})` +
+  String.raw`(?<so>(?: more| longer| extra)?)(?: on it| to it)?`;
+
+/** The minutes in "5 more minutes"; a length alone is a new timer. */
+function moreTime(t: string): number | null {
+  const longer = t.replace(new RegExp(String.raw`\b(?:more|extra) (?=${UNIT}\b)`, "g"), "");
+  const m = full(SOME_MORE, longer);
+  if (!m || (longer === t && t === m.groups!["n"]) || (t.startsWith("make it ") && longer === t && !m.groups!["so"])) return null;
+  return length(m.groups!["n"]!)?.minutes ?? null;
+}
+
+/** A bare word is about what this TV itself has just begun: a timer that rings. */
+const QUIET = String.raw`(?:dismiss|silence|quiet|shush|shut up|stop (?:the )?(?:ringing|beeping|noise)|be quiet)(?: (?:it|that|this))?`;
+const HEARD = String.raw`stop(?: (?:it|that|this))?|ok(?:ay)?|got it|i (?:heard|hear) (?:it|that|you)|all ?right|(?:that'?s )?enough|done`;
+const SNOOZE = String.raw`(?:snooze|remind me again)(?: (?:it|that|this|(?:the |my )?(?:timer|alarm)))?(?: (?:for |in )?(${LENGTH}))?`;
+const SNOOZE_MIN = 5;
+/** A bare "stop" is about the bell for this long; then it is about the film again. */
+const JUST_RANG_S = 120;
+
+const seen = (id: string, minutes?: number): Plan => plan("timer", [step("timer_seen", { timer_id: id, ...(minutes === undefined ? {} : { minutes }) })]);
+
+export interface Bells {
+  /** The id and the name of each that rings, the latest last. */
+  ringing: { timer_id: string; label: string }[];
+  rangAgo: number;
+  /** Another timer still counts. */
+  running: boolean;
+}
+
+/** What "stop" means while a timer rings. (Shutting the PC down is the app's, so its words are too.) */
+export function planMoment(utterance: string, { ringing, rangAgo, running }: Bells): Plan | null {
+  if (!ringing.length) return null;
+  const t = normalize(utterance);
+  const fresh = rangAgo < JUST_RANG_S;
+  const every = ringing.length > 1 ? "" : ringing[0]!.timer_id;
+  if (full(QUIET, t) || (fresh && full(HEARD, t))) return seen(every);
+  let m = full(
+    String.raw`(?:${OFF}|dismiss|silence|mute|shut off) (?:(?:the|my|that|this) )?` +
+      String.raw`(?:(?!all\b|every\b|both\b|the\b|sleep\b)([a-z0-9:]+(?: [a-z0-9]+){0,3}?) )?` +
+      String.raw`(?:timer|alarm|bell)`,
+    t.replace(/^(?:turn|switch|shut) (.*\b(?:timer|alarm|bell)) off$/, "turn off $1"),
+  );
+  if (m && g(m, 1)) {
+    const meant = timersCalled(ringing.map((r) => r.label), g(m, 1)!);
+    return meant.length ? seen(ringing[meant.at(-1)!]!.timer_id) : null;
+  }
+  if (m) return fresh || !running ? seen(every) : null;
+  if (!running && full(String.raw`${OFF} (?:(?:all|every|both) (?:the |my )?|the |my )?(?:timer|alarm)s?`, t)) return seen(every);
+  m = full(SNOOZE, t);
+  const long = m && g(m, 1) ? length(g(m, 1)!) : null;
+  const more = long ? long.minutes : m ? SNOOZE_MIN : moreTime(t);
+  return more !== null && (m || fresh || !running) ? seen(ringing.at(-1)!.timer_id, more) : null;
+}
+
 const seek = (delta: number): Plan => plan("media.control", [step("seek", { delta_s: delta })]);
 const seekTo = (second: number): Plan => plan("media.control", [step("seek", { to_s: second })]);
 
@@ -248,6 +306,8 @@ const ask = (question: string, ...choices: string[]): Plan => plan("system", [st
 const ASK_LOUD = "How loud?";
 const ASK_SLEEP = "Pause the TV in how long?";
 const ASK_TIMER = "How long should it run?";
+export const SCREEN_OFF = "Turn off the screen";
+const AT_NIGHT = [SCREEN_OFF, "Sleep timer 30 minutes", "Pause"];
 const HOW_LOUD = ["Volume 20", "Volume 40", "Volume 60", "Volume 80", "Mute"];
 
 /** Half a command ("set a timer", "volume") gets the question back instead of a refusal. */
@@ -706,9 +766,23 @@ const THANKS =
   String.raw`(?:thanks|thank you|thx|cheers|good job|well done|nice one)` +
   String.raw`(?: (?:a lot|so much|very much|mate|buddy|again|armrest|everyone))*`;
 
+const CLOCK_PLEASE =
+  String.raw`(?:what(?:'s|\u2019s|s| is) the time|what time is it` +
+  String.raw`|(?:tell|show) me the time|do you (?:know|have) the time)(?: (?:now|right now|is it))?`;
+const GOOD_NIGHT =
+  String.raw`(?:ok(?:ay)? )?(?:good ?night|night night|nighty night|time for bed|bed ?time` +
+  String.raw`|i(?:'m|\u2019m|m| am) (?:going|off) to (?:bed|sleep))(?: (?:everyone|all|armrest|tv))?`;
+const NO_PAUSE = "A timer can't be paused. Say \u201cadd 5 minutes\u201d to give it more time.";
+const ONE_TAB = "I close one tab at a time: say \u201cclose the tab\u201d, or pick them under Browse.";
+const say = (text: string): Plan => plan("system", [step("say", { text })]);
+
 /** "How long is left on the rice timer?" is on this TV, not on the web; "thanks" is no title. */
 function planSmallTalk(t: string): Plan | null {
-  if (full(THANKS, t)) return plan("system", [step("say", { text: "You're welcome." })]);
+  if (full(CLOCK_PLEASE, t)) return plan("timer", [step("time_left", { of: "clock" })]);
+  if (full(GOOD_NIGHT, t)) return ask("Good night! And the TV?", ...AT_NIGHT);
+  if (full(String.raw`(?:pause|hold|freeze|resume|unpause) (?!.*\b(?:and|then)\b)${RUNNING}s?`, t)) return say(NO_PAUSE);
+  if (full(String.raw`(?:close|shut|exit) (?:all|every|all of)(?: the| my| of the| of my)?(?: open)? tabs?|close everything`, t)) return say(ONE_TAB);
+  if (full(THANKS, t)) return say("You're welcome.");
   const m = full(TIME_LEFT, t);
   if (!m) return null;
   const name = [...m].slice(1).find(Boolean) ?? "";
@@ -1172,8 +1246,17 @@ function planSingle(utterance: string): Plan | null {
   if (k) return timer(g(k, 1)!, "notify");
   k = full(String.raw`${SET_UP}?(?:a |an )?(${LENGTH}) (?:(?!(?:and|to|the|my|for|of|on|more) )([a-z]+(?: [a-z]+)?) )?timer`, t); // "set a 10 minute timer"
   if (k) return g(k, 2) === "sleep" ? timer(g(k, 1)!, "pause") : timer(g(k, 1)!, "notify", g(k, 2));
-  // "the timer", "my pasta timer", "the 10 minute timer"
-  const running = String.raw`(?:the |my |that )?(?:(?!(?:the|my|that|a|new|another)\b)([a-z0-9]+(?: [a-z0-9]+){0,3}) )?timer`;
+  const longerBy = moreTime(t);
+  if (longerBy !== null) return plan("timer", [step("timer_add", { minutes: longerBy })]); // of the one that runs
+  if (full(SNOOZE, t)) return seen("", SNOOZE_MIN); // (while one rings, planMoment came first)
+  const running = RUNNING;
+  const itIs = full(String.raw`(?:make|change|set) it (?:to |for )?(?<n>${LENGTH})`, t);
+  k = itIs ?? full(String.raw`(?:make|change|switch) ${running} (?:to |last |for )?(?<n>${LENGTH})`, t);
+  const total = k && length(k.groups!["n"]!);
+  if (k && total) {
+    const name = itIs ? "" : (g(k, 1) ?? ""); // "make it 20 minutes"
+    return plan("timer", [step("timer_add", { minutes: total.minutes, total: true, ...(name.endsWith("sleep") ? { kind: "sleep" } : name ? { label: name } : {}) })]);
+  }
   const more = "(?:another |an extra )?";
   const longer = t.replace(new RegExp(String.raw`\bmore (?=${UNIT}\b)`, "g"), ""); // "5 more minutes"
   k =
@@ -1282,6 +1365,7 @@ export function planButton(action: QuickAction, args: Record<string, ArgValue> =
   if (action === "volume_set" || action === "seek_to" || action === "buy" || action === "invite") {
     throw new Error(`${action} is handled by the service, never planned`);
   }
+  if (action === "timer_seen") return seen(String(args["timer_id"] ?? ""));
   if (action === "timer_cancel") return plan("timer", [step("timer_cancel", { timer_id: String(args["timer_id"] ?? "") })]);
   if (action === "open_url") return plan("browser.navigate", [step("open_url", { url: String(args["url"] ?? "") })]);
   if (action.startsWith("pc_")) return power(action.slice(3));
