@@ -18,6 +18,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
+from config import CAREFUL
 from datafiles import atomic_write_text, read_user_text
 from executors.subtitles import LANGUAGES, language_name
 
@@ -188,15 +189,23 @@ def current(path: Path) -> dict[str, str]:
     return {f.name: _as_saved_here(f, found.get(f.name, f.default)) for f in FIELDS}
 
 
+_ON = ("true", "1", "yes", "on", "t", "y")
+_OFF = ("false", "0", "no", "off", "f", "n")
+
+
 def _as_saved_here(field: Field, value: str) -> str:
     """On and off as this window writes them: by hand "1", "yes" and "On" mean the same to the app,
     and saving another setting must not turn them off."""
     if field.kind != "bool":
         return value
     word = value.strip().lower()
-    if word in ("true", "1", "yes", "on", "t", "y"):
+    if word in _ON:
         return "true"
-    return "false" if word in ("false", "0", "no", "off", "f", "n") else field.default
+    if word in _OFF:
+        return "false"
+    # "flase": what the app makes of it (config.py)
+    careful = CAREFUL.get(field.name.removeprefix(_PREFIX).lower())
+    return field.default if careful is None else "true" if careful else "false"
 
 
 def validate(name: str, value: str) -> str | None:

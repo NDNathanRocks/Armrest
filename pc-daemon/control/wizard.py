@@ -351,9 +351,8 @@ class WelcomeWizard(QWizard):
         outer.addStretch(1)
         self.qr = QLabel()
         self.qr.setFixedSize(240, 240)
-        url = self.backend.pairing_url()
-        if url:
-            self.qr.setPixmap(qr_pixmap(url, 240))
+        self._qr_url: str | None = None
+        self._draw_qr()
         layout.addWidget(self.qr)
         side = QVBoxLayout()
         self.pair_who = _text(
@@ -371,7 +370,17 @@ class WelcomeWizard(QWizard):
         self._pair_timer.start()
         return page
 
+    def _draw_qr(self) -> None:
+        """The code of now: a new one from the tray, or the Wi-Fi address while the internet is
+        down, replaces the one on screen."""
+        url = self.backend.pairing_url()
+        if url and url != self._qr_url:
+            self._qr_url = url
+            self.qr.setPixmap(qr_pixmap(url, 240))
+
     def check_paired(self) -> bool:
+        if not self._celebrated:
+            self._draw_qr()
         devices = self.backend.devices()
         if len(devices) > self._paired_at_start:
             if not self._celebrated:

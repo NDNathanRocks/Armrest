@@ -7,7 +7,8 @@ then this walks the two bundles side by side:
 - a Mach-O file in both builds -> ``lipo -create`` (one file, both architectures);
   already-universal files (Qt, Sparkle) are copied as they are;
 - any other file -> copied; it must be the same in both builds, apart from PyInstaller's
-  per-build archive files, which are taken from the arm64 build;
+  per-build archive files, each wheel's own labels and the seals of the signatures, which are taken
+  from the arm64 build (the app is signed again afterwards);
 - a file in only one build -> a mistake in a build: stop, and name it.
 
 python scripts/merge_universal_app.py ARM64.app X86_64.app OUT.app
@@ -33,6 +34,16 @@ MACHO_MAGICS = {
 }
 # Files PyInstaller writes per build that legitimately differ (bytecode archives, timestamps)
 PER_BUILD = {"base_library.zip", "PYZ-00.pyz"}
+
+
+def per_build(rel: Path) -> bool:
+    """May differ: archives, a wheel's WHEEL and RECORD (they name its architecture and hashes),
+    and _CodeSignature (hashes of the code, which PyInstaller seals per build)."""
+    return (
+        rel.name in PER_BUILD
+        or (rel.parent.suffix == ".dist-info" and rel.name in ("WHEEL", "RECORD"))
+        or "_CodeSignature" in rel.parts
+    )
 
 
 def is_macho(path: Path) -> bool:
@@ -89,7 +100,7 @@ def merge(arm: Path, intel: Path, out: Path, lipo: Lipo = _lipo) -> list[str]:
                 shutil.copymode(src_a, dst)
                 merged.append(str(rel))
             continue
-        if rel.name not in PER_BUILD and not filecmp.cmp(src_a, src_b, shallow=False):
+        if not per_build(rel) and not filecmp.cmp(src_a, src_b, shallow=False):
             raise SystemExit(f"{rel} differs between the builds and is not a Mach-O file")
         shutil.copy2(src_a, dst)
     return merged

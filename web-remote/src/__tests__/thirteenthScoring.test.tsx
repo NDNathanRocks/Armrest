@@ -189,7 +189,7 @@ it("a bell is answered when a friend gives it more time", () => {
 
 it("a bar that is half full is half as long", () => {
   const { container } = render(<Track fraction={0.5} dragging={false} height={36} rest={10} glide="1s linear" />);
-  expect((container.querySelector(".bg-accent") as HTMLElement).style.transform).toBe("translateX(calc(max(50%, 16px) - 100%))");
+  expect((container.querySelector(".bg-accent") as HTMLElement).style.transform).toBe("translateX(calc(-100% + max(50%, 16px)))");
 });
 
 it("recent commands are worth saying again", () => {

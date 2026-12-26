@@ -77,8 +77,11 @@ try {
         $err = Join-Path $LogDir "daemon-$stamp.err.log"
         Write-Log "starting daemon (restart #$restarts): $python $($daemonArgs -join ' ')"
         $started = Get-Date
+        # Not -Wait: that also waits for the TV browser the daemon opened.
         $process = Start-Process -FilePath $python -ArgumentList $daemonArgs -WorkingDirectory $repo `
-            -NoNewWindow -PassThru -Wait -RedirectStandardOutput $out -RedirectStandardError $err
+            -NoNewWindow -PassThru -RedirectStandardOutput $out -RedirectStandardError $err
+        $null = $process.Handle  # or its exit code cannot be read afterwards
+        $process.WaitForExit()
         $ranSeconds = ((Get-Date) - $started).TotalSeconds
         Write-Log ("daemon exited with code {0} after {1:N0}s" -f $process.ExitCode, $ranSeconds)
 

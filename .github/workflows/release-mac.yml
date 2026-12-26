@@ -89,6 +89,7 @@ jobs:
           MAC_NOTARY_PROFILE: armrest-notary
           SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
         run: |
+          export MAC_NOTARY_KEYCHAIN="$RUNNER_TEMP/signing.keychain-db"
           key="$RUNNER_TEMP/sparkle_key"; printf '%s' "$SPARKLE_PRIVATE_KEY" > "$key"
           SPARKLE_PRIVATE_KEY_FILE="$key" bash installer/macos/sign_and_notarize.sh installer/dist/universal/Armrest.app
           rm -f "$key"

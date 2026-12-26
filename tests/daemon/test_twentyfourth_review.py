@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
 from daemon.test_twelfth_scoring import Say, env, say
@@ -128,3 +130,22 @@ async def test_a_bare_number_says_when(say: Say, answer: str, message: str) -> N
 
 async def test_no_such_alarm(say: Say) -> None:
     assert "There is no 7 am alarm." in (await say("cancel the 7 am alarm")).message
+
+
+def test_the_window_shows_the_address_that_works_now() -> None:
+    from hud.viewmodel import HudViewModel
+
+    vm = HudViewModel(cloud_url=lambda: "https://cloud/", lan_url=lambda: "http://192.168.1.20/")
+    assert vm.pairing_url() == "https://cloud/"
+    vm.handle_event("state.patch", {"mode": "lan"})  # the internet is down
+    assert vm.pairing_url() == "http://192.168.1.20/"
+
+
+def test_a_mistyped_switch_shows_what_the_app_made_of_it(tmp_path: Path) -> None:
+    from control import settings_file
+
+    file = tmp_path / "config.env"
+    file.write_text("ARMREST_SHARE_USAGE=flase\n", encoding="utf-8")
+    assert settings_file.current(file)["ARMREST_SHARE_USAGE"] == "false"
+    assert settings_file.save(file, {"ARMREST_SHARE_USAGE": "true"}) == ["ARMREST_SHARE_USAGE"]
+    assert file.read_text(encoding="utf-8").strip() == "ARMREST_SHARE_USAGE=true"

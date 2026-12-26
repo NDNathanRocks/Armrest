@@ -719,7 +719,7 @@ def start_hud(rt: Runtime, settings: Settings, host: str, port: int) -> asyncio.
             overlay.refresh()
 
         rt.deps.show_qr = show_qr
-    center = start_control_center(rt, settings, cloud_url)
+    center = start_control_center(rt, settings, vm.pairing_url)
     attach = getattr(center.backend, "attach_qr", None)
     if attach is not None:
         attach(toggle_qr, reset_qr)

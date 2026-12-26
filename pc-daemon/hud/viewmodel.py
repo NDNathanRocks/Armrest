@@ -255,20 +255,25 @@ class HudViewModel:
     def online_count(self) -> int:
         return sum(1 for d in self._devices.values() if d.get("online"))
 
+    def pairing_url(self) -> str | None:
+        """The address in the code, for the PC window: the same one the TV shows."""
+        card = self._code_now()
+        return card.url if card else None
+
     def _qr_card(self, now: float) -> QrCard | None:
         if not self._wants_qr(now):
             return None  # nobody is asking for it: keep the picture clear
+        card = self._code_now()
+        return card and replace(card, code=self._pair_code(card.transport))
+
+    def _code_now(self) -> QrCard | None:
         lan, cloud = self._lan_url(), self._cloud_url()
         # With the internet down only the LAN address can work, so it wins.
         if self._mode == "lan" and lan:
-            card = QrCard(lan, "lan", "Scan to pair · local network")
-        elif cloud:
-            card = QrCard(cloud, "cloud", "Scan to pair")
-        elif lan:
-            card = QrCard(lan, "lan", "Scan to pair · local network")
-        else:
-            return None
-        return replace(card, code=self._pair_code(card.transport))
+            return QrCard(lan, "lan", "Scan to pair · local network")
+        if cloud:
+            return QrCard(cloud, "cloud", "Scan to pair")
+        return QrCard(lan, "lan", "Scan to pair · local network") if lan else None
 
     def now(self) -> float:
         return self._clock()

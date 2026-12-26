@@ -566,7 +566,10 @@ def test_the_wizard_saves_the_choices_and_marks_setup_done(qapp, tmp_path: Path)
 
     last = wizard.button(QWizard.WizardButton.FinishButton)
     assert last.text() == "Pair later" and not last.property("lead")  # nothing is finished yet
+    drawn = wizard.qr.pixmap().toImage()
+    backend.pairing_url = lambda: "http://192.168.1.20:8765/?room=r&secret=new"  # type: ignore[method-assign]
     assert not wizard.check_paired()
+    assert wizard.qr.pixmap().toImage() != drawn  # the code of now, not of when it opened
     backend.phones.append(
         DevicePresence(device_id="d3", name="Ana's phone", online=True, last_seen=time.time())
     )

@@ -287,8 +287,9 @@ begin
     ''', ''OrdinalIgnoreCase'') } | Stop-Process -Force -ErrorAction SilentlyContinue');
 end;
 
-{ Runs right before Setup checks for files in use: a copy started since InitializeSetup would
-  make that check give up, and a silent update would then abort. }
+{ Runs right before Setup checks for files in use. The app is a background process with no window
+  Windows could ask to close, so that check would give up. Not any earlier: whoever cancels Setup
+  before it installs keeps a running app. }
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
   Result := '';
@@ -322,9 +323,6 @@ begin
                   'Your settings and paired phones are kept. {#AppName} ' +
                   'is closed for a moment and started again afterwards.',
                   mbInformation, MB_OKCANCEL, IDOK) = IDOK;
-    { The app is a background process with no window Windows could ask to close, so Setup's own
-      "close applications" step would give up. Stop it (and the daemon it started) here, first. }
-    if Result then StopApp;
   end
   else if not EdgeInstalled then
     Result := SuppressibleMsgBox('Microsoft Edge was not found. {#AppName} drives Edge to play your media, so ' +

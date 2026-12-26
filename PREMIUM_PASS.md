@@ -548,6 +548,16 @@ Severity: P0 broken or unsafe, P1 core flow wrong, P2 noticeable defect, P3 poli
 | BI2 | P3 | fastpath (both) | "30" was no answer to "When should it ring?". | 30 minutes; "7" is still seven o'clock. | fixed |
 | BI3 | P3 | undoByWords.ts, useLastUndo.ts | "Undo" after the answer "7 am" did nothing. | The new timer is taken back. | fixed |
 | BI4 | P3 | App.tsx | Answers were offered again as recent commands. | Only words that work alone. | fixed |
+| BJ1 | P2 | setup_brain.ps1 | (Twenty-fifth review, second part) The offline AI download stopped for good after installing Ollama: `-Wait` also waits for the app Ollama leaves running. | Waits for its installer only. | fixed |
+| BJ2 | P2 | merge_universal_app.py | The universal Mac app could not be joined: wheel labels and signature seals always differ. | Taken from one build; the app is signed again afterwards. | fixed (no Mac here) |
+| BJ3 | P2 | sign_and_notarize.sh, node.entitlements.plist | In the signed Mac app Playwright's Node may not run its compiled code, so nothing drives the TV browser. | Its own entitlements, and signing stops when Node does not start. The notary keychain is passed on too. | fixed (no Mac here) |
+| BJ4 | P3 | build.ps1 | The portable copy could not download the offline AI. | It has the script. | fixed |
+| BJ5 | P3 | Armrest.iss | Cancelling an update left Armrest stopped. | It is stopped only when Setup starts to install. | fixed |
+| BJ6 | P3 | viewmodel.py, main.py, wizard.py | With the internet down the PC window's code opened the website; the wizard kept an old code. | The same address as on the TV, redrawn when it changes. | fixed |
+| BJ7 | P3 | settings_file.py | A mistyped switch ("flase") was shown as on while it was off. | Shows what the app does. | fixed |
+| BJ8 | P3 | build_mac.sh, armrest-mac.spec | The Mac app had no licence list. | Made and checked in the build. | fixed (no Mac here) |
+| BJ9 | P3 | start_daemon.ps1 | A source copy restarted a crashed daemon only after the TV browser closed. | At once. | fixed |
+| BJ10 | P3 | deploy_relay.ps1 | `-Set Name=` kept the old value without a word. | Refused, with what to do. | fixed |
 
 ## Decisions
 - **Design direction, "lamplight":** the app is used on a sofa in a dim room, so the remote is a dark green room with one warm lamp. The lamp's
@@ -593,7 +603,9 @@ Severity: P0 broken or unsafe, P1 core flow wrong, P2 noticeable defect, P3 poli
 - **Twenty-third full review (G2, 855f4a0):** one P2 and four P3; BF1-BF6 answer them.
 - **Eighteenth G8 scoring (855f4a0): passed** (8.5, 8, 8, 8.5, 9, 8.5). BG1-BG4 answer what mattered most.
 - **Twenty-fourth full review (G2, 6e0615a):** one P2 and seven P3; BH1-BH6 answer them.
-- **Twenty-fifth full review (G2, e8cd930):** no P0, P1 or P2; four P3; BI1-BI4 answer them. The same reviewer then read what it had left out.
+- **Twenty-fifth full review (G2, e8cd930):** no P0, P1 or P2; four P3; BI1-BI4 answer them. The same reviewer then read what it had left out
+  (PC window, voice files, Mac modules, installers, scripts, the rest of the extension): three P2 and seven P3; BJ1-BJ10 answer them.
+- **Dependencies, 2026-12-26:** jsdom 31, FastAPI 0.168.5, ctranslate2 4.9.5, edge-tts 7.4.3, python-dotenv 1.2.5. json-schema-to-typescript 17 waits: it is one day old.
 - **"All timers" means timers.** A morning alarm that is lost by accident costs more than a second sentence.
 - **Publisher's details are never invented.** The pages leave blanks out and call themselves an early version until the owner has filled in and read them.
 - **A bare word is about what the TV itself has just begun** (a bell, the minute before a shutdown), and only then about the film.

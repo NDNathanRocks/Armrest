@@ -46,6 +46,9 @@ if [[ "${SKIP_WEB:-}" != "1" ]]; then
   (cd "$repo/web-remote" && npm ci && npm run build)
 fi
 
+echo "== third-party notices (stops on a licence we may not ship)"
+"$python" "$repo/scripts/licenses.py" --write "$repo/installer/THIRD_PARTY_NOTICES.txt"
+
 echo "== defaults.env and build_info.json"
 cat > "$repo/installer/defaults.env" <<EOF
 ARMREST_RELAY_WS_URL=$relay
