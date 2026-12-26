@@ -154,7 +154,7 @@ def phone(out: Path) -> None:
             attempt("welcome", lambda: friend.get_by_role("button", name="Got it").click())
             friend.reload()  # the home-screen tip waits for the next visit
             friend.get_by_role("button", name="Play / Pause").wait_for(timeout=15_000)
-            attempt("guide", lambda: friend.get_by_role("button", name="How", exact=True).click())
+            attempt("guide", lambda: friend.get_by_role("button", name="home screen").click())
             shot(friend, "390-guest-guide")
             page.evaluate("() => window.scrollTo(0, document.body.scrollHeight)")
             shot(page, "390-remote-bottom")
