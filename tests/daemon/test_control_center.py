@@ -409,8 +409,18 @@ def qapp():  # type: ignore[no-untyped-def]
 
 
 @pytest.mark.gui
+def test_a_language_set_by_hand_stays_the_choice(qapp, tmp_path: Path) -> None:  # type: ignore[no-untyped-def]
+    from control.window import ControlWindow
+
+    backend = FakeBackend(tmp_path)
+    backend.config_path.write_text("ARMREST_SUBTITLE_LANG=pl\n", encoding="utf-8")
+    window = ControlWindow(backend)
+    assert window.form_values()["ARMREST_SUBTITLE_LANG"] == "pl" and not window.settings_changed()
+    assert settings_file.validate("ARMREST_SUBTITLE_LANG", "pl") is None
+
+
 def test_settings_page_saves_the_form_and_restarts(qapp, tmp_path: Path) -> None:  # type: ignore[no-untyped-def]
-    from PySide6.QtWidgets import QCheckBox, QLineEdit
+    from PySide6.QtWidgets import QCheckBox, QComboBox, QLineEdit
 
     from control.window import ControlWindow
 
@@ -420,11 +430,14 @@ def test_settings_page_saves_the_form_and_restarts(qapp, tmp_path: Path) -> None
     assert isinstance(remote, QCheckBox) and remote.isChecked()
     remote.setChecked(False)
     lang = window.inputs["ARMREST_SUBTITLE_LANG"]
-    assert isinstance(lang, QLineEdit)
-    lang.setText("French")
+    assert isinstance(lang, QComboBox) and lang.currentText() == "English"
+    key = window.inputs["ARMREST_GEMINI_API_KEY"]
+    assert isinstance(key, QLineEdit)
+    key.setText("two words")
     assert window.save_settings(restart=False) == []  # a bad value blocks the save
-    assert window.errors["ARMREST_SUBTITLE_LANG"].text() and not backend.config_path.exists()
-    lang.setText("fr")
+    assert window.errors["ARMREST_GEMINI_API_KEY"].text() and not backend.config_path.exists()
+    key.setText("")
+    lang.setCurrentIndex(lang.findText("French"))
     assert sorted(window.save_settings(restart=False)) == [
         "ARMREST_REMOTE_INPUT",
         "ARMREST_SUBTITLE_LANG",
@@ -975,7 +988,8 @@ def test_saving_while_the_tv_is_off_keeps_its_screen(qapp, tmp_path: Path) -> No
     window = ControlWindow(backend)
     window.open_page("Settings")
     assert "not connected" in window.inputs["ARMREST_HUD_SCREEN_INDEX"].currentText()
-    window.inputs["ARMREST_SUBTITLE_LANG"].setText("fr")
+    lang = window.inputs["ARMREST_SUBTITLE_LANG"]
+    lang.setCurrentIndex(lang.findText("French"))
     assert window.save_settings(restart=False) == ["ARMREST_SUBTITLE_LANG"]
     window.discard_settings()
     assert window.form_values()["ARMREST_HUD_SCREEN_INDEX"] == "7"

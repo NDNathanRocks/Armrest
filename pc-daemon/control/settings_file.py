@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Literal
 
 from datafiles import atomic_write_text, read_user_text
+from executors.subtitles import LANGUAGES, language_name
 
 Kind = Literal["bool", "choice", "text", "secret", "number"]
 _ACTIVE = re.compile(r"^\s*((?:ARMREST|CJ)_[A-Z0-9_]+)\s*=\s*(.*?)\s*$")
@@ -45,16 +46,18 @@ class Field:
     prefix: str = ""  # expected start of a key (a hint, not enforced: providers change formats)
     minimum: float | None = None
     maximum: float | None = None
+    unit: str = ""
 
 
 FIELDS: tuple[Field, ...] = (
     Field(
         "ARMREST_SUBTITLE_LANG",
         "Subtitle language",
-        "text",
+        "choice",
         "en",
         section="TV",
-        help='Two-letter code used by "turn on subtitles": en, fr, es...',
+        help='What "turn on subtitles" means.',
+        choices=tuple((code, language_name(code).capitalize()) for code in LANGUAGES),
     ),
     Field(
         "ARMREST_HUD_SCREEN_INDEX",
@@ -68,11 +71,12 @@ FIELDS: tuple[Field, ...] = (
     ),
     Field(
         "ARMREST_HUD_BADGE_HIDE_S",
-        "Hide the TV status pill after (seconds)",
+        "Hide the TV status pill after",
         "number",
         "10",
         section="TV",
         help="0 keeps it on screen.",
+        unit="seconds",
         minimum=0,
         maximum=3600,
     ),
@@ -201,6 +205,8 @@ def validate(name: str, value: str) -> str | None:
     value = value.strip()
     if field.kind == "bool" and value not in ("true", "false"):
         return "Choose on or off."
+    if name == "ARMREST_SUBTITLE_LANG" and re.fullmatch(r"[a-z]{2,3}", value):
+        return None  # another language, set by hand
     if field.kind == "choice" and value not in {v for v, _ in field.choices}:
         return "Choose one of the options."
     if field.kind == "number":

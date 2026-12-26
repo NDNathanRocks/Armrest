@@ -16,7 +16,7 @@ it("the PC is not called offline before it had a chance to speak", () => {
   expect(badgeInfo(online, "cloud").label).toBe("Connecting\u2026");
   expect(badgeInfo({ ...online, relayPcOnline: false }, "cloud")).toEqual({ label: "PC offline", tone: "bad" });
   const heard = roomReducer(online, { type: "msg", msg: incoming("state.snapshot", { rev: 1, pc_online: true } as never) });
-  expect(badgeInfo(heard, "lan").label).toBe("Connected \u00b7 Local");
+  expect(badgeInfo(heard, "lan").label).toBe("Connected \u00b7 Wi-Fi");
 });
 
 it("knows an answer to its own words from an answer to a button", () => {

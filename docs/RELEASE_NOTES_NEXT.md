@@ -21,6 +21,7 @@ the trial and licences.
   on the TV. When a friend joins for the first time, the TV greets them by name.
 - **Say who you are.** Tap *Add your name*, and the TV and your friends see "Nick" instead of "iPhone 2".
 - **More time for a timer:** "add 5 minutes to the pasta timer". And "turn off the TV in 30 minutes".
+- **Alarms by the clock:** "set an alarm for 7 pm", "remind me at 18:30 to call mom", "pause at 11 pm".
 - **Any address opens:** say or type "open bbc.co.uk". Jump to a moment with "jump to 10:00".
 - **When the app does not understand you, one tap searches YouTube for it.** After a search, the phone says how to pick a result.
 - The TV shows the volume or the time while someone moves a slider.
@@ -43,10 +44,13 @@ the trial and licences.
 - **"Play Stranger Things on Netflix"** opens Netflix and searches there, also without the AI helper. The search waits until
   the site is ready.
 - Timers take a name in any order: "timer 5 minutes for pizza", "remind me in 10 minutes to check the oven". Say or type
-  "undo" to take back the last thing.
+  "undo" to take back the last thing: the volume, a pause, a jump, a timer or a closed tab.
+- When you are asked something back, the answers are short words that all fit on the screen.
+- A mistyped address, a link with a part missing and a phone nobody knows each say what is wrong and what to do.
+- Choose the language of subtitles by its name in the PC's settings.
 - Ask "what's playing?" or "what can you do?".
 - **Opening Netflix no longer costs you your film.** The film is paused and keeps its tab, and a site that is open already
-  comes on screen instead of loading again.
+  comes on screen instead of loading again. A typed address does the same.
 - Without the AI helper the app understands much more: "volume thirty", "five minutes", "alarm for 10 minutes", "can you
   play the news".
 - "Recent" keeps only commands that worked, and never one that turns the PC off.

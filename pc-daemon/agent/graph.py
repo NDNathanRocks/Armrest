@@ -15,6 +15,7 @@ import re
 import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, replace
+from datetime import datetime
 from typing import Any, cast
 from urllib.parse import urlsplit
 
@@ -24,6 +25,7 @@ from pydantic import ValidationError
 from agent.fastpath import (
     clock_text,
     how_long,
+    minutes_until,
     normalize,
     plan_answer,
     plan_button,
@@ -116,7 +118,7 @@ NOT_ABLE = "I can't do that."
 NO_SOUND = "This PC has no sound output right now."
 CANNOT_OPEN = "I can't open that address."
 ONLY_MEDIA_CLICKS = "I only click on video and music sites."
-LEAVE_PAGE_MESSAGE = "I stayed on this page. Say 'search' or 'YouTube' if you want me to leave it."
+LEAVE_PAGE_MESSAGE = "I stayed on this page. Look on YouTube instead?"
 # Failures that retrying cannot fix: end the command now with the step's own message, so write that
 # message for the person on the sofa (recovery would press Escape and reload the page for nothing).
 TERMINAL_REASONS = {
@@ -332,12 +334,13 @@ def _understood(plan: IntentPlan | None) -> bool:
 
 def timer_message(args: dict[str, str | int | float | bool]) -> str:
     """What was set, so a misheard number is noticed now and not when it goes off."""
-    span, label = how_long(float(args["minutes"])), str(args.get("label", ""))
+    clock, label = str(args.get("at", "")), str(args.get("label", ""))
+    span = clock or how_long(float(args["minutes"]))
     if args.get("action") == "pause":
-        return f"Pausing in {span}"
+        return f"Pausing {'at' if clock else 'in'} {span}"
     if args.get("action") == "sleep_display":
-        return f"Screen off in {span}"
-    if not label or label == "timer" or label[0].isdigit():
+        return f"Screen off {'at' if clock else 'in'} {span}"
+    if not label or label in ("timer", clock) or label[0].isdigit():
         return f"Timer set for {span}"
     if len(label.split()) > 2:  # "turn off the oven" is no name for a timer
         return f"Timer set for {span}: {label}"
@@ -359,6 +362,25 @@ def leave_offer(query: str, play: bool) -> dict[str, str]:
     if play:
         return {"label": f"Play “{short}” on YouTube", "text": f"play {query[:400]} on youtube"}
     return {"label": f"Search YouTube for “{short}”", "text": f"search youtube for {query[:400]}"}
+
+
+def _names_a_title(utterance: str) -> bool:
+    """ "Play dune", and not "play episode 5", which is something on the page."""
+    plan = plan_without_ai(utterance)
+    return plan is not None and "query" in plan.steps[0].args
+
+
+_TYPING = re.compile(r"(?:type|write) \S.*", re.IGNORECASE)
+HOW_TO_TYPE = "To type on the TV, open Keys on your phone and tap “Tap here to type on the TV”."
+
+
+def not_understood(utterance: str, why: str, guest: bool) -> dict[str, Any]:
+    """The end of a command nobody could make sense of, with what may help."""
+    if _TYPING.fullmatch(normalize(utterance)):  # no words for YouTube, and not for guests
+        why, offer = GUEST_REFUSAL if guest else HOW_TO_TYPE, None
+    else:
+        offer = search_offer(utterance)
+    return {"status": "failed", "final_message": why, "suggest": offer}
 
 
 def search_offer(utterance: str) -> dict[str, str] | None:
@@ -496,8 +518,10 @@ def success_message(plan: IntentPlan) -> str:
             where = f"{SITE_NAMES.get(site) or site.title()} " if site else ""
             return f"Searched {where}for {step.args.get('query', 'that')}"
     if plan.intent is Intent.MEDIA_PLAY:
-        if any(s.op == "click_item" for s in plan.steps):
-            return "Opened it"
+        pick = next((s.args for s in plan.steps if s.op == "click_item"), None)
+        if pick is not None:
+            number = pick.get("result")
+            return f"Opened number {number}" if number not in (None, 1, -1) else "Opened it"
         if any(s.op == "navigate" and s.args.get("play") is False for s in plan.steps):
             return f"Showing results for {plan.slots.get('query', 'your search')}"
         return f"Playing {plan.slots.get('query', 'your request')}"
@@ -693,11 +717,8 @@ def build_graph(deps: AgentDeps) -> Any:
                 span.set_error(exc)
                 plan = plan_without_ai(state.utterance)
                 if plan is None:
-                    return {
-                        "status": "failed",
-                        "final_message": brain_message(exc),
-                        "suggest": search_offer(state.utterance),
-                    }
+                    guest = deps.is_guest(state.issued_by)
+                    return not_understood(state.utterance, brain_message(exc), guest)
             talking = plan is not None and any(s.op in ("say", "ask") for s in plan.steps)
             if not talking and not _understood(plan):  # perhaps only a slip of the thumb
                 plan = respelled(state.utterance) or plan
@@ -716,12 +737,8 @@ def build_graph(deps: AgentDeps) -> Any:
                 return {**update, "status": "done", "final_message": str(words)}
             return {**update, "status": "executing"}
         if not _understood(plan):
-            return {
-                "plan": plan,
-                "status": "failed",
-                "final_message": NOT_CAUGHT,
-                "suggest": search_offer(state.utterance),
-            }
+            guest = deps.is_guest(state.issued_by)
+            return {"plan": plan, **not_understood(state.utterance, NOT_CAUGHT, guest)}
         return {"plan": plan, "status": "executing"}
 
     async def set_power(action: PowerAction) -> ActionResult:
@@ -793,11 +810,13 @@ def build_graph(deps: AgentDeps) -> Any:
         op = step.op
         if op == "navigate":
             if "query" in a:
-                url = (await deps.browser.snapshot()).url
+                snap = await deps.browser.snapshot()
                 if (
-                    _is_web_page(url)
-                    and not on_media_site(url)
+                    _is_web_page(snap.url)
+                    and not on_media_site(snap.url)
                     and not _ASKED_TO_SEARCH.search(utterance)
+                    # an ordinary page is left for a title, as from anywhere else
+                    and (snap.is_playing or snap.duration_s or not _names_a_title(utterance))
                 ):
                     # Playing "episode 5" must never yank the TV off the site it is showing.
                     offer = leave_offer(str(a["query"]), bool(a.get("play", True)))
@@ -927,7 +946,8 @@ def build_graph(deps: AgentDeps) -> Any:
         if op == "timer_start":
             if deps.timers is None:
                 return ActionResult(False, "os", "timers unavailable")
-            minutes = float(a["minutes"])
+            until = minutes_until(str(a["at"]), datetime.now()) if "at" in a else None
+            minutes = (until or 0.0) if "at" in a else float(a["minutes"])
             if minutes <= 0:
                 return ActionResult(False, "os", "A timer needs some time to run.", "unsupported")
             if minutes > MAX_TIMER_MIN:
@@ -972,9 +992,9 @@ def build_graph(deps: AgentDeps) -> Any:
             snap = await deps.browser.snapshot()
             app = await deps.media_apps.current() if deps.media_apps is not None else None
             if app is not None and app.is_playing and not snap.is_playing:
-                said = f"{app.display_title}, in {app.app}"
+                said = f"Playing now: {app.display_title}, in {app.app}"
             elif snap.is_playing:
-                said = f"{sanitize_untrusted(snap.title, 200)}"
+                said = f"Playing now: {sanitize_untrusted(snap.title, 200)}"
             elif app is not None and not snap.duration_s:
                 said = f"Paused: {app.display_title}, in {app.app}"
             elif snap.duration_s and snap.title:

@@ -11,6 +11,8 @@ const UNKNOWN = () => null;
 const ANSWER_MS = 2600;
 /** What went wrong: until it is read, or the words are changed. */
 const TROUBLE_MS = 9000;
+/** ...and with something to choose under it. */
+const OFFER_MS = 15000;
 
 interface Props {
   /** The connection is not up: typing still works, sending and the mic do not. */
@@ -26,7 +28,9 @@ interface Props {
   /** There are words in the field, so nothing can be said there. */
   onBusy?: (busy: boolean) => void;
   /** Why the last words did nothing: said right under them. */
-  trouble?: { id: string; text: string };
+  trouble?: { id: string; text: string; suggest?: { label: string; text: string } };
+  /** The one tap that may help. */
+  onSuggest?: (text: string) => boolean;
 }
 
 /**
@@ -34,7 +38,7 @@ interface Props {
  * (until 0.8.0 it was a dock pinned over the bottom of the screen, which got in the way), stays
  * one row tall until you talk, and only then grows into a short "listening" panel.
  */
-export function CommandBar({ disabled, voice, micMode, onSend, failed = null, answer, onAnswered, onBusy, trouble }: Props) {
+export function CommandBar({ disabled, voice, micMode, onSend, failed = null, answer, onAnswered, onBusy, trouble, onSuggest }: Props) {
   const [text, setText] = useState("");
   const [seen, setSeen] = useState(failed?.id);
   /** The words in the field are the ones that did not work, untouched so far: saying it another
@@ -57,8 +61,8 @@ export function CommandBar({ disabled, voice, micMode, onSend, failed = null, an
     tellBusy.current?.(busy);
     return () => tellBusy.current?.(false);
   }, [busy]);
-  const [lastTrouble, setLastTrouble] = useState(trouble?.text); // still there while it folds away
-  if (trouble && trouble.text !== lastTrouble) setLastTrouble(trouble.text);
+  const [lastTrouble, setLastTrouble] = useState(trouble); // still there while it folds away
+  if (trouble && trouble.id !== lastTrouble?.id) setLastTrouble(trouble);
   const input = useRef<HTMLInputElement | null>(null);
   const hold = micMode === "hold" && voice.engine !== "keyboard";
   const micLabel = voice.engine === "keyboard" ? "Dictate with the keyboard" : hold ? "Hold to talk" : "Tap to talk";
@@ -81,7 +85,18 @@ export function CommandBar({ disabled, voice, micMode, onSend, failed = null, an
   const talking = voice.active;
   const said = trouble ?? answer;
   const answerId = said?.id;
-  const stay = trouble ? TROUBLE_MS : ANSWER_MS;
+  const stay = trouble ? (trouble.suggest ? OFFER_MS : TROUBLE_MS) : ANSWER_MS;
+  const offer = useRef<HTMLButtonElement | null>(null);
+  const offered = trouble?.suggest && trouble.id;
+  useEffect(() => {
+    if (!offered) return;
+    // low on a small screen, the button would open out of sight
+    const id = setTimeout(() => {
+      const quiet = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+      offer.current?.scrollIntoView?.({ block: "nearest", behavior: quiet ? "auto" : "smooth" });
+    }, 260);
+    return () => clearTimeout(id);
+  }, [offered]);
   const answered = useRef(onAnswered);
   useEffect(() => {
     answered.current = onAnswered;
@@ -270,8 +285,23 @@ export function CommandBar({ disabled, voice, micMode, onSend, failed = null, an
             <span className="mt-px flex-none text-bad" aria-hidden>
               <Icon name="alert" size={18} />
             </span>
-            {lastTrouble}
+            <span className="min-w-0 break-words">{lastTrouble?.text}</span>
           </p>
+          {lastTrouble?.suggest && (
+            <button
+              type="button"
+              onClick={() => {
+                if (!lastTrouble.suggest || onSuggest?.(lastTrouble.suggest.text) === false) return;
+                setText("");
+                setReturned(false);
+                onAnswered?.(lastTrouble.id);
+              }}
+              ref={offer}
+              className="press keycap keycap-lit mt-1 scroll-mb-4 min-h-11 w-full px-4 text-sm font-semibold"
+            >
+              <span className="truncate">{lastTrouble.suggest.label}</span>
+            </button>
+          )}
         </Unfold>
       </div>
     </Pill>

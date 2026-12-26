@@ -70,7 +70,7 @@ phone you can paste a link into the box on the **Browse** tab.
 | "play bruno mars on YouTube" · "play lofi on YouTube Music" | Searches and plays the first result |
 | "play Stranger Things on Netflix" · "search Spotify for daft punk" | Opens that site and searches there (with the AI helper it may also open the right one) |
 | "open Netflix" · "open Disney plus" · "go to Twitch" | Opens the site (Netflix, YouTube, YouTube Music, Prime Video, Disney+, Spotify, Twitch, Plex, Crunchyroll, Hulu, Max, Apple TV) |
-| "open bbc.co.uk" · "go to bbc dot co dot uk" | Opens that address |
+| "open bbc.co.uk" · "go to bbc dot co dot uk" | Opens that address; "... in a new tab" opens it beside what is there. A film that is playing is paused and keeps its tab |
 | "search for bruno mars on YouTube" · "search X on Google" | Shows the results and **waits** for you to choose |
 | "search big bang theory" | Types it into the search box of the page you're on |
 | "search ariana grande on YouTube Music and play a song featuring the weeknd" | Searches, reads the results and opens the best match (AI helper) |
@@ -115,9 +115,10 @@ of the phone that taps it.
 |---|---|
 | "set a timer for 10 minutes" · "half an hour timer" · "timer 1 hour and 30 minutes" | A countdown on the TV |
 | "timer 5 minutes for pizza" · "set a timer called pasta for 10 minutes" · "remind me in 10 minutes to check the oven" | A timer with that name |
-| "undo" (typed or dictated on the phone) | Takes back the last tab closed, jump or cancelled timer |
+| "undo" (typed or dictated on the phone) | Takes back the last thing said or tapped: volume, mute, pause, a jump, a timer that was set or cancelled, a closed tab |
 | "sleep timer 30 minutes" | Pauses the video when the time is up |
 | "turn off the tv in 30 minutes" | Turns the screen off when the time is up |
+| "set an alarm for 7 pm" · "wake me up at 7:30" · "remind me at 18:30 to call mom" · "pause at 11 pm" | The same, by the clock: the next time it says that. For minutes and for times of day, up to 24 hours ahead |
 | "add 5 minutes to the timer" · "extend the pasta timer by 10 minutes" | More time for a timer that runs |
 | "timer" · "sleep timer" | Asks how long, with lengths to tap |
 | "cancel the timer" · "cancel the pasta timer" · "cancel all timers" | Stops the timer (with several running it asks which), the one you name, or all of them |

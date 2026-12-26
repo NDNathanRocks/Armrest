@@ -22,7 +22,7 @@ export function badgeInfo(view: RoomView, transport: Transport, phoneOffline = f
     case "online":
       if (view.relayPcOnline === null && !view.hasSnapshot) return { label: "Connecting…", tone: "warn" }; // it has not said yet
       if (!selectPcOnline(view)) return { label: "PC offline", tone: "bad" };
-      return { label: transport === "lan" ? "Connected · Local" : "Connected", tone: "good" };
+      return { label: transport === "lan" ? "Connected · Wi-Fi" : "Connected", tone: "good" };
   }
 }
 

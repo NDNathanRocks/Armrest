@@ -112,7 +112,7 @@ describe("ConnectionBadge", () => {
   it("distinguishes phone-online from PC-online, and cloud from local", () => {
     expect(badgeInfo(online({ relayPcOnline: false }), "cloud")).toEqual({ label: "PC offline", tone: "bad" });
     expect(badgeInfo(online({ relayPcOnline: true }), "cloud")).toEqual({ label: "Connected", tone: "good" });
-    expect(badgeInfo(online(), "lan").label).toBe("Connected · Local");
+    expect(badgeInfo(online(), "lan").label).toBe("Connected · Wi-Fi");
   });
 
   it("is announced to assistive tech", () => {

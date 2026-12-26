@@ -336,6 +336,8 @@ const TIMER_CANCELLED = "Timer cancelled";
 const GONE_MS = 3000;
 /** The TV's words after a search. */
 const SEARCHED = /^(?:Search(?:ed|ing)|Showing results)\b/;
+/** The TV's words for what leaves a page of results as it is. */
+const KEEPS_RESULTS = /\b(?:volume|muted?|unmuted|sound|louder|quieter|timers?|screen off|pausing (?:in|at)|scrolled)\b/i;
 /** Buttons that put another page in place of the results. */
 const LEAVES_RESULTS = new Set(["open_url", "tab_activate", "tab_close", "tab_reopen", "new_tab", "next_tab", "prev_tab", "go_back", "back"]);
 const showsItself = (view: RoomView, commandId: string): boolean => {
@@ -397,7 +399,9 @@ export function roomReducer(view: RoomView, action: RoomAction): RoomView {
     case "connection": {
       if (action.connection === view.connection) return view;
       const retried = action.connection === "connecting" || action.connection === "online";
-      const next = { ...view, connection: action.connection, codeProblem: retried ? null : view.codeProblem };
+      // an offer that needs the TV makes way for the news that it is out of reach
+      const toasts = action.connection === "online" ? view.toasts : view.toasts.filter((t) => !t.suggest);
+      const next = { ...view, connection: action.connection, toasts, codeProblem: retried ? null : view.codeProblem };
       return withLog(next, {
         id: `conn-${action.at ?? 0}-${action.connection}`,
         at: action.at ?? 0,
@@ -550,7 +554,7 @@ function reduceMessage(view: RoomView, msg: Incoming): RoomView {
         failed: ok || !mine ? view.failed : gaveUp(view, command_id, msg.id),
         worked: ok && typed && !ask ? { id: msg.id, text: typed } : view.worked,
         gone: stopped ? null : view.gone,
-        searched: ok && (typed || LEAVES_RESULTS.has(view.buttonOf[command_id] ?? "") || theirs) ? SEARCHED.test(message) : view.searched,
+        searched: ok && (typed || LEAVES_RESULTS.has(view.buttonOf[command_id] ?? "") || theirs) ? SEARCHED.test(message) || (view.searched && KEEPS_RESULTS.test(message)) : view.searched,
         ask: mine ? card : view.ask, // my next result closes my open question
         toasts: card ? view.toasts.filter((t) => !t.typed) : pushToast(view.toasts, {
           id: msg.id,

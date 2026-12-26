@@ -1,0 +1,46 @@
+import type { RoomSnapshot } from "../state/roomReducer";
+
+/** The room as it was when words were sent from this phone. */
+export interface Said {
+  text: string;
+  at: number;
+  room: Pick<RoomSnapshot, "volume" | "muted" | "timers" | "tabs" | "now_playing">;
+}
+
+export type Undone =
+  | { kind: "volume"; level: number }
+  | { kind: "mute" }
+  | { kind: "timer"; id: string }
+  | { kind: "tab"; id: string }
+  | { kind: "seek"; to: number }
+  | { kind: "play" };
+
+/** A jump, and not the film simply playing on. */
+const JUMPED_S = 5;
+
+/**
+ * What takes back words said a moment ago: the difference they made, if it is of the kind they
+ * asked for (a friend may have changed something else meanwhile). Null when nothing can.
+ */
+export function undoSaid({ text, at, room: before }: Said, room: Said["room"], now: number): Undone | null {
+  if (/volume|loud|quiet|mute|sound|silence|\bturn (?:it|the \w+)? ?(?:up|down)\b/i.test(text)) {
+    if (room.volume !== before.volume) return { kind: "volume", level: before.volume };
+    if (room.muted !== before.muted) return { kind: "mute" };
+  }
+  if (/timer|remind|alarm|wake|sleep|\b(?:in|at) (?:\d|an? |half|noon|midnight)|\d (?:h|m|s)/i.test(text)) {
+    const added = room.timers.filter((t) => t.action !== "shutdown" && !before.timers.some((b) => b.timer_id === t.timer_id));
+    if (added.length === 1) return { kind: "timer", id: added[0]!.timer_id };
+  }
+  if (/\bclose\b/i.test(text)) {
+    const closed = before.tabs.filter((b) => !room.tabs.some((t) => t.id === b.id));
+    if (closed.length === 1) return { kind: "tab", id: closed[0]!.id };
+  }
+  const [was, is] = [before.now_playing, room.now_playing];
+  if (was && is && was.title === is.title) {
+    const place = (was.position_s ?? 0) + (was.is_playing ? (now - at) / 1000 : 0);
+    if (/skip|forward|back|rewind|jump|seek|go to|minute|second|start|beginning/i.test(text) && Math.abs((is.position_s ?? 0) - place) > JUMPED_S)
+      return { kind: "seek", to: Math.max(0, was.position_s ?? 0) };
+    if (/pause|play|resume|stop|continue/i.test(text) && !!was.is_playing !== !!is.is_playing) return { kind: "play" };
+  }
+  return null;
+}

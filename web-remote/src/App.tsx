@@ -8,8 +8,8 @@ import { Icon } from "./components/Icon";
 import { KeyPad } from "./components/KeyPad";
 import { LogPanel } from "./components/LogPanel";
 import { Mark } from "./components/Mark";
-import { NowPlayingCard } from "./components/NowPlayingCard";
-import { QRScanner, readPairCode, readPairParams, stripPairParams } from "./components/QRScanner";
+import { NowPlayingCard, formatClock } from "./components/NowPlayingCard";
+import { QRScanner, isBrokenLink, readPairCode, readPairParams, stripPairParams } from "./components/QRScanner";
 import { CODE_FAILED, type PairParams } from "./connection/roomConnection";
 import { SettingsSheet } from "./components/SettingsSheet";
 import { TabList } from "./components/TabList";
@@ -65,6 +65,7 @@ import { clearLaunchAction, readLaunchAction } from "./utils/launch";
 import { linkNote } from "./utils/linkQuality";
 import { loadMyName, nameToTell, saveMyName } from "./utils/myName";
 import { timerAgain } from "./utils/timerAgain";
+import type { Undone } from "./utils/undoByWords";
 import { typeModeOff, typeModeReducer } from "./utils/typeMode";
 
 const TABS: readonly { id: Tab; label: string; aria?: string }[] = [
@@ -84,6 +85,7 @@ export default function App() {
     [],
   );
   const link = useMemo(() => readPairParams(window.location.search), []);
+  const badLink = useMemo(() => isBrokenLink(window.location.search), []);
   // used once: a phone that is forgotten later starts at the landing page, not at "Pairing…"
   const [linkUsed, setLinkUsed] = useState(false);
   /** The last pairing code, until one works: typed, or from a friend's invite (link or QR). */
@@ -309,14 +311,43 @@ export default function App() {
   const sendTyped = (text: string) => {
     if (/^\s*undo(?: (?:that|it|this))?[.!]?\s*$/i.test(text)) {
       const last = lastUndo.last();
-      if (!last) actions.notify("Nothing to undo right now.");
-      else if (!undo(last)) return false; // nothing went out: the word stays in the field
-      else actions.dismiss(last.id);
+      const said = lastUndo.said(view.room);
+      if (trouble) actions.dismiss(trouble.id);
+      if (said?.back ? !takeBack(said.back) : last && !undo(last)) return false; // nothing went out: the word stays in the field
+      if (said?.back || last) lastUndo.forget();
+      if (last && !said?.back) actions.dismiss(last.id);
+      if (!said?.back && !last) actions.notify(said ? `“${said.text.length > 24 ? `${said.text.slice(0, 23).trimEnd()}…` : said.text}” can't be undone.` : "Nothing to undo right now.");
       return true;
     }
     const sent = sendCommand(text);
-    if (sent) typedHere.current.add(text.trim().slice(0, 500)); // as it is sent
+    if (sent) {
+      typedHere.current.add(text.trim().slice(0, 500)); // as it is sent
+      lastUndo.sent(text.trim(), view.room);
+    }
     return sent;
+  };
+  const takeBack = (back: Undone): boolean => {
+    tap();
+    switch (back.kind) {
+      case "volume":
+        if (!actions.sendSlider("volume_set", back.level)) return false;
+        actions.notify(`Volume back at ${back.level}%`);
+        return true;
+      case "seek":
+        if (!actions.sendSlider("seek_to", back.to)) return false;
+        actions.notify(`Back at ${formatClock(back.to)}`);
+        return true;
+      case "timer":
+        if (!actions.sendButton("timer_cancel", { timer_id: back.id })) return false;
+        actions.notify("That timer is gone again");
+        return true;
+      case "tab":
+        return reopenTab(back.id);
+      case "mute":
+        return press("mute");
+      case "play":
+        return press("play_pause");
+    }
   };
   const sendFavorite = (fav: Fav) => {
     const { send } = fav;
@@ -432,6 +463,7 @@ export default function App() {
   const [lastIndex, setLastIndex] = useState<number | null>(null);
   const from = lastIndex === null ? "0px" : tabIndex >= lastIndex ? "28px" : "-28px"; // (the first one is just there)
   const chooseTab = (next: Tab) => {
+    view.toasts.filter((t) => t.suggest).forEach((t) => dismiss(t.id)); // an offer about what was said on the other page
     setLastIndex(tabIndex);
     setTab(next);
     saveTab(next);
@@ -529,17 +561,18 @@ export default function App() {
     readAtBox.current.forEach(dismiss);
     readAtBox.current = [];
   }, [atBox, dismiss]);
-  const trouble = atBox ? view.toasts.findLast((t) => t.typed && t.kind === "error" && !t.suggest && !t.getApp) : undefined;
+  const trouble = atBox ? view.toasts.findLast((t) => t.typed && t.kind === "error" && (t.suggest || !t.getApp)) : undefined;
   useEffect(() => {
     if (atBox) readAtBox.current = [answer?.id, trouble?.id].filter((id) => id !== undefined);
   }, [atBox, answer?.id, trouble?.id]);
   const [jump, setJump] = useState({ by: 0, n: 0 });
   /** A button that shows what it does at once, and lets the TV catch up. */
-  const press = (action: QuickAction) => {
-    if (!actions.sendButton(action)) return;
+  const press = (action: QuickAction): boolean => {
+    if (!actions.sendButton(action)) return false;
     if (action === "play_pause") flipPlaying();
     else if (action === "mute") flipMuted();
     else if (action === "seek_fwd_10" || action === "seek_back_10") setJump((j) => ({ by: action === "seek_fwd_10" ? 10 : -10, n: j.n + 1 }));
+    return true;
   };
   useTimersDone(view.room.timers, roomId, tvNow, (t) => {
     tap(80);
@@ -667,6 +700,7 @@ export default function App() {
               </select>
             </label>
           )}
+          <ConnectionBadge view={waking ? { ...view, connection: "connecting" } : view} transport={endpoint.transport} brief={oneRow} phoneOffline={phoneOffline} nudge={nudge} />
           {paired ? (
             <button
               type="button"
@@ -684,7 +718,6 @@ export default function App() {
               </button>
             )
           )}
-          <ConnectionBadge view={waking ? { ...view, connection: "connecting" } : view} transport={endpoint.transport} brief={oneRow} phoneOffline={phoneOffline} nudge={nudge} />
         </div>
       </header>
 
@@ -699,6 +732,7 @@ export default function App() {
         problem={view.codeProblem === CODE_FAILED ? null : view.codeProblem}
         onRetry={actions.retry}
         phoneOffline={phoneOffline}
+        badLink={badLink}
       />}
 
       {showGuide && !live && !waking && view.connection === "idle" && pairParams === null && <div className="contents short:hidden">{guide}</div>}
@@ -868,7 +902,7 @@ export default function App() {
                   </div>
                 )}
                 {/* while typing, the Type mode field is the only text field (one keyboard target) */}
-                {!typing && <div ref={boxRef}><CommandBar answer={answer && saying(answer)} trouble={trouble} onAnswered={actions.dismiss} onBusy={setBoxBusy} disabled={!connected} voice={voice} micMode={micMode} onSend={sendTyped} failed={view.failed} /></div>}
+                {!typing && <div ref={boxRef}><CommandBar answer={answer && saying(answer)} trouble={trouble} onAnswered={actions.dismiss} onSuggest={sendCommand} onBusy={setBoxBusy} disabled={!connected} voice={voice} micMode={micMode} onSend={sendTyped} failed={view.failed} /></div>}
                 <Unfold open={!view.room.now_playing} inColumn>
                   <Suggestions disabled={!connected} recents={recents.filter((r) => !Object.values(view.textOf).includes(r))} onSend={sendCommand} />
                 </Unfold>

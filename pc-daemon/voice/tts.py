@@ -115,7 +115,8 @@ class UsageLedger:
         if self._path is None:
             return
         with contextlib.suppress(OSError):
-            atomic_write_text(self._path, json.dumps({"month": self._month, "chars": self.chars}))
+            data = json.dumps({"month": self._month, "chars": self.chars})
+            atomic_write_text(self._path, data, patient=False)
 
 
 class ElevenLabsProvider:

@@ -535,3 +535,29 @@ turn off the tv in 30 minutes
 switch the screen off in an hour
 turn off in 20 minutes
 turn off the tv
+open bbc.co.uk in a new tab
+open netflix.com in a new tab
+open bbc.co.uk and mute
+open youtu.be/AbC123 and then fullscreen
+mute and open bbc.co.uk
+set an alarm for 7pm
+set an alarm for 7 p.m.
+alarm 7.30
+wake me up at 7
+remind me at 18:30 to call mom
+remind me to call mom at 6
+timer for 7 pm
+timer for 7
+turn off the tv at 11 pm
+pause at 11
+set an alarm for seven pm
+set an alarm for 25:00
+set an alarm for noon called lunch
+set an alarm
+sleep in 45 minutes
+timer 10 minutes tea
+timer 10 minutes more
+cancel the alarm
+cancel the 7:30 pm alarm
+play https://youtu.be/dQw4w9WgXcQ
+watch netflix.com

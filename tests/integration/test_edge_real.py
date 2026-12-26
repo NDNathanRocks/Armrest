@@ -233,14 +233,30 @@ async def test_back_and_forward_cross_sites_one_page_at_a_time(cdp: EdgeCDP, sit
     first, second = site + "music", site.replace("127.0.0.1", "localhost") + "session"
     third = site + "buttons"
     assert blocks_navigation(third, second)  # two sites, as far as the guard is concerned
-    for url in (first, second, third):
-        assert (await cdp.open_saved(url)).ok
+    page = await cdp._page()  # noqa: SLF001
+    for url in (first, second, third):  # in one tab, as links on a page do
+        await page.goto(url)
     for action, lands_on in (("back", second), ("back", first), ("forward", second)):
         assert (await cdp.browser_action(action)).ok
         assert (await cdp.snapshot()).url == lands_on
     assert (await cdp.browser_action("forward")).ok
     nowhere = await cdp.browser_action("forward")
     assert not nowhere.ok and nowhere.fallback_reason == "no_history"
+
+
+async def test_an_address_opens_beside_the_film_and_back_is_no_blank_page(
+    cdp: EdgeCDP, site: str
+) -> None:
+    page = await cdp._page()  # noqa: SLF001
+    await page.goto(site + "music")  # has a video of its own
+    beside = site.replace("127.0.0.1", "localhost") + "buttons"
+    before = (await cdp.snapshot()).tab_count
+    assert (await cdp.open_saved(beside)).ok
+    now = await cdp.snapshot()
+    assert now.url == beside and now.tab_count == before + 1 and page.url == site + "music"
+    back = await cdp.browser_action("back")
+    assert not back.ok and back.fallback_reason == "no_history"
+    assert (await cdp.snapshot()).url == beside
 
 
 async def test_navigation_policy_is_enforced_by_the_real_executor(cdp: EdgeCDP) -> None:

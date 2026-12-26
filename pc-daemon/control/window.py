@@ -54,6 +54,7 @@ from control.qt_common import (
     app_icon_pixmap,
     number,
     qr_pixmap,
+    show_choice,
     show_screen,
     spawn,
 )
@@ -989,7 +990,7 @@ class ControlWindow(QWidget):
             elif name == "ARMREST_HUD_SCREEN_INDEX" and isinstance(widget, QComboBox):
                 show_screen(widget, value)
             elif isinstance(widget, QComboBox):
-                widget.setCurrentIndex(max(0, widget.findData(value)))
+                show_choice(widget, value)
             elif isinstance(widget, QDoubleSpinBox):
                 widget.setValue(number(value, settings_file.BY_NAME[name].default))
             elif isinstance(widget, QLineEdit):
@@ -1034,11 +1035,16 @@ class ControlWindow(QWidget):
             combo = QComboBox()
             for v, text in field.choices:
                 combo.addItem(text, v)
-            combo.setCurrentIndex(max(0, combo.findData(value)))
+            show_choice(combo, value)
             return combo
         if field.kind == "number":
             spin = QDoubleSpinBox()
             spin.setDecimals(0)
+            spin.setButtonSymbols(
+                QDoubleSpinBox.ButtonSymbols.NoButtons
+            )  # typed, or with the arrows
+            if field.unit:
+                spin.setSuffix(f" {field.unit}")
             spin.setRange(field.minimum or 0, field.maximum or 1e6)
             spin.setValue(number(value, field.default))
             return spin

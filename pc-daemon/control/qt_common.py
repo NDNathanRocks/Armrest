@@ -292,6 +292,13 @@ def screen_name(index: int, screen: QScreen) -> str:
     return f"Screen {index + 1}: {name}" if telling else f"Screen {index + 1}"
 
 
+def show_choice(combo: QComboBox, value: str) -> None:
+    """One set by hand that is not on the list stays the choice."""
+    if combo.findData(value) < 0:
+        combo.addItem(value, value)
+    combo.setCurrentIndex(combo.findData(value))
+
+
 def show_screen(combo: QComboBox, value: str) -> None:
     """Choose the TV's screen in a list of the screens there are. One that is off or unplugged
     now stays the choice: saving another setting must not move the overlay to another screen."""

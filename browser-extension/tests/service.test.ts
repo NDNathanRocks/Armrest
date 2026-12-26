@@ -422,7 +422,7 @@ describe("running plans in the browser", () => {
     const plan = planText("what's playing?")!;
     expect((await new Executor(fakeEnv()).run(plan)).message).toBe("Nothing is playing right now");
     const pageAny = (async () => ({ is_playing: true, title: "Lofi beats" })) as unknown as Env["pageAny"];
-    expect((await new Executor(fakeEnv({ pageAny })).run(plan)).message).toBe("Lofi beats");
+    expect((await new Executor(fakeEnv({ pageAny })).run(plan)).message).toBe("Playing now: Lofi beats");
   });
 
   it("whole-computer requests point to the app instead of failing silently", async () => {

@@ -73,10 +73,11 @@ it("a space the keyboard adds after a word does not keep a command from the row"
   expect(loadRecents()).toEqual(["mute the tv"]);
 });
 
-it("a timer whose name the TV would not take comes back without it", () => {
+it("a timer whose name the TV would not take in front comes back as a reminder, and one word without it", () => {
   const again = (label: string) => timerAgain({ timer_id: "x", action: "notify", label, ends_at: 300 }, 0);
   expect(again("Pasta")).toBe("set a pasta timer for 300 seconds");
-  for (const label of ["New york", "The oven", "End", "Another one"]) expect(again(label)).toBe("timer 5 minutes");
+  for (const label of ["New york", "The oven", "Another one"]) expect(again(label)).toBe(`remind me in 5 minutes to ${label.toLowerCase()}`);
+  for (const label of ["End", "10 minutes"]) expect(again(label)).toBe("timer 5 minutes");
 });
 
 describe("messages", () => {

@@ -5,7 +5,7 @@
  * Whole-computer steps (power, screen off, spoken replies) are not failures here: the answer
  * says the Armrest app does them, matching the phone's "Get the Armrest app for full control".
  */
-import { type ArgValue, clockText, howLong, normalize, type Plan, sameTimer, type Step } from "../agent/fastpath";
+import { type ArgValue, clockText, howLong, minutesUntil, normalize, type Plan, sameTimer, type Step } from "../agent/fastpath";
 import { sharedUrlAllowed, urlAllowed } from "../agent/policy";
 import languages from "../agent/languages.gen.json";
 import type { Item } from "../site/snippets.gen.js";
@@ -198,7 +198,7 @@ export class Executor {
       case "open_url": {
         const url = String(a["url"] ?? "");
         if (!sharedUrlAllowed(url)) return fail("That link can't be opened.");
-        await this.env.open(url);
+        await this.openPage(url);
         return done(`Opening ${hostOf(url)}`);
       }
       case "web_search": {
@@ -241,13 +241,14 @@ export class Executor {
         return done(`Added ${howLong(minutes)} to ${name ? `the ${name} timer` : "the timer"}`);
       }
       case "timer_start": {
-        const minutes = Number(a["minutes"]);
+        const at = a["at"] === undefined ? "" : String(a["at"]);
+        const minutes = at ? (minutesUntil(at, new Date()) ?? 0) : Number(a["minutes"]);
         if (minutes <= 0) return fail("A timer needs some time to run.");
         if (!(minutes <= MAX_TIMER_MIN)) return fail("Timers can run for up to 24 hours");
         await this.env.timer(minutes, String(a["label"]), a["action"] === "notify" ? "notify" : "pause"); // an extension cannot turn the screen off: it pauses
-        const [span, name] = [howLong(minutes), String(a["label"])];
-        if (a["action"] !== "notify") return done(`Pausing in ${span}`);
-        if (!name || /^\d/.test(name)) return done(`Timer set for ${span}`);
+        const [span, name] = [at || howLong(minutes), String(a["label"])];
+        if (a["action"] !== "notify") return done(`Pausing ${at ? "at" : "in"} ${span}`);
+        if (!name || name === at || /^\d/.test(name)) return done(`Timer set for ${span}`);
         return done(name.split(" ").length > 2 ? `Timer set for ${span}: ${name}` : `${name} timer set for ${span}`); // "turn off the oven" is no name for a timer
       }
       case "ask":
@@ -256,7 +257,7 @@ export class Executor {
         const snap =
           (await this.env.pageAny((x) => x.is_playing === true, "snapshot")) ?? (await this.env.pageAny((x) => !!x.duration_s, "snapshot"));
         const title = snap?.title || "Something without a name";
-        return done(snap?.is_playing ? title : snap?.duration_s ? `Paused: ${title}` : "Nothing is playing right now");
+        return done(snap?.is_playing ? `Playing now: ${title}` : snap?.duration_s ? `Paused: ${title}` : "Nothing is playing right now");
       }
       case "qr_control":
       {
@@ -371,6 +372,14 @@ export class Executor {
     return played ? done(`Playing ${query}`) : fail(`Found results for ${query}, but couldn't start one. Say "play the first one".`);
   }
 
+  /** A film keeps its tab, as with "open Netflix"; a page of its own site is the next pick. */
+  private async openPage(url: string): Promise<void> {
+    const film = await this.env.pageAny((x) => x.is_playing === true || !!x.duration_s, "snapshot").catch(() => null);
+    const keep = !!film && hostOf((await this.env.tab())?.url ?? "") !== hostOf(url);
+    if (keep && film.is_playing) await this.env.pageAny((x) => x.ok, "media", "pause").catch(() => null);
+    await this.env.open(url, { newTab: keep });
+  }
+
   private async pageSearch(query: string, opened: boolean, signal?: AbortSignal): Promise<Outcome> {
     const tab = await this.env.tab();
     const host = tab ? hostOf(tab.url) : "";
@@ -475,7 +484,7 @@ export class Executor {
       await this.env.bookmarks.remove(hit.id);
       return done(`Removed ${hit.title}`);
     }
-    await this.env.open(hit.url);
+    await this.openPage(hit.url);
     return done(`Opening ${hit.title}`);
   }
 }

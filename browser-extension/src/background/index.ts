@@ -459,6 +459,7 @@ const MAX_TABS = 25; // contracts.py: the whole room state fits one relay frame
 /** The TV window's tabs for the phone (trimmed addresses: no sign-in tokens). */
 async function publishTabs(): Promise<void> {
   const tabs = await windowTabs().catch(() => []);
+  for (const t of tabs) if (t.id !== undefined && t.url) listedTabs.set(t.id, t.url);
   state.update({
     tabs: tabs.slice(0, MAX_TABS).map((t, i) => {
       let url = isNewTab(t.url) ? "" : (shareableUrl(t.url ?? "") ?? "");
@@ -471,6 +472,16 @@ async function publishTabs(): Promise<void> {
 /** Tabs a phone closed a moment ago, for "Undo". The address stays here: phones see a shortened one. */
 const closedTabs = new Map<number, string>();
 const CLOSED_TABS_KEPT = 10;
+/** ...and the addresses of those that are open: "close the tab" said, or its cross, can be undone too. */
+const listedTabs = new Map<number, string>();
+
+function keepClosed(id: number, url = listedTabs.get(id)): void {
+  listedTabs.delete(id);
+  if (!url || !/^https?:/.test(url)) return;
+  closedTabs.set(id, url);
+  const oldest = closedTabs.keys().next().value;
+  if (closedTabs.size > CLOSED_TABS_KEPT && oldest !== undefined) closedTabs.delete(oldest);
+}
 
 /** Closes a tab, but never the window with it: without a window the browser ends, and Armrest too. */
 async function removeTab(tab: { id: number; windowId: number }): Promise<void> {
@@ -502,9 +513,7 @@ async function tabAction(action: "tab_activate" | "tab_close" | "tab_reopen", id
   if (!tab || (shown && tab.windowId !== shown.windowId)) return { ok: false, message: "That tab is no longer open.", detail: "no_tab" };
   if (action === "tab_close") {
     await removeTab({ id, windowId: tab.windowId });
-    if (tab.url && /^https?:/.test(tab.url)) closedTabs.set(id, tab.url);
-    const oldest = closedTabs.keys().next().value;
-    if (closedTabs.size > CLOSED_TABS_KEPT && oldest !== undefined) closedTabs.delete(oldest);
+    keepClosed(id, tab.url);
   } else {
     await chrome.tabs.update(id, { active: true });
     await chrome.windows.update(tab.windowId, { focused: true }).catch(() => undefined);
@@ -673,7 +682,10 @@ chrome.tabs.onUpdated.addListener((_id, info) => {
   else if (info.title !== undefined || info.url !== undefined) void publishTabs(); // the tab list
 });
 chrome.tabs.onCreated.addListener(() => polling && void publishTabs());
-chrome.tabs.onRemoved.addListener(() => polling && void publishTabs());
+chrome.tabs.onRemoved.addListener((id) => {
+  keepClosed(id);
+  if (polling) void publishTabs();
+});
 chrome.tabs.onMoved.addListener(() => polling && void publishTabs());
 chrome.runtime.onInstalled.addListener((details) => {
   if (details.reason === "install") void chrome.tabs.create({ url: chrome.runtime.getURL("setup.html") });

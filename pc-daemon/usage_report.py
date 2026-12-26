@@ -263,6 +263,7 @@ class WifiUsage:
         if self._path is None:
             return
         try:
-            atomic_write_text(self._path, json.dumps({"salt": self._salt, "days": self._days}))
+            data = json.dumps({"salt": self._salt, "days": self._days})
+            atomic_write_text(self._path, data, patient=False)
         except OSError:
             log.warning("could not save the Wi-Fi usage totals", exc_info=True)

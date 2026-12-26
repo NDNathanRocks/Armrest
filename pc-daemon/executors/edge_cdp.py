@@ -459,6 +459,10 @@ JS_EXIT_FULLSCREEN = """() => {
 }"""
 
 
+NO_SUCH_PLACE = "I can't find {}. Check the address, and that the PC is online."
+_NO_SUCH_PLACE = re.compile(r"ERR_(?:NAME_NOT_RESOLVED|CONNECTION_REFUSED|ADDRESS_UNREACHABLE)")
+
+
 def classify_error(exc: BaseException) -> str:
     text = f"{type(exc).__name__} {exc}".lower()
     if "intercepts pointer events" in text or "overlay" in text:
@@ -514,6 +518,8 @@ async def step_history(page: Any, by: int) -> bool:
             if not 0 <= at < len(history["entries"]):
                 return False
             entry = history["entries"][at]
+            if at == 0 and _is_new_tab(entry["url"]):
+                return False  # the empty page a new tab was opened with: nobody was there
             await session.send("Page.navigateToHistoryEntry", {"entryId": entry["id"]})
         finally:
             with contextlib.suppress(Exception):
@@ -1168,8 +1174,27 @@ class EdgeCDP:
             return ActionResult(False, "dom", "I can only open web pages.", "blocked")
 
         async def go(page: Any) -> ActionResult:
-            await page.goto(url, wait_until="domcontentloaded", timeout=20000)
-            await _show(page)
+            film = None if _is_new_tab(page.url) else await self.snapshot()
+            in_film = film is not None and bool(film.is_playing or film.duration_s)
+            # a film keeps its tab, as with "open Netflix"; a page of its own site is the next pick
+            shown = (
+                await page.context.new_page() if in_film and not _same_site(page.url, url) else page
+            )
+            try:
+                await shown.goto(url, wait_until="domcontentloaded", timeout=20000)
+            except Exception as exc:
+                if shown is not page:  # nothing opened: back to the film, which never stopped
+                    await _close_quietly(shown)
+                    await _show(page)
+                if _NO_SUCH_PLACE.search(str(exc)):
+                    host = (urlsplit(url).hostname or url).removeprefix("www.")
+                    return ActionResult(False, "dom", NO_SUCH_PLACE.format(host), "item_not_found")
+                raise
+            if shown is not page:
+                if film is not None and film.is_playing:
+                    await _first_in_frames(page, ALLOWLISTED_JS["pause"])
+                self._adopt(shown)
+            await _show(shown)
             return ActionResult(True, "dom")
 
         return await self._guard(go)

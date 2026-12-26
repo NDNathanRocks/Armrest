@@ -125,7 +125,8 @@ class ConversationMemory:
         if self._path is None:
             return
         with contextlib.suppress(OSError):
-            atomic_write_text(self._path, json.dumps({"turns": [asdict(t) for t in self._turns]}))
+            data = json.dumps({"turns": [asdict(t) for t in self._turns]})
+            atomic_write_text(self._path, data, patient=False)
 
     def _load(self) -> None:
         if self._path is None:

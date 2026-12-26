@@ -100,6 +100,15 @@ READ_TRIES = 5
 SAVE_AGAIN_S = 5.0
 
 
+def _new_room() -> RoomIdentity:
+    return RoomIdentity(
+        room_id=secrets.token_urlsafe(9),
+        room_secret=secrets.token_urlsafe(24),
+        pc_key=secrets.token_urlsafe(32),
+        created_at=time.time(),
+    )
+
+
 class RoomStore:
     def __init__(self, path: Path, *, retry_s: float = 0.3) -> None:
         self._path = path
@@ -119,22 +128,22 @@ class RoomStore:
     def load_or_create(self) -> RoomIdentity:
         self._identity = self._read_or_set_aside() if self._path.exists() else None
         if self._identity is None:
-            self._identity = RoomIdentity(
-                room_id=secrets.token_urlsafe(9),
-                room_secret=secrets.token_urlsafe(24),
-                pc_key=secrets.token_urlsafe(32),
-                created_at=time.time(),
-            )
+            self._identity = _new_room()
             self._write(self._identity)  # with no saved room there is nothing to pair with
             self.created = True
         return self._identity
 
     def start_over(self) -> RoomIdentity:
         """A brand-new room (id, secret, PC key): every phone must pair again. Used after the
-        relay has forgotten the old room ("delete my cloud data")."""
-        self._identity = None
-        self._path.unlink(missing_ok=True)
-        return self.load_or_create()
+        relay has forgotten the old room ("delete my cloud data"). Written over the old one, so
+        that a file another program holds is only late (see ``unsaved``)."""
+        self.created = True
+        return self._change(_new_room())
+
+    @property
+    def unsaved(self) -> bool:
+        """The file still has the old room: a restart now would bring that back."""
+        return self._unsaved
 
     def rotate_secret(self) -> RoomIdentity:
         """Issue a new room_secret (invalidates the old QR) while keeping room_id and pc_key."""

@@ -31,16 +31,19 @@ SCHEMA_FILE = "schema.json"
 MIGRATIONS: dict[int, Callable[[Path], None]] = {}
 
 
-def atomic_write_text(path: Path, text: str, newline: str | None = None) -> None:
+def atomic_write_text(
+    path: Path, text: str, newline: str | None = None, *, patient: bool = True
+) -> None:
     """Replace a file in one step: a crash or full disk never leaves half a file, and a program
     that holds the old one for a moment (a virus scanner, a sync tool) does not lose the change.
-    Only this user can read it (mkstemp)."""
+    Only this user can read it (mkstemp). Not ``patient``: counters and the like, which the next
+    save carries anyway, never keep the phones waiting."""
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}-", suffix=".tmp")
     try:
         with os.fdopen(fd, "w", encoding="utf-8", newline=newline) as fh:
             fh.write(text)
-        for _ in range(WRITE_TRIES - 1):
+        for _ in range(WRITE_TRIES - 1 if patient else 0):
             try:
                 os.replace(tmp, path)
                 return

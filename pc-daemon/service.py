@@ -303,6 +303,7 @@ class CommandService:
         self.remote_input_enabled = remote_input
         self.licence: LicenceGate | None = None  # set by main; None = always licensed (tests)
         self._closed_tabs: dict[str, str] = {}  # tab id -> address, for "Undo"; never saved
+        self._listed_tabs: dict[str, str] = {}  # ...and of those open when last looked
         self.roles = RoleStore(None)  # owner/guest phones; main gives it a file
         self.shared_buttons = SharedButtonStore(None)  # the TV's gallery; main gives it a file
         self.use_shared_buttons(self.shared_buttons)
@@ -781,6 +782,8 @@ class CommandService:
         if action == "tab_close":
             closing, said = await self._full_address(tab_id), f"Closed {tab_name(tab)}"
         elif action == "tab_reopen":
+            if tab_id not in self._closed_tabs:
+                await self._open_tabs()  # closed by words a moment ago: perhaps not noticed yet
             target, said = self._closed_tabs.pop(tab_id, ""), "The tab is back"
             if not target:
                 self._publish_result(
@@ -795,9 +798,7 @@ class CommandService:
             result = ActionResult(False, "dom", "The browser isn't answering.", "no_browser")
         kept = closing if result.ok else (target if action == "tab_reopen" else "")
         if kept:  # closed just now, or not brought back: Undo can (still) be tapped
-            self._closed_tabs[tab_id] = kept
-            while len(self._closed_tabs) > CLOSED_TABS_KEPT:
-                self._closed_tabs.pop(next(iter(self._closed_tabs)))
+            self._keep_closed(tab_id, kept)
         self._publish_result(
             command_id, result.ok, said if result.ok else (result.error or ""), device_id
         )
@@ -806,6 +807,11 @@ class CommandService:
             self.state.update(tabs=tabs)
         self._poll_wake.set()  # the new page's title, playing state and address
         return []
+
+    def _keep_closed(self, tab_id: str, url: str) -> None:
+        self._closed_tabs[tab_id] = url
+        while len(self._closed_tabs) > CLOSED_TABS_KEPT:
+            self._closed_tabs.pop(next(iter(self._closed_tabs)))
 
     async def _full_address(self, tab_id: str) -> str:
         """A web tab's whole address, kept on this PC only: the phones' list has it shortened."""
@@ -1349,6 +1355,12 @@ class CommandService:
             return None
         if listed is None:
             return None
+        now = {t["id"]: t["url"] for t in listed}
+        for tab_id, url in self._listed_tabs.items():
+            # "close the tab" said, or its cross on the PC: that can be undone too
+            if tab_id not in now and url.startswith(("https://", "http://")):
+                self._keep_closed(tab_id, url)
+        self._listed_tabs = now
         tabs = []
         for i, t in enumerate(listed[:MAX_TABS]):
             if not re.match(TAB_ID_PATTERN, t["id"]):

@@ -8,7 +8,7 @@
  * - an expired licence still shows the TV but refuses commands (Buy still works);
  * - anything only the desktop app can do answers "Get the Armrest app for full control".
  */
-import { type Plan, planAnswer, planButton, planText, planWithoutAi } from "../agent/fastpath";
+import { normalize, type Plan, planAnswer, planButton, planText, planWithoutAi } from "../agent/fastpath";
 import { GUEST_REFUSAL, guestRefusal } from "../agent/policy";
 import type { DevicePresence, Envelope, QuickAction } from "../protocol";
 import { envelope } from "../protocol";
@@ -242,8 +242,10 @@ export class AgentService {
     const answer = asked && performance.now() - asked.at < ANSWER_WITHIN_MS ? planAnswer(asked.question, asked.choices, said) : null;
     const plan = answer ?? planText(said) ?? planWithoutAi(said);
     if (!plan) {
-      const offer = searchOffer(said);
-      const outcome: Outcome = {
+      const typing = /^(?:type|write) \S/i.test(normalize(said)); // no words for YouTube, and not for guests
+      if (typing && this.deps.role(from) === "guest") return [this.error("guest", this.refusal(), msg.id)];
+      const offer = typing ? undefined : searchOffer(said);
+      const outcome: Outcome = typing ? { ok: false, message: "To type on the TV, open Keys on your phone and tap “Tap here to type on the TV”." } : {
         ok: false,
         message: "I know the simple phrases here: ask \"what can you do?\" to see some. Get the Armrest app on the computer for the full assistant.",
         detail: "needs_app",
@@ -254,11 +256,15 @@ export class AgentService {
     return this.enqueue(msg, from, commandId, plan, said);
   }
 
+  private refusal(): string {
+    const owner = this.deps.ownerName?.();
+    return owner ? `Guests can't do that. Ask ${owner}.` : GUEST_REFUSAL;
+  }
+
   private enqueue(msg: Envelope, from: string, commandId: string, plan: Plan, heard: string, urgent = false): Envelope[] {
     if (this.deps.role(from) === "guest") {
       const why = guestRefusal(plan.steps);
-      const owner = this.deps.ownerName?.();
-      if (why) return [this.error("guest", owner && why === GUEST_REFUSAL ? `Guests can't do that. Ask ${owner}.` : why, msg.id)];
+      if (why) return [this.error("guest", why === GUEST_REFUSAL ? this.refusal() : why, msg.id)];
     }
     this.asked.delete(from); // answered, or something else was wanted
     const started = performance.now();

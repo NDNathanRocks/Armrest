@@ -10,13 +10,19 @@ interface Props {
   onDismiss: () => void;
 }
 
-/** The assistant needs one more detail: answer by voice, by tapping a choice, or by typing. As tall
- * as the player whose place it takes, so nothing below moves; more choices are to the side. */
+/** Under "Which timer?" the name is enough: "Pasta", and not "Cancel the Pasta timer". */
+export function shortChoice(choice: string): string {
+  if (choice === "Cancel all timers") return "All of them";
+  const said = /^(?:(?:sleep )?timer (.+)|(?:cancel|add .+? to) the (.+?)(?: timer)?)$/i.exec(choice);
+  const short = said?.[1] ?? said?.[2] ?? /^volume (\d+)$/i.exec(choice)?.[1]?.concat("%") ?? choice;
+  return short[0]!.toUpperCase() + short.slice(1);
+}
+
+/** The assistant needs one more detail: answer by voice, by tapping a choice, or by typing. At
+ * least as tall as the player whose place it takes, so nothing below moves for a few choices. */
 export function QuestionCard({ ask, disabled, listening, onAnswer, onDismiss }: Props) {
-  // two rows of choices fit under a question of one line
-  const rows = ask.choices.length > 2 && ask.question.length <= 30 ? "grid-rows-2" : "grid-rows-1";
   return (
-    <section aria-label="Question" className="card-surface rise flex h-43 flex-col justify-between gap-2 rounded-card p-4 ring-2 ring-accent short:h-auto short:gap-1 short:p-2 short:pl-3">
+    <section aria-label="Question" className="card-surface rise flex min-h-43 flex-col justify-between gap-2 rounded-card p-4 ring-2 ring-accent short:min-h-0 short:gap-1 short:p-2 short:pl-3">
       <div className="flex items-start justify-between gap-3">
         <p className="line-clamp-2 text-lg font-semibold leading-snug text-fg short:line-clamp-1 short:text-base">{ask.question}</p>
         <button
@@ -30,16 +36,17 @@ export function QuestionCard({ ask, disabled, listening, onAnswer, onDismiss }: 
       </div>
       {listening && <p className="-mt-2 text-xs text-bad short:hidden">Listening for your answer…</p>}
       {ask.choices.length > 0 && (
-        <ul className={`no-scrollbar row-fade -mx-4 grid auto-cols-max grid-flow-col gap-2 overflow-x-auto px-4 short:-mx-2 short:grid-rows-1 short:px-2 ${rows}`}>
+        <ul className="no-scrollbar flex flex-wrap gap-2 short:row-fade short:-mx-2 short:flex-nowrap short:overflow-x-auto short:px-2">
           {ask.choices.map((choice) => (
-            <li key={choice}>
+            <li key={choice} className="max-w-full short:flex-none">
               <button
                 type="button"
                 disabled={disabled}
+                aria-label={choice}
                 onClick={() => onAnswer(choice)}
                 className="press keycap min-h-11 w-full justify-start whitespace-nowrap rounded-key px-4 text-sm text-fg disabled:opacity-40"
               >
-                {choice}
+                <span className="truncate">{shortChoice(choice)}</span>
               </button>
             </li>
           ))}

@@ -115,7 +115,8 @@ async def test_what_is_not_understood_can_be_searched_for(env: AgentEnv, say: Sa
 
 
 async def test_a_page_that_is_not_left_offers_to_leave_it(env: AgentEnv, say: Say) -> None:
-    env.browser.snap = env.browser.snap.model_copy(update={"url": "https://www.bbc.co.uk/news"})
+    page = {"url": "https://www.bbc.co.uk/news", "duration_s": 60.0}  # with a video of its own
+    env.browser.snap = env.browser.snap.model_copy(update=page)
     stayed = await say("play dune")
     assert not stayed.ok and stayed.message.startswith("I stayed on this page")
     assert stayed.suggest is not None and stayed.suggest.label == "Play “dune” on YouTube"

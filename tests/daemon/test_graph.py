@@ -312,7 +312,7 @@ async def test_louder_says_how_loud_it_is_now(env: AgentEnv) -> None:
 async def test_whats_playing_is_answered_without_an_ai(env: AgentEnv) -> None:
     env.router.replies = [LLMError("down")] * 3
     env.browser.snap = env.browser.snap.model_copy(update={"is_playing": True, "title": "Lofi"})
-    assert (await env.runner().run(text("what's playing"))).message == "Lofi"
+    assert (await env.runner().run(text("what's playing"))).message == "Playing now: Lofi"
     env.browser.snap = env.browser.snap.model_copy(update={"is_playing": False})
     idle = await env.runner().run(text("what is playing?", key="k2"))
     assert idle.ok and idle.message == "Nothing is playing right now"

@@ -411,6 +411,26 @@ Severity: P0 broken or unsafe, P1 core flow wrong, P2 noticeable defect, P3 poli
 | AS10 | P3 | qt_common.py, tv_overlay.py | The light in the setup and on the TV's card ended in a hard line. | It fades out before the edge. | fixed |
 | AS11 | P3 | several | Small things: code off centre, many timers push the page away, "Recent" kept one-time commands, the app reopened on an old tab, PC settings began with keys. | All changed. Accepted: a timer brought back by Undo is announced as set. | fixed |
 | AS12 | P3 | graph.py | "Play dune" on an ordinary web page was refused without a next step. | One tap plays it on YouTube. | fixed |
+| AT1 | P2 | fastpath.py, .ts | "Put the subtitles on" and "show me netflix" were taken for titles and replaced the film. | Controls, sites and things on the PC are no titles. | fixed |
+| AT2 | P2 | edge_cdp.py, executor.ts | A typed address loaded over a film that was playing. | The film is paused and keeps its tab; only once the new page is there. | fixed |
+| AT3 | P3 | fastpath.py, .ts | "Which timer?" did not know its own choices when a timer had a long name. | A choice that was offered is taken by its name, whatever the words. | fixed |
+| AT4 | P3 | timerAgain.ts | Undo of a reminder lost its words; a screen-off timer had no Undo. | Both come back as they were. | fixed |
+| AT5 | P3 | fastpath.py, .ts | "open bbc.co.uk in a new tab" and an address inside a longer sentence were refused. | Understood. | fixed |
+| AT6 | P3 | edge_cdp.py | A mistyped address gave no reason. | "I can't find ... Check the address, and that the PC is online." | fixed |
+| AT7 | P3 | room.py, main.py | "Delete my cloud data" could stop halfway while a program held the room's file. | The new room counts at once; the app restarts when it is saved. | fixed |
+| AT8 | P3 | datafiles.py | A held counter file froze the app for a second at each save. | Counters, history and voice files do not wait. | fixed |
+| AU1 | P2 | App.tsx, undoByWords.ts | "Undo" after a typed volume, timer or "close the tab" said there was nothing to undo. | The word takes back what the last words did, or says that it can't. | fixed |
+| AU2 | P2 | CommandBar.tsx, roomReducer.ts | "Sorry" with a suggestion covered keys, the offline card and other tabs for 15 s. | It opens inside the command box and goes with the page, an undo or the connection. | fixed |
+| AU3 | P2 | graph.py | "Play dune" was refused on an ordinary web page. | It plays; only a page with a video is kept, with one tap to leave it. | fixed |
+| AU4 | P2 | fastpath.py, .ts | "Set an alarm for 7 pm", "sleep in 45 minutes", "timer 10 minutes tea" were refused. | Understood, also by the clock (part of the timers, no new feature). | fixed |
+| AU5 | P2 | QuestionCard.tsx | Answers were cut off at the card's side. | Short words that wrap; the full sentence for screen readers. | fixed |
+| AU6 | P3 | roomReducer.ts | The hint after a search went away with "volume 30". | It stays until the page changes. | fixed |
+| AU7 | P3 | FriendsBar.tsx | The panel for a phone opened far from its name. | Under the group its name is in. | fixed |
+| AU8 | P3 | QRScanner.tsx | A bad link said "no longer paired", or nothing. | It says what is wrong with the link and what to do. | fixed |
+| AU9 | P3 | window.py, settings_file.py | Settings: broken arrow boxes, a two-letter language code. | A plain field with its unit, a list of languages (one set by hand stays). | fixed |
+| AU10 | P3 | graph.py, service.ts | "Type hello" offered a YouTube search. | It says where typing is; a guest is told who may. | fixed |
+| AU11 | P3 | several | Small things: "Opened it", "Local", the gear in the middle of the header, capitals lost in a link. | All changed. | fixed |
+| AU12 | P2 | edge_cdp.py | Found while testing AT2: "Back" in the tab opened beside a film showed an empty page. | The empty first page of a new tab is no page to go back to. | fixed |
 
 ## Decisions
 - **Design direction, "lamplight":** the app is used on a sofa in a dim room, so the remote is a dark green room with one warm lamp. The lamp's
@@ -441,6 +461,8 @@ Severity: P0 broken or unsafe, P1 core flow wrong, P2 noticeable defect, P3 poli
 - **Tenth G8 scoring (612e47f): failed on clarity only** (8.5, 7.5, 8, 8.5, 8.5, 8). AQ1-AQ13 answer it. A name is offered on joining, never asked: the remote must work at once.
 - **Sixteenth full review (G2, 23c44d2):** three P2 and seven P3; AR1-AR10 answer them.
 - **Eleventh G8 scoring (23c44d2): failed on clarity only** (8.5, 7.5, 8, 8.5, 8.5, 8). AS1-AS12 answer it.
+- **Seventeenth full review (G2, cb18847):** two P2 and six P3; AT1-AT8 answer them.
+- **Twelfth G8 scoring (cb18847): failed on clarity only** (8.5, 7.5, 8, 8.5, 8.5, 8). AU1-AU12 answer it.
 - **Ninth G8 scoring (dbd2731): failed** (8, 7.5, 7.5, 8, 9, 7.5). AN1-AN14 answer it. Accepted: two steps of the PC's setup stay mostly empty; one thing is asked at a time.
 - The anonymous usage counts know the new "timer cancelled" button only after the relay is deployed; the button itself does not need the relay.
 - **The version stays 0.9.0.** 0.9.0 was cut on 2026-12-13, so a release of this branch needs a new number, and 1.0.0 would start the trial and

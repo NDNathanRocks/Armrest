@@ -570,8 +570,20 @@ async def delete_cloud_data(rt: Runtime) -> str | None:
     rt.service.roles.close()
     log.warning("cloud data deleted; restarting with a new room (phones must pair again)")
     # answer the request first, then restart with the new identity
-    asyncio.get_running_loop().call_later(0.5, lifecycle.request_exit, lifecycle.EXIT_RESTART)
+    _restart_once_saved(rt.room_store)
     return None
+
+
+def _restart_once_saved(store: RoomStore) -> None:
+    """Restart with the new room, but not while another program keeps it out of its file."""
+
+    def restart() -> None:
+        if store.unsaved:
+            _restart_once_saved(store)
+        else:
+            lifecycle.request_exit(lifecycle.EXIT_RESTART)
+
+    asyncio.get_running_loop().call_later(0.5, restart)
 
 
 async def warm_speech(stt: STTEngine, health: Health) -> None:

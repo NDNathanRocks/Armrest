@@ -24,6 +24,12 @@ export function readPairCode(search: string): string | null {
   return code ? normalizeCode(code) : null;
 }
 
+/** It was a link to a TV once, and part of it is missing. */
+export function isBrokenLink(search: string): boolean {
+  const q = new URLSearchParams(search);
+  return ((q.has("room") || q.has("secret")) && !readPairParams(search)) || (!!q.get("code") && !readPairCode(search));
+}
+
 /** Remove the room secret (or invite code) from the address bar/history once it has been used. */
 export function stripPairParams(win: Pick<Window, "location" | "history"> = window): void {
   const url = new URL(win.location.href);
@@ -35,6 +41,8 @@ export function stripPairParams(win: Pick<Window, "location" | "history"> = wind
 }
 
 interface Props {
+  /** The page was opened with a link that says no TV. */
+  badLink?: boolean;
   connection: Connection;
   hasPairParams: boolean;
   paired: boolean;
@@ -60,7 +68,7 @@ const INVITE_USED = "This invite no longer works: each one lets in one phone, fo
  * the URL), or the app scans it itself / takes the typed code: the only ways into an iPhone
  * home-screen app, which never sees a pairing made in Safari.
  */
-export function QRScanner({ connection, hasPairParams, paired, pairing = false, onScan, onCode, tried = null, problem: reason = null, onRetry, phoneOffline = false }: Props) {
+export function QRScanner({ connection, hasPairParams, paired, pairing = false, onScan, onCode, tried = null, problem: reason = null, onRetry, phoneOffline = false, badLink = false }: Props) {
   const [repair, setRepair] = useState(false);
   // a refused code goes back into the field; one from an invite only once it is refused
   const refused = tried && !(pairing && tried.invite) ? tried.code : null;
@@ -106,8 +114,10 @@ export function QRScanner({ connection, hasPairParams, paired, pairing = false, 
   if (connection === "rejected") {
     return (
       <section className="mx-auto w-full max-w-xl rounded-card border border-warn/40 bg-warn/10 p-5 text-center" role="alert">
-        <h2 className="text-lg font-semibold">This phone is no longer paired</h2>
-        <p className="mt-2 text-sm text-fg-2">{paired && "An owner may have taken it off the TV, or the TV has a new code. "}Scan the QR code on the TV again, or type the code under it.</p>
+        <h2 className="text-lg font-semibold">{paired ? "This phone is no longer paired" : "This link doesn't work any more"}</h2>
+        <p className="mt-2 text-sm text-fg-2">
+          {paired ? "An owner may have taken it off the TV, or the TV has a new code. Scan the QR code on the TV again, or type the code under it." : "Ask for a new one, scan the QR code on the TV, or type the code under it."}
+        </p>
         <PairPanel onScan={onScan} onCode={onCode} busy={pairing} refused={refused} problem={problem} />
       </section>
     );
@@ -128,12 +138,13 @@ export function QRScanner({ connection, hasPairParams, paired, pairing = false, 
       refused={refused}
       problem={problem}
       busy={pairing}
+      badLink={badLink}
     />
   );
 }
 
 /** A visitor with no pairing and no QR link: say what this is and how to start. */
-function Landing({ onScan, onCode, refused, problem, busy }: Pick<Props, "onScan" | "onCode" | "problem"> & { refused: string | null; busy: boolean }) {
+function Landing({ onScan, onCode, refused, problem, busy, badLink }: Pick<Props, "onScan" | "onCode" | "problem" | "badLink"> & { refused: string | null; busy: boolean }) {
   const [typing, setTyping] = useState(refused !== null); // then the form is all that matters
   const steps = [
     { title: `Open ${APP_NAME} on the PC`, text: "The Windows PC that is plugged into your TV. A code appears." },
@@ -154,6 +165,11 @@ function Landing({ onScan, onCode, refused, problem, busy }: Pick<Props, "onScan
       <h2 id="landing-title" className="text-2xl font-bold tracking-tight">
         {typing ? "Type the code" : `${TAGLINE}.`}
       </h2>
+      {!typing && badLink && (
+        <p role="alert" className="mt-3 rounded-key bg-warn/10 px-3 py-2.5 text-sm font-medium text-fg ring-1 ring-warn/40">
+          Part of that link is missing. Ask for it again, or scan the code on the TV.
+        </p>
+      )}
       {!typing && (
       <>
       <p className="mt-2 text-sm text-fg-2">

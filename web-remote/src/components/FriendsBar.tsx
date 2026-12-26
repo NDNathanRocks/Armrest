@@ -105,6 +105,46 @@ export function FriendsBar({ devices, selfId, unknown = false, onInvite, onRole,
   const gone = devices.filter((d) => !d.online && !hidden.has(d.device_id));
   const groups = unknown ? [[...online, ...gone]] : [online, gone];
   const chosen = onRole && devices.find((d) => d.device_id === picked && d.device_id !== selfId && d.role);
+  // under the row its name is in: none of them moves
+  const about = (
+    <>
+    {onName && picked !== null && picked === selfId && (
+      <div ref={intoView} className="fade scroll-mb-24 space-y-2 rounded-key p-3 ring-1 ring-line">
+        <p className="text-sm">Friends and the TV will see this name.</p>
+        <NameForm
+          name={myName}
+          focus
+          disabled={unknown}
+          onCancel={() => setPicked(null)}
+          onName={(name) => {
+            setPicked(null);
+            onName(name);
+          }}
+        />
+      </div>
+    )}
+    {chosen && (
+      <RoleChoice
+        key={chosen.device_id}
+        guest={chosen.role === "guest"}
+        name={names.get(chosen.device_id) ?? chosen.name}
+        onCancel={() => setPicked(null)}
+        onRole={(role) => {
+          setPicked(null);
+          onRole?.(chosen.device_id, role);
+        }}
+        onRemove={
+          onRemove
+            ? () => {
+                setPicked(null);
+                onRemove(chosen.device_id);
+              }
+            : undefined
+        }
+      />
+    )}
+    </>
+  );
   if (devices.length === 0 && !onInvite) return null;
   return (
     <section aria-label="Connected friends" className="space-y-2">
@@ -158,43 +198,9 @@ export function FriendsBar({ devices, selfId, unknown = false, onInvite, onRole,
           </li>
         )}
       </ul>
+      {listed.some((d) => d.device_id === picked) && <div className="mt-2 empty:hidden">{about}</div>}
       </div>
       ))}
-      {onName && picked !== null && picked === selfId && (
-        <div ref={intoView} className="fade scroll-mb-24 space-y-2 rounded-key p-3 ring-1 ring-line">
-          <p className="text-sm">Friends and the TV will see this name.</p>
-          <NameForm
-            name={myName}
-            focus
-            disabled={unknown}
-            onCancel={() => setPicked(null)}
-            onName={(name) => {
-              setPicked(null);
-              onName(name);
-            }}
-          />
-        </div>
-      )}
-      {chosen && (
-        <RoleChoice
-          key={chosen.device_id}
-          guest={chosen.role === "guest"}
-          name={names.get(chosen.device_id) ?? chosen.name}
-          onCancel={() => setPicked(null)}
-          onRole={(role) => {
-            setPicked(null);
-            onRole?.(chosen.device_id, role);
-          }}
-          onRemove={
-            onRemove
-              ? () => {
-                  setPicked(null);
-                  onRemove(chosen.device_id);
-                }
-              : undefined
-          }
-        />
-      )}
     </section>
   );
 }
