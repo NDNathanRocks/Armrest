@@ -574,6 +574,11 @@ Severity: P0 broken or unsafe, P1 core flow wrong, P2 noticeable defect, P3 poli
 | BL5 | P3 | timers.ts | Chrome's alarms can come half a minute late: a 10 second timer too. | The worker keeps time itself, the alarm stays as a reserve. | fixed (once by hand with the store build) |
 | BL6 | P3 | fastpath (both), graph.py, executor.ts | "Set the sleep timer to 60 minutes" and "make the alarm 8 am" added a second one. | The one that runs is changed. | fixed |
 | BL7 | P3 | fastpath (both) | "When does the call my mom alarm ring" searched the web. | Names of up to four words. | fixed |
+| BM1 | P2 | roomConnection.ts | (Twenty-eighth review, 274d259; made by BL2, never shipped) With an older PC, whose answer to a removed phone goes to every phone, all of them forgot the TV. | Only the relay's own word counts. | fixed |
+| BM2 | P3 | graph.py | "Set the sleep timer to 20 minutes" added a second one beside "turn off the tv in 45 minutes". | That is the sleep timer. | fixed |
+| BM3 | P3 | fastpath (both) | "Set the pasta timer to 20 minutes" was not understood without the AI helper. | It changes that one, or starts it. | fixed |
+| BM4 | P3 | timers.ts | A timer given more time in its last instant rang anyway. | It goes on. | fixed |
+| BM5 | P3 | README.md, INSTALL.md | The help named a "Log" button that is gone. | Settings > Activity. | fixed |
 
 ## Decisions
 - **Design direction, "lamplight":** the app is used on a sofa in a dim room, so the remote is a dark green room with one warm lamp. The lamp's
@@ -623,6 +628,7 @@ Severity: P0 broken or unsafe, P1 core flow wrong, P2 noticeable defect, P3 poli
   (PC window, voice files, Mac modules, installers, scripts, the rest of the extension): three P2 and seven P3; BJ1-BJ10 answer them.
 - **Twenty-sixth full review (G2, a57c1c7):** every shipped part was read. One P2 (called borderline) and seven P3; BK1-BK9 answer them and its notes.
 - **Twenty-seventh full review (G2, 05ee3c9):** every shipped part was read. One P2 and six P3; BL1-BL7 answer them. "Set the alarm *for* 8 am" still sets another one: that is how a second alarm is asked for.
+- **Twenty-eighth full review (G2, 274d259):** every shipped part was read; 300,000 phrases and 24,509 steps of timers and undo compared between PC and extension. One P2 and four P3; BM1-BM5 answer them. Accepted: a PC clock set forward by more than five minutes drops the timers that ended in between.
 - **Dependencies, 2026-12-26:** jsdom 31, FastAPI 0.168.5, ctranslate2 4.9.5, edge-tts 7.4.3, python-dotenv 1.2.5. json-schema-to-typescript 17 waits: it is one day old.
 - **"All timers" means timers.** A morning alarm that is lost by accident costs more than a second sentence.
 - **Publisher's details are never invented.** The pages leave blanks out and call themselves an early version until the owner has filled in and read them.

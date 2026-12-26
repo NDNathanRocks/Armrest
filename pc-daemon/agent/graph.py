@@ -1199,7 +1199,9 @@ def build_graph(deps: AgentDeps) -> Any:
             if "instead" in a:  # "make the alarm 8 am": the one there is
                 by_clock = "at" in a or bool(a.get("alarm"))
                 does, whose = a.get("action", "notify"), str(a["instead"])
-                there = [t for t in deps.timers.list() if t.action == does]
+                # (the one that turns the screen off is a sleep timer too)
+                kinds = ("notify",) if does == "notify" else ("pause", "sleep_display")
+                there = [t for t in deps.timers.list() if t.action in kinds]
                 there = [t for t in there if is_alarm(t) == by_clock]
                 if whose:
                     there = [there[i] for i in timers_called([t.label for t in there], whose)]

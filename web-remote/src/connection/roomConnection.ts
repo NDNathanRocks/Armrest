@@ -95,7 +95,8 @@ const MAX_PASTE = 2000;
 const TEXT_PART = 200;
 /** The PC closes a phone's socket with this when an owner removed it (local_api.py). */
 const REMOVED = 4403;
-/** The same from the relay, which cannot close with a code of its own. */
+/** The same from the relay, which cannot close with a code of its own. From a PC it may be about
+ * another phone: up to 0.9 its answer to one went to all of them. */
 const REVOKED = "revoked";
 const NO_ANSWER = "Couldn't reach the TV. Check your connection and try the code again.";
 
@@ -387,7 +388,7 @@ export class RoomConnection {
       }
       return;
     }
-    if (msg.type === "error" && msg.payload.code === REVOKED && this.mode.kind === "token") {
+    if (msg.type === "error" && msg.from === "relay" && msg.payload.code === REVOKED && this.mode.kind === "token") {
       await this.removed(this.mode.pairing);
       return;
     }

@@ -112,7 +112,7 @@ The details are in the [privacy policy](docs/PRIVACY.md).
 - Armrest controls **one Edge window on the TV** (its own profile). The touchpad and keyboard can drive anything else
   on the PC.
 - Some streaming sites limit what an automated browser can do. Armrest tells you on the phone when something didn't
-  work, and the **Log** button says why.
+  work, and **Settings > Activity** says why.
 - Over the internet, the touchpad has a small delay (usually under a third of a second).
 - Voice uses your phone keyboard's own dictation (Apple's or Google's), so it works on the hosted app and on the
   backup home-network page alike. A desktop browser has no dictation key and records audio for the PC instead, which
@@ -124,12 +124,12 @@ The details are in the [privacy policy](docs/PRIVACY.md).
 
 ## Help
 
-Start with the **Log** button on the phone. It shows what the PC heard and which step failed.
+Start with **Settings > Activity** on the phone. It shows what the PC heard and which step failed.
 
 | Problem | Try this |
 |---|---|
 | "The PC is offline" | Make sure Armrest is running on the PC (Start menu → Armrest) and the PC is online |
-| Voice commands aren't understood | Check the Log's `heard:` line. For free-form requests, set up the AI helper in the Armrest window |
+| Voice commands aren't understood | Check the `heard:` line in Settings > Activity. For free-form requests, set up the AI helper in the Armrest window |
 | Fullscreen does nothing | Tap it again. Pages with ads sometimes swallow the first click |
 | The phone shows plain volume buttons | The PC has an older Armrest. Install the latest version on the PC |
 | The touchpad or keys are missing | This phone is a guest, or the touchpad and keys are switched off on the PC |

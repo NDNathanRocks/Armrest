@@ -128,7 +128,25 @@ def test_a_phone_pairs_on_the_wifi_before_the_relay_was_ever_reached(tmp_path: P
         ("alarm at 7 am", "make the alarm 8 am", "Alarm changed to 8 am", ["8 am"]),
         ("alarm at 7 am", "change the alarm to 8 am", "Alarm changed to 8 am", ["8 am"]),
         ("alarm at 7 am", "change the 7 am alarm to 8 am", "Alarm changed to 8 am", ["8 am"]),
+        (
+            "turn off the tv in 45 minutes",
+            "set the sleep timer to 20 minutes",
+            "Sleep timer changed to 20 minutes",
+            ["20 minutes"],
+        ),
+        (
+            "pasta timer 10 minutes",
+            "set the pasta timer to 20 minutes",
+            "Pasta timer changed to 20 minutes",
+            ["Pasta"],
+        ),
         # nothing of the kind runs: a new one
+        (
+            "timer 10 minutes",
+            "set the pasta timer for 20 minutes",
+            "Pasta timer set for 20 minutes",
+            ["10 minutes", "Pasta"],
+        ),
         (
             "alarm at 7 am",
             "make the timer 20 minutes",

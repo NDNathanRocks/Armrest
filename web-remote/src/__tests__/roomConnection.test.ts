@@ -212,9 +212,19 @@ describe("pairing", () => {
     expect(FakeSocket.last.types()).toEqual(["pair.request"]);
   });
 
+  it("an older PC's answer to another phone that was removed is not about this one", async () => {
+    const r = setup(saved);
+    await r.conn.start(null);
+    FakeSocket.last.open();
+    FakeSocket.last.receive(incoming("error", { code: "revoked", message: "This phone was removed", retryable: false }, { from: "pc", reply_to: "someone-elses" }));
+    await flush();
+    expect(r.storage.saved).not.toBeNull();
+    expect(r.unpaired).toHaveLength(0);
+  });
+
   it.each([
     ["on the Wi-Fi", () => FakeSocket.last.drop(4403)],
-    ["over the relay", () => FakeSocket.last.receive(incoming("error", { code: "revoked", message: "This phone was removed", retryable: false }))],
+    ["over the relay", () => FakeSocket.last.receive(incoming("error", { code: "revoked", message: "This phone was removed", retryable: false }, { from: "relay" }))],
   ])("a phone an owner removed %s says so at once, instead of trying for ever", async (_, remove) => {
     const r = setup(saved);
     await r.conn.start(null);

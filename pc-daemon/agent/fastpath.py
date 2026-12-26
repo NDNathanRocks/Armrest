@@ -1768,6 +1768,13 @@ def _plan_single(utterance: str) -> IntentPlan | None:
     if m:  # "make the timer 20 minutes": the one that runs, or a new one
         return _changed(_timer(m["n"], "pause" if m["a"] or m["b"] else "notify"))
     m = re.fullmatch(
+        r"set (?:the|my) (?!(?:new|another|sleep)\b)(?!.*\b(?:and|then)\b)"
+        rf"([a-z]+(?: [a-z]+){{0,3}}) timer (?:for|to) ({_LENGTH})",
+        t,
+    )
+    if m:  # "set the pasta timer to 20 minutes": the same
+        return _changed(_timer(m[2], "notify", m[1]), m[1])
+    m = re.fullmatch(
         rf"{_SET_UP}?(?:a |an |my |the )?(?:new |another )?(sleep )?timer"
         rf" (?:for |of |to |in )?({_LENGTH}|\d{{1,3}})",
         t,

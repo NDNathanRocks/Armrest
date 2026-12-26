@@ -1342,6 +1342,8 @@ function planSingle(utterance: string): Plan | null {
 
   k = full(String.raw`(?:make (?:the|my) (sleep )?timer (?:to |last )?|set (?:the|my) (?:(sleep )timer (?:for|to)|timer to) )(?<n>${LENGTH}|\d{1,3})`, t);
   if (k) return changed(timer(k.groups!["n"]!, (g(k, 1) ?? g(k, 2)) ? "pause" : "notify")); // "make the timer 20 minutes": the one that runs, or a new one
+  k = full(String.raw`set (?:the|my) (?!(?:new|another|sleep)\b)(?!.*\b(?:and|then)\b)([a-z]+(?: [a-z]+){0,3}) timer (?:for|to) (${LENGTH})`, t);
+  if (k) return changed(timer(g(k, 2)!, "notify", g(k, 1)!), g(k, 1)!); // "set the pasta timer to 20 minutes": the same
   k = full(String.raw`${SET_UP}?(?:a |an |my |the )?(?:new |another )?(sleep )?timer (?:for |of |to |in )?(${LENGTH}|\d{1,3})`, t);
   if (k) return timer(g(k, 2)!, g(k, 1) ? "pause" : "notify");
   k = full(String.raw`${SET_UP}(?:a |an |my |the )?alarm (?:for|in|to go off in) (${LENGTH})`, t);

@@ -66,7 +66,7 @@ export class SleepTimers {
 
   private async arm(t: TimerInfo): Promise<void> {
     clearTimeout(this.due.get(t.timer_id));
-    this.due.set(t.timer_id, setTimeout(() => void this.done(t.timer_id), Math.max(0, t.ends_at - this.now()) * 1000));
+    this.due.set(t.timer_id, setTimeout(() => void this.done(t.timer_id, t.ends_at), Math.max(0, t.ends_at - this.now()) * 1000));
     await this.deps.setAlarm(alarmName(t), t.ends_at * 1000);
   }
 
@@ -170,11 +170,12 @@ export class SleepTimers {
     return found;
   }
 
-  /** Its alarm went off. */
-  done(id: string): Promise<void> {
+  /** Its alarm went off, which was set for ``due``. */
+  done(id: string, due = Infinity): Promise<void> {
     return this.change(async () => {
       const timer = this.list.find((t) => t.timer_id === id);
       if (!timer) return;
+      if (timer.ends_at > due + 1) return; // it got more time in its last instant
       await this.disarm(timer);
       const late = this.now() - timer.ends_at > TOO_LATE_S;
       if (timer.action === "notify" && !late) {

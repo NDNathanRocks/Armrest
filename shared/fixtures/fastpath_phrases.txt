@@ -718,3 +718,7 @@ when does the go to sleep alarm ring
 when does the call my mom alarm ring
 when does the take out the trash timer ring
 when does the next alarm ring
+set the pasta timer to 20 minutes
+set my pasta timer for 20 minutes
+set the take out the trash timer to 5 minutes
+set the pasta timer to 20 minutes and pause

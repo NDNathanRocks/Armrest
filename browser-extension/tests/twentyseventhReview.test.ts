@@ -51,6 +51,16 @@ it("more time is more time, and a cancelled one stays quiet (BL5)", async () => 
   expect(said).toEqual([]);
 });
 
+it("more time in its last instant counts (BM4)", async () => {
+  const { timers, said } = kitchen();
+  await timers.start(1, "Eggs", "notify");
+  const id = timers.running()[0]!.timer_id;
+  await Promise.all([timers.extend(id, 5), timers.done(id, timers.running()[0]!.ends_at)]); // the wait was over meanwhile
+  expect(said).toEqual([]);
+  await vi.advanceTimersByTimeAsync(6 * 60_000 + 500);
+  expect(said).toEqual(["Time's up: Eggs"]);
+});
+
 it("a bell nobody answers ends on every phone (BL1)", async () => {
   const { timers, alarms, rings } = kitchen();
   await timers.start(1, "Pasta", "notify");
@@ -77,6 +87,8 @@ it.each([
   ["sleep timer 30 minutes", "set the sleep timer to 60 minutes", "Sleep timer changed to 1 hour", 1],
   ["timer 10 minutes", "make the timer 20 minutes", "Timer changed to 20 minutes", 1],
   ["pasta timer 10 minutes", "make the timer 20 minutes", "Pasta timer changed to 20 minutes", 1],
+  ["pasta timer 10 minutes", "set the pasta timer to 20 minutes", "Pasta timer changed to 20 minutes", 1],
+  ["timer 10 minutes", "set the pasta timer for 20 minutes", "Pasta timer set for 20 minutes", 2],
   ["alarm at 7 am", "make the alarm 8 am", "Alarm changed to 8 am", 1],
   ["alarm at 7 am", "change the 7 am alarm to 8 am", "Alarm changed to 8 am", 1],
   ["alarm at 7 am", "change the 9 am alarm to 8 am", "There is no 9 am alarm.", 1],

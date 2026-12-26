@@ -212,7 +212,7 @@ Logs are in `%LOCALAPPDATA%\Armrest\logs`. They never contain pairing links or s
 
 ## Troubleshooting
 
-Tap **Log** at the top of the phone app first: it shows what the PC heard and which step failed.
+Open **Settings > Activity** in the phone app first: it shows what the PC heard and which step failed.
 
 | Problem | What to try |
 |---|---|
@@ -220,11 +220,11 @@ Tap **Log** at the top of the phone app first: it shows what the PC heard and wh
 | The phone says **PC offline** | Armrest isn't running or the PC is asleep. Start it from the Start menu |
 | The phone stays on **Connecting...** | Open the link in Chrome to rule out a Safari quirk; check the PC has internet; look at `daemon.log` for `cloud relay: up` |
 | **"Recording was incomplete"** | Update both the PC app and the cloud relay to the latest version |
-| Voice says it couldn't hear you | On a phone, voice is the keyboard's dictation: check the keyboard's mic works in other apps. From a desktop browser the Log shows `heard:`; first use downloads the model, so wait. Try `ARMREST_STT_DEVICE=cpu` or a Groq key |
+| Voice says it couldn't hear you | On a phone, voice is the keyboard's dictation: check the keyboard's mic works in other apps. From a desktop browser Settings > Activity shows `heard:`; first use downloads the model, so wait. Try `ARMREST_STT_DEVICE=cpu` or a Groq key |
 | **"That needs the AI helper, which is not set up"** / **"missing its model"** | Run **Set up AI brain** from the Start menu, or add a Gemini key (see *Free-form commands* above) |
 | **"The AI helper took too long"** | The local model is slow on a CPU. Add a Gemini key, or use a smaller model: `ARMREST_OLLAMA_TEXT_MODEL=qwen2.5:1.5b` (faster, understands less) |
-| It misunderstands a command | The Log shows what it heard. Free-form commands need the AI brain (above) |
-| Fullscreen doesn't work | Tap it twice (ad pages swallow the first click). The Log shows what failed. If Edge's tab strip still shows, use **F11** under **Keys** or say "press F11" |
+| It misunderstands a command | Settings > Activity shows what it heard. Free-form commands need the AI brain (above) |
+| Fullscreen doesn't work | Tap it twice (ad pages swallow the first click). Settings > Activity shows what failed. If Edge's tab strip still shows, use **F11** under **Keys** or say "press F11" |
 | Edge doesn't open / commands do nothing | Close every Edge window and restart Armrest; it owns the TV browser on debug port 9222 |
 | I want to remove someone's access | On the PC: `curl.exe http://127.0.0.1:8765/api/devices` lists phones; `curl.exe -X POST http://127.0.0.1:8765/api/devices/<id>/revoke` removes one. Or delete `%APPDATA%\Armrest\room.json` and restart: that makes a new room and QR, and every phone has to pair again |
 | The Keys tab says the touchpad and keyboard are off | `ARMREST_REMOTE_INPUT=false` is set on the PC, or that phone was made a guest |

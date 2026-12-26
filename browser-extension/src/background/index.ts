@@ -673,7 +673,7 @@ chrome.alarms.onAlarm.addListener((alarm) => {
     // a trial can run out while this worker stays alive for days
     void loaded.then(() => licence.refresh()).then(() => state.update({ license: licence.state() }));
   }
-  else if (alarm.name.startsWith("timer:")) void timers.done(alarm.name.slice(6));
+  else if (alarm.name.startsWith("timer:")) void timers.done(alarm.name.slice(6), alarm.scheduledTime / 1000);
   else if (alarm.name.startsWith("bell:")) void timers.seen(alarm.name.slice(5));
 });
 chrome.permissions.onAdded.addListener(() => {

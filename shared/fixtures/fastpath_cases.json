@@ -10802,6 +10802,94 @@
      }
     ]
    }
+  },
+  {
+   "text": "set the pasta timer to 20 minutes",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 20.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 20.0,
+       "label": "Pasta",
+       "action": "notify",
+       "instead": "pasta"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "set my pasta timer for 20 minutes",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 20.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 20.0,
+       "label": "Pasta",
+       "action": "notify",
+       "instead": "pasta"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "set the take out the trash timer to 5 minutes",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 5.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 5.0,
+       "label": "Take out the trash",
+       "action": "notify",
+       "instead": "take out the trash"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "set the pasta timer to 20 minutes and pause",
+   "plan": {
+    "intent": "media.control",
+    "slots": {
+     "minutes": 20.0,
+     "parts": 2
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 20.0,
+       "label": "Pasta",
+       "action": "notify",
+       "instead": "pasta"
+      }
+     },
+     {
+      "op": "media_key",
+      "args": {
+       "key": "pause"
+      },
+      "expect": "paused"
+     }
+    ]
+   }
   }
  ],
  "without_ai": [
