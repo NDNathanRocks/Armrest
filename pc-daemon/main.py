@@ -54,7 +54,7 @@ from contracts import Bookmark, BrowserState, TimerInfo, VoiceState, new_id
 from control.health import Health
 from event_bus import EventBus
 from executors.base import ActionResult, Browser, OSController, Screen
-from executors.fakes import FakeOS, FakeScreen, PracticeBrowser
+from executors.fakes import FakeMediaApps, FakeOS, FakeScreen, PracticeBrowser
 from executors.subtitles import SubtitleController
 from executors.video_fullscreener import VideoFullscreener
 from executors.vision_grounding import VisionGrounder
@@ -268,8 +268,8 @@ def build_runtime(settings: Settings, *, dry_run: bool) -> Runtime:
     deps.memory = ConversationMemory(None if dry_run else settings.memory_file)
     deps.subtitles = SubtitleController(browser, grounder, os_ctl)
     deps.subtitle_lang = settings.subtitle_lang.strip().lower() or "en"
-    if not dry_run:
-        deps.media_apps = platform_media_apps()  # Spotify, VLC... (None: media keys only)
+    # Spotify, VLC... (None: media keys only)
+    deps.media_apps = FakeMediaApps() if dry_run else platform_media_apps()
     service_ref: list[CommandService] = []
 
     async def on_timer(info: TimerInfo) -> None:

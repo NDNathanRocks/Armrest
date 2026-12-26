@@ -21,7 +21,9 @@ the trial and licences.
   on the TV. When a friend joins for the first time, the TV greets them by name.
 - **Say who you are.** Tap *Add your name*, and the TV and your friends see "Nick" instead of "iPhone 2".
 - **More time for a timer:** "add 5 minutes to the pasta timer". And "turn off the TV in 30 minutes".
-- **Alarms by the clock:** "set an alarm for 7 pm", "remind me at 18:30 to call mom", "pause at 11 pm".
+- **Alarms by the clock:** "set an alarm for 7 pm", "remind me at 18:30 to call mom", "pause at 11 pm". They have a bell of
+  their own in the list, and say how long it still is.
+- **Turned the screen off from the sofa?** The same button turns it on again. Or say "screen on".
 - **"How long is left on the rice timer?"** is answered at once, for timers and for the film. A new *Sleep timer* button
   can join your own buttons.
 - **Any address opens:** say or type "open bbc.co.uk". Jump to a moment with "jump to 10:00".
@@ -39,11 +41,13 @@ the trial and licences.
 ## Better
 
 - Play, pause, mute and the 10-second keys answer at once, also on a slow connection.
-- What the TV did with your words is said right where you typed them, with *Undo* beside it: always about your last words,
+- What the TV did for you is said right where you typed, with *Undo* beside it: always about your last words,
   never about something older.
 - When a timer ends, every phone says so until someone has seen it: one answer stops it on all of them. Say "stop" or
   "ok", or "snooze". Not done yet? Tap *+5 min*.
 - **Changed your mind about shutting down?** "Cancel", "no" or "undo" is enough.
+- Every button's name also works as words. So do "hello", "who is connected" and a timer called "fish and chips".
+- When a friend changes their name, your phone says so. A page you saved already shows a full heart.
 - "Add 5 minutes" and "make it 20 minutes" work without naming the timer. "Good night" asks what the TV should do.
 - When one film follows another, its picture fades over the last one.
 - Favourites come before the touchpad, so your thumb can scroll the page.

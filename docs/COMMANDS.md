@@ -124,6 +124,7 @@ of the phone that taps it.
 | "snooze" · "5 more minutes", while one rings | Rings again later |
 | "how long is left on the pasta timer" · "how much time is left" · "what timers are running" | Says it: for a timer, or for the film when no timer runs |
 | "timer" · "sleep timer" | Asks how long, with lengths to tap |
+| "cancel the alarm" · "cancel the 7 am alarm" | Stops the alarm and leaves the timers |
 | "cancel the timer" · "cancel the pasta timer" · "cancel all timers" | Stops the timer (with several running it asks which), the one you name, or all of them |
 | "pair a friend" · "show the QR code" | Shows the pairing code on the TV |
 | "hide the QR code" · "reset the QR code" | Hides it, or makes a new one: old codes stop working and guest phones are removed |
@@ -137,6 +138,9 @@ of the phone that taps it.
 | "what can you do" · "help" | A few things to say, each one a button |
 | "what's playing" | The title |
 | "what's the time" | Says it |
+| "screen off" · "screen on" | Turns the TV's screen off, and on again (Windows and Mac app) |
+| "stop everything" | Pauses whatever plays |
+| "who is connected" | Says where to see it |
 | "good night" | Offers to turn off the screen, set a sleep timer or pause |
 
 ## The AI helper

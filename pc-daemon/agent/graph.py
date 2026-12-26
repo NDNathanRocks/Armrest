@@ -15,7 +15,7 @@ import re
 import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, replace
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any, cast
 from urllib.parse import urlsplit
 
@@ -36,6 +36,7 @@ from agent.fastpath import (
     respelled,
     rings_by_the_clock,
     timers_called,
+    which_half,
 )
 from agent.memory import ConversationMemory
 from agent.policy import (
@@ -291,6 +292,7 @@ ONE_STEP_WORDS = {
     "timer_cancel": "Timer cancelled",
     "close_ad": "Skipped the ad",
     "sleep_display": "Screen off",
+    "wake_display": "Screen on",
     "show_qr": "QR code on the TV",
 }
 MEDIA_WORDS = {
@@ -443,6 +445,11 @@ def _named_timers(
     return [some[i] for i in timers_called([t.label for t in some], label)] if label else some
 
 
+def _time_to_go(seconds: float) -> str:
+    """ "4:59", and from an hour on without the seconds: "1 hour 28 minutes"."""
+    return clock_text(seconds) if seconds < 3600 else how_long(round(seconds / 60))
+
+
 def which_timer(plan: IntentPlan, timers: TimerService | None) -> IntentPlan:
     """ "Cancel the timer" while several run: ask, instead of stopping someone's sleep timer.
     Asked before anything else of the same sentence is done."""
@@ -463,11 +470,15 @@ def which_timer(plan: IntentPlan, timers: TimerService | None) -> IntentPlan:
             return t.label
         return "sleep" if len(asleep) == 1 else f"{t.label} sleep"
 
+    def called(t: TimerInfo) -> str:
+        alarm = t.action == "notify" and rings_by_the_clock(t.label)
+        return f"{name(t)} {'alarm' if alarm else 'timer'}"
+
     if vague[0].op == "timer_add":
         more = how_long(float(vague[0].args["minutes"]))
-        choices = [*dict.fromkeys(f"Add {more} to the {name(t)} timer" for t in meant[:6])]
+        choices = [*dict.fromkeys(f"Add {more} to the {called(t)}" for t in meant[:6])]
     else:
-        choices = [*dict.fromkeys(f"Cancel the {name(t)} timer" for t in meant[:5])]
+        choices = [*dict.fromkeys(f"Cancel the {called(t)}" for t in meant[:5])]
         choices.append("Cancel all timers")
     ask = {"question": "Which timer?", "choices": "|".join(choices)}
     return plan.model_copy(update={"steps": [ActionStep(op="ask", args={**ask})]})
@@ -544,7 +555,7 @@ def success_message(plan: IntentPlan) -> str:
             if step.args.get("state") == "off":
                 return "Subtitles off"
             lang = str(step.args.get("lang") or "")
-            return f"Subtitles on ({language_name(lang)})" if lang else "Subtitles on"
+            return f"Subtitles on ({language_name(lang).capitalize()})" if lang else "Subtitles on"
         if step.op == "web_search":
             return f"Searching the web for {step.args.get('query', 'that')}"
         if step.op == "page_search":
@@ -593,6 +604,13 @@ def success_message(plan: IntentPlan) -> str:
         span = f"{abs(by)} seconds" if abs(by) < 60 else how_long(abs(by) / 60)
         return f"{'Forward' if by > 0 else 'Back'} {span}"
     return "Fullscreen" if plan.intent is Intent.FULLSCREEN else "Done"
+
+
+def _only_told(state: AgentState) -> bool:
+    """An answer, and nothing done: the phone puts no tick beside it."""
+    steps = state.plan.steps if state.plan is not None else []
+    told = all(s.op in ("say", "time_left", "whats_playing") for s in steps)
+    return told and (bool(steps) or bool(state.reply))
 
 
 def failure_detail(state: AgentState) -> str:
@@ -807,13 +825,17 @@ def build_graph(deps: AgentDeps) -> Any:
         if some:
             some.sort(key=lambda t: t.ends_at)
             each: list[str] = []
+            alarms: list[str] = []
             for t in some[:3]:
+                to_go = t.ends_at - time.time()
+                if t.action == "notify" and rings_by_the_clock(t.label):
+                    alarms.append(f"{t.label} alarm in {how_long(max(1, round(to_go / 60)))}")
+                    continue
                 plain = "" if len(some) == 1 and t.label[:1].isdigit() else t.label
                 name = {"pause": "Sleep", "sleep_display": "Screen off"}.get(t.action, plain)
-                left = clock_text(t.ends_at - time.time())
-                each.append(f"{name}: {left}" if name else left)
-            said = ", ".join(each)
-            return ActionResult(True, "os", observed={"say": f"{said} left"})
+                each.append(f"{name}: {_time_to_go(to_go)}" if name else _time_to_go(to_go))
+            said = ", ".join([f"{', '.join(each)} left"] * bool(each) + alarms)
+            return ActionResult(True, "os", observed={"say": said[:1].upper() + said[1:]})
         if "label" in a or "kind" in a:
             gone = f"There is no {a.get('label') or a.get('kind')} timer."
             return ActionResult(False, "os", gone, "unsupported")
@@ -1012,6 +1034,8 @@ def build_graph(deps: AgentDeps) -> Any:
             return await deps.browser.browser_action(action)
         if op == "sleep_display":
             return await deps.os_ctl.sleep_display()
+        if op == "wake_display":
+            return await deps.os_ctl.wake_display()
         if op == "power":
             action = str(a.get("action", ""))
             if action not in POWER_ACTIONS:
@@ -1070,6 +1094,11 @@ def build_graph(deps: AgentDeps) -> Any:
                 return ActionResult(False, "os", "timers unavailable")
             until = minutes_until(str(a["at"]), datetime.now()) if "at" in a else None
             minutes = (until or 0.0) if "at" in a else float(a["minutes"])
+            if until and not a.get("back"):  # "7:30": this morning's or this evening's
+                rings = datetime.now() + timedelta(minutes=until, seconds=30)
+                said_so, clock = str(a["at"]), which_half(str(a["at"]), rings)
+                label = clock if str(a.get("label", said_so)) == said_so else a["label"]
+                a = {**a, "at": clock, "label": label}
             if minutes <= 0:
                 return ActionResult(False, "os", "A timer needs some time to run.", "unsupported")
             if minutes > MAX_TIMER_MIN:
@@ -1078,7 +1107,7 @@ def build_graph(deps: AgentDeps) -> Any:
                 full = f"{MAX_TIMERS} timers are running. Cancel one first."
                 return ActionResult(False, "os", full, "unsupported")
             deps.timers.start(minutes, str(a.get("label", "timer")), str(a.get("action", "notify")))
-            return ActionResult(True, "os")
+            return ActionResult(True, "os", observed={"say": timer_message(a)} if until else {})
         if op == "timer_add":
             meant = _named_timers(deps.timers, a) if deps.timers is not None else []
             meant.sort(key=lambda t: (t.action != "notify", t.ends_at))  # as for cancelling one
@@ -1113,7 +1142,7 @@ def build_graph(deps: AgentDeps) -> Any:
             timer_id = str(a.get("timer_id", ""))
             if timer_id == SHUTDOWN_TIMER:
                 return await set_power("cancel_shutdown")
-            bells = stop_bells(str(a.get("kind", ""))) if not timer_id and "label" not in a else 0
+            bells = stop_bells(str(a.get("kind", ""))) if a.get("every") else 0
             if name := str(a.get("label") or a.get("kind") or "").lower():
                 # two of the same length: the plain timer before the sleep timer, the sooner first
                 meant = sorted(
@@ -1125,7 +1154,8 @@ def build_graph(deps: AgentDeps) -> Any:
                 if not named and bells:
                     return ActionResult(True, "os")
                 if not named:
-                    return ActionResult(False, "os", f"There is no {name} timer.", "unsupported")
+                    what = "alarm" if name == "alarm" else f"{name} timer"
+                    return ActionResult(False, "os", f"There is no {what}.", "unsupported")
                 for each in named[1:] if a.get("every") else []:
                     deps.timers.cancel(each)
                 timer_id = named[0]
@@ -1225,6 +1255,8 @@ def build_graph(deps: AgentDeps) -> Any:
                     return via_app
             if key not in OS_FALLBACK_KEYS:
                 return res
+            if key == "play_pause" and apps is not None and app is None:
+                return res  # Windows knows of no player: the key would do nothing, and say it did
             return await deps.os_ctl.press_media_key(OS_FALLBACK_KEYS[key])  # OS media key fallback
         if key == "mute":
             wanted = str(a.get("state", "toggle"))
@@ -1443,6 +1475,13 @@ def build_graph(deps: AgentDeps) -> Any:
             return None
         return "Playing" if (await deps.browser.snapshot()).is_playing else "Paused"
 
+    def with_level(state: AgentState, plan: IntentPlan) -> str:
+        """ "Volume 44%, then paused": how loud it is now, also among other things."""
+        said = success_message(plan)
+        levels = (str(o.observed.get("say", "")) for o in state.outcomes)
+        level = next((x for x in levels if x.startswith("Volume ")), "")
+        return re.sub(r"^volume(?=,)", level, said, flags=re.IGNORECASE) if level else said
+
     @node("post_action_verifier")
     async def post_action_verifier(state: AgentState, span: Span) -> dict[str, Any]:
         assert state.plan is not None
@@ -1468,7 +1507,7 @@ def build_graph(deps: AgentDeps) -> Any:
             return {
                 "verify": result,
                 "status": "done",
-                "final_message": await toggled_message(state) or success_message(plan),
+                "final_message": await toggled_message(state) or with_level(state, plan),
                 "tier_used": _overall_tier(state.outcomes),
             }
         terminal = state.attempts >= state.max_attempts
@@ -1657,7 +1696,7 @@ class AgentRunner:
                 message=final.final_message or FAIL_MESSAGE,
                 tier_used=final.tier_used if ok else _overall_tier(final.outcomes),  # type: ignore[arg-type]
                 latency_ms=(time.perf_counter() - started) * 1000,
-                detail="" if ok else failure_detail(final),
+                detail=("answer" if _only_told(final) else "") if ok else failure_detail(final),
                 reason=None if ok else failure_reason(final),
                 suggest=Suggestion(**final.suggest) if final.suggest else None,
                 ask=ask_prompt,

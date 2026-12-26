@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { APP_NAME, GET_URL } from "../brand";
 import { initials, phoneColour } from "./FriendsBar";
 import { Icon } from "./Icon";
-import { passing, type Toast } from "../state/roomReducer";
+import { friendly, passing, type Toast } from "../state/roomReducer";
 
 /** A problem, or something to read. */
 export const TOAST_MS = 4000;
@@ -226,27 +226,24 @@ export function Toasts({
   onUndo?: (toast: Toast) => boolean | void;
   /** What the phones here are called, by id. */
   names?: ReadonlyMap<string, string>;
-  /** The spot in the header where a passing word is shown, while it is in sight. */
+  /** The spot in the header where a friend's doing is shown, while it is in sight. */
   header?: HTMLElement | null;
   place?: GlancePlace;
   /** A sheet is open: its buttons are at the bottom, so what is said now is said at the top. */
   overSheet?: boolean;
 }) {
   const glances = toasts.filter(isGlance);
-  const foot = !header && place === "foot";
-  const words = glances.map((t) => (
-    <Glance key={t.id} toast={t} name={t.by ? names?.get(t.by) : undefined} inHeader={header !== null} foot={foot} onDismiss={onDismiss} />
+  const say = (some: Toast[], inHeader: boolean) => some.map((t) => (
+    <Glance key={t.id} toast={t} name={t.by ? names?.get(t.by) : undefined} inHeader={inHeader} foot={!inHeader && place === "foot"} onDismiss={onDismiss} />
   ));
-  const passingWords = !foot && (
-    <ul className={header || place === "foot" ? "absolute inset-0 grid items-center" : `pointer-events-none fixed top-0 z-[60] grid ${PLACE[place]}`}>{words}</ul>
-  );
+  const elsewhere = say(header ? glances.filter((t) => !friendly(t)) : glances, false);
   return (
     <>
-      {header && createPortal(passingWords, header)}
+      {header && createPortal(<ul className="absolute inset-0 grid items-center">{say(glances.filter(friendly), true)}</ul>, header)}
       {createPortal(
       // (on the page itself, or an open sheet would darken what is said)
       <div role="status" aria-live="polite">
-        {!header && passingWords}
+        {place !== "foot" && <ul className={`pointer-events-none fixed top-0 z-[60] grid ${PLACE[place]}`}>{elsewhere}</ul>}
         <ul>
           {toasts.filter((t) => t.quiet).map((t) => (
             <Quiet key={t.id} toast={t} onDismiss={onDismiss} />
@@ -256,7 +253,7 @@ export function Toasts({
           data-over-sheet={overSheet || undefined}
           className={`pointer-events-none fixed inset-x-0 z-[60] mx-auto ${overSheet ? "top-0 mt-[calc(env(safe-area-inset-top)+0.75rem)]" : "bottom-0"} ${overSheet ? "" : raised ? "mb-[calc(env(safe-area-inset-bottom)+5.5rem)]" : "mb-[calc(env(safe-area-inset-bottom)+1rem)]"} flex max-w-md flex-col gap-2 px-4 ${place === "pad" ? "short:mx-0 short:w-[46vw] short:pl-[max(1rem,env(safe-area-inset-left))]" : ""}`}
         >
-          {foot && words}
+          {place === "foot" && elsewhere}
           {toasts.filter((t) => !t.quiet && !isGlance(t)).map((t) => (
             <ToastItem key={t.id} toast={t} name={t.by ? names?.get(t.by) : undefined} onDismiss={onDismiss} onAnswerBell={onAnswerBell} onSuggest={onSuggest} onUndo={onUndo} />
           ))}

@@ -186,7 +186,18 @@
   },
   {
    "text": "Hello there",
-   "plan": null
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "say",
+      "args": {
+       "text": "Hello! Say what you'd like to watch, or “what can you do?”"
+      }
+     }
+    ]
+   }
   },
   {
    "text": "Hey Armrest, pause",
@@ -4818,34 +4829,6 @@
    }
   },
   {
-   "text": "cancel the timer",
-   "plan": {
-    "intent": "timer",
-    "slots": {},
-    "steps": [
-     {
-      "op": "timer_cancel",
-      "args": {}
-     }
-    ]
-   }
-  },
-  {
-   "text": "cancel all timers",
-   "plan": {
-    "intent": "timer",
-    "slots": {},
-    "steps": [
-     {
-      "op": "timer_cancel",
-      "args": {
-       "every": true
-      }
-     }
-    ]
-   }
-  },
-  {
    "text": "cancel all the timers",
    "plan": {
     "intent": "timer",
@@ -4900,21 +4883,6 @@
       "op": "timer_cancel",
       "args": {
        "label": "10 minutes"
-      }
-     }
-    ]
-   }
-  },
-  {
-   "text": "stop the sleep timer",
-   "plan": {
-    "intent": "timer",
-    "slots": {},
-    "steps": [
-     {
-      "op": "timer_cancel",
-      "args": {
-       "kind": "sleep"
       }
      }
     ]
@@ -7596,21 +7564,6 @@
    }
   },
   {
-   "text": "go back",
-   "plan": {
-    "intent": "browser.tab",
-    "slots": {},
-    "steps": [
-     {
-      "op": "browser_nav",
-      "args": {
-       "action": "back"
-      }
-     }
-    ]
-   }
-  },
-  {
    "text": "turn subtitles off",
    "plan": {
     "intent": "media.control",
@@ -7757,19 +7710,6 @@
        "label": "20 minutes",
        "action": "sleep_display"
       }
-     }
-    ]
-   }
-  },
-  {
-   "text": "turn off the tv",
-   "plan": {
-    "intent": "system",
-    "slots": {},
-    "steps": [
-     {
-      "op": "sleep_display",
-      "args": {}
      }
     ]
    }
@@ -8194,7 +8134,9 @@
     "steps": [
      {
       "op": "timer_cancel",
-      "args": {}
+      "args": {
+       "kind": "alarm"
+      }
      }
     ]
    }
@@ -8275,19 +8217,6 @@
       "args": {
        "label": "rice"
       }
-     }
-    ]
-   }
-  },
-  {
-   "text": "how much time is left",
-   "plan": {
-    "intent": "timer",
-    "slots": {},
-    "steps": [
-     {
-      "op": "time_left",
-      "args": {}
      }
     ]
    }
@@ -8833,25 +8762,6 @@
    }
   },
   {
-   "text": "set an alarm for 7 p.m.",
-   "plan": {
-    "intent": "timer",
-    "slots": {
-     "at": "7 pm"
-    },
-    "steps": [
-     {
-      "op": "timer_start",
-      "args": {
-       "at": "7 pm",
-       "label": "7 pm",
-       "action": "notify"
-      }
-     }
-    ]
-   }
-  },
-  {
    "text": "remind me at 6.30 p.m. to call mom",
    "plan": {
     "intent": "timer",
@@ -8995,6 +8905,597 @@
       "op": "time_left",
       "args": {
        "of": "clock"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "screen off",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "sleep_display",
+      "args": {}
+     }
+    ]
+   }
+  },
+  {
+   "text": "screen on",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "wake_display",
+      "args": {}
+     }
+    ]
+   }
+  },
+  {
+   "text": "tv off",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "sleep_display",
+      "args": {}
+     }
+    ]
+   }
+  },
+  {
+   "text": "turn the tv back on",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "wake_display",
+      "args": {}
+     }
+    ]
+   }
+  },
+  {
+   "text": "wake up the screen",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "wake_display",
+      "args": {}
+     }
+    ]
+   }
+  },
+  {
+   "text": "back 10s",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "seek",
+      "args": {
+       "delta_s": -10
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "forward 10s",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "seek",
+      "args": {
+       "delta_s": 10
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "hello",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "say",
+      "args": {
+       "text": "Hello! Say what you'd like to watch, or “what can you do?”"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "good evening",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "say",
+      "args": {
+       "text": "Hello! Say what you'd like to watch, or “what can you do?”"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "who is connected",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "say",
+      "args": {
+       "text": "Everyone who is connected is listed on the Remote page, at the bottom."
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "who's here right now",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "say",
+      "args": {
+       "text": "Everyone who is connected is listed on the Remote page, at the bottom."
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "restart the film",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "seek",
+      "args": {
+       "delta_s": -100000
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "start the movie over",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "seek",
+      "args": {
+       "delta_s": -100000
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "stop my alarm",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "timer_cancel",
+      "args": {
+       "kind": "alarm"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "set a timer for 20 minutes called fish and chips",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 20.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 20.0,
+       "label": "Fish and chips",
+       "action": "notify"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "start a 10 minute timer called mac and cheese",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 10.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 10.0,
+       "label": "Mac and cheese",
+       "action": "notify"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "set a timer for 10 minutes called tea and pause",
+   "plan": {
+    "intent": "media.control",
+    "slots": {
+     "minutes": 10.0,
+     "parts": 2
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 10.0,
+       "label": "Tea",
+       "action": "notify"
+      }
+     },
+     {
+      "op": "media_key",
+      "args": {
+       "key": "pause"
+      },
+      "expect": "paused"
+     }
+    ]
+   }
+  },
+  {
+   "text": "play / pause",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "media_key",
+      "args": {
+       "key": "play_pause"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "play/pause",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "media_key",
+      "args": {
+       "key": "play_pause"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "pair (qr)",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "show_qr",
+      "args": {}
+     }
+    ]
+   }
+  },
+  {
+   "text": "pair",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "show_qr",
+      "args": {}
+     }
+    ]
+   }
+  },
+  {
+   "text": "previous",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "media_key",
+      "args": {
+       "key": "prev"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "stop",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "media_key",
+      "args": {
+       "key": "pause"
+      },
+      "expect": "paused"
+     }
+    ]
+   }
+  },
+  {
+   "text": "volume down",
+   "plan": {
+    "intent": "volume",
+    "slots": {},
+    "steps": [
+     {
+      "op": "media_key",
+      "args": {
+       "key": "vol_down",
+       "repeat": 5
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "subtitles",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "subtitles",
+      "args": {
+       "state": "toggle"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "skip ad",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "close_ad",
+      "args": {},
+      "expect": "no_ad"
+     }
+    ]
+   }
+  },
+  {
+   "text": "back",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "seek",
+      "args": {
+       "delta_s": -10
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "forward",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "seek",
+      "args": {
+       "delta_s": 10
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "close tab",
+   "plan": {
+    "intent": "browser.tab",
+    "slots": {},
+    "steps": [
+     {
+      "op": "close_tab",
+      "args": {}
+     }
+    ]
+   }
+  },
+  {
+   "text": "prev tab",
+   "plan": {
+    "intent": "browser.tab",
+    "slots": {},
+    "steps": [
+     {
+      "op": "browser_nav",
+      "args": {
+       "action": "prev_tab"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "scroll up",
+   "plan": {
+    "intent": "browser.tab",
+    "slots": {},
+    "steps": [
+     {
+      "op": "browser_nav",
+      "args": {
+       "action": "scroll_up"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "go fullscreen",
+   "plan": {
+    "intent": "video.fullscreen",
+    "slots": {},
+    "steps": [
+     {
+      "op": "fullscreen",
+      "args": {},
+      "expect": "is_fullscreen"
+     }
+    ]
+   }
+  },
+  {
+   "text": "faster",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "speed",
+      "args": {
+       "delta": 0.25
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "slower",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "speed",
+      "args": {
+       "delta": -0.25
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "speed 1.25×",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "speed",
+      "args": {
+       "rate": 1.25
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "stop everything",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "media_key",
+      "args": {
+       "key": "pause"
+      },
+      "expect": "paused"
+     }
+    ]
+   }
+  },
+  {
+   "text": "pause everything",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "media_key",
+      "args": {
+       "key": "pause"
+      },
+      "expect": "paused"
+     }
+    ]
+   }
+  },
+  {
+   "text": "cancel everything",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "timer_cancel",
+      "args": {
+       "every": true
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "start the film again",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "seek",
+      "args": {
+       "delta_s": -100000
       }
      }
     ]

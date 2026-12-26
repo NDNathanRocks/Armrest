@@ -304,6 +304,7 @@ class RoomState(_Model):
     devices: list[DevicePresence] = Field(default_factory=list)
     daemon_version: str = ""  # the PC app version: the phone hides controls an older PC lacks
     update_available: str | None = None  # newer released version, if the daily check found one
+    screen_off: bool = False  # turned off from a phone, and nobody has touched the PC since
     remote_input: bool = True  # touchpad/keyboard allowed (ARMREST_REMOTE_INPUT on the PC)
     voice: VoiceState = Field(default_factory=VoiceState)
     browser: BrowserState = Field(default_factory=BrowserState)
@@ -590,7 +591,9 @@ class CmdResultPayload(_Model):
     tier_used: Literal["dom", "js", "vision", "os", "none"] = "none"
     latency_ms: float = 0.0
     heard: str = Field(default="", max_length=500)  # the words we acted on (voice / typed)
-    detail: str = Field(default="", max_length=400)  # why it failed, for the phone's log
+    detail: str = Field(
+        default="", max_length=400
+    )  # why it failed, for the phone's log ("answer": ok, told not done)
     suggest: Suggestion | None = None  # "no search bar here: open a new tab and search?"
     ask: AskPrompt | None = None  # a question for the user: the next thing they say answers it
     invite: Invite | None = None  # the answer to an "invite" button (PC 0.8.0+)

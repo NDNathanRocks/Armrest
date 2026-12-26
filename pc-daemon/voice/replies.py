@@ -151,6 +151,11 @@ PHRASES: dict[str, dict[str, tuple[str, ...]]] = {
         "friendly": ("screen off", "lights out"),
         "brief": ("screen off",),
     },
+    "screen_on": {
+        "jarvis": ("the screen is back on", "screen on"),
+        "friendly": ("screen's back on", "and we're back"),
+        "brief": ("screen on",),
+    },
     "lock": {
         "jarvis": ("locking the PC",),
         "friendly": ("locking up",),
@@ -256,6 +261,8 @@ def _clause(step: ActionStep, plan: IntentPlan) -> Clause | None:
         return Clause("timer_off")
     if op == "sleep_display":
         return Clause("screen_off")
+    if op == "wake_display":
+        return Clause("screen_on")
     if op == "show_qr":
         return Clause("qr")
     if op == "power":

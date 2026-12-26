@@ -6,6 +6,8 @@ interface Props {
   disabled: boolean;
   /** A web page is on the TV: there is something to save. */
   canSave?: boolean;
+  /** The address of the page on the TV. */
+  onTv?: string;
   /** Send a command to the TV (the same words you could say). */
   onCommand: (text: string) => void;
 }
@@ -18,8 +20,12 @@ function host(url: string): string {
   }
 }
 
+/** The same page, whatever it was scrolled to. */
+const page = (url: string): string => url.replace(/#.*$/, "").replace(/\/$/, "");
+
 /** Pages saved with "Save this page": tap one and the TV opens it in the tab it is showing. */
-export function BookmarkList({ items, disabled, canSave = true, onCommand }: Props) {
+export function BookmarkList({ items, disabled, canSave = true, onTv, onCommand }: Props) {
+  const saved = !!onTv && items.some((item) => page(item.url) === page(onTv));
   return (
     <section aria-labelledby="saved-h" className="space-y-2">
       <div className="flex items-center justify-between">
@@ -29,11 +35,14 @@ export function BookmarkList({ items, disabled, canSave = true, onCommand }: Pro
         <button
           type="button"
           disabled={disabled || !canSave}
-          onClick={() => onCommand("save this page")}
+          aria-disabled={saved || undefined}
+          onClick={() => !saved && onCommand("save this page")}
           className="press -mr-3 flex min-h-11 items-center gap-1.5 rounded-key px-3 text-sm font-semibold text-accent disabled:opacity-40"
         >
-          <Icon name="heart" size={16} />
-          Save the TV&apos;s page
+          <span className={saved ? "[&_path]:fill-current" : ""}>
+            <Icon name="heart" size={16} />
+          </span>
+          {saved ? "This page is saved" : "Save the TV's page"}
         </button>
       </div>
       {items.length === 0 ? (

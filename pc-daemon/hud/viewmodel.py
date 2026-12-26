@@ -67,12 +67,16 @@ def format_remaining(seconds: float) -> str:
     left = max(0, int(seconds + 0.999))
     h, rem = divmod(left, 3600)
     m, s = divmod(rem, 60)
-    return f"{h}:{m:02d}:{s:02d}" if h else f"{m}:{s:02d}"
+    if h:  # nobody waits for the seconds of an hour
+        return f"{h} h {m} min" if m else f"{h} h"
+    return f"{m}:{s:02d}"
 
 
 def called(timer: dict[str, Any]) -> str:
     """A sleep timer is one, on the phones and here: "40 minutes" beside its clock says nothing."""
     label = str(timer.get("label", "Timer"))
+    if timer.get("action") == "notify" and rings_by_the_clock(label):
+        return f"Alarm {label.lower()}"
     return "Sleep timer" if timer.get("action") == "pause" and label[:1].isdigit() else label
 
 

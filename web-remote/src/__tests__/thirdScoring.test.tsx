@@ -103,11 +103,14 @@ describe("a press that shows its own effect", () => {
     expect(v.toasts[0]).toMatchObject({ kind: "error", text: "Nope" });
   });
 
-  it("passing words go into the header's place when it has one", () => {
+  it("a friend's doing goes into the header's place when it has one, this phone's own stays near the thumb", () => {
     const header = document.body.appendChild(document.createElement("div"));
     const v = run(initialView, pressed("c1", "fullscreen"), result("c1", true, "Full screen", "me"));
-    render(<Toasts toasts={v.toasts} header={header} onDismiss={vi.fn()} />);
-    expect(header).toHaveTextContent("Full screen");
+    const { rerender } = render(<Toasts toasts={v.toasts} header={header} place="foot" onDismiss={vi.fn()} />);
+    expect(screen.getByText("Full screen")).toBeInTheDocument();
+    expect(header).toHaveTextContent("");
+    rerender(<Toasts toasts={run(v, result("c2", true, "Paused", "friend")).toasts} header={header} place="foot" onDismiss={vi.fn()} />);
+    expect(header).toHaveTextContent("Paused");
     header.remove();
   });
 });

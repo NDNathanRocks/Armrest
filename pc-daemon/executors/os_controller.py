@@ -118,6 +118,17 @@ ERROR_NO_SHUTDOWN_IN_PROGRESS = 1116
 ERROR_SHUTDOWN_IS_SCHEDULED = 1190
 
 
+class _LastInput(ctypes.Structure):
+    _fields_ = (("cbSize", ctypes.c_uint), ("dwTime", ctypes.c_uint))
+
+
+def _last_input() -> int:
+    """When a key or the mouse was last used, in Windows' own milliseconds."""
+    info = _LastInput(ctypes.sizeof(_LastInput), 0)
+    ctypes.windll.user32.GetLastInputInfo(ctypes.byref(info))
+    return int(info.dwTime)
+
+
 def _lock() -> ActionResult:
     if not ctypes.windll.user32.LockWorkStation():
         return ActionResult(False, "os", "Windows would not lock")
@@ -153,6 +164,7 @@ class WindowsOS:
     def __init__(self) -> None:
         if sys.platform != "win32":
             raise RuntimeError("WindowsOS requires Windows")
+        self._off_since: int | None = None  # the last input before we turned the screen off
 
     async def _run(self, fn: Callable[[], ActionResult]) -> ActionResult:
         try:
@@ -297,9 +309,24 @@ class WindowsOS:
                 500,
                 None,
             )
+            self._off_since = _last_input()
             return ActionResult(True, "os")
 
         return await self._run(off)
+
+    async def wake_display(self) -> ActionResult:
+        def on() -> ActionResult:
+            self._off_since = None
+            for dx in (1, -1):  # what wakes it is a mouse that moves
+                ctypes.windll.user32.mouse_event(MOUSEEVENTF_MOVE, dx, 0, 0, 0)
+            return ActionResult(True, "os")
+
+        return await self._run(on)
+
+    def display_off(self) -> bool:
+        if self._off_since is not None and _last_input() != self._off_since:
+            self._off_since = None  # a key or the mouse, here or from a phone: it is on again
+        return self._off_since is not None
 
     async def power(self, action: PowerAction) -> ActionResult:
         if action == "lock":

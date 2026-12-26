@@ -927,7 +927,7 @@ class ControlWindow(QWidget):
     # ------------------------------------------------------------------ settings
 
     def _settings_page(self) -> QWidget:
-        page, layout = _page("Settings", "Changes apply after a quick restart of the app.")
+        page, layout = _page("Settings", "Saving restarts the app. It takes a few seconds.")
         self.inputs: dict[str, QWidget] = {}
         self._wheel_guard = WheelGuard(self)
         self.errors: dict[str, QLabel] = {}
@@ -943,9 +943,7 @@ class ControlWindow(QWidget):
             self.autostart.setChecked(bool(self.backend.autostart()))
             self.autostart.toggled.connect(self.set_autostart)
             box.addWidget(self.autostart)
-            box.addWidget(
-                _label("So the phone always finds the TV. Applies right away, no restart.", "muted")
-            )
+            box.addWidget(_label("So the phone always finds the TV. Changes at once.", "muted"))
             layout.addWidget(card)
         section = None
         form: QFormLayout | None = None
@@ -985,6 +983,7 @@ class ControlWindow(QWidget):
             holder.setObjectName("plain")
             holder.setLayout(box)
             if isinstance(widget, QCheckBox):
+                box.setContentsMargins(0, 4, 0, 4)  # in line with the labels
                 form.addRow(holder)
                 continue
             label = _label(field.label)

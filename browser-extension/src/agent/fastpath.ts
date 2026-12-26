@@ -60,6 +60,7 @@ const SPOKEN_FIXES: [RegExp, string][] = [
   [/\byoutube[.,] music\b/g, "youtube music"],
   [/\bnew tab[.,] and\b/g, "new tab and"],
   [/(\d) ?([ap])\. ?m\b\.?/g, "$1 $2m"], // as phones write "7 p.m."
+  [/^((?:go )?(?:back|forward)|rewind|skip) (\d+) ?s$/, "$1 $2 seconds"],
 ];
 
 /** Phones type a curly apostrophe by themselves: "don\u2019t" is "don't". */
@@ -193,6 +194,12 @@ export function clockName(at: Date, like: string): string {
   if (was === "noon" || was.endsWith("m") || was === "midnight") return `${hour % 12 || 12}${at.getMinutes() ? minutes : ""} ${hour > 11 ? "pm" : "am"}`;
   const first = Number.parseInt(was, 10);
   return `${first < 1 || first > 12 ? hour : hour % 12 || 12}${minutes}`;
+}
+
+/** "7:30" is the morning or the evening, whichever comes first: "7:30 am". An alarm says which. "19:30" is left as it is. */
+export function whichHalf(clock: string, at: Date): string {
+  const hour = Number(/^(\d{1,2})(?::\d{2})?$/.exec(clock)?.[1] ?? 0);
+  return hour >= 1 && hour <= 12 ? clockName(at, "noon") : clock;
 }
 
 /** Which of these timers "the pasta timer" or "the 7 alarm" means. A time of day may leave out what only one alarm fits. */
@@ -370,7 +377,7 @@ function planQuestion(t: string): Plan | null {
  * The words that answer a question just asked: "45 minutes" after "Pause the TV in how long?" is
  * a sleep timer. Null when they are something else: a command of its own.
  */
-const CHOSEN_TIMER = /^(?:cancel|add (?<more>.+?) to) the (?<name>.+?)(?<asleep> sleep)? timer$/i;
+const CHOSEN_TIMER = /^(?:cancel|add (?<more>.+?) to) the (?<name>.+?)(?<asleep> sleep)? (?:timer|alarm)$/i;
 const ALL = "cancel all timers";
 
 /**
@@ -402,15 +409,15 @@ export function planAnswer(question: string, choices: string[], utterance: strin
   if (CHOSEN_TIMER.test(offered)) return chosenTimer(offered);
   if (commands[0]?.startsWith("add ")) {
     // "Add 5 minutes to the pasta timer"
-    const which = said.replace(/^(?:to )?(?:(?:the|my) )?|(?: one| timer)$/g, "");
+    const which = said.replace(/^(?:to )?(?:(?:the|my) )?|(?: one| timer| alarm)$/g, "");
     const nth = which === "last" ? commands.length : Object.hasOwn(ORDINALS, which) ? ORDINALS[which]! : 0;
-    const meant = nth > 0 && nth <= commands.length ? choices[nth - 1] : choices.find((_, i) => commands[i]!.endsWith(` the ${which} timer`));
+    const meant = nth > 0 && nth <= commands.length ? choices[nth - 1] : choices.find((_, i) => commands[i]!.endsWith(` the ${which} timer`) || commands[i]!.endsWith(` the ${which} alarm`));
     return meant === undefined ? null : chosenTimer(meant);
   }
   if (commands.includes(ALL)) {
     if (full("(?:all|both|every one|everything)(?: of them| timers)?", said)) return planText(ALL);
-    const which = said.replace(/^(?:(?:cancel|stop) )?(?:(?:the|my) )?/, "").replace(/ (?:one|timer)$/, "");
-    const same = commands.indexOf(`cancel the ${which} timer`);
+    const which = said.replace(/^(?:(?:cancel|stop) )?(?:(?:the|my) )?/, "").replace(/ (?:one|timer|alarm)$/, "");
+    const same = commands.findIndex((c) => c === `cancel the ${which} timer` || c === `cancel the ${which} alarm`);
     if (same >= 0) return chosenTimer(choices[same]!);
     if (which === "sleep") return planText("cancel the sleep timer");
     const named = choices.filter((_, i) => commands[i] !== ALL);
@@ -791,6 +798,8 @@ const GOOD_NIGHT =
   String.raw`(?:ok(?:ay)? )?(?:good ?night|night night|nighty night|time for bed|bed ?time` +
   String.raw`|i(?:'m|m| am) (?:going|off) to (?:bed|sleep))(?: (?:everyone|all|armrest|tv))?`;
 const NO_PAUSE = "A timer can't be paused. Say \u201cadd 5 minutes\u201d to give it more time.";
+const WHO_IS_HERE = "Everyone who is connected is listed on the Remote page, at the bottom.";
+const HELLO = "Hello! Say what you'd like to watch, or \u201cwhat can you do?\u201d";
 const ONE_TAB = "I close one tab at a time: say \u201cclose the tab\u201d, or pick them under Browse.";
 const say = (text: string): Plan => plan("system", [step("say", { text })]);
 
@@ -800,6 +809,8 @@ function planSmallTalk(t: string): Plan | null {
   if (full(GOOD_NIGHT, t)) return ask("Good night! And the TV?", ...AT_NIGHT);
   if (full(String.raw`(?:pause|hold|freeze|resume|unpause) (?!.*\b(?:and|then)\b)${RUNNING}s?`, t)) return say(NO_PAUSE);
   if (full(String.raw`(?:close|shut|exit) (?:all|every|all of)(?: the| my| of the| of my)?(?: open)? tabs?|close everything`, t)) return say(ONE_TAB);
+  if (full(String.raw`(?:hello|hi|hey|good (?:morning|afternoon|evening))(?: (?:there|armrest|tv))?`, t)) return say(HELLO);
+  if (full(String.raw`(?:who(?:'s| is| are)|which (?:phones|people|friends) are) (?:all )?(?:connected|here|online)(?: (?:right )?now)?`, t)) return say(WHO_IS_HERE);
   if (full(THANKS, t)) return say("You're welcome.");
   const m = full(TIME_LEFT, t);
   if (!m) return null;
@@ -1109,6 +1120,10 @@ const SCREEN = "(?:the )?(?:tv|telly|television|screen|display)";
 const CALLED =
   String.raw`(?:(?:the|my|a|an|some) )?(?!(?:${OFF}|the|new|another|sleep|me|us|now|it|this|that)\b)` +
   String.raw`(?!.*\b(?:and|then|timer)\b)([a-z]+(?: [a-z]+){0,3})`;
+/** "... called fish and chips" */
+const AND_ALL =
+  String.raw`(?:(?:the|my|a|an|some) )?(?!(?:${OFF}|the|new|another|sleep|me|us|now|it|this|that)\b)` +
+  String.raw`(?!.*\b(?:then|timer)\b)([a-z]+(?: [a-z]+){0,2} and ([a-z]+(?: [a-z]+)?))`;
 /** What to be reminded of, in any words. */
 const THING = String.raw`(?!.*\btimer\b)(.{2,60}?)`;
 /** After "at": a number alone will do. */
@@ -1216,8 +1231,9 @@ function planSingle(utterance: string): Plan | null {
   if (k) return plan("browser.navigate", [step("click_text", { text: `Skip ${capitalize(g(k, 1)!)}` })]);
   if (
     full(
-      String.raw`(?:restart|start over|start again|replay)(?: the| this)?(?: video| episode| song| movie)?` +
+      String.raw`(?:restart|start over|start again|replay)(?: the| this)?(?: video| episode| song| movie| film| show| track)?` +
         String.raw`(?: from the (?:beginning|start))?` +
+        String.raw`|start (?:the |this )?(?:video|episode|song|movie|film|show|track) (?:again|over)` +
         String.raw`|(?:play|go back to|start) from the (?:beginning|start)`,
       t,
     )
@@ -1302,6 +1318,10 @@ function planSingle(utterance: string): Plan | null {
     full(String.raw`${SET_UP}?(?:a |an )?(${LENGTH}) timer ${nameIt} ${CALLED}`, t);
   if (k) return timer(g(k, 1)!, "notify", g(k, 2)); // "set a timer for 10 minutes called pasta", "timer 5 minutes for pizza"
   k =
+    full(String.raw`${SET_UP}?(?:a |an |my |the )?(?:new |another )?timer (?:for |of )?(${LENGTH}) ${nameIt} ${AND_ALL}`, t) ??
+    full(String.raw`${SET_UP}?(?:a |an )?(${LENGTH}) timer ${nameIt} ${AND_ALL}`, t);
+  if (k && !planText(g(k, 3)!) && !length(g(k, 3)!)) return timer(g(k, 1)!, "notify", g(k, 2)); // "... called tea and pause"
+  k =
     full(String.raw`${SET_UP}?(?:a |an |my )?(?:new |another )?timer (?:called|named) ${CALLED} for (${LENGTH})`, t) ??
     full(String.raw`${SET_UP}?(?:a |an |my )?timer (?:for )?${CALLED}(?<! for)(?<! in) (?:for |in )?(${LENGTH})`, t) ??
     full(String.raw`remind (?:me|us) to ${THING} in (${LENGTH})`, t);
@@ -1328,7 +1348,8 @@ function planSingle(utterance: string): Plan | null {
     t,
   );
   if (k) return cancelTimer({ label: (full(LENGTH, g(k, 1)!) && length(g(k, 1)!)?.name) || g(k, 1)! }); // "cancel the alarm at 7", "cancel the timer for the pasta"
-  if (full(String.raw`${off} (?:(?:the|my|that) )?(?:(?:sleep )?timer|alarm)`, t)) return cancelTimer(asleep);
+  if (full(String.raw`${off} (?:(?:the|my|that) )?alarm`, t)) return cancelTimer({ kind: "alarm" });
+  if (full(String.raw`${off} (?:(?:the|my|that) )?(?:sleep )?timer`, t)) return cancelTimer(asleep);
   k = full(String.raw`${off} (?:(?:the|my|that) )?(${LENGTH})( sleep)? timer`, t);
   if (k) return cancelTimer({ label: length(g(k, 1)!)?.name ?? g(k, 1)!, ...(g(k, 2) ? { kind: "sleep" } : {}) });
   k = full(String.raw`${off} (?:(?:the|my|that) )?(?!.*\b(?:and|then)\b)([a-z0-9:]+(?: [a-z0-9]+){0,3}) (?:timer|alarm)`, t);
@@ -1345,10 +1366,22 @@ function planSingle(utterance: string): Plan | null {
   if (
     full(String.raw`(?:show|display|bring up|pull up)(?: me)?(?: the| a)?(?: pairing)? ?qr(?: code)?`, t) ||
     full(String.raw`(?:pair|add|connect)(?: a| another)? (?:friend|phone|device)s?`, t) ||
-    full(String.raw`how (?:do|can) i (?:pair|add|connect)(?: a| another)? (?:friend|phone|device)s?|where(?:'s| is) the (?:pairing |qr )(?:code|qr)`, t)
+    full(String.raw`how (?:do|can) i (?:pair|add|connect)(?: a| another)? (?:friend|phone|device)s?|where(?:'s| is) the (?:pairing |qr )(?:code|qr)|pair(?: \(?qr\)?)?`, t)
   )
     return plan("system", [step("show_qr")]);
-  if (full(String.raw`(?:sleep|turn off|switch off|blank)(?: the)? (?:screen|display|tv)|(?:turn|switch)(?: the)? (?:screen|display|tv) off`, t)) return plan("system", [step("sleep_display")]);
+  if (full(String.raw`(?:sleep|turn off|switch off|blank)(?: the)? (?:screen|display|tv)|(?:turn|switch)(?: the)? (?:screen|display|tv) off|(?:the )?(?:screen|display|tv) off`, t)) return plan("system", [step("sleep_display")]);
+  if (full(String.raw`(?:stop|pause) (?:everything|it all|all of it)`, t)) return media("pause", "paused");
+  if (t === "cancel everything") return cancelTimer({ every: true }); // what can be called off are the timers
+  if (full(String.raw`play ?(?:/|or|and)? ?pause`, t)) return media("play_pause"); // what the button is called
+  if (
+    full(
+      String.raw`(?:wake(?: up)?|turn on|switch on|turn back on)(?: the)? (?:screen|display|tv)` +
+        String.raw`|(?:turn|switch|wake)(?: the)? (?:screen|display|tv) (?:back on|on|up)` +
+        String.raw`|(?:the )?(?:screen|display|tv) (?:back )?on`,
+      t,
+    )
+  )
+    return plan("system", [step("wake_display")]);
   return powerPhrase(t) ?? planNumberWords(t);
 }
 

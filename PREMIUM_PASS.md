@@ -471,6 +471,25 @@ Severity: P0 broken or unsafe, P1 core flow wrong, P2 noticeable defect, P3 poli
 | AY8 | P3 | graph.py, executor.ts | "Go to 1:05:00" in a film of 42 minutes jumped to its end. | "This one is only 42:00 long". | fixed |
 | AY9 | P3 | graph.py, executor.ts, viewmodel.py | An alarm was called a timer; more time did not say for which timer. | "Alarm set for 7 am", "It's 7 am", "Added 5 minutes to the pasta timer". | fixed |
 | AY10 | P3 | Favorites.tsx, SettingsSheet.tsx, wizard.py | Icons out of line when a name wraps; a long text for the lock screen; "paired" said twice at the end of the setup. | All three. | fixed |
+| AZ1 | P2 | fastpath | "Snooze for ten minutes" and "add five minutes to the pasta timer" were not understood at a bell. | Spoken numbers count there too. | fixed |
+| AZ2 | P2 | fastpath, edge_cdp.py, executor.ts, bookmarks.py | Phones type a curly apostrophe: "what's playing" and names with one were not found. | Read as a straight one everywhere. | fixed |
+| AZ3 | P2 | useTimersDone.ts, roomReducer.ts | A phone that came back after a bell had started stayed silent. | It rings, unless it was answered meanwhile. | fixed |
+| AZ4 | P3 | graph.py, executor.ts | "Stop all timers" left the ringing one ringing. | Those too. | fixed |
+| AZ5 | P3 | graph.py, executor.ts | A new timer without a name silenced a bell. | It does not. | fixed |
+| AZ6 | P3 | timers.py, timers.ts | An alarm that was moved kept its old time as its name. | It says the new time. | fixed |
+| AZ7 | P3 | graph.py | A guest's "stop" in the minute before a shutdown was refused, also when it was about the film. | For guests it is about the bell or the film. | fixed |
+| AZ8 | P3 | timers.py, timers.ts | Timers without end could be set. | Twenty at once. | fixed |
+| AZ9 | P3 | graph.py, executor.ts | "Skip 20 minutes" past the end of a film ended it. | "Only 20:00 of this one is left". | fixed |
+| BA1 | P2 | TimerList.tsx, viewmodel.py, graph.py, fastpath, executor.ts | An alarm looked like a timer: "7:00 13:05:12". | A bell, "Alarm · 7 am, in 13 h 5 min"; the time says which half of the day; "cancel the alarm" is about the alarm; no seconds from an hour on. | fixed |
+| BA2 | P2 | os_controller.py, macos/os_controller.py, Favorites.tsx, contracts.py | "Screen off" could not be undone from the sofa. | The button becomes "Screen on" until someone touches the PC; "screen on" works as words too. | fixed |
+| BA3 | P2 | graph.py, fakes.py | "Paused" with nothing playing. | "There is no video playing here". | fixed |
+| BA4 | P2 | App.tsx, Toasts.tsx, CommandBar.tsx | Answers turned up in four places. | What this phone did: in the command box, or near the thumb. What friends do: in the header. An answer in words has no tick. | fixed |
+| BA5 | P2 | fastpath | Names of some buttons, "hello", "who is connected", "restart the film", "cancel everything", a timer called "fish and chips": not understood. | Understood; a test holds every button's name to it. | fixed |
+| BA6 | P3 | useArrivals.ts, roomReducer.ts | A new name was told to nobody. | "iPhone 2 is now Maya", and the phone itself is told. | fixed |
+| BA7 | P3 | BookmarkList.tsx | A page that was saved could be saved again. | "This page is saved", with a full heart. | fixed |
+| BA8 | P3 | window.py, qt_common.py, health.py | PC settings: three left edges, one field higher; the voice row had no button. | One edge, one height, "Open Settings". | fixed |
+| BA9 | P3 | PairPanel.tsx, InviteSheet.tsx, Favorites.tsx | The code's example stood too high; a word alone on a line; dots nobody explained. | All three. | fixed |
+| BA10 | P3 | graph.py | "Cancel the timer" also stopped an older bell. | Only the timer that runs. | fixed |
 
 ## Decisions
 - **Design direction, "lamplight":** the app is used on a sofa in a dim room, so the remote is a dark green room with one warm lamp. The lamp's
@@ -507,6 +526,8 @@ Severity: P0 broken or unsafe, P1 core flow wrong, P2 noticeable defect, P3 poli
 - **Thirteenth G8 scoring (9edf51b): failed on clarity only** (8.5, 7.5, 8, 8.5, 9, 8). AW1-AW11 answer it. The TV's small text stays: 30 px at 1080p reads from the sofa.
 - **Nineteenth full review (G2, ab02cce):** two P2 and six P3; AX1-AX8 answer them.
 - **Fourteenth G8 scoring (ab02cce): failed on clarity and polish** (8.5, 7.5, 7.5, 8.5, 9, 8.5). AY1-AY10 answer it. Accepted: a question keeps its place for a minute (nothing jumps, and there is time to read); dark is the look people get first ("Auto" is in Settings).
+- **Twentieth full review (G2, b27e505):** three P2 and six P3; AZ1-AZ9 answer them.
+- **Fifteenth G8 scoring (11f7fda): failed on clarity only** (8.5, 7.5, 8, 8.5, 9, 8.5). BA1-BA9 answer it. Accepted: a name has 24 characters (the field stops there while you type); the setup's buttons keep the wizard's own margin.
 - **A bare word is about what the TV itself has just begun** (a bell, the minute before a shutdown), and only then about the film.
 - **The box answers the last words, and nothing older.** One rule for every answer, instead of a place for each kind.
 - **Ninth G8 scoring (dbd2731): failed** (8, 7.5, 7.5, 8, 9, 7.5). AN1-AN14 answer it. Accepted: two steps of the PC's setup stay mostly empty; one thing is asked at a time.

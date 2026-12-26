@@ -19,6 +19,7 @@ import logging
 import os
 import subprocess
 import sys
+import time
 from collections.abc import Callable, Iterator, Sequence
 
 from agent.policy import key_allowed
@@ -91,6 +92,7 @@ class MacOS:
         self._shutdown: asyncio.TimerHandle | None = None
         self._caffeinate: subprocess.Popen[bytes] | None = None
         self._dragging = False
+        self._off_since: float | None = None  # when we turned the screen off
 
     async def _run(self, fn: Callable[[], ActionResult]) -> ActionResult:
         try:
@@ -296,9 +298,29 @@ class MacOS:
     async def sleep_display(self) -> ActionResult:
         def off() -> ActionResult:
             done = self._run_cmd(["pmset", "displaysleepnow"])
+            self._off_since = time.monotonic() if done.returncode == 0 else None
             return ActionResult(done.returncode == 0, "os")
 
         return await self._run(off)
+
+    async def wake_display(self) -> ActionResult:
+        def on() -> ActionResult:
+            self._off_since = None
+            done = self._run_cmd(["caffeinate", "-u", "-t", "1"])  # as if someone were there
+            return ActionResult(done.returncode == 0, "os")
+
+        return await self._run(on)
+
+    def display_off(self) -> bool:
+        if self._off_since is not None:
+            import Quartz
+
+            idle = Quartz.CGEventSourceSecondsSinceLastEventType(
+                Quartz.kCGEventSourceStateCombinedSessionState, Quartz.kCGAnyInputEventType
+            )
+            if idle < time.monotonic() - self._off_since - 1:
+                self._off_since = None  # a key or the mouse: it is on again
+        return self._off_since is not None
 
     async def power(self, action: PowerAction) -> ActionResult:
         if action == "lock":

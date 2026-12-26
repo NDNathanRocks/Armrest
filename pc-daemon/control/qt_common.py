@@ -76,7 +76,8 @@ QListWidget#nav[keys="true"]::item:selected:focus {{ border: 2px solid {ACCENT};
 QLabel#brand {{ font-size: 14pt; font-weight: 700; }}
 QLabel#title {{ font-size: 21pt; font-weight: 700; }}
 QLabel#muted, QLabel[muted="true"] {{ color: {MUTED}; }}
-QLabel#section {{ color: {FG_2}; font-weight: 600; margin-top: 14px; }}
+QLabel#section {{ color: {FG_2}; font-weight: 600; margin-top: 14px;
+    qproperty-indent: 0; }}
 QLabel#np-title {{ font-size: 16pt; font-weight: 600; }}
 QLabel#time {{ color: {MUTED}; font-size: 10pt; }}
 QFrame#card {{ background: {SURFACE}; border: none; border-radius: {RADIUS_CARD}px; }}
@@ -112,6 +113,8 @@ QPushButton[quiet="true"]:focus {{ border-color: {ACCENT}; }}
 QLineEdit, QComboBox, QDoubleSpinBox {{ background: {WELL}; border: 2px solid {WELL};
     border-radius: {RADIUS_KEY}px; padding: 8px 12px;
     selection-background-color: {ACCENT}; selection-color: {INK}; }}
+QComboBox, QDoubleSpinBox {{ min-height: 20px; max-height: 20px; }}
+QDoubleSpinBox {{ padding-left: 6px; }}
 QLineEdit:focus, QComboBox:focus, QDoubleSpinBox:focus {{ border-color: {ACCENT}; }}
 QComboBox::drop-down {{ border: none; background: transparent; width: 34px; }}
 QComboBox::down-arrow {{ image: url("{_CHEVRON}"); width: 20px; height: 20px; }}

@@ -98,7 +98,7 @@ async def test_command_streams_ack_progress_result(live: Live) -> None:
     async with httpx.AsyncClient() as client, client.stream("GET", f"{live.url}/events") as r:
         sse = Sse(r)
         assert (await sse.frame())["event"] == "state.snapshot"
-        resp = await post(client, live.url, type="cmd.text", text="pause", idempotency_key="k1")
+        resp = await post(client, live.url, type="cmd.text", text="play", idempotency_key="k1")
         assert resp.status_code == 202 and resp.json()["status"] == "accepted"
         frames = await sse.until("cmd.result")
     events = [f["event"] for f in frames]

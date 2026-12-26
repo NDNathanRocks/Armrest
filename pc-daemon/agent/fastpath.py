@@ -27,6 +27,7 @@ _SPOKEN_FIXES = (
     (re.compile(r"\byoutube[.,] music\b"), "youtube music"),
     (re.compile(r"\bnew tab[.,] and\b"), "new tab and"),
     (re.compile(r"(\d) ?([ap])\. ?m\b\.?"), r"\1 \2m"),  # as phones write "7 p.m."
+    (re.compile(r"^((?:go )?(?:back|forward)|rewind|skip) (\d+) ?s$"), r"\1 \2 seconds"),
 )
 
 
@@ -207,6 +208,13 @@ def clock_name(at: datetime, like: str) -> str:
         )
     whole_day = not 1 <= int(like.split(":")[0]) <= 12
     return f"{at.hour if whole_day else at.hour % 12 or 12}{minutes}"
+
+
+def which_half(clock: str, at: datetime) -> str:
+    """ "7:30" is the morning or the evening, whichever comes first: "7:30 am". An alarm says which.
+    "19:30" is left as it is."""
+    bare = re.fullmatch(r"(\d{1,2})(?::\d{2})?", clock)
+    return clock_name(at, "noon") if bare and 1 <= int(bare[1]) <= 12 else clock
 
 
 def timers_called(labels: list[str], said: str) -> list[int]:
@@ -473,7 +481,8 @@ def _plan_question(t: str) -> IntentPlan | None:
 
 _ALL = "cancel all timers"
 _CHOSEN_TIMER = re.compile(
-    r"(?:cancel|add (?P<more>.+?) to) the (?P<name>.+?)(?P<asleep> sleep)? timer", re.IGNORECASE
+    r"(?:cancel|add (?P<more>.+?) to) the (?P<name>.+?)(?P<asleep> sleep)? (?:timer|alarm)",
+    re.IGNORECASE,
 )
 
 
@@ -516,19 +525,21 @@ def plan_answer(question: str, choices: list[str], utterance: str) -> IntentPlan
     if _CHOSEN_TIMER.fullmatch(offered):
         return _chosen_timer(offered)
     if commands and commands[0].startswith("add "):  # "Add 5 minutes to the pasta timer"
-        which = re.sub(r"^(?:to )?(?:(?:the|my) )?|(?: one| timer)$", "", said)
+        which = re.sub(r"^(?:to )?(?:(?:the|my) )?|(?: one| timer| alarm)$", "", said)
         nth = len(commands) if which == "last" else _ORDINALS.get(which, 0)
         if 0 < nth <= len(commands):
             return _chosen_timer(choices[nth - 1])
-        named = (i for i, c in enumerate(commands) if c.endswith(f" the {which} timer"))
+        so = (f" the {which} timer", f" the {which} alarm")
+        named = (i for i, c in enumerate(commands) if c.endswith(so))
         return next((_chosen_timer(choices[i]) for i in named), None)
     if _ALL in commands:
         if re.fullmatch(r"(?:all|both|every one|everything)(?: of them| timers)?", said):
             return plan_text(_ALL)
         which = re.sub(r"^(?:(?:cancel|stop) )?(?:(?:the|my) )?", "", said)
-        which = re.sub(r" (?:one|timer)$", "", which)
-        if f"cancel the {which} timer" in commands:
-            return _chosen_timer(choices[commands.index(f"cancel the {which} timer")])
+        which = re.sub(r" (?:one|timer|alarm)$", "", which)
+        for one in (f"cancel the {which} timer", f"cancel the {which} alarm"):
+            if one in commands:
+                return _chosen_timer(choices[commands.index(one)])
         if which == "sleep":
             return plan_text("cancel the sleep timer")
         each = [c for c, command in zip(choices, commands, strict=True) if command != _ALL]
@@ -1025,6 +1036,8 @@ _GOOD_NIGHT = re.compile(
     r"|i(?:'m|m| am) (?:going|off) to (?:bed|sleep))(?: (?:everyone|all|armrest|tv))?"
 )
 _NO_PAUSE = "A timer can't be paused. Say \u201cadd 5 minutes\u201d to give it more time."
+_WHO_IS_HERE = "Everyone who is connected is listed on the Remote page, at the bottom."
+_HELLO = "Hello! Say what you'd like to watch, or \u201cwhat can you do?\u201d"
 _ONE_TAB = "I close one tab at a time: say \u201cclose the tab\u201d, or pick them under Browse."
 
 
@@ -1046,6 +1059,16 @@ def _plan_small_talk(t: str) -> IntentPlan | None:
         t,
     ):
         return _say(_ONE_TAB)
+    if re.fullmatch(
+        r"(?:hello|hi|hey|good (?:morning|afternoon|evening))(?: (?:there|armrest|tv))?", t
+    ):
+        return _say(_HELLO)
+    if re.fullmatch(
+        r"(?:who(?:'s| is| are)|which (?:phones|people|friends) are) (?:all )?"
+        r"(?:connected|here|online)(?: (?:right )?now)?",
+        t,
+    ):
+        return _say(_WHO_IS_HERE)
     if _THANKS.fullmatch(t):
         return _say("You're welcome.")
     m = _TIME_LEFT.fullmatch(t)
@@ -1426,6 +1449,10 @@ _CALLED = (  # "... for pizza", "... called pasta"; "for me" names nothing
     rf"(?:(?:the|my|a|an|some) )?(?!(?:{_OFF}|the|new|another|sleep|me|us|now|it|this|that)\b)"
     r"(?!.*\b(?:and|then|timer)\b)([a-z]+(?: [a-z]+){0,3})"
 )
+_AND_ALL = (  # "... called fish and chips"
+    rf"(?:(?:the|my|a|an|some) )?(?!(?:{_OFF}|the|new|another|sleep|me|us|now|it|this|that)\b)"
+    r"(?!.*\b(?:then|timer)\b)([a-z]+(?: [a-z]+){0,2} and ([a-z]+(?: [a-z]+)?))"
+)
 _THING = r"(?!.*\btimer\b)(.{2,60}?)"  # what to be reminded of, in any words
 _TIME = rf"({_CLOCK}|\d{{1,2}})"  # after "at": a number alone will do
 
@@ -1577,8 +1604,9 @@ def _plan_single(utterance: str) -> IntentPlan | None:
         label = f"Skip {m.group(1).capitalize()}"
         return _plan(Intent.NAVIGATE, [ActionStep(op="click_text", args={"text": label})])
     if re.fullmatch(
-        r"(?:restart|start over|start again|replay)(?: the| this)?(?: video| episode| song| movie)?"
-        r"(?: from the (?:beginning|start))?"
+        r"(?:restart|start over|start again|replay)(?: the| this)?(?: video| episode| song| movie"
+        r"| film| show| track)?(?: from the (?:beginning|start))?"
+        r"|start (?:the |this )?(?:video|episode|song|movie|film|show|track) (?:again|over)"
         r"|(?:play|go back to|start) from the (?:beginning|start)",
         t,
     ):
@@ -1708,6 +1736,13 @@ def _plan_single(utterance: str) -> IntentPlan | None:
     ) or re.fullmatch(rf"{_SET_UP}?(?:a |an )?({_LENGTH}) timer {name_it} {_CALLED}", t)
     if m:
         return _timer(m.group(1), "notify", m.group(2))
+    m = re.fullmatch(
+        rf"{_SET_UP}?(?:a |an |my |the )?(?:new |another )?timer (?:for |of )?({_LENGTH})"
+        rf" {name_it} {_AND_ALL}",
+        t,
+    ) or re.fullmatch(rf"{_SET_UP}?(?:a |an )?({_LENGTH}) timer {name_it} {_AND_ALL}", t)
+    if m and plan_text(m[3]) is None and _length(m[3]) is None:  # "... called tea and pause"
+        return _timer(m[1], "notify", m[2])
     m = re.fullmatch(  # "set a timer called pasta for 10 minutes"
         rf"{_SET_UP}?(?:a |an |my )?(?:new |another )?timer (?:called|named) {_CALLED}"
         rf" for ({_LENGTH})",
@@ -1757,7 +1792,9 @@ def _plan_single(utterance: str) -> IntentPlan | None:
     if m:  # "cancel the alarm at 7", "cancel the timer for the pasta"
         length = _length(m[1]) if re.fullmatch(_LENGTH, m[1]) else None
         return _cancel_timer(label=length[1] if length else m[1])
-    if re.fullmatch(rf"{off} (?:(?:the|my|that) )?(?:(?:sleep )?timer|alarm)", t):
+    if re.fullmatch(rf"{off} (?:(?:the|my|that) )?alarm", t):
+        return _cancel_timer(kind="alarm")
+    if re.fullmatch(rf"{off} (?:(?:the|my|that) )?(?:sleep )?timer", t):
         return _cancel_timer(**asleep)
     m = re.fullmatch(rf"{off} (?:(?:the|my|that) )?({_LENGTH})( sleep)? timer", t)
     if m:
@@ -1794,16 +1831,29 @@ def _plan_single(utterance: str) -> IntentPlan | None:
     ) or re.fullmatch(
         r"(?:pair|add|connect)(?: a| another)? (?:friend|phone|device)s?"
         r"|how (?:do|can) i (?:pair|add|connect)(?: a| another)? (?:friend|phone|device)s?"
-        r"|where(?:'s| is) the (?:pairing |qr )(?:code|qr)",
+        r"|where(?:'s| is) the (?:pairing |qr )(?:code|qr)|pair(?: \(?qr\)?)?",
         t,
     ):
         return _plan(Intent.SYSTEM, [ActionStep(op="show_qr")])
     if re.fullmatch(
         r"(?:sleep|turn off|switch off|blank)(?: the)? (?:screen|display|tv)"
-        r"|(?:turn|switch)(?: the)? (?:screen|display|tv) off",
+        r"|(?:turn|switch)(?: the)? (?:screen|display|tv) off|(?:the )?(?:screen|display|tv) off",
         t,
     ):
         return _plan(Intent.SYSTEM, [ActionStep(op="sleep_display")])
+    if re.fullmatch(r"(?:stop|pause) (?:everything|it all|all of it)", t):
+        return _media("pause", "paused")
+    if t == "cancel everything":  # what can be called off are the timers
+        return _cancel_timer(every=True)
+    if re.fullmatch(r"play ?(?:/|or|and)? ?pause", t):  # what the button is called
+        return _media("play_pause")
+    if re.fullmatch(
+        r"(?:wake(?: up)?|turn on|switch on|turn back on)(?: the)? (?:screen|display|tv)"
+        r"|(?:turn|switch|wake)(?: the)? (?:screen|display|tv) (?:back on|on|up)"
+        r"|(?:the )?(?:screen|display|tv) (?:back )?on",
+        t,
+    ):
+        return _plan(Intent.SYSTEM, [ActionStep(op="wake_display")])
     return _power_phrase(t) or _plan_number_words(t)
 
 

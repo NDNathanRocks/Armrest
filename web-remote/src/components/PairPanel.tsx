@@ -118,7 +118,7 @@ function CodeForm({ busy, refused, problem, onCode, onCancel }: { busy: boolean;
           inputMode="text"
           aria-invalid={trouble !== null}
           aria-describedby={trouble ? "code-refused" : undefined}
-          className="field h-16 w-full min-w-0 px-2 text-center indent-[0.12em] text-[clamp(1.375rem,7.2vw,1.875rem)] font-semibold tabular-nums tracking-[0.12em] placeholder:text-base placeholder:font-normal placeholder:tracking-normal"
+          className="field h-16 leading-[3.75rem] w-full min-w-0 px-2 text-center indent-[0.12em] text-[clamp(1.375rem,7.2vw,1.875rem)] font-semibold tabular-nums tracking-[0.12em] placeholder:text-base placeholder:font-normal placeholder:tracking-normal"
         />
       </label>
       {trouble && (

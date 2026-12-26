@@ -143,7 +143,7 @@ export function InviteSheet({ invite, blocked = null, onRequest, deviceCount, de
             <p className="mt-1 select-text pl-[0.12em] text-center text-4xl font-bold tabular-nums tracking-[0.12em]" data-testid="invite-code">
               {displayCode(invite.code)}
             </p>
-            <p className="mt-1 text-center text-sm text-muted">
+            <p className="mt-1 text-balance text-center text-sm text-muted">
               Works once, for {formatLeft(secondsLeft)}. A new one appears after each friend joins.
             </p>
           </>

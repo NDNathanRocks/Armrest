@@ -5,7 +5,7 @@
  * Whole-computer steps (power, screen off, spoken replies) are not failures here: the answer
  * says the Armrest app does them, matching the phone's "Get the Armrest app for full control".
  */
-import { type ArgValue, clockText, howLong, minutesUntil, normalize, onlySaysWhen, type Plan, type Step, straight, ringsByTheClock, SCREEN_OFF, timersCalled } from "../agent/fastpath";
+import { type ArgValue, clockText, howLong, minutesUntil, normalize, onlySaysWhen, type Plan, type Step, straight, ringsByTheClock, SCREEN_OFF, timersCalled, whichHalf } from "../agent/fastpath";
 import { sharedUrlAllowed, urlAllowed } from "../agent/policy";
 import languages from "../agent/languages.gen.json";
 import type { Item } from "../site/snippets.gen.js";
@@ -77,6 +77,8 @@ const needsApp = (what: string): Outcome => ({
 });
 const fail = (message: string, detail?: string): Outcome => ({ ok: false, message, ...(detail ? { detail } : {}) });
 const done = (message: string): Outcome => ({ ok: true, message });
+/** An answer, and nothing done: the phone puts no tick beside it. */
+const told = (message: string): Outcome => ({ ok: true, message, detail: "answer" });
 const ask = (question: string, choices: string[]): Outcome => ({ ok: true, message: question, ask: { question, choices: choices as AskPrompt["choices"] } });
 
 const NAMES: Record<string, string[]> = languages.names;
@@ -176,22 +178,27 @@ export class Executor {
   private async timeLeft(a: Record<string, ArgValue>): Promise<Outcome> {
     if (a["of"] === "clock") {
       const now = new Date();
-      return done(`It's ${now.getHours() % 12 || 12}:${String(now.getMinutes()).padStart(2, "0")} ${now.getHours() >= 12 ? "pm" : "am"}`);
+      return told(`It's ${now.getHours() % 12 || 12}:${String(now.getMinutes()).padStart(2, "0")} ${now.getHours() >= 12 ? "pm" : "am"}`);
     }
     const some = a["of"] ? [] : this.timersMeant(a).sort((x, y) => x.ends_at - y.ends_at);
     if (some.length) {
-      const each = some.slice(0, 3).map((t) => {
+      const alarm = (t: (typeof some)[number]) => t.action === "notify" && ringsByTheClock(t.label);
+      const toGo = (t: (typeof some)[number]) => t.ends_at - Date.now() / 1000;
+      const near = some.slice(0, 3);
+      const each = near.filter((t) => !alarm(t)).map((t) => {
         const name = t.action !== "notify" ? "Sleep" : some.length === 1 && /^\d/.test(t.label) ? "" : t.label;
-        return `${name ? `${name}: ` : ""}${clockText(t.ends_at - Date.now() / 1000)}`;
+        return `${name ? `${name}: ` : ""}${toGo(t) < 3600 ? clockText(toGo(t)) : howLong(Math.round(toGo(t) / 60))}`;
       });
-      return done(`${each.join(", ")} left`);
+      const alarms = near.filter(alarm).map((t) => `${t.label} alarm in ${howLong(Math.max(1, Math.round(toGo(t) / 60)))}`);
+      const said = [...(each.length ? [`${each.join(", ")} left`] : []), ...alarms].join(", ");
+      return told(said[0]!.toUpperCase() + said.slice(1));
     }
     const name = a["label"] ?? a["kind"];
     if (name) return fail(`There is no ${name} timer.`);
     // (a page that extensions may not look into has nothing playing)
     const seen = (what: (r: PageSnapshot) => boolean) => this.env.pageAny(what, "snapshot").catch(() => null);
     const snap = (await seen((x) => x.is_playing === true)) ?? (await seen((x) => !!x.duration_s));
-    if (snap?.duration_s && snap.position_s != null) return done(`${clockText(snap.duration_s - snap.position_s)} left of what's playing`);
+    if (snap?.duration_s && snap.position_s != null) return told(`${clockText(snap.duration_s - snap.position_s)} left of what's playing`);
     return fail(a["of"] ? "I can't tell how long is left." : "There is no timer running.");
   }
 
@@ -204,11 +211,12 @@ export class Executor {
     if (meant.length < 2) return null;
     const asleep = meant.filter((t) => t.action !== "notify").length;
     const name = (t: (typeof meant)[number]) => (t.action === "notify" ? t.label : asleep === 1 ? "sleep" : `${t.label} sleep`);
+    const called = (t: (typeof meant)[number]) => `${name(t)} ${t.action === "notify" && ringsByTheClock(t.label) ? "alarm" : "timer"}`;
     if (vague!.op === "timer_add") {
       const more = howLong(Number(vague!.args["minutes"]));
-      return ask("Which timer?", [...new Set(meant.slice(0, 6).map((t) => `Add ${more} to the ${name(t)} timer`))]);
+      return ask("Which timer?", [...new Set(meant.slice(0, 6).map((t) => `Add ${more} to the ${called(t)}`))]);
     }
-    const choices = new Set(meant.slice(0, 5).map((t) => `Cancel the ${name(t)} timer`));
+    const choices = new Set(meant.slice(0, 5).map((t) => `Cancel the ${called(t)}`));
     return ask("Which timer?", [...choices, "Cancel all timers"]);
   }
 
@@ -257,7 +265,7 @@ export class Executor {
         return done(`Opening ${hostOf(url)}`);
       }
       case "say":
-        return done(String(a["text"]));
+        return told(String(a["text"]));
       case "web_search": {
         const query = String(a["query"]);
         if (a["aside"] && (await this.env.pageAny((x) => x.is_playing === true, "snapshot").catch(() => null))?.is_playing) {
@@ -287,12 +295,12 @@ export class Executor {
         const label = String(a["label"] ?? "").toLowerCase();
         let meant = this.likeliest(a);
         // "stop all timers", or all alarms: those that ring too (a sleep timer never does)
-        const bells = id || label || a["kind"] === "sleep" ? [] : this.env.ringing().filter((t) => a["kind"] !== "alarm" || ringsByTheClock(t.label));
+        const bells = !a["every"] || a["kind"] === "sleep" ? [] : this.env.ringing().filter((t) => a["kind"] !== "alarm" || ringsByTheClock(t.label));
         for (const t of bells) await this.env.timerSeen(t.timer_id);
         if (label || a["kind"]) {
           if (a["kind"] === "alarm" && bells.length) meant = meant.filter((t) => ringsByTheClock(t.label)); // (the pasta timer is none)
           if (!meant.length && bells.length) return done("Alarms cancelled");
-          if (!meant.length) return fail(a["kind"] === "alarm" ? "There is no alarm timer." : `There is no ${label || "sleep"} timer.`);
+          if (!meant.length) return fail(a["kind"] === "alarm" ? "There is no alarm." : `There is no ${label || "sleep"} timer.`);
           if (a["every"]) for (const t of meant.slice(1)) await this.env.cancelTimer(t.timer_id);
           id = meant[0]!.timer_id;
         }
@@ -332,13 +340,16 @@ export class Executor {
         return done(meant.length > 1 ? "Timers stopped" : bellMessage(last.label));
       }
       case "timer_start": {
-        const at = a["at"] === undefined ? "" : String(a["at"]);
-        const minutes = at ? (minutesUntil(at, new Date()) ?? 0) : Number(a["minutes"]);
+        const said = a["at"] === undefined ? "" : String(a["at"]);
+        const minutes = said ? (minutesUntil(said, new Date()) ?? 0) : Number(a["minutes"]);
+        // "7:30": this morning's or this evening's
+        const at = said && !a["back"] ? whichHalf(said, new Date(Date.now() + minutes * 60_000 + 30_000)) : said;
+        const label = String(a["label"]) === said ? at : String(a["label"]);
         if (minutes <= 0) return fail("A timer needs some time to run.");
         if (!(minutes <= MAX_TIMER_MIN)) return fail("Timers can run for up to 24 hours");
         if (this.env.timers().length >= MAX_TIMERS) return fail(`${MAX_TIMERS} timers are running. Cancel one first.`);
-        await this.env.timer(minutes, String(a["label"]), a["action"] === "notify" ? "notify" : "pause"); // an extension cannot turn the screen off: it pauses
-        const [span, name] = [at || howLong(minutes), String(a["label"])];
+        await this.env.timer(minutes, label, a["action"] === "notify" ? "notify" : "pause"); // an extension cannot turn the screen off: it pauses
+        const [span, name] = [at || howLong(minutes), label];
         if (a["back"]) {
           // an undo: "for 4 minutes 59 seconds" is not what anyone set
           if (a["action"] === "notify" && ringsByTheClock(name)) return done(`The ${name.toLowerCase()} alarm is back`);
@@ -357,7 +368,7 @@ export class Executor {
         const snap =
           (await this.env.pageAny((x) => x.is_playing === true, "snapshot")) ?? (await this.env.pageAny((x) => !!x.duration_s, "snapshot"));
         const title = snap?.title || "Something without a name";
-        return done(snap?.is_playing ? `Playing now: ${title}` : snap?.duration_s ? `Paused: ${title}` : "Nothing is playing right now");
+        return told(snap?.is_playing ? `Playing now: ${title}` : snap?.duration_s ? `Paused: ${title}` : "Nothing is playing right now");
       }
       case "qr_control":
       {
@@ -383,6 +394,8 @@ export class Executor {
         return needsApp("locking, sleeping and shutting down");
       case "sleep_display":
         return needsApp("turning the screen off");
+      case "wake_display":
+        return needsApp("turning the screen on");
       case "voice_pref":
         return needsApp("spoken replies");
       case "browser_pref":
@@ -441,7 +454,8 @@ export class Executor {
     const names = lang ? (NAMES[lang] ?? [lang]).concat(lang) : [];
     const r = await this.env.pageAny((x) => x.ok, "subtitles", { state, names });
     if (!r) return fail("This player has no subtitles Armrest can find.");
-    const language = lang ? ` (${(NAMES[lang] ?? [lang])[0]})` : "";
+    const name = names[0] ?? "";
+    const language = name && ` (${name[0]!.toUpperCase()}${name.slice(1)})`;
     return done(r.state === "off" ? "Subtitles off" : r.state === "on" ? `Subtitles on${language}` : "Subtitles switched");
   }
 

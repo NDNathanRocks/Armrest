@@ -309,7 +309,7 @@ describe("running plans in the browser", () => {
     const { planButton, planText } = await import("../src/agent/fastpath");
     expect((await ex.run(planButton("play_pause"))).message).toBe("Paused");
     expect((await ex.run(planText("volume 40")!)).message).toBe("Volume 40%");
-    expect((await ex.run(planText("spanish subtitles")!)).message).toBe("Subtitles on (spanish)");
+    expect((await ex.run(planText("spanish subtitles")!)).message).toBe("Subtitles on (Spanish)");
     expect((await ex.run(planText("skip ahead 2 minutes")!)).message).toBe("Skipped ahead 2 minutes");
   });
 

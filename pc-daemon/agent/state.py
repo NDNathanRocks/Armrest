@@ -47,6 +47,7 @@ StepOp = Literal[
     "seek",
     "close_tab",
     "sleep_display",
+    "wake_display",
     "show_qr",
     "voice_pref",
     # the assistant talking back, and a search for questions the page cannot answer

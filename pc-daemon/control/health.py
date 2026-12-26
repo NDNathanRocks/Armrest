@@ -122,8 +122,9 @@ def rows(
         "failed": Row(
             "Voice",
             "bad",
-            health.speech_detail
-            or "Voice can't start. Restart the app, or add a free Groq key in Settings.",
+            health.speech_detail or "Voice can't start. Restart the app, or add a free Groq key.",
+            "brain_key",
+            "Open Settings",
         ),
         "off": Row("Voice", "warn", "No speech recognition configured."),
     }[health.speech]

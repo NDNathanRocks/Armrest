@@ -2985,6 +2985,11 @@
           "title": "Ringing",
           "type": "array"
         },
+        "screen_off": {
+          "default": false,
+          "title": "Screen Off",
+          "type": "boolean"
+        },
         "shared_buttons": {
           "items": {
             "$ref": "#/$defs/SharedButton"

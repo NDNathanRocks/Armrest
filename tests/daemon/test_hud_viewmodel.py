@@ -207,7 +207,7 @@ class TestStatusTimersProgress:
         )
         assert [(t.label, t.remaining) for t in vm.frame().timers] == [
             ("Pasta", "1:05"),
-            ("Sleep", "1:01:40"),
+            ("Sleep", "1 h 1 min"),
         ]
         clock.now += 61
         assert vm.frame().timers[0].remaining == "0:04"
@@ -221,7 +221,7 @@ class TestStatusTimersProgress:
             (59.2, "1:00"),
             (60, "1:00"),
             (3599, "59:59"),
-            (3600, "1:00:00"),
+            (3600, "1 h"),
             (-5, "0:00"),
         ],
     )

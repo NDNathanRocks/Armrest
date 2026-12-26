@@ -344,13 +344,10 @@ raise it
 turn up
 10 minutes
 for 2 hours
-cancel the timer
-cancel all timers
 cancel all the timers
 stop my timers
 cancel the pasta timer
 cancel the 10 minutes timer
-stop the sleep timer
 volume 400 and pause
 volume 400, volume 500
 set a sleep timer for 1 hour and 30 minutes
@@ -524,7 +521,6 @@ search netflix in a new tab
 go back a bit
 rewind a little
 skip ahead a bit
-go back
 turn subtitles off
 turn the captions on
 switch subtitles on
@@ -534,7 +530,6 @@ turn the sound on
 turn off the tv in 30 minutes
 switch the screen off in an hour
 turn off in 20 minutes
-turn off the tv
 open bbc.co.uk in a new tab
 open netflix.com in a new tab
 open bbc.co.uk and mute
@@ -563,7 +558,6 @@ play https://youtu.be/dQw4w9WgXcQ
 watch netflix.com
 how long is left on the rice timer
 how long left on rice
-how much time is left
 how long is left of the movie
 how long does the 7 pm alarm have left
 when does the pasta timer go off
@@ -599,7 +593,6 @@ cancel the alarm for 7 pm
 cancel all alarms
 cancel the timer for the pasta
 cancel the timer for 10 minutes
-set an alarm for 7 p.m.
 remind me at 6.30 p.m. to call mom
 how long do cats live
 how much time have we got left
@@ -609,3 +602,42 @@ what’s playing
 i’m going to bed
 let’s play some jazz on youtube
 what’s the time
+screen off
+screen on
+tv off
+turn the tv back on
+wake up the screen
+back 10s
+forward 10s
+hello
+good evening
+who is connected
+who's here right now
+restart the film
+start the movie over
+stop my alarm
+set a timer for 20 minutes called fish and chips
+start a 10 minute timer called mac and cheese
+set a timer for 10 minutes called tea and pause
+play / pause
+play/pause
+pair (qr)
+pair
+previous
+stop
+volume down
+subtitles
+skip ad
+back
+forward
+close tab
+prev tab
+scroll up
+go fullscreen
+faster
+slower
+speed 1.25×
+stop everything
+pause everything
+cancel everything
+start the film again

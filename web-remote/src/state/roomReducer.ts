@@ -37,6 +37,8 @@ export interface RoomSnapshot {
   shared_buttons: SharedButton[];
   /** The PC app version (empty for a PC older than 0.3.0, which does not report it). */
   daemon_version: string;
+  /** The TV's screen was turned off from a phone (never from an older PC). */
+  screen_off: boolean;
   /** A newer released version, when the PC's daily check found one. */
   update_available: string | null;
   /** Trial days left or "expired"; null once paid (and from a PC older than 1.0.0). */
@@ -83,6 +85,8 @@ export interface Toast {
   friendId?: string;
   /** An answer to words typed or said on this phone. */
   typed?: boolean;
+  /** An answer in words, and nothing done: no tick beside it. */
+  told?: boolean;
   /** The control that was pressed shows it already: said to a screen reader only. */
   quiet?: boolean;
   /** Nothing went out: there is no connection. Not said over the card that says why. */
@@ -226,6 +230,7 @@ export const emptyRoom: RoomSnapshot = {
   bookmarks: [],
   shared_buttons: [],
   daemon_version: "",
+  screen_off: false,
   update_available: null,
   license: null,
   agent: null,
@@ -343,8 +348,11 @@ function giveUp(view: RoomView, ids: string[], now: number, why: { id: string; s
 /** A plain "Paused" makes way for the next one; a problem or a question stays until read. */
 export const passing = (t: Toast): boolean => t.kind !== "error" && !t.suggest && !t.getApp && !t.undoTab && !t.undoSay && !t.news;
 
+/** What a friend did, or that they came. */
+export const friendly = (t: Toast): boolean => !!t.by || !!t.friend;
+
 /** Buttons whose effect this phone shows by itself: the key, the slider or the list changes. */
-const SHOWS_ITSELF = new Set(["mute", "vol_up", "vol_down", "tab_activate", "timer_cancel", "timer_seen", "set_role", "phone_remove", "set_name"]);
+const SHOWS_ITSELF = new Set(["mute", "vol_up", "vol_down", "tab_activate", "timer_cancel", "timer_seen", "set_role", "phone_remove"]);
 /** The same, while there is something playing to show it on. */
 const SHOWS_ON_PLAYER = new Set(["play_pause", "seek_fwd_10", "seek_back_10"]);
 /** The TV's words for it. */
@@ -613,6 +621,7 @@ function reduceMessage(view: RoomView, msg: Incoming): RoomView {
           mine,
           // only the phone that asked is offered the follow-up, not its friends
           ...(mine && suggest ? { suggest: { label: suggest.label, text: suggest.text } } : {}),
+          ...(ok && detail === "answer" ? { told: true } : {}),
           ...(mine && !ok && detail === "needs_app" ? { getApp: true } : {}),
           ...(ok ? undoFor(view.undoOf[command_id]) : {}),
           ...(stopped ? { undoSay: stopped.say } : {}),
@@ -630,7 +639,7 @@ function reduceMessage(view: RoomView, msg: Incoming): RoomView {
         level: ok ? "ok" : "error",
         text: message,
         ...(heard ? { detail: typed ? `Sent “${typed}”` : `You said “${heard}”` } : {}),
-        tech: `${detail ? `${detail}\n` : ""}${HOW[tier_used ?? "none"]}${Math.round(latency_ms ?? 0)} ms`,
+        tech: `${detail && detail !== "answer" ? `${detail}\n` : ""}${HOW[tier_used ?? "none"]}${Math.round(latency_ms ?? 0)} ms`,
       });
     }
     case "error": {

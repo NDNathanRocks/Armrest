@@ -377,6 +377,7 @@ export type EndsAt = number;
 export type Label1 = string;
 export type TimerId = string;
 export type Ringing = TimerInfo[];
+export type ScreenOff = boolean;
 export type By1 = string;
 export type Id16 = string;
 export type Key1 = string | null;
@@ -849,6 +850,7 @@ export interface RoomState {
   remote_input?: RemoteInput;
   rev?: Rev;
   ringing?: Ringing;
+  screen_off?: ScreenOff;
   shared_buttons?: SharedButtons;
   tab?: TabInfo | null;
   tabs?: Tabs;

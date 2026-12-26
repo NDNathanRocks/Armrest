@@ -25,12 +25,12 @@ interface Props {
   /** Words the TV could not do anything with: back in the field, to change them. */
   failed?: { id: string; text: string } | null;
   /** What the TV did with the last words: said right here, where the eyes are. */
-  answer?: { id: string; text: string; onUndo?: () => boolean };
+  answer?: { id: string; text: string; told?: boolean; onUndo?: () => boolean };
   onAnswered?: (id: string) => void;
   /** There are words in the field, so nothing can be said there. */
   onBusy?: (busy: boolean) => void;
   /** Why the last words did nothing, or an answer too long for the field: said right under it. */
-  trouble?: { id: string; kind?: "ok" | "error" | "info"; text: string; suggest?: { label: string; text: string } };
+  trouble?: { id: string; kind?: "ok" | "error" | "info"; text: string; told?: boolean; suggest?: { label: string; text: string } };
   /** The one tap that may help. */
   onSuggest?: (text: string) => boolean;
 }
@@ -188,8 +188,8 @@ export function CommandBar({ disabled, voice, micMode, onSend, failed = null, an
         <div role="status" aria-live="polite" className="pointer-events-none absolute inset-0 flex items-center">
           {answer && !text && (
             <p key={answer.id} className="fade flex min-w-0 items-center gap-2 px-4 text-base font-semibold text-fg">
-              <span className="flex-none text-good" aria-hidden>
-                <Icon name="check" size={20} />
+              <span className={`flex-none ${answer.told ? "text-accent" : "text-good"}`} aria-hidden>
+                <Icon name={answer.told ? "chat" : "check"} size={20} />
               </span>
               <span className="line-clamp-2 min-w-0 leading-tight">{answer.text}</span>
             </p>
@@ -307,8 +307,8 @@ export function CommandBar({ disabled, voice, micMode, onSend, failed = null, an
       <div aria-live="assertive">
         <Unfold open={!!trouble}>
           <p className="flex items-start gap-2 px-3 pb-2 pt-1 text-sm text-fg">
-            <span className={`mt-px flex-none ${lastTrouble?.kind === "ok" ? "text-good" : offers ? "text-accent" : "text-bad"}`} aria-hidden>
-              <Icon name={lastTrouble?.kind === "ok" ? "check" : offers ? "search" : "alert"} size={18} />
+            <span className={`mt-px flex-none ${lastTrouble?.kind === "ok" && !lastTrouble.told ? "text-good" : offers || lastTrouble?.told ? "text-accent" : "text-bad"}`} aria-hidden>
+              <Icon name={lastTrouble?.told ? "chat" : lastTrouble?.kind === "ok" ? "check" : offers ? "search" : "alert"} size={18} />
             </span>
             <span className="min-w-0 break-words">{lastTrouble?.text}</span>
           </p>

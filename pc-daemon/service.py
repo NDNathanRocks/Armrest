@@ -1337,6 +1337,7 @@ class CommandService:
         self._refresh_shown = this
         self._os.keep_awake(bool(playing and playing.is_playing))  # no sleep mid-video
         changes: dict[str, Any] = {"now_playing": playing, "tab": tab, "timers": timers}
+        changes["screen_off"] = self._os.display_off()
         if tabs is not None:
             changes["tabs"] = tabs
         if sound is not None and this > self._volume_set_at:

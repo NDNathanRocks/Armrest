@@ -124,7 +124,7 @@ describe("ConnectionBadge", () => {
 describe("TimerList", () => {
   it("formats remaining time and never goes negative", () => {
     expect(remainingLabel(1000 + 65, 1000 * 1000)).toBe("1:05");
-    expect(remainingLabel(1000 + 3725, 1000 * 1000)).toBe("1:02:05");
+    expect(remainingLabel(1000 + 3725, 1000 * 1000)).toBe("1 h 2 min");
     expect(remainingLabel(900, 1000 * 1000)).toBe("0:00");
   });
 

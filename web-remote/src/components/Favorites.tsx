@@ -63,6 +63,8 @@ interface Props {
   /** Put this phone's buttons in the TV's gallery (absent: a guest, or a TV without one). */
   onShare?: (list: CustomButton[]) => void;
   /** Take a button out of the TV's gallery (owners). */
+  /** The TV's screen was turned off from a phone: that button turns it on. */
+  screenOff?: boolean;
   onUnshare?: (id: string) => void;
 }
 
@@ -118,6 +120,7 @@ export function Favorites({
   shared = [],
   onShare,
   onUnshare,
+  screenOff = false,
 }: Props) {
   const [editing, setEditing] = useState(false);
   // the slot being filled; `slots.length` on a growable grid means "a new slot at the end"
@@ -278,7 +281,8 @@ export function Favorites({
 
       <div ref={grid} className={GRID_COLS}>
         {slots.map((_, i) => {
-          const fav = findFav(slots[i] ?? null, custom);
+          const own = findFav(slots[i] ?? null, custom);
+          const fav: Fav | undefined | null = own?.id === "sleep_display" && screenOff && !editing ? { ...own, label: "Screen on", icon: "sun" } : own;
           const shape = "press relative flex aspect-square flex-col gap-1 rounded-bed px-0.5 text-center text-xs font-medium leading-tight";
           const tile = `keycap ${shape}`;
           if (!fav) {
@@ -516,7 +520,13 @@ function Picker({
         {creating ? (
           <ShortcutEditor onSave={onCreate} />
         ) : (
-          <div ref={choices}>{FAV_GROUPS.map((group) => {
+          <div ref={choices}>
+          {used.some((id) => id && id !== current) && (
+            <p className="mb-3 flex items-center gap-2 px-1 text-xs text-muted">
+              <span className="size-1.5 flex-none rounded-full bg-accent" aria-hidden /> A dot: you have this button already
+            </p>
+          )}
+          {FAV_GROUPS.map((group) => {
             if (group === "Custom") {
               const toShare = unshared(custom, shared);
               return (

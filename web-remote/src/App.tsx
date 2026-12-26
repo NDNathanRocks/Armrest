@@ -46,7 +46,7 @@ import { useLockScreen } from "./hooks/useLockScreen";
 import { useSpeech } from "./hooks/useSpeech";
 import { useViewport } from "./hooks/useViewport";
 import { loadMicMode, saveMicMode, type MicMode } from "./hooks/useVoice";
-import { selectDevices, selectPcOnline, type Toast } from "./state/roomReducer";
+import { friendly, selectDevices, selectPcOnline, type Toast } from "./state/roomReducer";
 import { arrowKeys } from "./utils/arrowKeys";
 import { resolveEndpoint } from "./utils/config";
 import { GUEST_FAVORITES, hasOwnFavorites, loadFavorites, saveFavorites, shareArgs, type CustomButton, type Fav, type Grid } from "./utils/favorites";
@@ -181,11 +181,11 @@ export default function App() {
     lastNudge.current = e.timeStamp;
     setNudge((n) => n + 1);
   };
-  useArrivals(devices.map((d) => ({ ...d, name: names.get(d.device_id) ?? d.name })), connected && view.hasSnapshot, self?.deviceId ?? null, (name, id) => {
+  useArrivals(devices, connected && view.hasSnapshot, self?.deviceId ?? null, (name, id) => {
     if (inviteOpen) return; // the sheet celebrates it
     actions.welcomeFriend(name, id);
     tap(20);
-  });
+  }, names, (before, name, id) => actions.welcomeFriend(name, id, `${before} is now ${name}`));
   const progress = Object.values(view.pending).at(-1) ?? null;
   const lastIsError = view.log.at(-1)?.level === "error";
   // A guest phone (set on the PC) gets playback, volume, tabs and voice: no touchpad, keys or PC settings.
@@ -355,7 +355,8 @@ export default function App() {
   };
   const sendFavorite = (fav: Fav) => {
     const { send } = fav;
-    if (send.kind === "action") press(send.action);
+    if (fav.id === "sleep_display" && view.room.screen_off) actions.sendText("screen on");
+    else if (send.kind === "action") press(send.action);
     else if (send.kind === "key") actions.sendKey(send.key, send.mods);
     else actions.sendText(send.text);
   };
@@ -548,20 +549,21 @@ export default function App() {
   const [keysRef, keysSeen] = useInView();
   // (on a phone on its side it stands in its own column, where the keys are a short scroll away)
   const miniShown = live && connected && !typing && nowPlaying !== null && (tab === "remote" ? !twoColumn && !keysSeen : !(twoColumn && tab === "keys")); // (beside the touchpad the arrows need all the height)
-  // What the TV answered to words from this phone is said where they were typed, while that is in
-  // sight. Everything else that passes by goes into the header; that being out of sight, into the
-  // command box or the playback bar if one is on screen, and only then over the page.
+  // What this phone did is said in the command box while that is in sight, else in the playback
+  // bar, else at the foot of the page: always near the thumb. What friends do goes into the header;
+  // that being out of sight, to the same places.
   const [topRef, atTop] = useInView();
   const inHeader = !twoColumn && atTop && !sheetOpen && !(paired && tvs.length > 1);
-  const passer = inHeader || twoColumn || sheetOpen || typing ? undefined : view.toasts.findLast(isGlance);
+  const passer = twoColumn || sheetOpen || typing ? undefined : view.toasts.findLast((t) => isGlance(t) && !(inHeader && friendly(t)));
   const [boxRef, boxSeen] = useInView();
   const atBox = tab === "remote" && boxSeen && !sheetOpen;
   const [boxBusy, setBoxBusy] = useState(false); // words are in it
-  const reply = atBox ? view.toasts.findLast((t) => t.typed && t.kind !== "error" && !t.suggest && !t.getApp) : undefined;
-  const longReply = reply && !isGlance(reply) && !reply.undoTab && !reply.undoSay ? reply : undefined; // to be read, under the field
+  const undoes = (t: Toast) => !!(t.undoTab || t.undoSay);
+  const reply = atBox ? view.toasts.findLast((t) => (t.typed || (t.mine && undoes(t) && !boxBusy && !twoColumn)) && t.kind !== "error" && !t.suggest && !t.getApp) : undefined;
+  const longReply = reply && !isGlance(reply) && !undoes(reply) ? reply : undefined; // to be read, under the field
   const answer = longReply ? undefined : (reply ?? (atBox && !boxBusy ? passer : undefined));
   const inBar = miniShown && !answer ? passer : undefined;
-  const saying = (t: Toast) => ({ id: t.id, text: t.by && names.has(t.by) ? `${names.get(t.by)}: ${t.text}` : t.text });
+  const saying = (t: Toast) => ({ id: t.id, told: t.told, text: t.by && names.has(t.by) ? `${names.get(t.by)}: ${t.text}` : t.text });
   // ...and once: it does not follow you to the next tab, or into Settings
   const readAtBox = useRef<string[]>([]);
   const { dismiss } = actions;
@@ -619,7 +621,7 @@ export default function App() {
   useLayoutEffect(() => {
     if (sheetOpen) said.current.filter((t) => !t.bell).forEach((t) => dismiss(t.id));
   }, [sheetOpen, dismiss]);
-  const glancing = inHeader && toasts.some(isGlance);
+  const glancing = inHeader && toasts.some((t) => isGlance(t) && friendly(t));
   // From a tablet up, a view is two columns; on a phone they follow each other. In both, the first
   // column is what the TV is doing and how to tell it something.
   const columns = "grid grid-cols-1 gap-4 md:grid-cols-2 md:items-start md:gap-5";
@@ -919,7 +921,7 @@ export default function App() {
                   </div>
                 )}
                 {/* while typing, the Type mode field is the only text field (one keyboard target) */}
-                {!typing && <div ref={boxRef}><CommandBar answer={answer && { ...saying(answer), ...(answer.undoTab || answer.undoSay ? { onUndo: () => undo(answer) } : {}) }} trouble={trouble} onAnswered={actions.dismiss} onSuggest={sendCommand} onBusy={setBoxBusy} disabled={!connected} voice={voice} micMode={micMode} onSend={sendTyped} failed={view.failed} /></div>}
+                {!typing && <div ref={boxRef}><CommandBar answer={answer && { ...saying(answer), ...(undoes(answer) ? { onUndo: () => undo(answer) } : {}) }} trouble={trouble} onAnswered={actions.dismiss} onSuggest={sendCommand} onBusy={setBoxBusy} disabled={!connected} voice={voice} micMode={micMode} onSend={sendTyped} failed={view.failed} /></div>}
                 <Unfold open={!view.room.now_playing} inColumn>
                   <Suggestions disabled={!connected} recents={recents.filter((r) => !Object.values(view.textOf).includes(r))} onSend={sendCommand} />
                 </Unfold>
@@ -936,7 +938,7 @@ export default function App() {
               </div>
               {/* above the touchpad: a thumb that comes down on that moves the pointer, not the page */}
               <div className={column}>
-                <Favorites rows slots={remoteFavorites} connected={connected} keysAllowed={inputAllowed} abilities={abilities} onSend={sendFavorite} onChange={changeGrid("remote")} {...gallery} />
+                <Favorites rows slots={remoteFavorites} connected={connected} keysAllowed={inputAllowed} abilities={abilities} screenOff={view.room.screen_off} onSend={sendFavorite} onChange={changeGrid("remote")} {...gallery} />
               </div>
               {/* landscape on a phone: the touchpad is already the left half of the screen */}
               {inputAllowed && !twoColumn && <div className={`${column} md:col-start-2 md:row-span-2 md:row-start-1 md:h-full`}>{pad("full")}</div>}
@@ -1005,7 +1007,7 @@ export default function App() {
                 {canShare && <OpenLink disabled={!connected} onOpen={openLink} onSearch={(words) => sendCommand(`search the web for ${words}`)} />}
                 {hasApps && <AppsRow disabled={!connected} onOpen={sendCommand} />}
                 </div>
-                <BookmarkList items={view.room.bookmarks} disabled={!connected} canSave={!abilities.has("tab_list") || !!view.room.tab} onCommand={sendCommand} />
+                <BookmarkList items={view.room.bookmarks} disabled={!connected} canSave={!abilities.has("tab_list") || !!view.room.tab} onTv={view.room.tab?.url} onCommand={sendCommand} />
               </div>
               </>
             )}
@@ -1024,6 +1026,7 @@ export default function App() {
                       connected={connected}
                       keysAllowed={inputAllowed}
                       abilities={abilities}
+                      screenOff={view.room.screen_off}
                       onSend={sendFavorite}
                       onChange={changeGrid("keys")}
                       {...gallery}

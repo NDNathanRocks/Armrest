@@ -366,5 +366,5 @@ def test_voice_degrades_gracefully_without_a_secure_context(
     expect(mic).to_be_enabled()
     mic.click()
     expect(page.get_by_text("Tap the mic on your keyboard")).to_be_visible()
-    page.get_by_label("Type a command").fill("pause")  # what dictation would type; no Enter
-    expect(page.get_by_text("Paused", exact=True).first).to_be_visible(timeout=10_000)
+    page.get_by_label("Type a command").fill("play lofi")  # what dictation would type; no Enter
+    expect(page.get_by_text("Playing lofi").first).to_be_visible(timeout=10_000)

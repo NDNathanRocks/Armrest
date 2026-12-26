@@ -326,6 +326,8 @@ class PracticeBrowser(FakeBrowser):
         return await super().navigate(url, to_search=to_search)
 
     async def media_command(self, cmd: MediaCommand) -> ActionResult:
+        if not self._film() and (cmd == "pause" or not self.snap.url):
+            return NOTHING_HERE  # (Play starts the practice film on any page)
         done = await super().media_command(cmd)
         if done.ok and cmd in ("next", "prev"):
             here = self.UP_NEXT.index(self.snap.title) if self.snap.title in self.UP_NEXT else -1
@@ -478,6 +480,13 @@ class FakeOS:
     async def sleep_display(self) -> ActionResult:
         self.display_slept = True
         return ActionResult(True, "os")
+
+    async def wake_display(self) -> ActionResult:
+        self.display_slept = False
+        return ActionResult(True, "os")
+
+    def display_off(self) -> bool:
+        return self.display_slept
 
     async def power(self, action: PowerAction) -> ActionResult:
         if action == "cancel_shutdown":
