@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
 /** Line icons for the remote, drawn to match the design (one stroke weight, no emoji). */
-const PATHS: Record<string, ReactNode> = {
+const PATHS = {
   lamp: (
     <>
       <path d="M8.5 3h7l3.5 8H5z" fill="currentColor" fillOpacity="0.25" />
@@ -217,6 +217,7 @@ const PATHS: Record<string, ReactNode> = {
     </>
   ),
   bell: <path d="M6 16.500V11a6 6 0 0 1 12 0v5.500l1.500 2h-15zM10 21h4" />,
+  timer: <path d="M12 21a7.500 7.500 0 1 0 0-15 7.500 7.500 0 0 0 0 15zM12 9.500v4l2.500 1.500M9.500 3h5M12 3v3" />,
   link: <path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" />,
   share: <path d="M12 4v11M8 8l4-4 4 4M5 13v6h14v-6" />,
   chat: <path d="M5 5h14v10H10l-4 4v-4H5z" />,
@@ -228,7 +229,7 @@ const PATHS: Record<string, ReactNode> = {
       <path d="M12 7.5v6M9.5 11l2.5 2.5 2.5-2.5M11 17.5h2" />
     </>
   ),
-};
+} satisfies Record<string, ReactNode>;
 
 export type IconName = keyof typeof PATHS;
 
