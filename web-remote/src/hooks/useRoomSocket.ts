@@ -28,7 +28,7 @@ export interface RoomSocketOptions {
 }
 
 export interface RoomActions {
-  sendButton(action: QuickAction, args?: Record<string, string | number | boolean>, undoTab?: string | { say: string }): boolean;
+  sendButton(action: QuickAction, args?: Record<string, string | number | boolean>, undoTab?: string | { say: string }, boxed?: boolean): boolean;
   /** Ask the PC for a pairing code to show a friend (answer: view.invite). */
   requestInvite(): boolean;
   closeInvite(): void;
@@ -53,7 +53,8 @@ export interface RoomActions {
   /** ``news``: about this phone, it stays longer. ``log``: also in the activity log. */
   /** Somebody new is here. */
   welcomeFriend(name: string, id: string): void;
-  notify(text: string, news?: boolean | "bell", log?: boolean): void;
+  /** "box": the answer to words typed here. ``more``: a bell's words for five minutes more. */
+  notify(text: string, news?: boolean | "bell" | "box", log?: boolean, more?: string): void;
   clearLog(): void;
 }
 
@@ -116,7 +117,7 @@ export function useRoomSocket(options: RoomSocketOptions): { view: RoomView; act
 
   const actions = useMemo<RoomActions>(
     () => ({
-      sendButton: (a, args, undoTab) => connection.current?.sendButton(a, args, undoTab) ?? false,
+      sendButton: (a, args, undoTab, boxed) => connection.current?.sendButton(a, args, undoTab, boxed) ?? false,
       requestInvite: () => connection.current?.requestInvite() ?? false,
       closeInvite: () => dispatch({ type: "invite_closed" }),
       pairWith: (params) => void connection.current?.start(params),
@@ -137,7 +138,7 @@ export function useRoomSocket(options: RoomSocketOptions): { view: RoomView; act
       dismiss: (id) => dispatch({ type: "dismiss", id }),
       dismissAsk: () => dispatch({ type: "dismiss_ask" }),
       welcomeFriend: (name, friendId) => dispatch({ type: "toast", toast: { id: uuid(), kind: "info", text: `${name} joined`, mine: true, friend: name, friendId } }),
-      notify: (text, news, log) => dispatch({ type: "toast", ...(log ? { at: Date.now() } : {}), toast: { id: uuid(), kind: "info", text, mine: true, ...(news ? { news: true } : {}), ...(news === "bell" ? { bell: true } : {}) } }),
+      notify: (text, news, log, more) => dispatch({ type: "toast", ...(log ? { at: Date.now() } : {}), toast: { id: uuid(), kind: "info", text, mine: true, ...(news === "box" ? { typed: true } : news ? { news: true } : {}), ...(news === "bell" ? { bell: true } : {}), ...(more ? { more } : {}) } }),
       clearLog: () => dispatch({ type: "clear_log" }),
     }),
     [],

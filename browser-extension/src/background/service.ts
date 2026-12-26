@@ -244,7 +244,7 @@ export class AgentService {
     if (!plan) {
       const typing = /^(?:type|write) \S/i.test(normalize(said)); // no words for YouTube, and not for guests
       if (typing && this.deps.role(from) === "guest") return [this.error("guest", this.refusal(), msg.id)];
-      const offer = typing ? undefined : searchOffer(said);
+      const offer = typing || /\b(?:timers?|alarms?|remind)\b/i.test(said) ? undefined : searchOffer(said);
       const outcome: Outcome = typing ? { ok: false, message: "To type on the TV, open Keys on your phone and tap “Tap here to type on the TV”." } : {
         ok: false,
         message: "I know the simple phrases here: ask \"what can you do?\" to see some. Get the Armrest app on the computer for the full assistant.",

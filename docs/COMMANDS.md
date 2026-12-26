@@ -120,6 +120,7 @@ of the phone that taps it.
 | "turn off the tv in 30 minutes" | Turns the screen off when the time is up |
 | "set an alarm for 7 pm" · "wake me up at 7:30" · "remind me at 18:30 to call mom" · "pause at 11 pm" | The same, by the clock: the next time it says that. For minutes and for times of day, up to 24 hours ahead |
 | "add 5 minutes to the timer" · "extend the pasta timer by 10 minutes" | More time for a timer that runs |
+| "how long is left on the pasta timer" · "how much time is left" · "what timers are running" | Says it: for a timer, or for the film when no timer runs |
 | "timer" · "sleep timer" | Asks how long, with lengths to tap |
 | "cancel the timer" · "cancel the pasta timer" · "cancel all timers" | Stops the timer (with several running it asks which), the one you name, or all of them |
 | "pair a friend" · "show the QR code" | Shows the pairing code on the TV |

@@ -9,6 +9,8 @@ import { VoiceMeter } from "./VoiceMeter";
 const UNKNOWN = () => null;
 /** "Opened Netflix": how long it stays in the field. */
 const ANSWER_MS = 2600;
+/** ...with an "Undo" beside it. */
+const UNDO_MS = 7000;
 /** What went wrong: until it is read, or the words are changed. */
 const TROUBLE_MS = 9000;
 /** ...and with something to choose under it. */
@@ -23,12 +25,12 @@ interface Props {
   /** Words the TV could not do anything with: back in the field, to change them. */
   failed?: { id: string; text: string } | null;
   /** What the TV did with the last words: said right here, where the eyes are. */
-  answer?: { id: string; text: string };
+  answer?: { id: string; text: string; onUndo?: () => boolean };
   onAnswered?: (id: string) => void;
   /** There are words in the field, so nothing can be said there. */
   onBusy?: (busy: boolean) => void;
-  /** Why the last words did nothing: said right under them. */
-  trouble?: { id: string; text: string; suggest?: { label: string; text: string } };
+  /** Why the last words did nothing, or an answer too long for the field: said right under it. */
+  trouble?: { id: string; kind?: "ok" | "error" | "info"; text: string; suggest?: { label: string; text: string } };
   /** The one tap that may help. */
   onSuggest?: (text: string) => boolean;
 }
@@ -85,7 +87,7 @@ export function CommandBar({ disabled, voice, micMode, onSend, failed = null, an
   const talking = voice.active;
   const said = trouble ?? answer;
   const answerId = said?.id;
-  const stay = trouble ? (trouble.suggest ? OFFER_MS : TROUBLE_MS) : ANSWER_MS;
+  const stay = trouble ? (trouble.suggest ? OFFER_MS : TROUBLE_MS) : answer?.onUndo ? UNDO_MS : ANSWER_MS;
   const offer = useRef<HTMLButtonElement | null>(null);
   const offered = trouble?.suggest && trouble.id;
   useEffect(() => {
@@ -209,6 +211,17 @@ export function CommandBar({ disabled, voice, micMode, onSend, failed = null, an
         />
         </div>
         )}
+        {answer?.onUndo && !text && !talking && (
+          <button
+            type="button"
+            onClick={() => {
+              if (answer.onUndo?.() !== false) onAnswered?.(answer.id); // (nothing went out: it can be tried again)
+            }}
+            className="fade press min-h-11 flex-none rounded-key px-3 text-sm font-semibold text-accent"
+          >
+            Undo
+          </button>
+        )}
         {returned && hasText && !talking && (
           <button
             type="button"
@@ -282,8 +295,8 @@ export function CommandBar({ disabled, voice, micMode, onSend, failed = null, an
       <div aria-live="assertive">
         <Unfold open={!!trouble}>
           <p className="flex items-start gap-2 px-3 pb-2 pt-1 text-sm text-fg">
-            <span className="mt-px flex-none text-bad" aria-hidden>
-              <Icon name="alert" size={18} />
+            <span className={`mt-px flex-none ${lastTrouble?.kind === "ok" ? "text-good" : "text-bad"}`} aria-hidden>
+              <Icon name={lastTrouble?.kind === "ok" ? "check" : "alert"} size={18} />
             </span>
             <span className="min-w-0 break-words">{lastTrouble?.text}</span>
           </p>
@@ -297,7 +310,7 @@ export function CommandBar({ disabled, voice, micMode, onSend, failed = null, an
                 onAnswered?.(lastTrouble.id);
               }}
               ref={offer}
-              className="press keycap keycap-lit mt-1 scroll-mb-4 min-h-11 w-full px-4 text-sm font-semibold"
+              className="press keycap mt-1 scroll-mb-4 min-h-11 w-full px-4 text-sm font-semibold"
             >
               <span className="truncate">{lastTrouble.suggest.label}</span>
             </button>

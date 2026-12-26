@@ -332,6 +332,7 @@ export type Capabilities = (
   | "bookmarks"
   | "timers"
   | "timer_cancel"
+  | "timer_back"
   | "adblock"
   | "panic"
 )[];

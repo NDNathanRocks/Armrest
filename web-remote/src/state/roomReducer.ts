@@ -1,5 +1,5 @@
 import type { AgentInfo, Bookmark, LicenseState, SharedButton, TabEntry, TabInfo, TierUsed } from "../contracts.gen";
-import { timerAgain } from "../utils/timerAgain";
+import { cancelledText, timerAgain } from "../utils/timerAgain";
 import type { DevicePresence, Incoming, NowPlaying, TimerInfo, VoicePrefs } from "../protocol";
 
 /**
@@ -89,6 +89,8 @@ export interface Toast {
   news?: boolean;
   /** A timer ran out. */
   bell?: boolean;
+  /** ...and the words for five minutes more. */
+  more?: string;
 }
 
 /** "Hand the remote to a friend": the TV's one-use pairing code, as this phone shows it. */
@@ -149,7 +151,11 @@ export interface RoomView {
   /** The last thing the TV did here was a search: its results are there to choose from. */
   searched: boolean;
   /** A timer that is gone from the list: the words that start it again, and when (the TV's time). */
-  gone: { say: string; at: number } | null;
+  gone: { say: string; at: number; text: string } | null;
+  /** How many things this phone has told the TV to do: "undo" means the last one only. */
+  steps: number;
+  /** Commands sent for words of this phone, as a button ("undo"): answered where the words were. */
+  boxed: string[];
   /** command_id -> the page of the tab it closes, for "Undo". */
   undoOf: Record<string, string | { say: string }>;
   /** command_id -> the button it was. */
@@ -167,7 +173,7 @@ export interface RoomView {
 export type RoomAction =
   | { type: "connection"; connection: Connection; at?: number }
   | { type: "clear_log" }
-  | { type: "sent"; messageId: string; commandId?: string; label?: string; at?: number; text?: string; undoTab?: string | { say: string }; button?: string }
+  | { type: "sent"; messageId: string; commandId?: string; label?: string; at?: number; text?: string; undoTab?: string | { say: string }; button?: string; boxed?: boolean }
   | { type: "expire"; now: number; maxAgeMs: number }
   /** The connection died before anything sent since then was heard: those commands are gone. */
   | { type: "lost"; since: number; now: number }
@@ -241,6 +247,8 @@ export const initialView: RoomView = {
   worked: null,
   searched: false,
   gone: null,
+  steps: 0,
+  boxed: [],
   undoOf: {},
   buttonOf: {},
   codeProblem: null,
@@ -359,8 +367,12 @@ function pushToast(toasts: Toast[], toast: Toast): Toast[] {
   const next = toast.text.trim() ? toast : { ...toast, text: toast.kind === "error" ? "That didn't work" : "Done" };
   if (next.by && toasts.some((t) => t.news)) return toasts; // first what happened to this phone
   // the same problem twice is one problem
+  // (what only a screen reader is told does not take away what is being read)
+  const makesWay = (t: Toast) => passing(t) && ((passing(next) && !next.quiet) || !!next.news);
   const same = (t: Toast) => t.id === next.id || (t.kind === "error" && next.kind === "error" && t.text === next.text);
-  return [...toasts.filter((t) => !same(t) && !(passing(t) && (passing(next) || next.news))), next].slice(-MAX_TOASTS);
+  const kept = [...toasts.filter((t) => !same(t) && !makesWay(t)), next];
+  while (kept.length > MAX_TOASTS) kept.splice(Math.max(0, kept.findIndex((t) => !t.bell)), 1); // a bell waits for its phone
+  return kept;
 }
 
 const NODE_LABELS: Record<string, string> = {
@@ -443,8 +455,12 @@ export function roomReducer(view: RoomView, action: RoomAction): RoomView {
       const buttonOf = Object.fromEntries(Object.entries(view.buttonOf).filter(([id]) => id in pending));
       if (action.commandId && action.button) buttonOf[action.commandId] = action.button;
       // what went wrong before is not about this one
-      const toasts = action.commandId ? view.toasts.filter((t) => t.kind !== "error") : view.toasts;
-      return { ...view, toasts, sent, commandOf, textOf, undoOf, buttonOf, pending, pendingAt };
+      // ...and to new words belongs a new answer: the last one must not look like it
+      const words = !!action.text || !!action.boxed;
+      const toasts = action.commandId ? view.toasts.filter((t) => t.kind !== "error" && !(words && (t.typed || (t.mine && passing(t))))) : view.toasts;
+      const boxed = view.boxed.filter((id) => id in pending);
+      if (action.commandId && action.boxed) boxed.push(action.commandId);
+      return { ...view, steps: view.steps + 1, boxed, toasts, sent, commandOf, textOf, undoOf, buttonOf, pending, pendingAt };
     }
     case "expire": {
       // The PC answers within ~25 s (its hard ceiling). A command still pending long after that
@@ -483,11 +499,12 @@ function reduceMessage(view: RoomView, msg: Incoming): RoomView {
       if (typeof rev !== "number" || rev <= view.room.rev) return view; // stale or malformed
       const merged = mergePatch(view.room, msg.payload) as RoomSnapshot;
       const left = view.room.timers.filter((t) => !merged.timers.some((m) => m.timer_id === t.timer_id));
-      const say = left.length === 1 ? timerAgain(left[0]!, msgTime(msg)) : undefined;
+      const say = left.length === 1 ? timerAgain(left[0]!, msgTime(msg), view.room.agent?.capabilities?.includes("timer_back")) : undefined;
       if (say) {
+        const text = cancelledText(left[0]!);
         // the news that a friend stopped it may have come first
-        const told = view.toasts.map((t) => ((t.by || t.typed) && !t.undoSay && t.text === TIMER_CANCELLED ? { ...t, undoSay: say } : t));
-        view = { ...view, toasts: told, gone: { say, at: msgTime(msg) } };
+        const told = view.toasts.map((t) => ((t.by || t.typed) && !t.undoSay && t.text === TIMER_CANCELLED ? { ...t, text, undoSay: say } : t));
+        view = { ...view, toasts: told, gone: { say, at: msgTime(msg), text } };
       }
       return { ...view, room: normalizeRoom(merged), searched: view.searched && !merged.now_playing, needsSync: view.needsSync || rev > view.room.rev + 1 };
     }
@@ -536,7 +553,8 @@ function reduceMessage(view: RoomView, msg: Incoming): RoomView {
       const pending = omit(view.pending, command_id);
       const pendingAt = omit(view.pendingAt, command_id);
       const typed = mine ? view.textOf[command_id] : undefined;
-      const stopped = (theirs || typed) && message === TIMER_CANCELLED && view.gone && Math.abs(msgTime(msg) - view.gone.at) < GONE_MS ? view.gone.say : undefined;
+      const inBox = mine && (command_id in view.textOf || view.boxed.includes(command_id));
+      const stopped = (theirs || inBox) && message === TIMER_CANCELLED && view.gone && Math.abs(msgTime(msg) - view.gone.at) < GONE_MS ? view.gone : undefined;
       const card: AskCard | null =
         mine && ask
           ? {
@@ -559,16 +577,16 @@ function reduceMessage(view: RoomView, msg: Incoming): RoomView {
         toasts: card ? view.toasts.filter((t) => !t.typed) : pushToast(view.toasts, {
           id: msg.id,
           kind: ok ? "ok" : "error",
-          text: message,
+          text: stopped?.text ?? message,
           mine,
           // only the phone that asked is offered the follow-up, not its friends
           ...(mine && suggest ? { suggest: { label: suggest.label, text: suggest.text } } : {}),
           ...(mine && !ok && detail === "needs_app" ? { getApp: true } : {}),
           ...(ok ? undoFor(view.undoOf[command_id]) : {}),
-          ...(stopped ? { undoSay: stopped } : {}),
-          ...(mine && command_id in view.textOf ? { typed: true } : {}),
+          ...(stopped ? { undoSay: stopped.say } : {}),
+          ...(inBox ? { typed: true } : {}),
           ...(theirs ? { by } : {}),
-          ...(ok && ((mine && !view.undoOf[command_id] && showsItself(view, command_id)) || countsDown(view, message)) ? { quiet: true } : {}),
+          ...(ok && ((mine && !inBox && !view.undoOf[command_id] && showsItself(view, command_id)) || countsDown(view, message)) ? { quiet: true } : {}),
         }),
       };
       if (theirs) return withLog(next, { id: msg.id, at: msgTime(msg), level: "ok", text: message, who: by });

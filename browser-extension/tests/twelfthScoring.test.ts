@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { minutesUntil, planAnswer, planText, planWithoutAi } from "../src/agent/fastpath";
+import { minutesUntil, planAnswer, planText, planWithoutAi, timersCalled } from "../src/agent/fastpath";
 import { type Env, Executor } from "../src/background/executor";
 
 const film = { is_playing: true, duration_s: 7200, title: "Dune" };
@@ -41,11 +41,26 @@ it("a timer with a long name is taken by that name", () => {
   expect(planAnswer("Which timer?", more, more[0]!)?.steps[0]?.args).toEqual({ minutes: 5, label: "Call mom's doctor" });
 });
 
+it("what is searched for is what was said", () => {
+  const args = (words: string) => JSON.stringify((planText(words) ?? planWithoutAi(words))?.steps[0]?.args);
+  expect(args("show me funny cats")).toContain('"funny cats"');
+  expect(args("find me some jazz")).toContain('"jazz"');
+  expect(args("play will.i.am")).toContain('"will.i.am"');
+});
+
+it("an alarm goes by its time", async () => {
+  expect(planAnswer("How long should it run?", [], "at 7")?.steps[0]?.args["at"]).toBe("7:00");
+  expect(planAnswer("How long should it run?", [], "7")?.steps[0]?.args["minutes"]).toBe(7);
+  expect(planAnswer("Which timer?", ["Cancel the 7 pm timer", "Cancel the 8 pm timer", "Cancel all timers"], "7")?.steps[0]?.args).toEqual({ label: "7 pm" });
+  expect([timersCalled(["7 pm", "Pasta"], "7"), timersCalled(["7 pm"], "19:00"), timersCalled(["7 pm", "7 am"], "7"), timersCalled(["7 pm"], "7 am")]).toEqual([[0], [0], [], []]);
+});
+
 it("an alarm rings the next time the clock says that", async () => {
   const noon = new Date(2026, 4, 1, 12, 0, 0);
   const until = (clock: string) => minutesUntil(clock, noon);
   expect([until("7 pm"), until("7:30"), until("11:30"), until("13:30"), until("noon"), until("midnight")]).toEqual([420, 450, 690, 90, 1440, 720]);
   expect([until("25:00"), until("13 pm"), until("7:75")]).toEqual([null, null, null]);
+  expect(minutesUntil("12:30", new Date(2026, 4, 1, 0, 10))).toBe(20);
   const timer = vi.fn(async () => undefined);
   const { run } = at("https://a.example/", { timer } as never);
   expect((await run("set an alarm for 7pm")).message).toBe("Timer set for 7 pm");

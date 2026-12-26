@@ -32,7 +32,7 @@ from agent.fastpath import (
     plan_text,
     plan_without_ai,
     respelled,
-    same_timer,
+    timers_called,
 )
 from agent.memory import ConversationMemory
 from agent.policy import (
@@ -119,6 +119,7 @@ NO_SOUND = "This PC has no sound output right now."
 CANNOT_OPEN = "I can't open that address."
 ONLY_MEDIA_CLICKS = "I only click on video and music sites."
 LEAVE_PAGE_MESSAGE = "I stayed on this page. Look on YouTube instead?"
+OVER_THE_FILM = "The answer would cover what's playing. Search the web for it?"
 # Failures that retrying cannot fix: end the command now with the step's own message, so write that
 # message for the person on the sofa (recovery would press Escape and reload the page for nothing).
 TERMINAL_REASONS = {
@@ -336,6 +337,10 @@ def timer_message(args: dict[str, str | int | float | bool]) -> str:
     """What was set, so a misheard number is noticed now and not when it goes off."""
     clock, label = str(args.get("at", "")), str(args.get("label", ""))
     span = clock or how_long(float(args["minutes"]))
+    if args.get("back"):  # an undo: "for 4 minutes 59 seconds" is not what anyone set
+        kind = {"pause": "sleep", "sleep_display": "screen"}.get(str(args.get("action")), "")
+        named = "" if label[:1].isdigit() or len(label.split()) > 2 else label.lower()
+        return f"The {kind or named} timer is back".replace("  ", " ")
     if args.get("action") == "pause":
         return f"Pausing {'at' if clock else 'in'} {span}"
     if args.get("action") == "sleep_display":
@@ -374,10 +379,14 @@ _TYPING = re.compile(r"(?:type|write) \S.*", re.IGNORECASE)
 HOW_TO_TYPE = "To type on the TV, open Keys on your phone and tap “Tap here to type on the TV”."
 
 
-def not_understood(utterance: str, why: str, guest: bool) -> dict[str, Any]:
-    """The end of a command nobody could make sense of, with what may help."""
-    if _TYPING.fullmatch(normalize(utterance)):  # no words for YouTube, and not for guests
-        why, offer = GUEST_REFUSAL if guest else HOW_TO_TYPE, None
+def not_understood(utterance: str, why: str, refusal: str) -> dict[str, Any]:
+    """The end of a command nobody could make sense of, with what may help. ``refusal``: what a
+    guest is told who may not do something ("" for an owner)."""
+    words = normalize(utterance)
+    if _TYPING.fullmatch(words):  # no words for YouTube, and not for guests
+        why, offer = refusal or HOW_TO_TYPE, None
+    elif re.search(r"\b(?:timers?|alarms?|remind)\b", words):  # nor are these
+        offer = None
     else:
         offer = search_offer(utterance)
     return {"status": "failed", "final_message": why, "suggest": offer}
@@ -398,13 +407,12 @@ def _named_timers(
 ) -> list[TimerInfo]:
     """The timers those words mean: "the pasta timer", "the sleep timer", or any."""
     label = str(args.get("label", ""))
-    return [
+    some = [
         t
         for t in timers.list()
-        if t.timer_id != SHUTDOWN_TIMER
-        and (not label or same_timer(t.label, label))
-        and (args.get("kind") != "sleep" or t.action != "notify")
+        if t.timer_id != SHUTDOWN_TIMER and (args.get("kind") != "sleep" or t.action != "notify")
     ]
+    return [some[i] for i in timers_called([t.label for t in some], label)] if label else some
 
 
 def which_timer(plan: IntentPlan, timers: TimerService | None) -> IntentPlan:
@@ -445,7 +453,7 @@ def _only_the_tv_knows(plan: IntentPlan | None) -> bool:
         return False
     key = step.args.get("key") if step.op == "media_key" else None
     return (
-        step.op == "whats_playing"
+        step.op in ("whats_playing", "time_left")
         or key == "play_pause"
         or (key == "mute" and step.args.get("state") == "toggle")
     )
@@ -688,6 +696,10 @@ def build_graph(deps: AgentDeps) -> Any:
 
     # ------------------------------------------------------------------ nodes
 
+    def guest_words() -> str:
+        owner = deps.owner_name()
+        return f"Guests can't do that. Ask {owner}." if owner else GUEST_REFUSAL
+
     @node("intent_router")
     async def intent_router(state: AgentState, span: Span) -> dict[str, Any]:
         plan = state.plan
@@ -717,8 +729,8 @@ def build_graph(deps: AgentDeps) -> Any:
                 span.set_error(exc)
                 plan = plan_without_ai(state.utterance)
                 if plan is None:
-                    guest = deps.is_guest(state.issued_by)
-                    return not_understood(state.utterance, brain_message(exc), guest)
+                    refusal = guest_words() if deps.is_guest(state.issued_by) else ""
+                    return not_understood(state.utterance, brain_message(exc), refusal)
             talking = plan is not None and any(s.op in ("say", "ask") for s in plan.steps)
             if not talking and not _understood(plan):  # perhaps only a slip of the thumb
                 plan = respelled(state.utterance) or plan
@@ -737,9 +749,32 @@ def build_graph(deps: AgentDeps) -> Any:
                 return {**update, "status": "done", "final_message": str(words)}
             return {**update, "status": "executing"}
         if not _understood(plan):
-            guest = deps.is_guest(state.issued_by)
-            return {"plan": plan, **not_understood(state.utterance, NOT_CAUGHT, guest)}
+            refusal = guest_words() if deps.is_guest(state.issued_by) else ""
+            return {"plan": plan, **not_understood(state.utterance, NOT_CAUGHT, refusal)}
         return {"plan": plan, "status": "executing"}
+
+    async def time_left(a: dict[str, str | int | float | bool]) -> ActionResult:
+        """ "How long is left on the rice timer?": said right away, with the film going on."""
+        some = _named_timers(deps.timers, a) if deps.timers is not None and "of" not in a else []
+        if some:
+            some.sort(key=lambda t: t.ends_at)
+            each: list[str] = []
+            for t in some[:3]:
+                plain = "" if len(some) == 1 and t.label[:1].isdigit() else t.label
+                name = {"pause": "Sleep", "sleep_display": "Screen off"}.get(t.action, plain)
+                left = clock_text(t.ends_at - time.time())
+                each.append(f"{name}: {left}" if name else left)
+            said = ", ".join(each)
+            return ActionResult(True, "os", observed={"say": f"{said} left"})
+        if "label" in a or "kind" in a:
+            gone = f"There is no {a.get('label') or a.get('kind')} timer."
+            return ActionResult(False, "os", gone, "unsupported")
+        snap = await deps.browser.snapshot()
+        if snap.duration_s and snap.position_s is not None:
+            left = clock_text(snap.duration_s - snap.position_s)
+            return ActionResult(True, "dom", observed={"say": f"{left} left of what's playing"})
+        gone = "I can't tell how long is left." if "of" in a else "There is no timer running."
+        return ActionResult(False, "os", gone, "unsupported")
 
     async def set_power(action: PowerAction) -> ActionResult:
         """The countdown on the phones follows what Windows really does: a cancel that failed must
@@ -857,9 +892,12 @@ def build_graph(deps: AgentDeps) -> Any:
                 return ActionResult(False, "dom", "I only click on words you say", "blocked")
             return await deps.browser.click_text(wanted)
         if op == "web_search":
-            return await deps.browser.open_search_tab(
-                str(a.get("query", "")).strip(), str(a.get("engine", "bing"))
-            )
+            query = str(a.get("query", "")).strip()
+            if a.get("aside") and (await deps.browser.snapshot()).is_playing:
+                # a question asked during the film: the answer must not cover it unasked
+                offer = {"label": "Search the web", "text": f"search the web for {query[:400]}"}
+                return ActionResult(False, "dom", OVER_THE_FILM, "off_site", {"suggest": offer})
+            return await deps.browser.open_search_tab(query, str(a.get("engine", "bing")))
         if op == "page_search":
             query = str(a.get("query", "")).strip()
             found = await deps.browser.page_search(query)
@@ -988,6 +1026,8 @@ def build_graph(deps: AgentDeps) -> Any:
                 return ActionResult(True, "os")
             gone = "That timer is already over." if timer_id else "There is no timer to cancel."
             return ActionResult(False, "os", gone, "unsupported")
+        if op == "time_left":
+            return await time_left(a)
         if op == "whats_playing":
             snap = await deps.browser.snapshot()
             app = await deps.media_apps.current() if deps.media_apps is not None else None
@@ -1105,8 +1145,8 @@ def build_graph(deps: AgentDeps) -> Any:
             refusal = guest_refusal([(s.op, dict(s.args)) for s in steps])
             if refusal is not None:
                 span.set_attribute("cj.guest_refused", True)
-                if (owner := deps.owner_name()) and refusal == GUEST_REFUSAL:
-                    refusal = f"Guests can't do that. Ask {owner}."
+                if refusal == GUEST_REFUSAL:
+                    refusal = guest_words()
                 return {"status": "failed", "final_message": refusal}
         outcomes = list(state.outcomes)
         cursor, tier_used = state.cursor, state.tier_used

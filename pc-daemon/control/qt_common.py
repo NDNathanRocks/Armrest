@@ -294,6 +294,8 @@ def screen_name(index: int, screen: QScreen) -> str:
 
 def show_choice(combo: QComboBox, value: str) -> None:
     """One set by hand that is not on the list stays the choice."""
+    if combo.findData(value) < 0 and combo.findData(value.lower()) >= 0:
+        value = value.lower()  # "EN"
     if combo.findData(value) < 0:
         combo.addItem(value, value)
     combo.setCurrentIndex(combo.findData(value))

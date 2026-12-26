@@ -117,7 +117,7 @@ describe("a friend stops a timer", () => {
   it("says who it was, beside Undo", () => {
     const onUndo = vi.fn();
     render(<Toasts toasts={after(gone, news)} names={new Map([["dev-2", "Pixel 10"]])} onDismiss={vi.fn()} onUndo={onUndo} />);
-    expect(screen.getByText("Pixel 10: Timer cancelled")).toBeInTheDocument();
+    expect(screen.getByText("Pixel 10: Pasta timer cancelled")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Undo" }));
     expect(onUndo).toHaveBeenCalledWith(expect.objectContaining({ undoSay: "set a pasta timer for 600 seconds" }));
   });

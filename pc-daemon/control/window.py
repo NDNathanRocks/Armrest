@@ -61,6 +61,7 @@ from control.qt_common import (
 from control.room import Room
 from control.widgets import ChoiceSlider, PageList, WheelGuard
 from design import ACCENT, FG, INK, KEY, MUTED, RADIUS_KEY
+from hud.tv_overlay import initials, phone_colour
 from look import font, load_fonts
 from service import AT_THE_PC
 
@@ -143,6 +144,26 @@ def cover_pixmap(name: str, size: int = 112) -> QPixmap:
         p.drawLine(QPointF(8.5, 20.5), QPointF(15.5, 20.5))
     p.end()
     return pix
+
+
+def _badge(device: DevicePresence) -> QLabel:
+    """The letters and the colour this phone has on every phone and on the TV."""
+    pix = QPixmap(64, 64)
+    pix.setDevicePixelRatio(2)
+    pix.fill(Qt.GlobalColor.transparent)
+    p = QPainter(pix)
+    p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(phone_colour(device.hue or 0))
+    p.drawEllipse(QRectF(0, 0, 32, 32))
+    p.setPen(QColor("white"))
+    p.setFont(font(12, QFont.Weight.Bold))
+    p.drawText(QRectF(0, 0, 32, 32), Qt.AlignmentFlag.AlignCenter, initials(device.name))
+    p.end()
+    badge = QLabel()
+    badge.setPixmap(pix)
+    badge.setFixedSize(32, 32)
+    return badge
 
 
 def _label(text: str, name: str | None = None, *, wrap: bool = True) -> QLabel:
@@ -319,6 +340,8 @@ class ControlWindow(QWidget):
                     _label("The browser, the link to your phones and your keys.", "muted")
                 )
                 self._status_box.addWidget(card)
+                for name in ("Internet", "TV browser", "AI helper", "Voice", "Phones"):
+                    self._status_box.addWidget(self._status_row(Row(name, "warn", "\u2026"), KEY))
             spawn(self.backend.status(), self.show_status, self._status_failed)
         elif page == "Phones":
             self.show_phones()
@@ -682,25 +705,28 @@ class ControlWindow(QWidget):
         self._status_room.show_done(lit)
         self._status_hero.show()
         for row in rows:
-            card = QFrame()
-            card.setObjectName("item")
-            line = QHBoxLayout(card)
-            line.setContentsMargins(16, 10, 12, 10)
-            dot = QLabel("●")
-            dot.setStyleSheet(f"color: {TONE_COLORS[row.tone]}; font-size: 14pt;")
-            line.addWidget(dot)
-            name = _label(row.name, wrap=False)
-            name.setMinimumWidth(130)
-            name.setStyleSheet("font-weight: 600;")
-            line.addWidget(name)
-            line.addWidget(_label(row.text), 1)
-            if row.fix:
-                fix = _button(row.fix_label)
-                fix.clicked.connect(lambda _=False, f=row.fix: self.run_fix(f))
-                fix.setProperty("keep", f"fix:{row.name}")
-                line.addWidget(fix)
-            self._status_box.addWidget(card)
+            self._status_box.addWidget(self._status_row(row))
         self._restore_focus(focus)
+
+    def _status_row(self, row: Row, tint: str = "") -> QFrame:
+        card = QFrame()
+        card.setObjectName("item")
+        line = QHBoxLayout(card)
+        line.setContentsMargins(16, 10, 12, 10)
+        dot = QLabel("●")
+        dot.setStyleSheet(f"color: {tint or TONE_COLORS[row.tone]}; font-size: 14pt;")
+        line.addWidget(dot)
+        name = _label(row.name, wrap=False)
+        name.setMinimumWidth(130)
+        name.setStyleSheet("font-weight: 600;")
+        line.addWidget(name)
+        line.addWidget(_label(row.text), 1)
+        if row.fix:
+            fix = _button(row.fix_label)
+            fix.clicked.connect(lambda _=False, f=row.fix: self.run_fix(f))
+            fix.setProperty("keep", f"fix:{row.name}")
+            line.addWidget(fix)
+        return card
 
     def _kept_focus(self) -> str | None:
         """Which control has the keyboard, by a name that outlives a rebuilt list."""
@@ -800,7 +826,7 @@ class ControlWindow(QWidget):
 
     def show_phones(self) -> None:
         devices = sorted(self.backend.devices(), key=lambda d: (not d.online, d.name.lower()))
-        key = tuple((d.device_id, d.name) for d in devices)
+        key = tuple((d.device_id, d.name, d.hue) for d in devices)
         if key != self._phones_key:
             self._phones_key = key
             focus = self._kept_focus()
@@ -839,15 +865,18 @@ class ControlWindow(QWidget):
             card.setObjectName("item")
             line = QHBoxLayout(card)
             line.setContentsMargins(16, 10, 12, 10)
-            line.setSpacing(20)
+            line.setSpacing(16)
+            line.addWidget(_badge(device))
             line.addWidget(_label(device.name or "Phone", wrap=False), 1)
             who = device.name or "Phone"
             seen = _label("", "muted", wrap=False)
+            seen.setMinimumWidth(130)  # what is under each other lines up
             line.addWidget(seen)
             role = _label("", wrap=False)
             role.setMinimumWidth(48)
             line.addWidget(role)
             change = _button("Make guest", "chip")
+            change.setMinimumWidth(118)
             change.setProperty("keep", f"guest:{device.device_id}")
             change.setToolTip(
                 "Guests get playback, volume, tabs and voice: no touchpad, keyboard or settings."
@@ -937,6 +966,8 @@ class ControlWindow(QWidget):
             assert form is not None
             widget = self._input(field, values[field.name])
             widget.setAccessibleName(field.label)
+            if isinstance(widget, QCheckBox):
+                widget.setText(field.label)  # its words stand beside it, like the one above
             if isinstance(widget, QComboBox | QDoubleSpinBox):
                 widget.installEventFilter(self._wheel_guard)
             self.inputs[field.name] = widget
@@ -953,8 +984,12 @@ class ControlWindow(QWidget):
             holder = QWidget()
             holder.setObjectName("plain")
             holder.setLayout(box)
+            if isinstance(widget, QCheckBox):
+                form.addRow(holder)
+                continue
             label = _label(field.label)
             label.setFixedWidth(130)  # every card's fields start on the same line
+            label.setContentsMargins(0, 9, 0, 0)  # its first line stands level with the field's
             form.addRow(label, holder)
         buttons = QHBoxLayout()
         buttons.addStretch(1)

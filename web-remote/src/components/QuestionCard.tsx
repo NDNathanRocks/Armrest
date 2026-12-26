@@ -11,10 +11,10 @@ interface Props {
 }
 
 /** Under "Which timer?" the name is enough: "Pasta", and not "Cancel the Pasta timer". */
-export function shortChoice(choice: string): string {
+export function shortChoice(choice: string, question = ""): string {
   if (choice === "Cancel all timers") return "All of them";
   const said = /^(?:(?:sleep )?timer (.+)|(?:cancel|add .+? to) the (.+?)(?: timer)?)$/i.exec(choice);
-  const short = said?.[1] ?? said?.[2] ?? /^volume (\d+)$/i.exec(choice)?.[1]?.concat("%") ?? choice;
+  const short = said?.[1] ?? said?.[2] ?? (question.endsWith("How loud?") ? /^volume (\d+)$/i.exec(choice)?.[1]?.concat("%") : undefined) ?? choice;
   return short[0]!.toUpperCase() + short.slice(1);
 }
 
@@ -46,7 +46,7 @@ export function QuestionCard({ ask, disabled, listening, onAnswer, onDismiss }: 
                 onClick={() => onAnswer(choice)}
                 className="press keycap min-h-11 w-full justify-start whitespace-nowrap rounded-key px-4 text-sm text-fg disabled:opacity-40"
               >
-                <span className="truncate">{shortChoice(choice)}</span>
+                <span className="truncate">{shortChoice(choice, ask.question)}</span>
               </button>
             </li>
           ))}

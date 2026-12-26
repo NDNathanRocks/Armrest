@@ -570,16 +570,17 @@ async def delete_cloud_data(rt: Runtime) -> str | None:
     rt.service.roles.close()
     log.warning("cloud data deleted; restarting with a new room (phones must pair again)")
     # answer the request first, then restart with the new identity
-    _restart_once_saved(rt.room_store)
+    _restart_once_saved(rt.room_store, rt.service.roles)
     return None
 
 
-def _restart_once_saved(store: RoomStore) -> None:
-    """Restart with the new room, but not while another program keeps it out of its file."""
+def _restart_once_saved(store: RoomStore, roles: RoleStore) -> None:
+    """Restart with the new room, but not while another program keeps it, or its empty list of
+    owners, out of its file: the first phone to pair must be the owner."""
 
     def restart() -> None:
-        if store.unsaved:
-            _restart_once_saved(store)
+        if store.unsaved or not roles.written():
+            _restart_once_saved(store, roles)
         else:
             lifecycle.request_exit(lifecycle.EXIT_RESTART)
 

@@ -77,7 +77,7 @@ it("a timer cancelled in words can be undone, by the button or by the word", asy
   expect(commands().at(-1)!.payload.text).toMatch(/^timer 19 minutes and 47 seconds$/);
   type("Undo that");
   expect(commands()).toHaveLength(2);
-  expect(screen.getByText("Nothing to undo right now.")).toBeTruthy();
+  expect(screen.getByText("Nothing to undo right now")).toBeTruthy();
 });
 
 it("a timer comes back with exactly the time it had left", () => {

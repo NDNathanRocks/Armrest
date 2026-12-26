@@ -58,6 +58,7 @@ export const LIBRARY: readonly Fav[] = [
   action("seek_back_10", "Back 10s", "Playback", "back10", "seek_back_10"),
   action("seek_fwd_10", "Forward 10s", "Playback", "fwd10", "seek_fwd_10"),
   action("panic", "Stop", "Playback", "stop", "panic"),
+  { ...say("sleep_timer", "Sleep timer", "moon", "sleep timer", "timers", "0.9.0"), group: "Playback" },
   action("vol_down", "Volume down", "Volume", "speakerLow", "vol_down"),
   action("vol_up", "Volume up", "Volume", "speakerHigh", "vol_up"),
   action("mute", "Mute", "Volume", "speakerMute", "mute"),

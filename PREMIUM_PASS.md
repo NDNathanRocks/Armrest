@@ -431,6 +431,27 @@ Severity: P0 broken or unsafe, P1 core flow wrong, P2 noticeable defect, P3 poli
 | AU10 | P3 | graph.py, service.ts | "Type hello" offered a YouTube search. | It says where typing is; a guest is told who may. | fixed |
 | AU11 | P3 | several | Small things: "Opened it", "Local", the gear in the middle of the header, capitals lost in a link. | All changed. | fixed |
 | AU12 | P2 | edge_cdp.py | Found while testing AT2: "Back" in the tab opened beside a film showed an empty page. | The empty first page of a new tab is no page to go back to. | fixed |
+| AV1 | P2 | fastpath.py, fastpath.ts | "Show me funny cats" without the AI helper searched for a piece of the program's own text. | The words themselves are searched; plain assertions, not only the fixture. | fixed |
+| AV2 | P2 | edge_cdp.py | An address that failed for another reason than a wrong name loaded the film's page again. | Every reason ends at once with its own words; the film stays. | fixed |
+| AV3 | P3 | edge_cdp.py | A slow address that was given up left an empty tab. | The tab is closed, also when the command is cancelled. | fixed |
+| AV4 | P3 | undoByWords.ts, useLastUndo.ts | "Undo" after a jump went to a place the TV had reported long before. | The place is worked out for the moment of the jump. | fixed |
+| AV5 | P3 | fastpath | "At 7", as the answer to "How long?", was 7 minutes. | It is a time of day. | fixed |
+| AV6 | P3 | graph.py, executor.ts | "Cancel the 7 alarm" did not find "7 pm". | A time without am/pm finds the one alarm it fits. | fixed |
+| AV7 | P3 | fastpath | An alarm across the change to summer time was an hour off. | Counted by the clock on the wall. | fixed |
+| AV8 | P3 | fastpath | "12:30" just after midnight was half a day away. | The next time the clock says so. | fixed |
+| AV9 | P3 | roles.py, main.py | A new room while the roles file was held: the first phone could become a guest. | The restart waits for both files. | fixed |
+| AV10 | P3 | fastpath | "Play will.i.am" was taken for an address. | A one-letter part is no address. | fixed |
+| AW1 | P2 | App.tsx, CommandBar.tsx, roomReducer.ts | The box kept an older answer, or the answer (with *Undo*) stood at the foot of the page. | The box answers the last words and nothing older; *Undo* is inside it; "Rice timer cancelled" instead of "Timer cancelled"; long answers under the field. | fixed |
+| AW2 | P2 | useLastUndo.ts | "Undo" reached back past later commands to an old timer. | Only the last thing counts, otherwise "I can't undo …". | fixed |
+| AW3 | P2 | graph.py, executor.ts | A question asked during a film put a search page over it. | An offer: "Search the web". "Search the web for …" goes at once. | fixed |
+| AW4 | P2 | fastpath, graph.py, executor.ts | "How long is left on the rice timer" searched the web. | New answer: "8:00 left", for timers and films. | fixed |
+| AW5 | P2 | fastpath | "Play it slower", "make it louder", "thanks" looked for a video. | Controls are controls; thanks gets an answer. | fixed |
+| AW6 | P3 | Toasts.tsx, timerAgain.ts | "Time's up" was gone after six seconds. | Stays until seen (10 minutes at most), with *+5 min*. | fixed |
+| AW7 | P3 | timerAgain.ts, contracts.py | An undone timer came back as "4 minutes and 59 seconds". | New ability `timer_back`: it keeps its name. Older PCs get the old words. | fixed |
+| AW8 | P3 | Track.tsx, TabList.tsx, useListMotion.ts, KeyPad.tsx | Half volume ended past the middle; a closing tab's words lay over the next; the keys' switch moved under the finger. | All three. | fixed |
+| AW9 | P3 | favorites.ts, Suggestions.tsx, recents.ts | No sleep timer to find; "Recent" kept things nobody repeats. | A *Sleep timer* button and idea; only what is worth repeating stays. | fixed |
+| AW10 | P3 | window.py, health.py | Settings' labels, the touchpad switch and the phones' columns were uneven; "AI brain" here, "AI helper" there. | Lined up; phones have their letters and colour; "AI helper"; the status rows stand there while checking. | fixed |
+| AW11 | P3 | graph.py, FriendsBar.tsx, SettingsSheet.tsx, QuestionCard.tsx | A guest who types was not told whom to ask; *Make guest* was the bright button; a heart for "Colour"; "30%" without its question. | All changed. | fixed |
 
 ## Decisions
 - **Design direction, "lamplight":** the app is used on a sofa in a dim room, so the remote is a dark green room with one warm lamp. The lamp's
@@ -463,6 +484,9 @@ Severity: P0 broken or unsafe, P1 core flow wrong, P2 noticeable defect, P3 poli
 - **Eleventh G8 scoring (23c44d2): failed on clarity only** (8.5, 7.5, 8, 8.5, 8.5, 8). AS1-AS12 answer it.
 - **Seventeenth full review (G2, cb18847):** two P2 and six P3; AT1-AT8 answer them.
 - **Twelfth G8 scoring (cb18847): failed on clarity only** (8.5, 7.5, 8, 8.5, 8.5, 8). AU1-AU12 answer it.
+- **Eighteenth full review (G2, 9edf51b):** two P2 and eight P3; AV1-AV10 answer them.
+- **Thirteenth G8 scoring (9edf51b): failed on clarity only** (8.5, 7.5, 8, 8.5, 9, 8). AW1-AW11 answer it. The TV's small text stays: 30 px at 1080p reads from the sofa.
+- **The box answers the last words, and nothing older.** One rule for every answer, instead of a place for each kind.
 - **Ninth G8 scoring (dbd2731): failed** (8, 7.5, 7.5, 8, 9, 7.5). AN1-AN14 answer it. Accepted: two steps of the PC's setup stay mostly empty; one thing is asked at a time.
 - The anonymous usage counts know the new "timer cancelled" button only after the relay is deployed; the button itself does not need the relay.
 - **The version stays 0.9.0.** 0.9.0 was cut on 2026-12-13, so a release of this branch needs a new number, and 1.0.0 would start the trial and

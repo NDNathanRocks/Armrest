@@ -205,9 +205,9 @@ it("a phone keeps its colour when it gets a name, and has one of its own", () =>
 it("a bar at nothing still ends in a whole round end, and the knob stays inside", () => {
   const { container, rerender } = render(<Track fraction={0} dragging={false} height={28} rest={6} glide="1s linear" />);
   const fill = () => (container.firstElementChild!.firstElementChild as HTMLElement).style.transform;
-  expect(fill()).toBe("translateX(calc(-1 * (100% - 16px) - 0px))"); // 16 px of it are left to see
+  expect(fill()).toBe("translateX(calc(max(0%, 16px) - 100%))"); // 16 px of it are left to see
   rerender(<Track fraction={1} dragging={false} height={28} rest={6} glide="1s linear" />);
-  expect(fill()).toMatch(/^translateX\(calc\(0(px)? \* \(100% - 16px\) - 0px\)\)$/);
+  expect(fill()).toBe("translateX(calc(max(100%, 16px) - 100%))");
 });
 
 it("more than three timers fold to the first ones that ring, and a shutdown is never folded away", () => {

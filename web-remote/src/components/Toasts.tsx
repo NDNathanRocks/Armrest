@@ -13,6 +13,8 @@ export const GLANCE_MS = 2200;
 export const SUGGEST_TOAST_MS = 15000;
 /** Long enough to notice the wrong tab went. */
 export const UNDO_TOAST_MS = 7000;
+/** "Time's up": until someone has seen it, or it is long past. */
+export const BELL_MS = 600_000;
 /** About this phone itself: worth reading twice. */
 export const NEWS_TOAST_MS = 6500;
 /** Two short lines in the header; anything longer is something to read, at the bottom. */
@@ -74,7 +76,7 @@ function Quiet({ toast, onDismiss }: { toast: Toast; onDismiss: (id: string) => 
 }
 
 function ToastItem({ toast, name, onDismiss, onSuggest, onUndo }: ItemProps) {
-  const ms = toast.suggest || toast.getApp ? SUGGEST_TOAST_MS : toast.undoTab || toast.undoSay ? UNDO_TOAST_MS : toast.news ? NEWS_TOAST_MS : TOAST_MS;
+  const ms = toast.suggest || toast.getApp ? SUGGEST_TOAST_MS : toast.undoTab || toast.undoSay ? UNDO_TOAST_MS : toast.more ? BELL_MS : toast.news ? NEWS_TOAST_MS : TOAST_MS;
   useGone(toast.id, ms, onDismiss);
 
   if (toast.suggest) {
@@ -153,6 +155,19 @@ function ToastItem({ toast, name, onDismiss, onSuggest, onUndo }: ItemProps) {
             <Icon name="bell" size={24} />
           </span>
           <span className="min-w-0 flex-1 break-words py-3">{toast.text}</span>
+          {toast.more && (
+            <button
+              type="button"
+              aria-label="5 more minutes"
+              onClick={() => {
+                onSuggest?.(toast.more!);
+                onDismiss(toast.id);
+              }}
+              className="press keycap min-h-11 flex-none px-3 text-sm font-semibold"
+            >
+              +5 min
+            </button>
+          )}
           <button type="button" aria-label="Dismiss" onClick={() => onDismiss(toast.id)} className="press flex size-11 flex-none items-center justify-center rounded-key">
             <Icon name="close" size={16} />
           </button>

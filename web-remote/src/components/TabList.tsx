@@ -105,7 +105,7 @@ export function TabList({ tabs, disabled, onShow, onClose, onNewTab }: Props) {
       {visible.length === 0 ? (
         <p className="card-surface rounded-card p-4 text-sm text-muted">No web pages are open on the TV. Open a site below, or tap New tab.</p>
       ) : (
-        <ul ref={rows} className="card-surface divide-y divide-line overflow-hidden rounded-card" aria-label="Open tabs">
+        <ul ref={rows} className="relative card-surface divide-y divide-line overflow-hidden rounded-card" aria-label="Open tabs">
           {shown.map((t) => {
             const active = t.id === activeId;
             const url = t.url ?? "";

@@ -64,7 +64,7 @@ import { applyPortraitLock, loadPortraitLock, loadTab, savePortraitLock, saveTab
 import { clearLaunchAction, readLaunchAction } from "./utils/launch";
 import { linkNote } from "./utils/linkQuality";
 import { loadMyName, nameToTell, saveMyName } from "./utils/myName";
-import { timerAgain } from "./utils/timerAgain";
+import { fiveMore, timerAgain } from "./utils/timerAgain";
 import type { Undone } from "./utils/undoByWords";
 import { typeModeOff, typeModeReducer } from "./utils/typeMode";
 
@@ -307,16 +307,16 @@ export default function App() {
     const next = rememberCommand(worked.text);
     setTimeout(() => setRecents(next), 0);
   }, [worked]);
-  const lastUndo = useLastUndo(view.toasts);
+  const lastUndo = useLastUndo(view.toasts, view.room.now_playing, view.steps);
   const sendTyped = (text: string) => {
     if (/^\s*undo(?: (?:that|it|this))?[.!]?\s*$/i.test(text)) {
       const last = lastUndo.last();
-      const said = lastUndo.said(view.room);
-      if (trouble) actions.dismiss(trouble.id);
-      if (said?.back ? !takeBack(said.back) : last && !undo(last)) return false; // nothing went out: the word stays in the field
-      if (said?.back || last) lastUndo.forget();
-      if (last && !said?.back) actions.dismiss(last.id);
-      if (!said?.back && !last) actions.notify(said ? `“${said.text.length > 24 ? `${said.text.slice(0, 23).trimEnd()}…` : said.text}” can't be undone.` : "Nothing to undo right now.");
+      const said = last ? null : lastUndo.said(view.room);
+      view.toasts.filter((t) => t.typed).forEach((t) => dismiss(t.id));
+      if (last ? !undo(last) : said?.back && !takeBack(said.back)) return false; // nothing went out: the word stays in the field
+      if (last || said?.back) lastUndo.forget();
+      if (last) dismiss(last.id);
+      else if (!said?.back) actions.notify(said ? `I can't undo “${said.text.length > 24 ? `${said.text.slice(0, 23).trimEnd()}…` : said.text}”` : "Nothing to undo right now", "box");
       return true;
     }
     const sent = sendCommand(text);
@@ -331,22 +331,20 @@ export default function App() {
     switch (back.kind) {
       case "volume":
         if (!actions.sendSlider("volume_set", back.level)) return false;
-        actions.notify(`Volume back at ${back.level}%`);
+        actions.notify(`Volume back at ${back.level}%`, "box");
         return true;
       case "seek":
         if (!actions.sendSlider("seek_to", back.to)) return false;
-        actions.notify(`Back at ${formatClock(back.to)}`);
+        actions.notify(`Back at ${formatClock(back.to)}`, "box");
         return true;
       case "timer":
-        if (!actions.sendButton("timer_cancel", { timer_id: back.id })) return false;
-        actions.notify("That timer is gone again");
-        return true;
+        return actions.sendButton("timer_cancel", { timer_id: back.id }, undefined, true);
       case "tab":
-        return reopenTab(back.id);
+        return actions.sendButton("tab_reopen", { tab_id: back.id }, undefined, true);
       case "mute":
-        return press("mute");
+        return press("mute", true);
       case "play":
-        return press("play_pause");
+        return press("play_pause", true);
     }
   };
   const sendFavorite = (fav: Fav) => {
@@ -550,7 +548,9 @@ export default function App() {
   const [boxRef, boxSeen] = useInView();
   const atBox = tab === "remote" && boxSeen && !sheetOpen;
   const [boxBusy, setBoxBusy] = useState(false); // words are in it
-  const answer = atBox ? (view.toasts.findLast((t) => t.typed && isGlance(t)) ?? (boxBusy ? undefined : passer)) : undefined;
+  const reply = atBox ? view.toasts.findLast((t) => t.typed && t.kind !== "error" && !t.suggest && !t.getApp) : undefined;
+  const longReply = reply && !isGlance(reply) && !reply.undoTab && !reply.undoSay ? reply : undefined; // to be read, under the field
+  const answer = longReply ? undefined : (reply ?? (atBox && !boxBusy ? passer : undefined));
   const inBar = miniShown && !answer ? passer : undefined;
   const saying = (t: Toast) => ({ id: t.id, text: t.by && names.has(t.by) ? `${names.get(t.by)}: ${t.text}` : t.text });
   // ...and once: it does not follow you to the next tab, or into Settings
@@ -561,14 +561,14 @@ export default function App() {
     readAtBox.current.forEach(dismiss);
     readAtBox.current = [];
   }, [atBox, dismiss]);
-  const trouble = atBox ? view.toasts.findLast((t) => t.typed && t.kind === "error" && (t.suggest || !t.getApp)) : undefined;
+  const trouble = longReply ?? (atBox ? view.toasts.findLast((t) => t.typed && t.kind === "error" && (t.suggest || !t.getApp)) : undefined);
   useEffect(() => {
     if (atBox) readAtBox.current = [answer?.id, trouble?.id].filter((id) => id !== undefined);
   }, [atBox, answer?.id, trouble?.id]);
   const [jump, setJump] = useState({ by: 0, n: 0 });
   /** A button that shows what it does at once, and lets the TV catch up. */
-  const press = (action: QuickAction): boolean => {
-    if (!actions.sendButton(action)) return false;
+  const press = (action: QuickAction, boxed = false): boolean => {
+    if (!actions.sendButton(action, {}, undefined, boxed)) return false;
     if (action === "play_pause") flipPlaying();
     else if (action === "mute") flipMuted();
     else if (action === "seek_fwd_10" || action === "seek_back_10") setJump((j) => ({ by: action === "seek_fwd_10" ? 10 : -10, n: j.n + 1 }));
@@ -576,7 +576,7 @@ export default function App() {
   };
   useTimersDone(view.room.timers, roomId, tvNow, (t) => {
     tap(80);
-    actions.notify(timeIsUp(t), "bell", true);
+    actions.notify(timeIsUp(t), "bell", true, fiveMore(t));
   });
   const lights = !live ? "low" : !connected ? "off" : nowPlaying?.is_playing ? "low" : "up";
   const oldProblem = typing ? problem : undefined;
@@ -902,7 +902,7 @@ export default function App() {
                   </div>
                 )}
                 {/* while typing, the Type mode field is the only text field (one keyboard target) */}
-                {!typing && <div ref={boxRef}><CommandBar answer={answer && saying(answer)} trouble={trouble} onAnswered={actions.dismiss} onSuggest={sendCommand} onBusy={setBoxBusy} disabled={!connected} voice={voice} micMode={micMode} onSend={sendTyped} failed={view.failed} /></div>}
+                {!typing && <div ref={boxRef}><CommandBar answer={answer && { ...saying(answer), ...(answer.undoTab || answer.undoSay ? { onUndo: () => undo(answer) } : {}) }} trouble={trouble} onAnswered={actions.dismiss} onSuggest={sendCommand} onBusy={setBoxBusy} disabled={!connected} voice={voice} micMode={micMode} onSend={sendTyped} failed={view.failed} /></div>}
                 <Unfold open={!view.room.now_playing} inColumn>
                   <Suggestions disabled={!connected} recents={recents.filter((r) => !Object.values(view.textOf).includes(r))} onSend={sendCommand} />
                 </Unfold>
@@ -912,7 +912,7 @@ export default function App() {
                   disabled={!connected}
                   onCancel={abilities.has("timer_cancel") ? (id) => {
                     const timer = view.room.timers.find((t) => t.timer_id === id);
-                    const again = timer && timerAgain(timer, tvNow());
+                    const again = timer && timerAgain(timer, tvNow(), abilities.has("timer_back"));
                     actions.sendButton("timer_cancel", { timer_id: id }, again ? { say: again } : undefined);
                   } : undefined}
                 />

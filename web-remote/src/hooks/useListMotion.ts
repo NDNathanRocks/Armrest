@@ -1,7 +1,9 @@
 import { useLayoutEffect, useRef, type RefObject } from "react";
 import { EASE_OUT } from "../utils/tokens.gen";
 
-const FADE_MS = 140;
+const FADE_MS = 110;
+/** The others wait until most of it is gone, or its words lie over theirs. */
+const AFTER_MS = 60;
 
 interface Place {
   top: number;
@@ -39,7 +41,9 @@ export function useListMotion<T extends HTMLElement>(signature: string): RefObje
     tall.current = el.offsetHeight;
     if (!before || typeof el.animate !== "function") return; // first show: the page's own entrance
     const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    for (const [row, place] of before) if (!still && !now.has(row) && rows.length > 0) fadeAway(el, row as HTMLElement, place);
+    const gone = still || rows.length === 0 ? [] : [...before].filter(([row]) => !now.has(row));
+    for (const [row, place] of gone) fadeAway(el, row as HTMLElement, place);
+    const delay = gone.length > 0 ? AFTER_MS : 0;
     for (const row of rows) {
       const was = before.get(row)?.top;
       if (was === undefined) {
@@ -51,10 +55,10 @@ export function useListMotion<T extends HTMLElement>(signature: string): RefObje
       const under = new DOMMatrixReadOnly(getComputedStyle(row).transform).m42;
       const from = was + under - row.offsetTop;
       if (Math.abs(from) < 1) continue;
-      glide(row, from);
+      glide(row, from, delay);
     }
     if (!still && Math.abs(drawn - tall.current) >= 1) {
-      el.animate([{ height: `${drawn}px` }, { height: `${tall.current}px` }], { duration: 220, easing: EASE_OUT, id: "resize" });
+      el.animate([{ height: `${drawn}px` }, { height: `${tall.current}px` }], { duration: 220, delay, fill: "backwards", easing: EASE_OUT, id: "resize" });
     }
   }, [signature]);
 
@@ -72,7 +76,7 @@ function fadeAway(list: HTMLElement, row: HTMLElement, { top, left, width }: Pla
   setTimeout(() => ghost.remove(), FADE_MS);
 }
 
-function glide(el: HTMLElement, from: number): void {
+function glide(el: HTMLElement, from: number, delay: number): void {
   el.getAnimations().forEach((a) => a.id === "glide" && a.cancel());
-  el.animate([{ transform: `translateY(${from}px)` }, { transform: "none" }], { duration: 220, easing: EASE_OUT, id: "glide" });
+  el.animate([{ transform: `translateY(${from}px)` }, { transform: "none" }], { duration: 220, delay, fill: "backwards", easing: EASE_OUT, id: "glide" });
 }

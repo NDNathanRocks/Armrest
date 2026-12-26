@@ -10,7 +10,7 @@ const POWER = new RegExp(
 );
 
 /** Done once: a tap on it later would close, stop or change something else. */
-const ONCE = /^(?:please )?(?:close|cancel|stop|clear|delete|remove|forget|undo|reopen|add|extend|give|yes|no|ok|okay|never ?mind)\b|^(?:the )?(?:first|second|third|last)(?: one)?$/i;
+const ONCE = /^(?:please )?(?:close|cancel|stop|clear|delete|remove|forget|undo|reopen|add|extend|give|bring back|how|what|when|who|thanks?|thank you|yes|no|ok|okay|never ?mind)\b|^(?:the )?(?:first|second|third|last)(?: one)?$|\b(?:it|this|that)\b|\ba (?:bit|little)\b|^(?:play|open|watch|click) (?:the )?(?:first|second|third|last|next|number)\b/i;
 const kept = (text: string): boolean => !POWER.test(text) && !ONCE.test(text);
 
 /** The commands you typed lately, newest first, so a repeat is one tap. */

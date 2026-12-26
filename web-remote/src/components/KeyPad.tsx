@@ -158,7 +158,11 @@ export function KeyPad({ onKey, disabled, mine }: Props) {
     onKey(key, [...new Set([...mods, ...extra])]);
     setMods([]);
   };
+  // the page must not get shorter under the finger that switches: a low view keeps the height
+  const box = useRef<HTMLDivElement | null>(null);
+  const [room, setRoom] = useState(0);
   const choose = (next: Drawer) => {
+    setRoom(box.current?.offsetHeight ?? 0);
     setDrawer(next);
     try {
       localStorage.setItem(DRAWER_KEY, next);
@@ -279,6 +283,7 @@ export function KeyPad({ onKey, disabled, mine }: Props) {
           ))}
         </div>
 
+        <div ref={box} style={{ minHeight: room }}>
         <div key={view} className="fade">
           {view === "mine" && mine}
 
@@ -312,6 +317,7 @@ export function KeyPad({ onKey, disabled, mine }: Props) {
               <p className="px-1 text-center text-xs text-muted">F5 reloads the page · F11 fills the screen with the browser</p>
             </div>
           )}
+        </div>
         </div>
       </div>
       </div>

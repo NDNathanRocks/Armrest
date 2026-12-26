@@ -171,7 +171,7 @@ def test_each_problem_offers_its_fix() -> None:
     )
     assert got["Internet"].fix == "reconnect"
     assert got["TV browser"].fix == "open_browser"
-    assert got["AI brain"].fix == "brain_key" and "free-form" in got["AI brain"].text
+    assert got["AI helper"].fix == "brain_key" and "free-form" in got["AI helper"].text
     assert got["Voice"].tone == "bad"
     assert got["Licence"].fix == "buy"
     assert got["Phones"].tone == "warn"
@@ -179,7 +179,7 @@ def test_each_problem_offers_its_fix() -> None:
 
 def test_a_gemini_key_counts_as_a_working_brain() -> None:
     got = status(Health(brain_state="not_installed", gemini_key=True))
-    assert got["AI brain"].tone == "good"
+    assert got["AI helper"].tone == "good"
 
 
 def test_trial_rows_say_the_days_left() -> None:

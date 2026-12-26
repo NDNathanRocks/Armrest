@@ -113,10 +113,29 @@ def minutes_until(clock: str, now: datetime) -> float | None:
         return None
     if half:
         hour = hour % 12 + (12 if half == "p" else 0)
-    at = now.replace(hour=hour, minute=minute, second=0, microsecond=0)
+    either = not half and 1 <= hour <= 12
+    at = now.replace(hour=hour % 12 if either else hour, minute=minute, second=0, microsecond=0)
     while at <= now:
-        at += timedelta(hours=12 if not half and 1 <= hour <= 12 else 24)
-    return (at - now).total_seconds() / 60
+        at += timedelta(hours=12 if either else 24)
+    return (at.timestamp() - now.timestamp()) / 60  # (the clocks may change in between)
+
+
+def _same_clock(label: str, said: str) -> bool:
+    """Whether "7", "7:00" or "19:00" may mean the alarm called "7 pm"."""
+
+    def read(clock: str) -> tuple[int, int, str] | None:
+        if minutes_until(clock, datetime(2000, 1, 1)) is None:
+            return None
+        clock = {"noon": "12 pm", "midnight": "12 am"}.get(clock, clock)
+        hour, minute = (int(n) for n in (*re.findall(r"\d+", clock), "0")[:2])
+        half = re.search(r"[ap](?=\.?m)", clock)
+        late = "p" if hour > 12 else "a" if hour == 0 else ""
+        return hour % 12, minute, half[0] if half else late
+
+    one, other = read(label.lower()), read(said.lower())
+    if one is None or other is None or one[:2] != other[:2]:
+        return False
+    return one[2] == other[2] or not (one[2] and other[2])
 
 
 def _length(said: str) -> tuple[float, str] | None:
@@ -158,6 +177,14 @@ def same_timer(label: str, said: str) -> bool:
         return True
     one, other = _length(label), _length(_digits(said))
     return one is not None and other is not None and one[0] == other[0]
+
+
+def timers_called(labels: list[str], said: str) -> list[int]:
+    """Which of these timers "the pasta timer" or "the 7 alarm" means. A time of day may leave
+    out what only one alarm fits: "7" is "7 pm" when there is no "7 am"."""
+    exact = [i for i, label in enumerate(labels) if same_timer(label, said)]
+    near = [i for i, label in enumerate(labels) if _same_clock(label, _digits(said))]
+    return exact or (near if len(near) == 1 else [])
 
 
 _SMALL = [
@@ -331,6 +358,13 @@ def plan_answer(question: str, choices: list[str], utterance: str) -> IntentPlan
     said = _digits(re.sub(r"^(?:(?:make|set) it )?(?:(?:for|in|to|at|about) )?", "", t))
     if question.endswith(_ASK_LOUD) and re.fullmatch(r"\d{1,3}(?: percent|%)?", said):
         return plan_text(f"volume {said}")
+    at = re.fullmatch(
+        rf"(?:(?:make|set) it )?(?:for )?(?:at|until|till) ({_CLOCK}|\d{{1,2}})", _digits(t)
+    )
+    if at and question in (_ASK_SLEEP, _ASK_TIMER):  # "at 7" is no length
+        begin = "pause at" if question == _ASK_SLEEP else "alarm for"
+        if plan := plan_text(f"{begin} {at[1]}"):
+            return plan
     if question in (_ASK_SLEEP, _ASK_TIMER) and _length(said):
         return plan_text(f"{'sleep ' if question == _ASK_SLEEP else ''}timer {said}")
     if question in (_ASK_SLEEP, _ASK_TIMER) and re.fullmatch(_CLOCK, said):  # "at 7 pm"
@@ -359,6 +393,10 @@ def plan_answer(question: str, choices: list[str], utterance: str) -> IntentPlan
         nth = len(each) if which == "last" else _ORDINALS.get(which, 0)
         if 0 < nth <= len(each):
             return _chosen_timer(each[nth - 1])
+        named_so = [_CHOSEN_TIMER.fullmatch(c) for c in each]
+        fits = timers_called([m["name"] if m else "" for m in named_so], which)
+        if len(fits) == 1:
+            return _chosen_timer(each[fits[0]])
         if length := _length(which):  # "10 minute": never a new timer
             return _cancel_timer(label=length[1])
     return None
@@ -575,7 +613,7 @@ _ADDRESS_ENDS = (
     r"|movie|tube|games?|world|radio|music|club|shop|store|media|xyz)"
 )
 _ADDRESS = re.compile(
-    r"(?:(?:open(?: up)?|go to|visit|take me to|bring up|show(?: me)?|load|launch|"
+    r"(?:(?:(?P<opens>open(?: up)?|go to|visit|take me to|bring up|show(?: me)?|load|launch)|"
     r"play|watch|put on)(?: the)?(?: website| site| page)? )?"
     r"(?P<scheme>https?://)?(?P<host>(?:[a-z0-9-]+(?:\.| dot ))+" + _ADDRESS_ENDS + r")"
     r"(?P<rest>(?::\d{1,5})?(?:[/?#]\S*)?)(?: website| site)?(?: on the (?:tv|screen))?"
@@ -598,6 +636,8 @@ def _plan_address(utterance: str) -> IntentPlan | None:
     if m is None:
         return None
     host = m["host"].lower().replace(" dot ", ".")
+    if re.search(r"\.[a-z0-9]\.", host) and not (m["scheme"] or m["rest"] or m["opens"]):
+        return None  # "play will.i.am"
     tab = (m["tab"] or "").lower()
     name = _SITE_HOSTS.get(re.sub(r"^www\.", "", host))
     if name is not None and not m["rest"].strip("/"):
@@ -778,13 +818,82 @@ def _plan_voice(t: str) -> IntentPlan | None:
     return None
 
 
+_DO_IT = re.compile(
+    r"(?:play|make|turn|put|do|run) (?:it|this|that)(?: (?:a (?:bit|little)|much|even|way))?"
+    r" (slower|faster|louder|quieter|softer|again|from the (?:start|beginning))"
+)
+_DO_IT_AS = {"softer": "quieter", "again": "start over", "from the start": "start over"}
+_DO_IT_AS["from the beginning"] = "start over"
+
+
+def _plan_timer_back(utterance: str) -> IntentPlan | None:
+    """What a phone says to undo a cancelled timer: the time it had left, and the name it had."""
+    m = re.fullmatch(
+        r"bring back the (?:(sleep|screen) )?timer with (\d{1,5}) seconds: (.{1,60})",
+        utterance.strip(),
+        re.IGNORECASE,
+    )
+    if m is None or not int(m[2]):
+        return None
+    action = {"sleep": "pause", "screen": "sleep_display"}.get((m[1] or "").lower(), "notify")
+    args: dict[str, str | int | float | bool] = {
+        "minutes": int(m[2]) / 60,
+        "label": m[3],
+        "action": action,
+        "back": True,
+    }
+    return _plan(Intent.TIMER, [ActionStep(op="timer_start", args=args)])
+
+
+_LEFT = r"(?:left|remaining|to go)"
+_HOW_LONG = r"(?:how (?:long|much (?:time|longer)|many minutes)(?: (?:is|are|does|do))?(?: there)?)"
+_ITS_NAME = r"(?:the |my |this |that )?([a-z0-9:]+(?: [a-z0-9]+){0,3}?)(?: timer| alarm)?"
+_TIME_LEFT = re.compile(
+    rf"{_HOW_LONG} {_LEFT}(?: (?:on|of|in|for) {_ITS_NAME})?"
+    rf"|{_HOW_LONG} {_ITS_NAME}(?: have| got)? {_LEFT}"
+    rf"|{_HOW_LONG} (?:on|for) (?:the |my )?([a-z]+(?: [a-z]+)?) (?:timer|alarm)"
+    r"|when (?:does|will|is) (?:the|my) (?:([a-z0-9:]+(?: [a-z0-9]+)?) )?(?:timer|alarm)"
+    r" (?:end|ring|go off|up|done|over|finish(?:ed)?)"
+    r"|(?:what|which) (?:timers|alarms) are (?:running|on|set|there)|time left"
+    r"|show(?: me)? (?:the|my) (?:timers|alarms)"
+)
+_A_FILM = re.compile(r"(?:movie|film|video|show|episode|song|track|tv)")
+_THANKS = re.compile(
+    r"(?:(?:ok|okay|great|perfect|awesome|cool|nice|lovely|good)(?:,? )?)*"
+    r"(?:thanks|thank you|thx|cheers|good job|well done|nice one)"
+    r"(?: (?:a lot|so much|very much|mate|buddy|again|armrest|everyone))*"
+)
+
+
+def _plan_small_talk(t: str) -> IntentPlan | None:
+    """ "How long is left on the rice timer?": this TV knows. "Thanks" is no title."""
+    if _THANKS.fullmatch(t):
+        return _plan(Intent.SYSTEM, [ActionStep(op="say", args={"text": "You're welcome."})])
+    m = _TIME_LEFT.fullmatch(t)
+    if m is None:
+        return None
+    name = next((g for g in m.groups() if g), "")
+    args: dict[str, str | int | float | bool] = {}
+    if _A_FILM.fullmatch(name):
+        args = {"of": "film"}
+    elif name in ("sleep", "sleep timer"):
+        args = {"kind": "sleep"}
+    elif name not in ("", "it", "timer", "alarm", "timers", "alarms", "there", "time"):
+        args = {"label": name}
+    return _plan(Intent.TIMER, [ActionStep(op="time_left", args=args)])
+
+
 def plan_text(utterance: str) -> IntentPlan | None:
     """Return a plan for a recognized command, else None (caller falls back to the LLM).
 
     A request made of several recognized commands ("open a new tab and play X on youtube music")
     becomes ONE plan whose steps run in order."""
+    if (again := _plan_timer_back(utterance)) is not None:
+        return again
     if (address := _plan_address(utterance)) is not None:
         return address
+    if m := _DO_IT.fullmatch(normalize(utterance)):  # "play it slower" is no title
+        return plan_text(_DO_IT_AS.get(m[1], m[1]))
     if _SEARCH_THEN_PICK.match(normalize(utterance)):
         return (
             None  # "search X and play a song with Y": needs a look at the results, so ask the LLM
@@ -794,6 +903,7 @@ def plan_text(utterance: str) -> IntentPlan | None:
         return _plan_compound(utterance) or single  # "press enter and go back" is two things
     return (
         single
+        or _plan_small_talk(normalize(utterance))
         or _plan_question(normalize(utterance))
         or _plan_web_question(utterance)
         or _plan_compound(utterance)
@@ -914,9 +1024,9 @@ def plan_without_ai(utterance: str) -> IntentPlan | None:
         if (name := thing.removeprefix("the ")) in _OPEN_URLS or name in _SITE_URLS:
             return _plan_site(f"open {name}")
         if _CONTROL.fullmatch(thing) or _ON_THE_PC.fullmatch(thing):
-            return plan_text(f"show {_THING}")
+            return plan_text(f"show {thing}")
         if not _NOT_A_NAME.fullmatch(thing):  # which one is for them to say
-            return _plan_page_actions(f"search youtube for {_THING}")
+            return _plan_page_actions(f"search youtube for {thing}")
     m = re.fullmatch(
         r"(?:play|put on|listen to|watch)(?: me)?(?: some)? (.{2,100}?)(?: for (?:me|us))?"
         r"(?: on (?:the )?(?:tv|screen))?( in a new tab)?",
@@ -993,7 +1103,7 @@ def _plan_web_question(utterance: str) -> IntentPlan | None:
     query = re.sub(r"^(?:can you )?(?:tell me|do you know)\s+", "", t).strip(" ?.!")
     return _plan(
         Intent.NAVIGATE,
-        [ActionStep(op="web_search", args={"query": query})],
+        [ActionStep(op="web_search", args={"query": query, "aside": True})],  # not over a film
         {"query": query},
     )
 
@@ -1380,6 +1490,10 @@ def _plan_single(utterance: str) -> IntentPlan | None:
         if label := re.sub(r" ?\bsleep$", "", name):  # "the 45 minutes sleep timer"
             which["label"] = label
         return _plan(Intent.TIMER, [ActionStep(op="timer_add", args={"minutes": long[0], **which})])
+    m = re.fullmatch(rf"(?:add|put) ({_LENGTH})(?: more)? (?:to|on) {_CALLED}", longer)
+    if m and (long := _length(m[1])):  # "add 2 minutes to tea"
+        args = {"minutes": long[0], "label": m[2]}
+        return _plan(Intent.TIMER, [ActionStep(op="timer_add", args={**args})])
     m = re.fullmatch(
         rf"(?:(?:pause|stop)(?: playing)?{_MEDIA_NOUN}|(?:go to )?sleep) in ({_LENGTH})", t
     )
@@ -1407,7 +1521,13 @@ def _plan_single(utterance: str) -> IntentPlan | None:
         rf"{_SET_UP}?(?:a |an |my )?(?:new |another )?timer (?:called|named) {_CALLED}"
         rf" for ({_LENGTH})",
         t,
-    ) or re.fullmatch(rf"remind (?:me|us) to {_THING} in ({_LENGTH})", t)
+    )
+    m = m or re.fullmatch(  # "set timer for tea 3 min"
+        rf"{_SET_UP}?(?:a |an |my )?timer (?:for )?{_CALLED}(?<! for)(?<! in)"
+        rf" (?:for |in )?({_LENGTH})",
+        t,
+    )
+    m = m or re.fullmatch(rf"remind (?:me|us) to {_THING} in ({_LENGTH})", t)
     if m:
         return _timer(m.group(2), "notify", m.group(1))
     m = re.fullmatch(rf"(?:remind|wake|tell) (?:me|us)(?: up)? in ({_LENGTH})(?: to {_THING})?", t)

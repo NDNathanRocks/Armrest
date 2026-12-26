@@ -19,7 +19,8 @@ interface Props {
  */
 export function Track({ fraction, dragging, height, rest, glide, knob, off = false }: Props) {
   const end = knob ?? (dragging ? height : height - 2 * rest);
-  const x = `calc(${fraction - 1} * (100% - ${end}px) - ${knob ? knob / 2 : 0}px)`;
+  // under a knob the fill ends at its middle; without one, half full is half the bar
+  const x = knob ? `calc(${fraction - 1} * (100% - ${end}px) - ${knob / 2}px)` : `calc(max(${fraction * 100}%, ${end}px) - 100%)`;
   const clipPath = `inset(${dragging ? 0 : rest}px 0 round ${height / 2}px)`;
   const swell = "clip-path var(--t-quick) var(--ease-out)";
   return (

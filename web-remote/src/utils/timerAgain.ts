@@ -9,10 +9,29 @@ const REMINDER = /^(?!\d+ (?:hour|minute|second)s?\b)\S+ .{1,58}$/i;
 /** An alarm's name says when it rings: "7 pm", "7:30". */
 const BY_THE_CLOCK = /^(?:noon|midnight|\d{1,2}(?::\d\d)?(?: [ap]m)?)$/i;
 
-/** The words that start a timer again with the time it had left; none for one of the PC's own. */
-export function timerAgain({ action, label, ends_at }: TimerInfo, nowMs: number): string | undefined {
+/** What the TV's bare "Timer cancelled" is about. */
+export function cancelledText({ action, label }: Pick<TimerInfo, "action" | "label">): string {
+  if (action !== "notify") return action === "sleep_display" ? "Screen timer cancelled" : "Sleep timer cancelled";
+  if (BY_THE_CLOCK.test(label)) return `${label} alarm cancelled`;
+  if (/^\d/.test(label) || label.toLowerCase() === "timer") return "Timer cancelled";
+  return label.split(" ").length > 2 ? `Timer cancelled: ${label}` : `${label} timer cancelled`;
+}
+
+/** "Time's up: Eggs", and they need a little longer. */
+export function fiveMore(timer: TimerInfo): string | undefined {
+  const label = BY_THE_CLOCK.test(timer.label) ? "timer" : timer.label;
+  return timer.action === "notify" ? timerAgain({ ...timer, label, ends_at: 300 }, 0) : undefined;
+}
+
+/**
+ * The words that start a timer again with the time it had left; none for one of the PC's own.
+ * ``back``: the TV can bring one back under the very name it had ("timer_back").
+ */
+export function timerAgain({ action, label, ends_at }: TimerInfo, nowMs: number, back = false): string | undefined {
   const left = Math.round(ends_at - nowMs / 1000);
   if (left < 5 || (left > 999 * 60 && !BY_THE_CLOCK.test(label)) || !["pause", "notify", "sleep_display"].includes(action ?? "")) return undefined;
+  const kind = { pause: "sleep ", sleep_display: "screen " }[action as string] ?? "";
+  if (back && label.trim() && !/[\r\n]/.test(label)) return `bring back the ${kind}timer with ${left} seconds: ${label.trim().slice(0, 60)}`;
   if (BY_THE_CLOCK.test(label)) return `${{ pause: "pause", sleep_display: "turn off the tv" }[action as string] ?? "set an alarm"} ${action === "notify" ? "for" : "at"} ${label.toLowerCase()}`;
   const named = action === "notify" && label.toLowerCase() !== "timer" && /^[a-z]+(?: [a-z]+)?$/i.test(label) && !NOT_A_NAME.test(label);
   const [whole, rest] = [Math.floor(left / 60), left % 60];

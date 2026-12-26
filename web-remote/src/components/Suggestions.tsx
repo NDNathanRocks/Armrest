@@ -7,10 +7,10 @@ interface Props {
 /** Things worth trying, shown while nothing is playing. A tap sends it like any typed command. */
 const IDEAS = [
   "Play lofi on YouTube Music",
+  "Set a sleep timer for 30 minutes",
   "Search for The Big Bang Theory",
   "Turn on subtitles",
   "Go fullscreen",
-  "Set a sleep timer for 30 minutes",
 ] as const;
 
 export function Suggestions({ disabled, recents, onSend }: Props) {
@@ -27,7 +27,7 @@ export function Suggestions({ disabled, recents, onSend }: Props) {
               onClick={() => onSend(text)}
               className="press keycap block min-h-11 max-w-[17rem] truncate px-4 text-sm text-fg disabled:opacity-40"
             >
-              {text}
+              {text.charAt(0).toUpperCase() + text.slice(1)}
             </button>
           </li>
         ))}

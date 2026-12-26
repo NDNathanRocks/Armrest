@@ -5,7 +5,7 @@
  * Whole-computer steps (power, screen off, spoken replies) are not failures here: the answer
  * says the Armrest app does them, matching the phone's "Get the Armrest app for full control".
  */
-import { type ArgValue, clockText, howLong, minutesUntil, normalize, type Plan, sameTimer, type Step } from "../agent/fastpath";
+import { type ArgValue, clockText, howLong, minutesUntil, normalize, type Plan, type Step, timersCalled } from "../agent/fastpath";
 import { sharedUrlAllowed, urlAllowed } from "../agent/policy";
 import languages from "../agent/languages.gen.json";
 import type { Item } from "../site/snippets.gen.js";
@@ -141,13 +141,31 @@ export class Executor {
 
   private timersMeant(a: Record<string, ArgValue>) {
     const label = String(a["label"] ?? "");
-    return this.env.timers().filter((t) => (!label || sameTimer(t.label, label)) && (a["kind"] !== "sleep" || t.action !== "notify"));
+    const some = this.env.timers().filter((t) => a["kind"] !== "sleep" || t.action !== "notify");
+    return label ? timersCalled(some.map((t) => t.label), label).map((i) => some[i]!) : some;
   }
 
   /** Two of the same length: the plain timer before the sleep timer, the sooner first. */
   private likeliest(a: Record<string, ArgValue>) {
     const late = (t: { action?: string }) => (t.action === "notify" ? 0 : 1);
     return this.timersMeant(a).sort((x, y) => late(x) - late(y) || x.ends_at - y.ends_at);
+  }
+
+  /** "How long is left on the rice timer?": said right away, with the film going on. */
+  private async timeLeft(a: Record<string, ArgValue>): Promise<Outcome> {
+    const some = a["of"] ? [] : this.timersMeant(a).sort((x, y) => x.ends_at - y.ends_at);
+    if (some.length) {
+      const each = some.slice(0, 3).map((t) => {
+        const name = t.action !== "notify" ? "Sleep" : some.length === 1 && /^\d/.test(t.label) ? "" : t.label;
+        return `${name ? `${name}: ` : ""}${clockText(t.ends_at - Date.now() / 1000)}`;
+      });
+      return done(`${each.join(", ")} left`);
+    }
+    const name = a["label"] ?? a["kind"];
+    if (name) return fail(`There is no ${name} timer.`);
+    const snap = (await this.env.pageAny((x) => x.is_playing === true, "snapshot")) ?? (await this.env.pageAny((x) => !!x.duration_s, "snapshot"));
+    if (snap?.duration_s && snap.position_s != null) return done(`${clockText(snap.duration_s - snap.position_s)} left of what's playing`);
+    return fail(a["of"] ? "I can't tell how long is left." : "There is no timer running.");
   }
 
   /** "Cancel the timer" while several run: asked before anything else of the same sentence is done. */
@@ -201,8 +219,14 @@ export class Executor {
         await this.openPage(url);
         return done(`Opening ${hostOf(url)}`);
       }
+      case "say":
+        return done(String(a["text"]));
       case "web_search": {
         const query = String(a["query"]);
+        if (a["aside"] && (await this.env.pageAny((x) => x.is_playing === true, "snapshot"))?.is_playing) {
+          // a question asked during the film: the answer must not cover it unasked
+          return { ok: false, message: "The answer would cover what's playing. Search the web for it?", suggest: { label: "Search the web", text: `search the web for ${query.slice(0, 400)}` } };
+        }
         const engine = String(a["engine"] ?? "google");
         const base =
           engine === "bing" ? "https://www.bing.com/search?q=" : engine === "duckduckgo" ? "https://duckduckgo.com/?q=" : "https://www.google.com/search?q=";
@@ -247,12 +271,19 @@ export class Executor {
         if (!(minutes <= MAX_TIMER_MIN)) return fail("Timers can run for up to 24 hours");
         await this.env.timer(minutes, String(a["label"]), a["action"] === "notify" ? "notify" : "pause"); // an extension cannot turn the screen off: it pauses
         const [span, name] = [at || howLong(minutes), String(a["label"])];
+        if (a["back"]) {
+          // an undo: "for 4 minutes 59 seconds" is not what anyone set
+          const named = a["action"] === "notify" ? (/^\d/.test(name) || name.split(" ").length > 2 ? "" : name.toLowerCase()) : "sleep";
+          return done(`The ${named} timer is back`.replace("  ", " "));
+        }
         if (a["action"] !== "notify") return done(`Pausing ${at ? "at" : "in"} ${span}`);
         if (!name || name === at || /^\d/.test(name)) return done(`Timer set for ${span}`);
         return done(name.split(" ").length > 2 ? `Timer set for ${span}: ${name}` : `${name} timer set for ${span}`); // "turn off the oven" is no name for a timer
       }
       case "ask":
         return ask(String(a["question"]), String(a["choices"]).split("|"));
+      case "time_left":
+        return this.timeLeft(a);
       case "whats_playing": {
         const snap =
           (await this.env.pageAny((x) => x.is_playing === true, "snapshot")) ?? (await this.env.pageAny((x) => !!x.duration_s, "snapshot"));

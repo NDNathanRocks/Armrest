@@ -12,7 +12,7 @@ on your PC, open Help > Save a diagnostics file for support. It contains no name
 - **Voice commands do nothing.** Allow the microphone for this site in your phone's browser, and check Status > Voice
   on the PC.
 - **Free-form commands do not work** but buttons do. The PC needs an AI: add a free Gemini key in Settings, or download
-  the local AI (Status > AI brain > Set up AI).
+  the local AI (Status > AI helper > Set up AI).
 - **A phone should not control the PC any more.** Armrest window > Phones > Remove. Make it a guest instead to give it
   media and volume only.
 - **Pairing a new phone.** Right-click the Armrest icon in the tray and choose Show / hide QR code (or open Armrest > Phones), then scan it from the TV.

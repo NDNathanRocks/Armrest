@@ -459,8 +459,25 @@ JS_EXIT_FULLSCREEN = """() => {
 }"""
 
 
-NO_SUCH_PLACE = "I can't find {}. Check the address, and that the PC is online."
-_NO_SUCH_PLACE = re.compile(r"ERR_(?:NAME_NOT_RESOLVED|CONNECTION_REFUSED|ADDRESS_UNREACHABLE)")
+# Why an address did not open. For good: trying again would only disturb what is on.
+_NOT_OPENED = [
+    (r"ERR_INTERNET_DISCONNECTED", "The PC is not online right now."),
+    (
+        r"ERR_(?:NAME_NOT_RESOLVED|CONNECTION_REFUSED|ADDRESS_UNREACHABLE)",
+        "I can't find {}. Check the address, and that the PC is online.",
+    ),
+    (r"ERR_(?:CERT_|SSL_)", "{} did not open: its security certificate is not in order."),
+    (r"ERR_ABORTED|Download is starting", "There is no page to show there. It may be a download."),
+    (r"Timeout .*exceeded", "{} takes too long to answer."),
+    (r"net::ERR_", "{} did not open. Check the address, and that the PC is online."),
+]
+
+
+def _why_not_opened(url: str, exc: BaseException) -> str | None:
+    """What to tell the phone, or None when it was not the address (the browser went away)."""
+    host = (urlsplit(url).hostname or url).removeprefix("www.")
+    said = (text for pattern, text in _NOT_OPENED if re.search(pattern, str(exc)))
+    return next((text.format(host) for text in said), None)
 
 
 def classify_error(exc: BaseException) -> str:
@@ -1182,13 +1199,12 @@ class EdgeCDP:
             )
             try:
                 await shown.goto(url, wait_until="domcontentloaded", timeout=20000)
-            except Exception as exc:
+            except BaseException as exc:  # (or the command ran out of time)
                 if shown is not page:  # nothing opened: back to the film, which never stopped
                     await _close_quietly(shown)
                     await _show(page)
-                if _NO_SUCH_PLACE.search(str(exc)):
-                    host = (urlsplit(url).hostname or url).removeprefix("www.")
-                    return ActionResult(False, "dom", NO_SUCH_PLACE.format(host), "item_not_found")
+                if isinstance(exc, Exception) and (why := _why_not_opened(url, exc)):
+                    return ActionResult(False, "dom", why, "item_not_found")
                 raise
             if shown is not page:
                 if film is not None and film.is_playing:

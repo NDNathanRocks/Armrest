@@ -15,13 +15,14 @@ import pytest
 
 import datafiles
 import lifecycle
-from agent.fastpath import minutes_until, plan_answer, plan_text
+from agent.fastpath import minutes_until, plan_answer, plan_text, plan_without_ai
 from command_queue import CommandRequest
 from contracts import CmdResultPayload
 from daemon.test_edge_tab_safety import GotoPage, TabContext, cdp_with
 from daemon.test_tab_list import Tabs, button, service_with, tab
 from executors.base import BrowserSnapshot
 from llm.base import LLMError
+from roles import RoleStore
 from room import RoomStore
 from support import AgentEnv, make_env
 from timers import TimerService
@@ -105,14 +106,28 @@ async def test_an_address_never_costs_anyone_the_film(at: str, tabs: int) -> Non
         assert page.url == at and cdp._page_ref is ctx.pages[1]
 
 
-async def test_a_mistyped_address_is_said_at_once_and_the_film_stays_on() -> None:
+@pytest.mark.parametrize(
+    ("error", "said"),
+    [
+        ("Page.goto: net::ERR_NAME_NOT_RESOLVED at https://bbc.co.uq", "I can't find bbc.co.uq."),
+        ("Page.goto: net::ERR_CERT_DATE_INVALID at x", "bbc.co.uq did not open: its security"),
+        ("Page.goto: net::ERR_CONNECTION_RESET at x", "bbc.co.uq did not open. Check"),
+        ("Page.goto: net::ERR_INTERNET_DISCONNECTED at x", "The PC is not online right now."),
+        ("Page.goto: net::ERR_ABORTED at x", "There is no page to show there."),
+        ("Page.goto: Timeout 20000ms exceeded.", "bbc.co.uq takes too long to answer."),
+        ("", None),  # the command ran out of time: cancelled
+    ],
+)
+async def test_an_address_that_does_not_open_leaves_the_film_alone(
+    error: str, said: str | None
+) -> None:
     page = GotoPage("https://www.primevideo.com/watch/1")
     page.frames = []  # type: ignore[attr-defined]
     ctx = TabContext([page])
     page.context = ctx
 
     async def lost(url: str, **_: Any) -> None:
-        raise RuntimeError(f"Page.goto: net::ERR_NAME_NOT_RESOLVED at {url}")
+        raise RuntimeError(error) if error else asyncio.CancelledError
 
     fresh = GotoPage()
     fresh.goto = lost  # type: ignore[method-assign]
@@ -129,9 +144,13 @@ async def test_a_mistyped_address_is_said_at_once_and_the_film_stays_on() -> Non
         return BrowserSnapshot(url=page.url, title="Dune", is_playing=True, duration_s=7200.0)
 
     cdp.snapshot = snapshot  # type: ignore[method-assign]
-    result = await cdp.open_saved("https://bbc.co.uq")
-    assert not result.ok and result.fallback_reason == "item_not_found"  # no reload, no retry
-    assert (result.error or "").startswith("I can't find bbc.co.uq.")
+    if said is None:
+        with pytest.raises(asyncio.CancelledError):
+            await cdp.open_saved("https://bbc.co.uq")
+    else:
+        result = await cdp.open_saved("https://bbc.co.uq")
+        assert not result.ok and result.fallback_reason == "item_not_found"  # no reload, no retry
+        assert (result.error or "").startswith(said)
     assert fresh.closed and page.fronted == 1
 
 
@@ -176,11 +195,78 @@ NOON = datetime(2026, 5, 1, 12, 0, 20)
         ("12 am", 720),
         ("0:15", 735),
         ("7 a.m.", 1140),
+        ("12:30", 30),
     ],
 )
 def test_until_the_clock_says_that(clock: str, minutes: int) -> None:
     until = minutes_until(clock, NOON)
     assert until == pytest.approx(minutes - 1 / 3)
+
+
+def test_half_past_twelve_is_the_next_one() -> None:
+    assert minutes_until("12:30", datetime(2026, 5, 1, 0, 10)) == pytest.approx(20)
+
+
+@pytest.mark.parametrize(
+    ("words", "query"),
+    [
+        ("show me funny cats", "funny cats"),
+        ("find me some jazz", "jazz"),
+        ("show me dune trailers", "dune trailers"),
+        ("play will.i.am", "will.i.am"),
+    ],
+)
+def test_what_is_searched_for_is_what_was_said(words: str, query: str) -> None:
+    plan = plan_text(words) or plan_without_ai(words)
+    assert plan is not None
+    assert query in str(plan.steps[0].args), plan.steps
+
+
+@pytest.mark.parametrize(
+    ("question", "answer", "at"),
+    [
+        ("How long should it run?", "at 7", "7:00"),
+        ("How long should it run?", "at seven", "7:00"),
+        ("Pause the TV in how long?", "at 11", "11:00"),
+        ("How long should it run?", "7", None),
+    ],
+)
+def test_at_seven_is_a_time_of_day(question: str, answer: str, at: str | None) -> None:
+    plan = plan_answer(question, [], answer)
+    assert plan is not None and plan.steps[0].args.get("at") == at
+
+
+@pytest.mark.parametrize(
+    ("alarms", "said", "left"),
+    [
+        (["7"], "cancel the 7 alarm", []),
+        (["7 pm"], "cancel the 7 alarm", []),
+        (["7:30 pm"], "cancel the 7:30 alarm", []),
+        (["7:30 pm"], "cancel the 19:30 alarm", []),
+        (["7 pm", "8 pm"], "cancel the 7 alarm", ["8 pm"]),
+        (["7 pm", "7 am"], "cancel the 7 alarm", ["7 pm", "7 am"]),  # which one?
+        (["7 pm"], "cancel the 8 alarm", ["7 pm"]),
+    ],
+)
+async def test_an_alarm_is_cancelled_by_its_time(
+    env: AgentEnv, say: Say, alarms: list[str], said: str, left: list[str]
+) -> None:
+    timers = env.deps.timers
+    assert timers is not None
+    for alarm in alarms:
+        assert (await say(f"set an alarm for {alarm}")).ok
+    await say(said)
+    assert sorted(t.label for t in timers.list()) == sorted(left)
+
+
+async def test_which_alarm_is_answered_with_its_time(env: AgentEnv, say: Say) -> None:
+    timers = env.deps.timers
+    assert timers is not None
+    for alarm in ("7 pm", "8 pm"):
+        await say(f"set an alarm for {alarm}")
+    assert (await say("cancel the alarm")).ask is not None
+    assert (await say("7")).ok
+    assert [t.label for t in timers.list()] == ["8 pm"]
 
 
 @pytest.mark.parametrize("clock", ["25:00", "13 pm", "7:75", "0 am", "soon"])
@@ -264,13 +350,18 @@ async def test_a_new_room_waits_for_its_file_before_the_restart(
     stopped: list[bool] = []
     lifecycle.reset()
     lifecycle.set_stopper(lambda: stopped.append(True))
-    _restart_once_saved(store)
+    roles = RoleStore(tmp_path / "roles.json")
+    roles.set_role("old phone", "owner")
+    roles.start_over()
+    roles.close()
+    _restart_once_saved(store, roles)
     await asyncio.sleep(0.7)
     assert not stopped  # a restart now would bring the old room back
     held[0] = False
     store._save_again()
     await asyncio.sleep(0.6)
     assert stopped and RoomStore(tmp_path / "room.json").load_or_create() == new
+    assert RoleStore(tmp_path / "roles.json").role("first phone") == "owner"
     lifecycle.reset()
 
 

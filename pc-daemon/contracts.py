@@ -272,6 +272,7 @@ Capability = Literal[
     "bookmarks",
     "timers",
     "timer_cancel",  # the timer_cancel button: stop a timer before it ends
+    "timer_back",  # "bring back the timer with 299 seconds: Pasta" undoes cancelling one
     "adblock",
     "panic",
 ]

@@ -6,7 +6,7 @@ import { undoSaid, type Said, type Undone } from "../utils/undoByWords";
 export const UNDO_BY_WORD_MS = 60_000;
 
 interface LastUndo {
-  /** The last message that offered "Undo". */
+  /** The last message that offered "Undo", if nothing was done since. */
   last: () => Toast | null;
   done: (id: string) => void;
   /** Words went out: this is what the room was like. */
@@ -18,16 +18,28 @@ interface LastUndo {
 }
 
 /** What the word "undo" means now: not long after, and until it is done. */
-export function useLastUndo(toasts: readonly Toast[]): LastUndo {
+export function useLastUndo(toasts: readonly Toast[], playing: Said["room"]["now_playing"], steps: number): LastUndo {
+  // when the TV last said where the film is: it has played on since
+  const report = useRef({ position: 0, running: false, at: 0 });
+  const [position, running] = [playing?.position_s ?? 0, !!playing?.is_playing];
+  useEffect(() => {
+    report.current = { position, running, at: Date.now() };
+  }, [position, running, playing?.title]);
+  const placeNow = useCallback(() => {
+    const { position: reported, running: on, at } = report.current;
+    return reported + (on ? (Date.now() - at) / 1000 : 0);
+  }, []);
   const words = useRef<Said | null>(null);
-  const last = useRef<{ toast: Toast; at: number } | null>(null);
+  const last = useRef<{ toast: Toast; at: number; steps: number } | null>(null);
+  const count = useRef(steps);
   const offered = toasts.findLast((t) => t.undoTab || t.undoSay);
   useEffect(() => {
-    if (offered && last.current?.toast.id !== offered.id) last.current = { toast: offered, at: Date.now() };
-  }, [offered]);
+    if (offered && last.current?.toast.id !== offered.id) last.current = { toast: offered, at: Date.now(), steps };
+    count.current = steps;
+  }, [offered, steps]);
   const recall = useCallback(() => {
     const was = last.current;
-    return was && Date.now() - was.at < UNDO_BY_WORD_MS ? was.toast : null;
+    return was && was.steps === count.current && Date.now() - was.at < UNDO_BY_WORD_MS ? was.toast : null;
   }, []);
   // (its id is kept: the message may still be on screen, and must not count as a new offer)
   const done = useCallback((id: string) => {
@@ -38,19 +50,18 @@ export function useLastUndo(toasts: readonly Toast[]): LastUndo {
       last: recall,
       done,
       sent: (text, room) => {
-        words.current = { text, at: Date.now(), room };
+        words.current = { text, at: Date.now(), room, place: placeNow() };
       },
       said: (room) => {
         const was = words.current;
         const now = Date.now();
         if (!was || now - was.at >= UNDO_BY_WORD_MS) return null;
-        const offeredSince = (last.current?.at ?? 0) > was.at; // ("cancel the timer": its message has the button)
-        return { text: was.text, back: offeredSince ? null : undoSaid(was, room, now) };
+        return { text: was.text, back: undoSaid(was, room, placeNow(), now) };
       },
       forget: () => {
         words.current = null;
       },
     }),
-    [recall, done],
+    [recall, done, placeNow],
   );
 }

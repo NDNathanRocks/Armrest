@@ -59,7 +59,7 @@ describe("the word undo", () => {
     expect(commands().at(-1)!.payload).toMatchObject({ action: "volume_set", args: { level: 45 } });
     type("undo");
     expect(commands()).toHaveLength(2);
-    expect(screen.getByText("Nothing to undo right now.")).toBeTruthy();
+    expect(screen.getByText("Nothing to undo right now")).toBeTruthy();
   });
 
   it("takes back a timer that was just set, and opens a tab again", async () => {
@@ -81,18 +81,22 @@ describe("the word undo", () => {
     type("search the web for cats");
     await answer("Searching the web for cats");
     type("undo");
-    expect(screen.getByText("“search the web for cats” can't be undone.")).toBeTruthy();
+    expect(screen.getByText("I can't undo “search the web for cats”")).toBeTruthy();
   });
 
   it("knows a jump from a film that plays on, and leaves a friend's change alone", () => {
     const playing = (position_s: number, is_playing = true) => ({ title: "Dune", is_playing, position_s, duration_s: 7200 });
     const base = { volume: 40, muted: false, timers: [], tabs: [], now_playing: playing(100) };
-    const said = (text: string) => ({ text, at: 0, room: base });
-    expect(undoSaid(said("skip 5 minutes"), { ...base, now_playing: playing(410) }, 10_000)).toEqual({ kind: "seek", to: 100 });
-    expect(undoSaid(said("skip 5 minutes"), { ...base, now_playing: playing(110) }, 10_000)).toBeNull();
-    expect(undoSaid(said("pause"), { ...base, now_playing: playing(104, false) }, 4000)).toEqual({ kind: "play" });
-    expect(undoSaid(said("pause"), { ...base, volume: 10 }, 4000)).toBeNull();
-    expect(undoSaid(said("mute"), { ...base, muted: true }, 4000)).toEqual({ kind: "mute" });
+    // the TV said 100 a while ago; the film was at 108 when the words went out
+    const undo = (text: string, over: Partial<typeof base>, place: number, now: number) => undoSaid({ text, at: 0, room: base, place: 108 }, { ...base, ...over }, place, now);
+    expect(undo("skip 5 minutes", { now_playing: playing(410) }, 418, 10_000)).toEqual({ kind: "seek", to: 108 });
+    expect(undo("rewind 10 seconds", { now_playing: playing(98) }, 100, 2000)).toEqual({ kind: "seek", to: 108 });
+    expect(undo("skip 5 minutes", { now_playing: playing(110) }, 118, 10_000)).toBeNull();
+    expect(undo("add 10 minutes to the pasta timer", { now_playing: playing(300) }, 300, 8000)).toBeNull();
+    expect(undo("set the volume back to 30 seconds", { now_playing: playing(110) }, 118, 10_000)).toBeNull();
+    expect(undo("pause", { now_playing: playing(104, false) }, 104, 4000)).toEqual({ kind: "play" });
+    expect(undo("pause", { volume: 10 }, 112, 4000)).toBeNull();
+    expect(undo("mute", { muted: true }, 112, 4000)).toEqual({ kind: "mute" });
   });
 });
 
@@ -138,7 +142,7 @@ it("a page of results is still there after the volume was changed", async () => 
 });
 
 it("every answer fits on the card, and says itself in full to a reader", () => {
-  expect(["Timer 5 minutes", "Sleep timer 1 hour", "Cancel the Pasta timer", "Cancel all timers", "Add 5 minutes to the sleep timer", "Volume 20", "Mute", "Play lofi"].map(shortChoice)).toEqual([
+  expect(["Timer 5 minutes", "Sleep timer 1 hour", "Cancel the Pasta timer", "Cancel all timers", "Add 5 minutes to the sleep timer", "Volume 20", "Mute", "Play lofi"].map((c) => shortChoice(c, c.startsWith("V") ? "How loud?" : ""))).toEqual([
     "5 minutes", "1 hour", "Pasta", "All of them", "Sleep", "20%", "Mute", "Play lofi",
   ]);
   const onAnswer = vi.fn();

@@ -252,7 +252,7 @@ function RoleChoice({ guest, name, onCancel, onRole, onRemove }: { guest: boolea
         <button type="button" onClick={onCancel} className="press keycap min-h-11 text-sm font-medium">
           Cancel
         </button>
-        <button type="button" onClick={() => onRole(guest ? "owner" : "guest")} className="press keycap keycap-lit min-h-11 text-sm font-semibold">
+        <button type="button" onClick={() => onRole(guest ? "owner" : "guest")} className={`press keycap min-h-11 text-sm font-semibold ${guest ? "keycap-lit" : ""}`}>
           {guest ? "Make owner" : "Make guest"}
         </button>
       </div>

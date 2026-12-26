@@ -41,6 +41,7 @@ StepOp = Literal[
     # {"timer_id": ...}, {"label": "pasta"}, {"every": True}, or {} for the one that runs
     "timer_cancel",
     "whats_playing",
+    "time_left",  # {"label": "rice"}, {"kind": "sleep"}, {"of": "film"}, or {} for whatever runs
     # additions to the approved plan so every QuickAction maps to one explicit step
     "seek",
     "close_tab",

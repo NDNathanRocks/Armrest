@@ -270,7 +270,7 @@ const MODES: readonly (readonly [Mode, string])[] = [
   ["system", "Auto"],
 ];
 
-const MODE_ICON = { dark: "moon", light: "sun", colour: "heart", system: "phone" } as const satisfies Record<Mode, string>;
+const MODE_ICON = { dark: "moon", light: "sun", colour: "drop", system: "phone" } as const satisfies Record<Mode, string>;
 
 const modeOf = (choice: ThemeChoice): Mode => (isTint(choice) ? "colour" : choice);
 

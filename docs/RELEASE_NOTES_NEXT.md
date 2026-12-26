@@ -22,6 +22,8 @@ the trial and licences.
 - **Say who you are.** Tap *Add your name*, and the TV and your friends see "Nick" instead of "iPhone 2".
 - **More time for a timer:** "add 5 minutes to the pasta timer". And "turn off the TV in 30 minutes".
 - **Alarms by the clock:** "set an alarm for 7 pm", "remind me at 18:30 to call mom", "pause at 11 pm".
+- **"How long is left on the rice timer?"** is answered at once, for timers and for the film. A new *Sleep timer* button
+  can join your own buttons.
 - **Any address opens:** say or type "open bbc.co.uk". Jump to a moment with "jump to 10:00".
 - **When the app does not understand you, one tap searches YouTube for it.** After a search, the phone says how to pick a result.
 - The TV shows the volume or the time while someone moves a slider.
@@ -37,14 +39,19 @@ the trial and licences.
 ## Better
 
 - Play, pause, mute and the 10-second keys answer at once, also on a slow connection.
-- What the TV did with your words is said right where you typed them.
-- When a timer ends, every phone says so.
+- What the TV did with your words is said right where you typed them, with *Undo* beside it: always about your last words,
+  never about something older.
+- When a timer ends, every phone says so until you have seen it. Not done yet? Tap *+5 min*.
+- **A question never covers your film.** "How tall is the Eiffel Tower" offers a web search while something plays;
+  "search the web for…" does it at once.
+- "Play it slower", "make it louder" and "play that again" do that, instead of looking for a video.
 - Half a command is enough: say "timer", "volume" or just "netflix". With several timers running, "cancel the timer"
   asks which one.
 - **"Play Stranger Things on Netflix"** opens Netflix and searches there, also without the AI helper. The search waits until
   the site is ready.
 - Timers take a name in any order: "timer 5 minutes for pizza", "remind me in 10 minutes to check the oven". Say or type
-  "undo" to take back the last thing: the volume, a pause, a jump, a timer or a closed tab.
+  "undo" to take back the last thing: the volume, a pause, a jump, a timer or a closed tab. A timer that comes back
+  keeps its name.
 - When you are asked something back, the answers are short words that all fit on the screen.
 - A mistyped address, a link with a part missing and a phone nobody knows each say what is wrong and what to do.
 - Choose the language of subtitles by its name in the PC's settings.

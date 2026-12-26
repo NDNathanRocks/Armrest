@@ -99,22 +99,22 @@ def rows(
 
     state = health.brain_state
     if state == "checking":
-        out.append(Row("AI brain", "warn", "Starting..."))
+        out.append(Row("AI helper", "warn", "Starting..."))
     elif state in ("ready", "cloud"):
-        out.append(Row("AI brain", "good", health.brain_detail or "Ready."))
+        out.append(Row("AI helper", "good", health.brain_detail or "Ready."))
     elif health.gemini_key or health.groq_key:
         keys = [
             name for name, on in (("Gemini", health.gemini_key), ("Groq", health.groq_key)) if on
         ]
         plural = "s" if len(keys) > 1 else ""
-        out.append(Row("AI brain", "good", f"Using your {' and '.join(keys)} key{plural}."))
+        out.append(Row("AI helper", "good", f"Using your {' and '.join(keys)} key{plural}."))
     else:
         missing = {
             "not_installed": "No AI is set up yet: buttons work, free-form commands do not.",
             "not_running": "The local AI (Ollama) is not running.",
             "model_missing": "The local AI model is not downloaded yet.",
         }.get(state, health.brain_detail or "Not ready.")
-        out.append(Row("AI brain", "bad", missing, "brain_key", "Set up AI"))
+        out.append(Row("AI helper", "bad", missing, "brain_key", "Set up AI"))
 
     speech = {
         "loading": Row("Voice", "warn", "Loading the speech model..."),

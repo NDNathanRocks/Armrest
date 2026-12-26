@@ -205,7 +205,9 @@ def validate(name: str, value: str) -> str | None:
     value = value.strip()
     if field.kind == "bool" and value not in ("true", "false"):
         return "Choose on or off."
-    if name == "ARMREST_SUBTITLE_LANG" and re.fullmatch(r"[a-z]{2,3}", value):
+    if name == "ARMREST_SUBTITLE_LANG" and re.fullmatch(
+        r"[a-z]{2,3}(?:-[a-z0-9]+)*", value, re.IGNORECASE
+    ):
         return None  # another language, set by hand
     if field.kind == "choice" and value not in {v for v, _ in field.choices}:
         return "Choose one of the options."
@@ -220,8 +222,6 @@ def validate(name: str, value: str) -> str | None:
             return f"At most {field.maximum:g}."
     if field.kind == "secret" and value and (" " in value or len(value) < 8):
         return "That does not look like a key: paste it again."
-    if name == "ARMREST_SUBTITLE_LANG" and not re.fullmatch(r"[a-z]{2}", value):
-        return "Use a two-letter language code, like en or fr."
     return None
 
 

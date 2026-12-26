@@ -35,6 +35,7 @@ HUES = (250, 25, 160, 340, 70, 205, 295, 115)
 class RoleStore:
     def __init__(self, path: Path | None) -> None:
         self._path = path
+        self._late: tuple[Path, str] | None = None  # a change another program kept out of the file
         self._guests: set[str] = set()
         self._owners: set[str] = set()
         # Phones paired over this Wi-Fi: name and when last seen. The relay lists its own phones;
@@ -83,9 +84,20 @@ class RoleStore:
         self._save()
 
     def close(self) -> None:
-        """Write nothing more. The app is about to restart into a new room, and the old room's
+        """Record nothing more. The app is about to restart into a new room, and the old room's
         phones, dropping off as it stops, must not be recorded in it."""
         self._path = None
+
+    def written(self) -> bool:
+        """Whether the last change is in its file, trying again if another program kept it out."""
+        if self._late is not None:
+            path, text = self._late
+            try:
+                atomic_write_text(path, text, patient=False)
+            except OSError:
+                return False
+            self._late = None
+        return True
 
     def role(self, device_id: str) -> Role:
         if device_id in self._guests:
@@ -213,7 +225,10 @@ class RoleStore:
         }
         if not self._adopting:  # until then the phones paired so far are owners, unrecorded
             data["owners"] = sorted(self._owners)
+        text = json.dumps(data)
         try:
-            atomic_write_text(self._path, json.dumps(data))
+            atomic_write_text(self._path, text)
+            self._late = None
         except OSError:  # a full disk: the roles hold until the app restarts
+            self._late = (self._path, text)
             log.warning("roles could not be saved", exc_info=True)

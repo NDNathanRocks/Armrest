@@ -507,7 +507,8 @@
      {
       "op": "web_search",
       "args": {
-       "query": "what's the capital of greece"
+       "query": "what's the capital of greece",
+       "aside": true
       }
      }
     ]
@@ -1367,7 +1368,8 @@
      {
       "op": "web_search",
       "args": {
-       "query": "how many people live in canada"
+       "query": "how many people live in canada",
+       "aside": true
       }
      }
     ]
@@ -3578,7 +3580,8 @@
      {
       "op": "web_search",
       "args": {
-       "query": "the latest news"
+       "query": "the latest news",
+       "aside": true
       }
      }
     ]
@@ -3595,7 +3598,8 @@
      {
       "op": "web_search",
       "args": {
-       "query": "the latest news"
+       "query": "the latest news",
+       "aside": true
       }
      }
     ]
@@ -4064,7 +4068,8 @@
      {
       "op": "web_search",
       "args": {
-       "query": "what is the weather like today"
+       "query": "what is the weather like today",
+       "aside": true
       }
      }
     ]
@@ -4081,7 +4086,8 @@
      {
       "op": "web_search",
       "args": {
-       "query": "what's the capital of greece"
+       "query": "what's the capital of greece",
+       "aside": true
       }
      }
     ]
@@ -4098,7 +4104,8 @@
      {
       "op": "web_search",
       "args": {
-       "query": "what's the weather in london tomorrow"
+       "query": "what's the weather in london tomorrow",
+       "aside": true
       }
      }
     ]
@@ -4115,7 +4122,8 @@
      {
       "op": "web_search",
       "args": {
-       "query": "who won the football last night"
+       "query": "who won the football last night",
+       "aside": true
       }
      }
     ]
@@ -4132,7 +4140,8 @@
      {
       "op": "web_search",
       "args": {
-       "query": "who won the world cup in 2022"
+       "query": "who won the world cup in 2022",
+       "aside": true
       }
      }
     ]
@@ -5320,7 +5329,8 @@
      {
       "op": "web_search",
       "args": {
-       "query": "bbc news"
+       "query": "bbc news",
+       "aside": true
       }
      }
     ]
@@ -5349,7 +5359,8 @@
      {
       "op": "web_search",
       "args": {
-       "query": "the news"
+       "query": "the news",
+       "aside": true
       }
      }
     ]
@@ -5366,7 +5377,8 @@
      {
       "op": "web_search",
       "args": {
-       "query": "weather in paris"
+       "query": "weather in paris",
+       "aside": true
       }
      }
     ]
@@ -5374,11 +5386,29 @@
   },
   {
    "text": "how long is left",
-   "plan": null
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "time_left",
+      "args": {}
+     }
+    ]
+   }
   },
   {
    "text": "how much time is left",
-   "plan": null
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "time_left",
+      "args": {}
+     }
+    ]
+   }
   },
   {
    "text": "turn up the volume",
@@ -5906,7 +5936,8 @@
      {
       "op": "web_search",
       "args": {
-       "query": "what is the volume of the sun"
+       "query": "what is the volume of the sun",
+       "aside": true
       }
      }
     ]
@@ -5944,7 +5975,16 @@
   },
   {
    "text": "how much time is left on the timer",
-   "plan": null
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "time_left",
+      "args": {}
+     }
+    ]
+   }
   },
   {
    "text": "press enter and go back",
@@ -8197,6 +8237,401 @@
      }
     ]
    }
+  },
+  {
+   "text": "how long is left on the rice timer",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "time_left",
+      "args": {
+       "label": "rice"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "how long left on rice",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "time_left",
+      "args": {
+       "label": "rice"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "how much time is left",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "time_left",
+      "args": {}
+     }
+    ]
+   }
+  },
+  {
+   "text": "how long is left of the movie",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "time_left",
+      "args": {
+       "of": "film"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "how long does the 7 pm alarm have left",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "time_left",
+      "args": {
+       "label": "7 pm"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "when does the pasta timer go off",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "time_left",
+      "args": {
+       "label": "pasta"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "what timers are running",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "time_left",
+      "args": {}
+     }
+    ]
+   }
+  },
+  {
+   "text": "how much time is left on the sleep timer",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "time_left",
+      "args": {
+       "kind": "sleep"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "how long is the great wall of china",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "query": "how long is the great wall of china"
+    },
+    "steps": [
+     {
+      "op": "web_search",
+      "args": {
+       "query": "how long is the great wall of china",
+       "aside": true
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "thanks",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "say",
+      "args": {
+       "text": "You're welcome."
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "ok thank you so much",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "say",
+      "args": {
+       "text": "You're welcome."
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "play it slower",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "speed",
+      "args": {
+       "delta": -0.25
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "make it a bit louder",
+   "plan": {
+    "intent": "volume",
+    "slots": {},
+    "steps": [
+     {
+      "op": "media_key",
+      "args": {
+       "key": "vol_up",
+       "repeat": 5
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "turn it louder",
+   "plan": {
+    "intent": "volume",
+    "slots": {},
+    "steps": [
+     {
+      "op": "media_key",
+      "args": {
+       "key": "vol_up",
+       "repeat": 5
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "play that again",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "seek",
+      "args": {
+       "delta_s": -100000
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "play it faster",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "speed",
+      "args": {
+       "delta": 0.25
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "play it from the beginning",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "seek",
+      "args": {
+       "delta_s": -100000
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "set timer for tea 3 min",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 3.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 3.0,
+       "label": "Tea",
+       "action": "notify"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "set a timer for the pasta for 12 minutes",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 12.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 12.0,
+       "label": "Pasta",
+       "action": "notify"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "add 2 minutes to tea",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "timer_add",
+      "args": {
+       "minutes": 2.0,
+       "label": "tea"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "bring back the timer with 299 seconds: 5 minutes",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 4.983333333333333,
+       "label": "5 minutes",
+       "action": "notify",
+       "back": true
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "bring back the timer with 480 seconds: Take the pizza out",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 8.0,
+       "label": "Take the pizza out",
+       "action": "notify",
+       "back": true
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "bring back the sleep timer with 1800 seconds: 30 minutes",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 30.0,
+       "label": "30 minutes",
+       "action": "pause",
+       "back": true
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "bring back the screen timer with 60 seconds: 11 pm",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 1.0,
+       "label": "11 pm",
+       "action": "sleep_display",
+       "back": true
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "show me the timers",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "time_left",
+      "args": {}
+     }
+    ]
+   }
   }
  ],
  "without_ai": [
@@ -9146,13 +9581,13 @@
    "plan": {
     "intent": "media.play",
     "slots": {
-     "query": "(?!.*\\btimer\\b)(.{2,60}?)"
+     "query": "cat videos"
     },
     "steps": [
      {
       "op": "navigate",
       "args": {
-       "query": "(?!.*\\btimer\\b)(.{2,60}?)",
+       "query": "cat videos",
        "source": "youtube",
        "play": false
       }
@@ -9399,7 +9834,18 @@
   },
   {
    "text": "show me the subtitles",
-   "plan": null
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "subtitles",
+      "args": {
+       "state": "on"
+      }
+     }
+    ]
+   }
   },
   {
    "text": "show me my bookmarks",
@@ -9411,7 +9857,16 @@
   },
   {
    "text": "show me the timers",
-   "plan": null
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "time_left",
+      "args": {}
+     }
+    ]
+   }
   },
   {
    "text": "show me the time",
@@ -9466,6 +9921,65 @@
       "op": "navigate",
       "args": {
        "query": "the menu",
+       "source": "youtube",
+       "play": true
+      },
+      "expect": "video_playing"
+     }
+    ]
+   }
+  },
+  {
+   "text": "show me funny cats",
+   "plan": {
+    "intent": "media.play",
+    "slots": {
+     "query": "funny cats"
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "query": "funny cats",
+       "source": "youtube",
+       "play": false
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "find me some jazz",
+   "plan": {
+    "intent": "media.play",
+    "slots": {
+     "query": "jazz"
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "query": "jazz",
+       "source": "youtube",
+       "play": false
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "play will.i.am",
+   "plan": {
+    "intent": "media.play",
+    "slots": {
+     "query": "will.i.am",
+     "site": "youtube"
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "query": "will.i.am",
        "source": "youtube",
        "play": true
       },
