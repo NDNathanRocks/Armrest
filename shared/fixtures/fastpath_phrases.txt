@@ -700,3 +700,21 @@ remind me about my pills at 8 pm
 remind me of a match in 1 hour
 wake me in 20 minutes
 set an alarm for 20 minutes
+set the sleep timer to 60 minutes
+set the sleep timer for an hour
+make the sleep timer 20 minutes
+make the timer 20 minutes
+set the timer to 20 minutes
+set the timer for 20 minutes
+make the alarm 8 am
+set the alarm to 8 am
+set the alarm for 8 am
+change the alarm to 8 am
+move my alarm to 7:30
+change the 7 am alarm to 8 am
+make the medicine alarm 9 pm
+change the pasta timer to 20 minutes
+when does the go to sleep alarm ring
+when does the call my mom alarm ring
+when does the take out the trash timer ring
+when does the next alarm ring

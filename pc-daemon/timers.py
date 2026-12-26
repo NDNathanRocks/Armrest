@@ -23,6 +23,8 @@ MAX_TIMER_MIN = 24 * 60
 SHUTDOWN_TIMER = "shutdown"
 # A timer that ran out rings until someone answers it, on any phone or by voice, or this long.
 RING_S = 600.0
+# One that ends this late (the PC slept meanwhile) is dropped: nobody wants last night's pause.
+TOO_LATE_S = 300.0
 # Enough for any kitchen; the list has to fit in one message to a phone that is not on the Wi-Fi.
 MAX_TIMERS = 20
 # What "+5 min" starts from a phone too old to answer a bell itself.
@@ -48,6 +50,7 @@ class TimerService:
         self._timers: dict[str, TimerInfo] = {}
         self._tasks: dict[str, asyncio.Task[None]] = {}
         self._rung: dict[str, tuple[TimerInfo, float]] = {}  # and when it did
+        self._quiet: dict[str, asyncio.TimerHandle] = {}  # what ends a bell nobody answers
 
     def start(
         self,
@@ -69,7 +72,7 @@ class TimerService:
         if action == "notify":  # "five more minutes" answers the one that rang
             for rung in self.ringing():
                 if _answers(label, rung.label):
-                    del self._rung[rung.timer_id]
+                    self._hush(rung.timer_id)
         self._timers[info.timer_id] = info
         self._tasks[info.timer_id] = asyncio.create_task(self._run(info, minutes * 60))
         self._changed()
@@ -129,19 +132,34 @@ class TimerService:
     def ringing(self) -> list[TimerInfo]:
         """Those that ran out and nobody has answered, the latest last."""
         now = time.time()
-        self._rung = {i: r for i, r in self._rung.items() if now - r[1] < RING_S}
-        return [info for info, _ in self._rung.values()]
+        return [info for info, at in self._rung.values() if now - at < RING_S]
 
     def rang_ago(self) -> float:
         """Seconds since the last one began to ring."""
-        return min((time.time() - at for _, at in self._rung.values()), default=float("inf"))
+        ago = [time.time() - at for _, at in self._rung.values()]
+        return min((s for s in ago if s < RING_S), default=float("inf"))
 
     def seen(self, timer_id: str) -> bool:
-        """Someone answered: it stops on every phone."""
-        if self._rung.pop(timer_id, None) is None:
+        """Someone answered, or nobody did for long enough: it stops on every phone."""
+        if not self._hush(timer_id):
             return False
         self._changed()
         return True
+
+    def _hush(self, timer_id: str) -> bool:
+        if (end := self._quiet.pop(timer_id, None)) is not None:
+            end.cancel()
+        return self._rung.pop(timer_id, None) is not None
+
+    def woke(self) -> None:
+        """The machine slept, and with it every wait: each timer ends when it said it would."""
+        for timer_id, info in self._timers.items():
+            self._tasks[timer_id].cancel()
+            left = max(0.0, info.ends_at - time.time())
+            self._tasks[timer_id] = asyncio.create_task(self._run(info, left))
+        for timer_id, (_, at) in list(self._rung.items()):
+            if time.time() - at >= RING_S:
+                self.seen(timer_id)
 
     def list(self) -> list[TimerInfo]:
         return sorted(self._timers.values(), key=lambda t: t.ends_at)
@@ -153,7 +171,8 @@ class TimerService:
         await asyncio.gather(*tasks, return_exceptions=True)
         self._tasks.clear()
         self._timers.clear()
-        self._rung.clear()
+        for timer_id in list(self._rung):
+            self._hush(timer_id)
 
     async def _run(self, info: TimerInfo, seconds: float) -> None:
         try:
@@ -162,11 +181,17 @@ class TimerService:
             return
         self._timers.pop(info.timer_id, None)
         self._tasks.pop(info.timer_id, None)
-        if info.action == "notify":
+        late = time.time() - info.ends_at > TOO_LATE_S
+        if info.action == "notify" and not late:
             self._rung[info.timer_id] = (info, time.time())
+            loop = asyncio.get_running_loop()
+            self._quiet[info.timer_id] = loop.call_later(RING_S, self.seen, info.timer_id)
             for forgotten in list(self._rung)[:-MAX_TIMERS]:
-                del self._rung[forgotten]
+                self._hush(forgotten)
         self._changed()
+        if late:
+            log.info("timer %s ended while the computer slept: dropped", info.timer_id)
+            return
         try:
             await self._on_fire(info)
         except Exception:

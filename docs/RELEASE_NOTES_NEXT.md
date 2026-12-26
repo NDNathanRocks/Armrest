@@ -99,7 +99,12 @@ the trial and licences.
 - Every control works with a keyboard, a screen reader and voice control.
 - The offline AI downloads in one go, also right after Ollama is installed, and from the portable copy too.
 - Cancelling an update leaves Armrest running.
-- A phone removed from one TV goes on with the next one it knows.
+- A phone removed from one TV goes on with the next one it knows (away from your Wi-Fi: once the online service is updated too).
+- A timer nobody answers stops ringing after ten minutes on every phone, and does not ring again when the app is opened.
+- Timers that ended while the PC slept are dropped: last night's sleep timer no longer pauses this morning's film.
+- "Set the sleep timer to 60 minutes", "make the timer 20 minutes" and "change the alarm to 8 am" change the one that runs.
+- A PC that has never been online can pair phones on the same Wi-Fi.
+- Short timers in the browser extension ring on time.
 - With the internet down, the code in the PC window opens the address that works on your Wi-Fi, as the one on the TV does.
 - "Previous" on Netflix goes back to the start through Netflix's own player.
 

@@ -10461,6 +10461,347 @@
      }
     ]
    }
+  },
+  {
+   "text": "set the sleep timer to 60 minutes",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 60.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 60.0,
+       "label": "60 minutes",
+       "action": "pause",
+       "instead": ""
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "set the sleep timer for an hour",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 60.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 60.0,
+       "label": "1 hour",
+       "action": "pause",
+       "instead": ""
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "make the sleep timer 20 minutes",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 20.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 20.0,
+       "label": "20 minutes",
+       "action": "pause",
+       "instead": ""
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "make the timer 20 minutes",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 20.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 20.0,
+       "label": "20 minutes",
+       "action": "notify",
+       "instead": ""
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "set the timer to 20 minutes",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 20.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 20.0,
+       "label": "20 minutes",
+       "action": "notify",
+       "instead": ""
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "set the timer for 20 minutes",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 20.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 20.0,
+       "label": "20 minutes",
+       "action": "notify"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "make the alarm 8 am",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "at": "8 am"
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "at": "8 am",
+       "label": "8 am",
+       "action": "notify",
+       "instead": ""
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "set the alarm to 8 am",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "at": "8 am"
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "at": "8 am",
+       "label": "8 am",
+       "action": "notify",
+       "instead": ""
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "set the alarm for 8 am",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "at": "8 am"
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "at": "8 am",
+       "label": "8 am",
+       "action": "notify"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "change the alarm to 8 am",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "at": "8 am"
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "at": "8 am",
+       "label": "8 am",
+       "action": "notify",
+       "instead": "",
+       "must": true
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "move my alarm to 7:30",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "at": "7:30"
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "at": "7:30",
+       "label": "7:30",
+       "action": "notify",
+       "instead": "",
+       "must": true
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "change the 7 am alarm to 8 am",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "at": "8 am"
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "at": "8 am",
+       "label": "8 am",
+       "action": "notify",
+       "instead": "7 am",
+       "must": true
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "make the medicine alarm 9 pm",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "at": "9 pm"
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "at": "9 pm",
+       "label": "9 pm",
+       "action": "notify",
+       "instead": "medicine",
+       "must": true
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "change the pasta timer to 20 minutes",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "timer_add",
+      "args": {
+       "minutes": 20.0,
+       "total": true,
+       "label": "pasta"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "when does the go to sleep alarm ring",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "time_left",
+      "args": {
+       "label": "go to sleep",
+       "alarm": true
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "when does the call my mom alarm ring",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "time_left",
+      "args": {
+       "label": "call my mom",
+       "alarm": true
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "when does the take out the trash timer ring",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "time_left",
+      "args": {
+       "label": "take out the trash"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "when does the next alarm ring",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "time_left",
+      "args": {
+       "kind": "alarm"
+      }
+     }
+    ]
+   }
   }
  ],
  "without_ai": [

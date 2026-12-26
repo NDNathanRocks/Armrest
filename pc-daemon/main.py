@@ -107,6 +107,12 @@ class Runtime:
     control: object | None = None  # the Control Center (keeps its windows alive)
     pair_codes: PairCodes = field(default_factory=PairCodes)  # the short code under the QR
 
+    async def woke(self) -> None:
+        if self.deps is not None and self.deps.timers is not None:
+            self.deps.timers.woke()
+        if self.cloud is not None:
+            await self.cloud.reconnect()
+
 
 def build_llms(settings: Settings) -> tuple[TextLLM, VisionLLM]:
     """Text router and screen-reading model, preferred provider first, the others as fallback.
@@ -469,9 +475,11 @@ async def amain(args: argparse.Namespace) -> None:
         # LAN only: the PC checks a friend's code itself (lan_auth), no relay to wait for
         rt.service.invite_code = lambda: rt.pair_codes.invite(need_relay=False)
     if rt.room_store is not None and rt.bus is not None and settings.relay_ws_url:
-        service = rt.service
+        service, room_store = rt.service, rt.room_store
 
         def on_cloud_status(status: str) -> None:
+            if status != "up":
+                room_store.ensure_local_key()
             service.state.update(mode="cloud" if status == "up" else "lan")
 
         cloud = CloudRelayClient(
@@ -488,11 +496,13 @@ async def amain(args: argparse.Namespace) -> None:
         # a friend's code goes through the relay, so it is offered only once the relay knows it
         rt.service.invite_code = lambda: rt.pair_codes.invite(need_relay=True)
         background.append(asyncio.create_task(cloud.run(), name="cloud-relay"))
-        # after sleep the old connection only looks alive: replace it at once
-        background.append(asyncio.create_task(watch_for_wake(cloud.reconnect), name="wake-watch"))
     elif not args.dry_run:
         log.warning("ARMREST_RELAY_WS_URL is not set: running in LAN-only mode")
         rt.service.state.update(mode="lan")
+        if rt.room_store is not None:
+            rt.room_store.ensure_local_key()
+    # after sleep timers are behind, and the old connection only looks alive: replace it at once
+    background.append(asyncio.create_task(watch_for_wake(rt.woke), name="wake-watch"))
     if rt.room_store is not None and sys.stdout is not None and sys.stdout.isatty():
         # The URL embeds the room secret: show it on the console, never write it to log files.
         print(

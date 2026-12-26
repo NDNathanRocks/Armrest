@@ -281,6 +281,13 @@ def _alarm(clock: str, action: str, what: str = "") -> IntentPlan | None:
     return _plan(Intent.TIMER, [ActionStep(op="timer_start", args=args)], {"at": name})
 
 
+def _changed(plan: IntentPlan | None, name: str = "", must: bool = False) -> IntentPlan | None:
+    """ "Make the alarm 8 am" changes the one there is. ``must``: it is never a new one."""
+    if plan is not None:
+        plan.steps[0].args.update({"instead": name, **({"must": True} if must else {})})
+    return plan
+
+
 _OFF = r"(?:cancel|stop|clear|delete|remove|end|turn off|switch off)"
 
 
@@ -1065,7 +1072,8 @@ _TIME_LEFT = re.compile(
     rf"{_HOW_LONG} {_LEFT}(?: (?:on|of|in|for) {_ITS_NAME})?"
     rf"|{_HOW_LONG} {_ITS_NAME}(?: have| got)? {_LEFT}"
     rf"|{_HOW_LONG} (?:on|for) (?:the |my )?([a-z]+(?: [a-z]+)?) (?:timer|alarm)"
-    r"|when (?:does|will|is) (?:the|my) (?:([a-z0-9:]+(?: [a-z0-9]+)?) )?(?:timer|alarm)"
+    r"|when (?:does|will|is) (?:the|my) (?:next )?(?:([a-z0-9:]+(?: [a-z0-9]+){0,3}) )?"
+    r"(?:timer|alarm)"
     r" (?:end|ring|go off|up|done|over|finish(?:ed)?)"
     r"|(?:what|which) (?:timers|alarms) are (?:running|on|set|there)|time left"
     r"|show(?: me)? (?:the|my) (?:timers|alarms)"
@@ -1542,6 +1550,17 @@ def _plan_alarm(t: str) -> IntentPlan | None:
     """ "set an alarm for 7 pm", "remind me at 18:30 to call mom", "turn off the tv at 11 pm"."""
     named = rf"(?: (?:for|called|named) {_CALLED})?"
     m = re.fullmatch(
+        r"(?:(?:set|change|move|switch) (?:the|my) (?:(?!(?:new|next)\b)(?P<a>[a-z0-9:]+"
+        r"(?: [a-z0-9]+){0,3}?) )?alarm to"
+        r"|make (?:the|my) (?:(?!(?:new|next)\b)(?P<b>[a-z0-9:]+(?: [a-z0-9]+){0,3}?) )?alarm"
+        rf"(?: to)?) (?P<at>{_CLOCK}|\d{{1,2}})",
+        t,
+    )
+    if m:  # "make the alarm 8 am", "change the 7 am alarm to 8 am"
+        which = m["a"] or m["b"] or ""
+        must = bool(which) or not t.startswith(("set", "make"))
+        return _changed(_alarm(m["at"], "notify"), which, must)
+    m = re.fullmatch(
         rf"{_SET_UP}?(?:a |an |my |the )?(?:new |another )?alarm (?:(?:at|for|by) )?{_TIME}{named}",
         t,
     ) or re.fullmatch(
@@ -1741,6 +1760,13 @@ def _plan_single(utterance: str) -> IntentPlan | None:
         long = _length(m.group(4) or m.group(5))
         return _seek_to(round(long[0] * 60)) if long else None
 
+    m = re.fullmatch(
+        r"(?:make (?:the|my) (?P<a>sleep )?timer (?:to |last )?|set (?:the|my) "
+        rf"(?:(?P<b>sleep )timer (?:for|to)|timer to) )(?P<n>{_LENGTH}|\d{{1,3}})",
+        t,
+    )
+    if m:  # "make the timer 20 minutes": the one that runs, or a new one
+        return _changed(_timer(m["n"], "pause" if m["a"] or m["b"] else "notify"))
     m = re.fullmatch(
         rf"{_SET_UP}?(?:a |an |my |the )?(?:new |another )?(sleep )?timer"
         rf" (?:for |of |to |in )?({_LENGTH}|\d{{1,3}})",

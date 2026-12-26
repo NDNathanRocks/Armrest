@@ -150,6 +150,8 @@ def _revoke(store: Store, gw: Gateway, conn_id: str, room_id: str, msg: dict[str
         return
     for conn in store.list_connections(room_id):
         if conn.get("device_id") == device_id:
+            # API Gateway closes without a code of ours: say why first, or the phone tries for ever
+            _error(gw, str(conn["connection_id"]), room_id, "revoked", "This phone was removed")
             gw.close(str(conn["connection_id"]))
     broadcast_presence(store, gw, room_id)
 

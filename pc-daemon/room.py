@@ -81,6 +81,9 @@ class RoomIdentity:
     created_at: float
     # Per-room HS256 key handed to us by the relay; lets us verify device tokens offline (LAN).
     room_key: str | None = None
+    # Our own, for phones that pair on the Wi-Fi before the relay was ever reached. Such a phone
+    # keeps working there once the relay's key has come.
+    local_key: str | None = None
     revoked: frozenset[str] = frozenset()  # device ids that may no longer connect
 
     @property
@@ -157,6 +160,12 @@ class RoomStore:
             self._change(replace(current, room_key=room_key))
         return self.identity
 
+    def ensure_local_key(self) -> None:
+        """No relay so far: phones on this Wi-Fi can pair all the same."""
+        current = self.identity
+        if current.room_key is None and current.local_key is None:
+            self._change(replace(current, local_key=secrets.token_hex(32)))
+
     def add_revoked(self, device_ids: Iterable[str]) -> RoomIdentity:
         """Remember revoked device ids (a set that only grows; the relay is authoritative)."""
         current = self.identity
@@ -232,12 +241,18 @@ class RoomStore:
             pc_key=sec["pc_key"],
             created_at=float(doc["created_at"]),
             room_key=sec.get("room_key"),
+            local_key=sec.get("local_key"),
             revoked=frozenset(doc.get("revoked", [])),
         )
 
     def _write(self, ident: RoomIdentity) -> None:
         sec = json.dumps(
-            {"room_secret": ident.room_secret, "pc_key": ident.pc_key, "room_key": ident.room_key}
+            {
+                "room_secret": ident.room_secret,
+                "pc_key": ident.pc_key,
+                "room_key": ident.room_key,
+                "local_key": ident.local_key,
+            }
         ).encode()
         doc = {
             "room_id": ident.room_id,

@@ -344,6 +344,9 @@ def _understood(plan: IntentPlan | None) -> bool:
     )
 
 
+WHICH_ALARM = "There are several. Say which one, like “change the 7 am alarm to"
+
+
 def timer_message(args: dict[str, str | int | float | bool]) -> str:
     """What was set, so a misheard number is noticed now and not when it goes off."""
     clock, label = str(args.get("at", "")), str(args.get("label", ""))
@@ -511,7 +514,7 @@ def _only_the_tv_knows(plan: IntentPlan | None) -> bool:
         step.op in ("whats_playing", "time_left", "timer_seen", "timer_add")
         # which alarm stays, and at what time one rings
         or (step.op == "timer_cancel" and bool({"every", "kind"} & {*step.args}))
-        or (step.op == "timer_start" and ("at" in step.args or "alarm" in step.args))
+        or (step.op == "timer_start" and bool({"at", "alarm", "instead"} & {*step.args}))
         or key == "play_pause"
         or (key == "mute" and step.args.get("state") == "toggle")
     )
@@ -876,7 +879,9 @@ def build_graph(deps: AgentDeps) -> Any:
         ringing = deps.timers.ringing() if deps.timers is not None else []
         meant = [t for t in ringing if timer_id in ("", t.timer_id)]
         if deps.timers is None or not meant:
-            if timer_id:  # a friend was quicker
+            if timer_id:  # a friend was quicker, or it had rung for long enough
+                if deps.timers is not None:
+                    deps.timers.seen(timer_id)
                 return ActionResult(True, "os", observed={"say": "Timer stopped"})
             return ActionResult(False, "os", "No timer is ringing.", "unsupported")
         if minutes > MAX_TIMER_MIN:  # it goes on ringing: nobody has a new one
@@ -1191,6 +1196,26 @@ def build_graph(deps: AgentDeps) -> Any:
                 return ActionResult(False, "os", "A timer needs some time to run.", "unsupported")
             if minutes > MAX_TIMER_MIN:
                 return ActionResult(False, "os", TOO_LONG, "unsupported")
+            if "instead" in a:  # "make the alarm 8 am": the one there is
+                by_clock = "at" in a or bool(a.get("alarm"))
+                does, whose = a.get("action", "notify"), str(a["instead"])
+                there = [t for t in deps.timers.list() if t.action == does]
+                there = [t for t in there if is_alarm(t) == by_clock]
+                if whose:
+                    there = [there[i] for i in timers_called([t.label for t in there], whose)]
+                if len(there) == 1:
+                    old, span = there[0], str(a.get("at") or how_long(minutes))
+                    plain = only_says_when(old.label)
+                    deps.timers.set_left(old.timer_id, minutes, span if plain else old.label)
+                    noun = "alarm" if by_clock else "timer"
+                    kind = "sleep" if does == "pause" else "" if plain else old.label
+                    title = f"{kind} {noun}".strip()
+                    news = f"{title[0].upper()}{title[1:]} changed to {span}"
+                    return ActionResult(True, "os", observed={"say": news})
+                if a.get("must") and not there:
+                    return no_timer({"label": whose, "alarm": True} if whose else {"kind": "alarm"})
+                if a.get("must"):
+                    return ActionResult(False, "os", f"{WHICH_ALARM} {a['at']}”.", "unsupported")
             if len(deps.timers.list()) >= MAX_TIMERS:
                 return ActionResult(False, "os", TOO_MANY, "unsupported")
             deps.timers.start(

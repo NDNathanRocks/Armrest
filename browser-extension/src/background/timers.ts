@@ -35,6 +35,7 @@ export const MAX_TIMERS = 20;
 /** Whether a new timer is more time for the one that rang: it has its name, or is what "+5 min" starts from a phone too old to answer a bell itself. */
 const answers = (label: string, rung: string) => (onlySaysWhen(rung) ? label === "5 minutes" : label.toLowerCase() === rung.toLowerCase());
 const alarmName = (t: TimerInfo) => `timer:${t.timer_id}`;
+const bellName = (t: TimerInfo) => `bell:${t.timer_id}`;
 
 export class SleepTimers {
   private list: TimerInfo[] = [];
@@ -43,6 +44,8 @@ export class SleepTimers {
   /** What the phones have not heard: the alarm often wakes a worker that is not connected yet. */
   private unsaid: { message: string; at: number }[] = [];
   private readonly now: () => number;
+  /** Chrome's alarms may come half a minute late. While this worker lives, it keeps time itself. */
+  private readonly due = new Map<string, ReturnType<typeof setTimeout>>();
 
   constructor(private readonly deps: TimerDeps) {
     this.now = deps.now ?? (() => Date.now() / 1000);
@@ -57,7 +60,20 @@ export class SleepTimers {
     this.deps.onChange(this.list, this.ringing());
     // Chrome may forget alarms when it restarts or updates the extension. Setting one again under
     // the same name replaces it, and one that is already due goes off now.
-    for (const t of this.list) await this.deps.setAlarm(alarmName(t), t.ends_at * 1000);
+    for (const t of this.list) await this.arm(t);
+    for (const r of this.rung) await this.deps.setAlarm(bellName(r.timer), (r.at + RING_S) * 1000);
+  }
+
+  private async arm(t: TimerInfo): Promise<void> {
+    clearTimeout(this.due.get(t.timer_id));
+    this.due.set(t.timer_id, setTimeout(() => void this.done(t.timer_id), Math.max(0, t.ends_at - this.now()) * 1000));
+    await this.deps.setAlarm(alarmName(t), t.ends_at * 1000);
+  }
+
+  private async disarm(t: TimerInfo): Promise<void> {
+    clearTimeout(this.due.get(t.timer_id));
+    this.due.delete(t.timer_id);
+    await this.deps.clearAlarm(alarmName(t));
   }
 
   private change(step: () => Promise<void>): Promise<void> {
@@ -87,7 +103,7 @@ export class SleepTimers {
     return Math.min(...this.rung.map((r) => this.now() - r.at)); // (none: Infinity)
   }
 
-  /** Someone answered: it stops on every phone. */
+  /** Someone answered, or nobody did for long enough: it stops on every phone. */
   seen(id: string): Promise<void> {
     return this.change(async () => {
       if (!this.rung.some((r) => r.timer.timer_id === id)) return;
@@ -102,7 +118,7 @@ export class SleepTimers {
       // "five more minutes" answers the one that rang
       if (action === "notify" && this.rung.length) await this.setRung(this.rung.filter((r) => !answers(label, r.timer.label)));
       await this.save([...this.list, timer]);
-      await this.deps.setAlarm(alarmName(timer), timer.ends_at * 1000);
+      await this.arm(timer);
     });
   }
 
@@ -116,8 +132,9 @@ export class SleepTimers {
       longer = true;
       // ("7 pm" would no longer be true)
       const label = ringsByTheClock(old.label) ? clockName(new Date(Math.round(ends / 60) * 60_000), old.label) : old.label;
-      await this.save(this.list.map((t) => (t === old ? { ...old, ends_at: ends, label } : t)));
-      await this.deps.setAlarm(alarmName(old), ends * 1000);
+      const longerOne = { ...old, ends_at: ends, label };
+      await this.save(this.list.map((t) => (t === old ? longerOne : t)));
+      await this.arm(longerOne);
     });
     return longer;
   }
@@ -129,7 +146,7 @@ export class SleepTimers {
       if (!old) return;
       const changed = { ...old, label, ends_at: this.now() + minutes * 60, alarm: isAlarm(old) };
       await this.save(this.list.map((t) => (t === old ? changed : t)));
-      await this.deps.setAlarm(alarmName(changed), changed.ends_at * 1000);
+      await this.arm(changed);
     });
   }
 
@@ -148,7 +165,7 @@ export class SleepTimers {
       if (!gone.length) return;
       found = true;
       await this.save(this.list.filter((t) => !gone.includes(t)));
-      for (const t of gone) await this.deps.clearAlarm(alarmName(t));
+      for (const t of gone) await this.disarm(t);
     });
     return found;
   }
@@ -158,9 +175,14 @@ export class SleepTimers {
     return this.change(async () => {
       const timer = this.list.find((t) => t.timer_id === id);
       if (!timer) return;
-      if (timer.action === "notify") await this.setRung([...this.rung.filter((r) => this.now() - r.at < RING_S), { timer, at: this.now() }].slice(-MAX_TIMERS));
+      await this.disarm(timer);
+      const late = this.now() - timer.ends_at > TOO_LATE_S;
+      if (timer.action === "notify" && !late) {
+        await this.setRung([...this.rung.filter((r) => this.now() - r.at < RING_S), { timer, at: this.now() }].slice(-MAX_TIMERS));
+        await this.deps.setAlarm(bellName(timer), (this.now() + RING_S) * 1000);
+      }
       await this.save(this.list.filter((t) => t.timer_id !== id));
-      this.say(timer.action === "pause" ? await this.pauseNow() : ringsByTheClock(timer.label) ? `It's ${timer.label.toLowerCase()}` : `Time's up: ${timer.label}`);
+      if (!late) this.say(timer.action === "pause" ? await this.pauseNow() : ringsByTheClock(timer.label) ? `It's ${timer.label.toLowerCase()}` : `Time's up: ${timer.label}`);
     });
   }
 

@@ -308,3 +308,12 @@ def test_a_hiccup_on_the_way_to_the_pc_does_not_cut_it_off(world: World) -> None
         world.send("p1", msg("cmd.button", press, f"m{i}"))
     assert [m["payload"]["code"] for m in world.api.to("p1", "error")] == ["not_delivered"]
     assert len(world.api.to("pc-1", "cmd.button")) == 2
+
+
+def test_a_removed_phone_is_told_before_its_connection_closes(world: World) -> None:
+    """API Gateway cannot close with a code of ours: without a word it would try for ever."""
+    ids = setup_room(world)
+    world.send("pc-1", msg("device.revoke", {"device_id": ids[0]}))
+    (told,) = world.api.to("p1", "error")
+    assert told["payload"]["code"] == "revoked"
+    assert world.api.to("p2", "error") == []

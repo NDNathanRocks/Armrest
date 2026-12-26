@@ -674,6 +674,7 @@ chrome.alarms.onAlarm.addListener((alarm) => {
     void loaded.then(() => licence.refresh()).then(() => state.update({ license: licence.state() }));
   }
   else if (alarm.name.startsWith("timer:")) void timers.done(alarm.name.slice(6));
+  else if (alarm.name.startsWith("bell:")) void timers.seen(alarm.name.slice(5));
 });
 chrome.permissions.onAdded.addListener(() => {
   void registerMediaHook().catch(() => undefined);

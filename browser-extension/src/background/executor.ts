@@ -374,7 +374,8 @@ export class Executor {
         const [id, minutes] = [String(a["timer_id"] ?? ""), Number(a["minutes"] ?? 0)];
         const meant = this.env.ringing().filter((t) => !id || t.timer_id === id);
         const last = meant.at(-1);
-        if (!last) return id ? done("Timer stopped") : fail("No timer is ringing."); // (a friend was quicker)
+        if (!last && id) await this.env.timerSeen(id); // a friend was quicker, or it had rung for long enough
+        if (!last) return id ? done("Timer stopped") : fail("No timer is ringing.");
         if (minutes > MAX_TIMER_MIN) return fail(TOO_LONG); // it goes on ringing: nobody has a new one
         if (minutes > 0 && this.env.timers().length >= MAX_TIMERS) return fail(TOO_MANY);
         for (const t of meant) await this.env.timerSeen(t.timer_id);
@@ -393,6 +394,21 @@ export class Executor {
         const label = String(a["label"]) === said ? at : String(a["label"]);
         if (minutes <= 0) return fail("A timer needs some time to run.");
         if (!(minutes <= MAX_TIMER_MIN)) return fail(TOO_LONG);
+        if (a["instead"] !== undefined) {
+          // "make the alarm 8 am": the one there is
+          const [alarm, which, sleep] = [!!(said || a["alarm"]), String(a["instead"]), a["action"] !== "notify"];
+          let some = this.env.timers().filter((t) => (t.action !== "notify") === sleep && isAlarm(t) === alarm);
+          if (which) some = timersCalled(some.map((t) => t.label), which).map((i) => some[i]!);
+          if (some.length === 1) {
+            const [old, span] = [some[0]!, at || howLong(minutes)];
+            const plain = onlySaysWhen(old.label);
+            await this.env.setTimer(old.timer_id, minutes, plain ? span : old.label);
+            const called = `${sleep ? "sleep" : plain ? "" : old.label} ${alarm ? "alarm" : "timer"}`.trim();
+            return done(`${called[0]!.toUpperCase()}${called.slice(1)} changed to ${span}`);
+          }
+          if (a["must"] && !some.length) return noTimer(which ? { label: which, alarm: true } : { kind: "alarm" });
+          if (a["must"]) return fail(`There are several. Say which one, like “change the 7 am alarm to ${at}”.`);
+        }
         if (this.env.timers().length >= MAX_TIMERS) return fail(TOO_MANY);
         await this.env.timer(minutes, label, a["action"] === "notify" ? "notify" : "pause", !!(said || a["alarm"])); // an extension cannot turn the screen off: it pauses
         const [span, name] = [at || howLong(minutes), label];

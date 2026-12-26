@@ -567,6 +567,13 @@ Severity: P0 broken or unsafe, P1 core flow wrong, P2 noticeable defect, P3 poli
 | BK7 | P3 | fastpath (both) | "In 5" to "When should it ring?" was five o'clock. | Five minutes. | fixed |
 | BK8 | P3 | fastpath.py | An alarm the AI called "7 p.m." could not be moved. | Any way to write it. | fixed |
 | BK9 | P3 | relay_router.py, models.py, INSTALL.md | An odd message ended the relay's handler after it was delivered; the install guide was behind the app. | Counted or refused in plain words; the guide is right again. | fixed (relay: with its next deploy) |
+| BL1 | P2 | timers.py, timers.ts, graph.py, executor.ts | (Twenty-seventh review, 05ee3c9) A bell nobody answered stayed in the TV's state: it rang again each time a phone opened the app, and could not be stopped. | It ends after ten minutes everywhere, by itself. | fixed |
+| BL2 | P3 | relay_router.py, roomConnection.ts | A phone removed over the relay tried for ever, and did not go on with its other TV. | The relay says why before it closes. | fixed (relay: with its next deploy) |
+| BL3 | P3 | room.py, lan_auth.py, main.py | A PC that had never reached the relay showed a local code that could not pair. | A key of its own; those phones stay when the relay's comes. | fixed |
+| BL4 | P3 | timers.py, main.py, timers.ts | A timer that ended while the PC slept paused the film hours later; on a Mac the rest ran late. | Dropped after five minutes; the others are set again on waking. | fixed |
+| BL5 | P3 | timers.ts | Chrome's alarms can come half a minute late: a 10 second timer too. | The worker keeps time itself, the alarm stays as a reserve. | fixed (once by hand with the store build) |
+| BL6 | P3 | fastpath (both), graph.py, executor.ts | "Set the sleep timer to 60 minutes" and "make the alarm 8 am" added a second one. | The one that runs is changed. | fixed |
+| BL7 | P3 | fastpath (both) | "When does the call my mom alarm ring" searched the web. | Names of up to four words. | fixed |
 
 ## Decisions
 - **Design direction, "lamplight":** the app is used on a sofa in a dim room, so the remote is a dark green room with one warm lamp. The lamp's
@@ -615,6 +622,7 @@ Severity: P0 broken or unsafe, P1 core flow wrong, P2 noticeable defect, P3 poli
 - **Twenty-fifth full review (G2, e8cd930):** no P0, P1 or P2; four P3; BI1-BI4 answer them. The same reviewer then read what it had left out
   (PC window, voice files, Mac modules, installers, scripts, the rest of the extension): three P2 and seven P3; BJ1-BJ10 answer them.
 - **Twenty-sixth full review (G2, a57c1c7):** every shipped part was read. One P2 (called borderline) and seven P3; BK1-BK9 answer them and its notes.
+- **Twenty-seventh full review (G2, 05ee3c9):** every shipped part was read. One P2 and six P3; BL1-BL7 answer them. "Set the alarm *for* 8 am" still sets another one: that is how a second alarm is asked for.
 - **Dependencies, 2026-12-26:** jsdom 31, FastAPI 0.168.5, ctranslate2 4.9.5, edge-tts 7.4.3, python-dotenv 1.2.5. json-schema-to-typescript 17 waits: it is one day old.
 - **"All timers" means timers.** A morning alarm that is lost by accident costs more than a second sentence.
 - **Publisher's details are never invented.** The pages leave blanks out and call themselves an early version until the owner has filled in and read them.

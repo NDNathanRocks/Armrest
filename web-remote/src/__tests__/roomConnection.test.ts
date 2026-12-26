@@ -212,12 +212,15 @@ describe("pairing", () => {
     expect(FakeSocket.last.types()).toEqual(["pair.request"]);
   });
 
-  it("a phone an owner removed says so at once, instead of trying for ever", async () => {
+  it.each([
+    ["on the Wi-Fi", () => FakeSocket.last.drop(4403)],
+    ["over the relay", () => FakeSocket.last.receive(incoming("error", { code: "revoked", message: "This phone was removed", retryable: false }))],
+  ])("a phone an owner removed %s says so at once, instead of trying for ever", async (_, remove) => {
     const r = setup(saved);
     await r.conn.start(null);
     FakeSocket.last.open();
     FakeSocket.last.receive(incoming("state.snapshot", { rev: 1 } as never));
-    FakeSocket.last.drop(4403);
+    remove();
     await flush();
     expect(connections(r).at(-1)).toBe("rejected");
     expect(r.storage.saved).toBeNull();

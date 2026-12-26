@@ -95,6 +95,8 @@ const MAX_PASTE = 2000;
 const TEXT_PART = 200;
 /** The PC closes a phone's socket with this when an owner removed it (local_api.py). */
 const REMOVED = 4403;
+/** The same from the relay, which cannot close with a code of its own. */
+const REVOKED = "revoked";
 const NO_ANSWER = "Couldn't reach the TV. Check your connection and try the code again.";
 
 export class RoomConnection {
@@ -383,6 +385,10 @@ export class RoomConnection {
         this.pings.delete(msg.reply_to as string);
         this.opts.dispatch({ type: "rtt", ms: Math.max(0, this.now() - sentAt) });
       }
+      return;
+    }
+    if (msg.type === "error" && msg.payload.code === REVOKED && this.mode.kind === "token") {
+      await this.removed(this.mode.pairing);
       return;
     }
     if (msg.type === "pair.denied" && this.mode.kind === "code") {

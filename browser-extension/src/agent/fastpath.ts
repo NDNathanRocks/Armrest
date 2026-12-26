@@ -224,6 +224,12 @@ function alarm(clock: string, action: "pause" | "notify" | "sleep_display", what
   const label = what ? what[0]!.toUpperCase() + what.slice(1) : at;
   return plan("timer", [step("timer_start", { at, label, action })], { at });
 }
+
+/** "Make the alarm 8 am" changes the one there is. ``must``: it is never a new one. */
+function changed(p: Plan | null, name = "", must = false): Plan | null {
+  if (p) Object.assign(p.steps[0]!.args, { instead: name, ...(must ? { must } : {}) });
+  return p;
+}
 const OFF = "(?:cancel|stop|clear|delete|remove|end|turn off|switch off)";
 const cancelTimer = (which: Record<string, ArgValue>): Plan => plan("timer", [step("timer_cancel", which)]);
 
@@ -814,7 +820,7 @@ const TIME_LEFT =
   String.raw`${HOW_LONG} ${LEFT}(?: (?:on|of|in|for) ${ITS_NAME})?` +
   String.raw`|${HOW_LONG} ${ITS_NAME}(?: have| got)? ${LEFT}` +
   String.raw`|${HOW_LONG} (?:on|for) (?:the |my )?([a-z]+(?: [a-z]+)?) (?:timer|alarm)` +
-  String.raw`|when (?:does|will|is) (?:the|my) (?:([a-z0-9:]+(?: [a-z0-9]+)?) )?(?:timer|alarm)` +
+  String.raw`|when (?:does|will|is) (?:the|my) (?:next )?(?:([a-z0-9:]+(?: [a-z0-9]+){0,3}) )?(?:timer|alarm)` +
   String.raw` (?:end|ring|go off|up|done|over|finish(?:ed)?)` +
   String.raw`|(?:what|which) (?:timers|alarms) are (?:running|on|set|there)|time left` +
   String.raw`|show(?: me)? (?:the|my) (?:timers|alarms)` +
@@ -1186,6 +1192,12 @@ const TIME = String.raw`(${CLOCK}|\d{1,2})`;
 /** "set an alarm for 7 pm", "remind me at 18:30 to call mom", "turn off the tv at 11 pm". */
 function planAlarm(t: string): Plan | null {
   const named = `(?: (?:for|called|named) ${CALLED})?`;
+  const which = String.raw`(?:(?!(?:new|next)\b)([a-z0-9:]+(?: [a-z0-9]+){0,3}?) )?`;
+  const other = full(String.raw`(?:(?:set|change|move|switch) (?:the|my) ${which}alarm to|make (?:the|my) ${which}alarm(?: to)?) (?<at>${CLOCK}|\d{1,2})`, t);
+  if (other) {
+    const name = g(other, 1) ?? g(other, 2) ?? ""; // "make the alarm 8 am", "change the 7 am alarm to 8 am"
+    return changed(alarm(other.groups!["at"]!, "notify"), name, !!name || !/^(?:set|make)/.test(t));
+  }
   let k =
     full(String.raw`${SET_UP}?(?:a |an |my |the )?(?:new |another )?alarm (?:(?:at|for|by) )?${TIME}${named}`, t) ??
     full(String.raw`${SET_UP}?(?:a |an )?(?:new |another )?timer (?:for|until|till|to) (${CLOCK})${named}`, t) ??
@@ -1328,6 +1340,8 @@ function planSingle(utterance: string): Plan | null {
     return long && seekTo(Math.round(long.minutes * 60));
   }
 
+  k = full(String.raw`(?:make (?:the|my) (sleep )?timer (?:to |last )?|set (?:the|my) (?:(sleep )timer (?:for|to)|timer to) )(?<n>${LENGTH}|\d{1,3})`, t);
+  if (k) return changed(timer(k.groups!["n"]!, (g(k, 1) ?? g(k, 2)) ? "pause" : "notify")); // "make the timer 20 minutes": the one that runs, or a new one
   k = full(String.raw`${SET_UP}?(?:a |an |my |the )?(?:new |another )?(sleep )?timer (?:for |of |to |in )?(${LENGTH}|\d{1,3})`, t);
   if (k) return timer(g(k, 2)!, g(k, 1) ? "pause" : "notify");
   k = full(String.raw`${SET_UP}(?:a |an |my |the )?alarm (?:for|in|to go off in) (${LENGTH})`, t);
