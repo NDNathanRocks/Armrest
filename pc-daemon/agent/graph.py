@@ -1220,6 +1220,11 @@ def build_graph(deps: AgentDeps) -> Any:
                     deps.timers.set_left(timer.timer_id, minutes, label)
                 else:
                     deps.timers.extend(timer.timer_id, minutes)
+                if a.get("kind") == "sleep":  # or a reminder whose name ends so: "go to sleep"
+                    named = f"{a.get('label', '')} sleep timer".strip()
+                    if timer.action == "notify":
+                        named = f"{timer.label} {'alarm' if is_alarm(timer) else 'timer'}".lower()
+                    return ActionResult(True, "os", observed={"say": more_message(a, named)})
                 if is_alarm(timer):
                     name = f"{a['label']} alarm" if "label" in a else "alarm"
                     return ActionResult(True, "os", observed={"say": more_message(a, name)})

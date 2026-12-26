@@ -388,7 +388,7 @@ def _count_command(
         return
     counts = {"commands": 1, counter: 1}
     action = payload.get("action")
-    if kind == "cmd.button" and action in QUICK_ACTIONS:
+    if kind == "cmd.button" and isinstance(action, str) and action in QUICK_ACTIONS:
         counts[f"b_{action}"] = 1  # which buttons people use
     store.usage.add(counts)
     store.usage.seen("home_using", room_id)
@@ -411,7 +411,8 @@ def _count_result(store: Store, payload: dict[str, Any]) -> None:
         counts[f"tier_{tier}"] = 1
     if not ok:
         reason = payload.get("reason")
-        counts[f"fail_{reason if reason in FAIL_REASONS else 'other'}"] = 1
+        known = isinstance(reason, str) and reason in FAIL_REASONS
+        counts[f"fail_{reason if known else 'other'}"] = 1
     store.usage.add(counts)
 
 

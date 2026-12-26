@@ -56,7 +56,7 @@ import { bannerDismissed, dismissBanner } from "./utils/installPrompt";
 import { clearSharedLink, linkHost, readSharedLink } from "./utils/links";
 import { loadRecents, rememberCommand } from "./utils/recents";
 import { browserPairingStorage, guessDeviceName, storedRoomId, type Pairing } from "./utils/storage";
-import { forgetTv, loadTvs, rememberTv, renameTv, type Tv } from "./utils/tvs";
+import { forgetTv, labelOf, loadTvs, rememberTv, renameTv, type Tv, tvStorage } from "./utils/tvs";
 import { CURRENT_PC, abilitiesOf, recallAgent, markWelcomed, recallGuest, rememberAgent, rememberGuest, wasWelcomed } from "./utils/capabilities";
 import { applyTheme, crossFade, followSystem, loadTheme, saveTheme, type ThemeChoice } from "./utils/theme";
 import { GetTheApp } from "./components/GetTheApp";
@@ -136,6 +136,7 @@ export default function App() {
 
   const { view, actions } = useRoomSocket({
     endpoint,
+    storage: tvStorage,
     pairParams: link,
     known: (roomId) => loadTvs().find((t) => t.pairing.roomId === roomId)?.pairing ?? null,
     onPaired: (pairing) => {
@@ -153,7 +154,15 @@ export default function App() {
       setTvs(rememberTv(pairing));
     },
     onUnpaired: (removedFrom) => {
-      if (removedFrom) setTvs(forgetTv(removedFrom));
+      const lost = labelOf(removedFrom);
+      const rest = removedFrom ? forgetTv(removedFrom) : [];
+      if (removedFrom) setTvs(rest);
+      if (rest[0]) {
+        // (the storage gives the next TV this phone knows)
+        setSwitchingTo(rest[0].label);
+        void actions.reconnect().then(() => actions.notify(`This phone was removed from ${lost ?? "that TV"}. It goes on with ${rest[0]!.label}.`, true));
+        return;
+      }
       setSelf(null);
       setLinkUsed(true);
       setPairingInApp(false);

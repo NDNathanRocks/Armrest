@@ -492,6 +492,7 @@ async def amain(args: argparse.Namespace) -> None:
         background.append(asyncio.create_task(watch_for_wake(cloud.reconnect), name="wake-watch"))
     elif not args.dry_run:
         log.warning("ARMREST_RELAY_WS_URL is not set: running in LAN-only mode")
+        rt.service.state.update(mode="lan")
     if rt.room_store is not None and sys.stdout is not None and sys.stdout.isatty():
         # The URL embeds the room secret: show it on the console, never write it to log files.
         print(

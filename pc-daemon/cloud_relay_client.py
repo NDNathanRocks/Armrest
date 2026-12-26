@@ -161,7 +161,7 @@ class CloudRelayClient:
         self._rng = rng
         self._sleep = sleep
         self._clock = clock
-        self.status: Status = "down"
+        self.status: Status | None = None  # not known yet: a first try that fails is news
         self._ws: ClientConnection | None = None
         # From the relay's presence. None = not told yet (forward everything, to be safe).
         self.phones_online: bool | None = None

@@ -99,6 +99,7 @@ the trial and licences.
 - Every control works with a keyboard, a screen reader and voice control.
 - The offline AI downloads in one go, also right after Ollama is installed, and from the portable copy too.
 - Cancelling an update leaves Armrest running.
+- A phone removed from one TV goes on with the next one it knows.
 - With the internet down, the code in the PC window opens the address that works on your Wi-Fi, as the one on the TV does.
 - "Previous" on Netflix goes back to the start through Netflix's own player.
 

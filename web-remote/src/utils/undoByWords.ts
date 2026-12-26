@@ -7,8 +7,8 @@ export interface Said {
   room: Pick<RoomSnapshot, "volume" | "muted" | "timers" | "tabs" | "now_playing">;
   /** Where the film was then: the TV reports it every few seconds only. */
   place: number;
-  /** They answered "How long should it run?": "7 am" made a timer. */
-  time?: boolean;
+  /** The question they answered: "7 am" made a timer, "40" set the volume. */
+  asked?: string;
 }
 
 export type Undone =
@@ -20,7 +20,8 @@ export type Undone =
   | { kind: "play" };
 
 const TIMER = /timer|remind|alarm|wake/i;
-const JUMP = /\b(?:skip|forward|rewind|jump|seek|restart|start over|beginning|go to \d|back (?:to )?(?:\d|an? |half|the start)|go back|(?:minutes?|seconds?) back)\b/i;
+const LOUD = /\bvol\b|volume|loud|quiet|mute|sound|silence|\bturn (?:it|the \w+)? ?(?:all the way )?(?:up|down)\b/i;
+const JUMP = /\b(?:skip|forward|rewind|jump|seek|restart|start over|beginning|go to (?:minute |the )?\d[\d:.]*\w*|(?:play|start) from|back (?:to )?(?:\d[\d:.]*\w*|an? |half|the start)|go back|(?:minutes?|seconds?) back)\b/i;
 
 /** A jump, and not the film simply playing on. */
 const JUMPED_S = 5;
@@ -29,12 +30,12 @@ const JUMPED_S = 5;
  * What takes back words said a moment ago: the difference they made, if it is of the kind they
  * asked for (a friend may have changed something else meanwhile). Null when nothing can.
  */
-export function undoSaid({ text, at, room: before, place: from, time }: Said, room: Said["room"], place: number, now: number): Undone | null {
-  if (/volume|loud|quiet|mute|sound|silence|\bturn (?:it|the \w+)? ?(?:up|down)\b/i.test(text)) {
+export function undoSaid({ text, at, room: before, place: from, asked = "" }: Said, room: Said["room"], place: number, now: number): Undone | null {
+  if (/how loud/i.test(asked) || LOUD.test(text)) {
     if (room.volume !== before.volume) return { kind: "volume", level: before.volume };
     if (room.muted !== before.muted) return { kind: "mute" };
   }
-  if (time || TIMER.test(text) || /sleep|\b(?:in|at) (?:\d|an? |half|noon|midnight)|\d (?:h|m|s)/i.test(text)) {
+  if (/how long|when should/i.test(asked) || TIMER.test(text) || /sleep|\b(?:in|at) (?:\d|an? |half|noon|midnight)|\d (?:h|m|s)/i.test(text)) {
     const added = room.timers.filter((t) => t.action !== "shutdown" && !before.timers.some((b) => b.timer_id === t.timer_id));
     if (added.length === 1) return { kind: "timer", id: added[0]!.timer_id };
   }

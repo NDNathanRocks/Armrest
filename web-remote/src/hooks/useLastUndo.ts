@@ -53,7 +53,7 @@ export function useLastUndo(toasts: readonly Toast[], playing: Said["room"]["now
       done,
       sent: (text, room, asked = "") => {
         const step = count.current.steps + 1; // (they are a step themselves)
-        words.current = [...words.current.filter((w) => w.step < step), { text, at: Date.now(), room, place: placeNow(), time: /how long|when should/i.test(asked), step }].slice(-5);
+        words.current = [...words.current.filter((w) => w.step < step), { text, at: Date.now(), room, place: placeNow(), asked, step }].slice(-5);
       },
       said: (room) => {
         const was = words.current.findLast((w) => !count.current.idle.includes(w.step));

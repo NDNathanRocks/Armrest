@@ -86,6 +86,14 @@ def test_commands_go_only_to_the_pc_with_a_trusted_sender(world: World) -> None:
     assert world.api.to("p1", "error") == []
 
 
+def test_an_action_that_is_no_word_is_counted_as_a_button_only(world: World) -> None:
+    setup_room(world, 1)
+    odd = button()
+    odd["payload"]["action"] = ["next"]
+    world.send("p1", odd)  # (the PC refuses it)
+    assert len(world.api.to("pc-1", "cmd.button")) == 1
+
+
 def test_every_command_type_is_relayed(world: World) -> None:
     setup_room(world, 1)
     world.send("p1", msg("cmd.text", {"command_id": "c", "idempotency_key": "t", "text": "pause"}))

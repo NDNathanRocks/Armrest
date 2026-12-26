@@ -47,6 +47,30 @@ describe("several TVs on one phone", () => {
     expect(loadTvs()).toEqual([]);
   });
 
+  it("goes on with another TV when one lets it go, and says so", async () => {
+    localStorage.setItem("cj.pairing", JSON.stringify(pairing("living-room1")));
+    rememberTv(pairing("living-room1"));
+    rememberTv(pairing("bedroom-tv1", "bed-token"));
+    render(<App />);
+    await waitFor(() => expect(FakeSocket.instances.length).toBe(1));
+    await act(async () => FakeSocket.last.open());
+    await act(async () => FakeSocket.last.receive(incoming("state.snapshot", { pc_online: true, rev: 1 })));
+    await act(async () => FakeSocket.last.drop(4403));
+    await waitFor(() => expect(FakeSocket.instances.length).toBe(2));
+    expect(new URL(FakeSocket.last.url).searchParams.get("token")).toBe("bed-token");
+    await act(async () => FakeSocket.last.open());
+    await act(async () => FakeSocket.last.receive(incoming("state.snapshot", { pc_online: true, rev: 1 })));
+    expect(await screen.findByText("This phone was removed from TV. It goes on with TV 2.")).toBeInTheDocument();
+    expect(loadTvs().map((t) => t.pairing.roomId)).toEqual(["bedroom-tv1"]);
+  });
+
+  it("finds a TV it knows again after an app that had lost its way to it", async () => {
+    rememberTv(pairing("bedroom-tv1", "bed-token"));
+    render(<App />);
+    await waitFor(() => expect(FakeSocket.instances.length).toBe(1));
+    expect(new URL(FakeSocket.last.url).searchParams.get("token")).toBe("bed-token");
+  });
+
   it("shows a TV switcher once the phone knows two TVs", async () => {
     localStorage.setItem("cj.pairing", JSON.stringify(pairing("living-room1")));
     rememberTv(pairing("bedroom-tv1"));

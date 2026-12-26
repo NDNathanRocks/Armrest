@@ -207,7 +207,8 @@ def clock_name(at: datetime, like: str) -> str:
         return (
             f"{at.hour % 12 or 12}{minutes if at.minute else ''} {'pm' if at.hour > 11 else 'am'}"
         )
-    whole_day = not 1 <= int(like.split(":")[0]) <= 12
+    hour = re.match(r"\d+", like)  # "7:30", "7.30", "7 o'clock"
+    whole_day = hour is None or not 1 <= int(hour[0]) <= 12
     return f"{at.hour if whole_day else at.hour % 12 or 12}{minutes}"
 
 
@@ -303,9 +304,9 @@ def _this_one(name: str, t: str) -> dict[str, str | bool]:
     if not name:
         return {"kind": "alarm"} if re.search(r"\balarm\b", t) else {}
     label = re.sub(r" ?\bsleep$", "", name)
-    if label != name:
+    if label != name and not (label and _said_alarm(t)):  # "the go to sleep alarm" is no such timer
         return {"kind": "sleep", **({"label": label} if label else {})}
-    return {"label": label, **_said_alarm(t)}
+    return {"label": name, **_said_alarm(t)}
 
 
 # "5 more minutes", "add 5 minutes", "make it 5 minutes longer"
@@ -542,7 +543,8 @@ def plan_answer(question: str, choices: list[str], utterance: str) -> IntentPlan
         rf"(?:(?:make|set) it )?(?:for )?(?:at|until|till) ({_CLOCK}|\d{{1,2}})", _digits(t)
     )
     number = question == _ASK_ALARM and not at and re.fullmatch(r"\d{1,3}", said)
-    if number and (int(said) > 23 or f" {said} minutes" in " ".join(choices)):
+    soon = re.match(r"(?:(?:make|set) it )?in ", t)  # "in 5" is no hour
+    if number and (soon or int(said) > 23 or f" {said} minutes" in " ".join(choices)):
         said += " minutes"  # no hour of the day
     if question == _ASK_ALARM and (_length(said) or re.fullmatch(_CLOCK, said)):
         return plan_text(f"set an alarm for {said}")
@@ -1144,7 +1146,7 @@ def _plan_small_talk(t: str) -> IntentPlan | None:
     elif name in ("sleep", "sleep timer"):
         args = {"kind": "sleep"}
     elif name not in ("", "it", "timer", "alarm", "timers", "alarms", "there", "time"):
-        args = {"label": name, **_said_alarm(t)}
+        args.update(_this_one(name, t))
     elif re.search(r"\balarms?\b", t):
         args = {"kind": "alarm"}
     return _plan(Intent.TIMER, [ActionStep(op="time_left", args=args)])

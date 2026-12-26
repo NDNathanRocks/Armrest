@@ -91,12 +91,18 @@ describe("the word undo", () => {
     const undo = (text: string, over: Partial<typeof base>, place: number, now: number) => undoSaid({ text, at: 0, room: base, place: 108 }, { ...base, ...over }, place, now);
     expect(undo("skip 5 minutes", { now_playing: playing(410) }, 418, 10_000)).toEqual({ kind: "seek", to: 108 });
     expect(undo("rewind 10 seconds", { now_playing: playing(98) }, 100, 2000)).toEqual({ kind: "seek", to: 108 });
+    for (const jump of ["go to 10 minutes", "go to 25:43", "go to minute 12", "back to 25:43", "back 30 seconds", "back 10s", "play from 10:00"])
+      expect(undo(jump, { now_playing: playing(1543) }, 1543, 2000), jump).toEqual({ kind: "seek", to: 108 });
     expect(undo("skip 5 minutes", { now_playing: playing(110) }, 118, 10_000)).toBeNull();
     expect(undo("add 10 minutes to the pasta timer", { now_playing: playing(300) }, 300, 8000)).toBeNull();
     expect(undo("set the volume back to 30 seconds", { now_playing: playing(110) }, 118, 10_000)).toBeNull();
     expect(undo("pause", { now_playing: playing(104, false) }, 104, 4000)).toEqual({ kind: "play" });
     expect(undo("pause", { volume: 10 }, 112, 4000)).toBeNull();
     expect(undo("mute", { muted: true }, 112, 4000)).toEqual({ kind: "mute" });
+    for (const loud of ["vol 45", "turn it all the way up"]) expect(undo(loud, { volume: 100 }, 112, 4000), loud).toEqual({ kind: "volume", level: 40 });
+    const answer = { text: "40", at: 0, room: base, place: 108 };
+    expect(undoSaid({ ...answer, asked: "How loud?" }, { ...base, volume: 70 }, 112, 4000)).toEqual({ kind: "volume", level: 40 });
+    expect(undoSaid(answer, { ...base, volume: 70 }, 112, 4000)).toBeNull();
   });
 });
 

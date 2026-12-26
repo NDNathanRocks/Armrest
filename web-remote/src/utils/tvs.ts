@@ -4,7 +4,7 @@
  * with, so switching is: make another one the active pairing, then reload. Scanning another TV's
  * QR adds it here instead of replacing the first one.
  */
-import { isPairing, type Pairing } from "./storage";
+import { browserPairingStorage, isPairing, type Pairing, type PairingStorage } from "./storage";
 
 export interface Tv {
   label: string;
@@ -65,6 +65,12 @@ export function renameTv(roomId: string, label: string): Tv[] {
 export function forgetTv(roomId: string): Tv[] {
   return save(loadTvs().filter((t) => t.pairing.roomId !== roomId));
 }
+
+/** The saved pairing, or another TV this phone knows: one that let it go must not cost it the rest. */
+export const tvStorage: PairingStorage = {
+  ...browserPairingStorage,
+  load: async () => (await browserPairingStorage.load()) ?? loadTvs()[0]?.pairing ?? null,
+};
 
 export function labelOf(roomId: string | undefined, tvs: Tv[] = loadTvs()): string | null {
   return tvs.find((t) => t.pairing.roomId === roomId)?.label ?? null;

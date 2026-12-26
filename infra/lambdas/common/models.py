@@ -152,7 +152,7 @@ def parse_envelope(raw: str) -> dict[str, Any]:
         raise EnvelopeError("too_large", "Message exceeds the 32 KB frame limit")
     try:
         msg = json.loads(raw)
-    except ValueError as exc:
+    except (ValueError, RecursionError) as exc:  # nested thousands deep
         raise EnvelopeError("bad_message", "Message is not valid JSON") from exc
     if not isinstance(msg, dict):
         raise EnvelopeError("bad_message", "Message must be a JSON object")

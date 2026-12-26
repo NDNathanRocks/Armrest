@@ -357,7 +357,10 @@ export class Executor {
         // when nobody said which one it is, the answer does
         const own = timer?.action !== "notify" ? "sleep" : onlySaysWhen(timer.label) ? "" : timer.label.toLowerCase();
         if (!timer) return noTimer(a);
-        const which = isAlarm(timer) ? `${a["label"] ?? ""} alarm`.trim() : `${name || own} timer`.trim();
+        const which =
+          a["kind"] === "sleep" // or a reminder whose name ends so: "go to sleep"
+            ? timer.action === "notify" ? `${timer.label} ${isAlarm(timer) ? "alarm" : "timer"}`.toLowerCase() : `${a["label"] ?? ""} sleep timer`.trim()
+            : isAlarm(timer) ? `${a["label"] ?? ""} alarm`.trim() : `${name || own} timer`.trim();
         if (a["total"]) {
           if (!(minutes > 0 && minutes <= MAX_TIMER_MIN)) return fail(TOO_LONG);
           // one called by its length gets the new one for a name

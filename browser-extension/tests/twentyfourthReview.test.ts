@@ -107,3 +107,20 @@ it("a bare number says when the alarm rings (BI2)", async () => {
   for (const [words, minutes] of [["30", 30], ["thirty", 30], ["10", 10]] as const) expect(args(words), words).toMatchObject({ minutes, alarm: true });
   for (const [words, at] of [["7", "7:00"], ["at 10", "10:00"]] as const) expect(args(words), words).toMatchObject({ at });
 });
+
+it("the answer names the timer that changed (BK5, BK6)", async () => {
+  const { say } = await tv([]);
+  await say("remind me to go to sleep in 20 minutes");
+  expect((await say("add 5 minutes to the go to sleep timer")).message).toBe("Added 5 minutes to the go to sleep timer");
+  expect((await say("make the go to sleep timer 30 minutes")).message).toBe("Go to sleep timer changed to 30 minutes");
+  await say("sleep timer 45 minutes");
+  await say("sleep timer 90 minutes");
+  expect((await say("add 5 minutes to the 45 minutes sleep timer")).message).toBe("Added 5 minutes to the 45 minutes sleep timer");
+  expect((await say("how long is left on the 90 minutes sleep timer")).ok).toBe(true);
+});
+
+it("“in 5” is no hour of the day (BK7)", async () => {
+  const { say } = await tv([]);
+  const { question, choices } = (await say("set an alarm")).ask!;
+  expect(planAnswer(question, choices!, "in 5")!.steps[0]!.args).toMatchObject({ minutes: 5, alarm: true });
+});

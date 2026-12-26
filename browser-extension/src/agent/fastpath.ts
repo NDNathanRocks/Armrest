@@ -193,7 +193,7 @@ export const onlySaysWhen = (label: string): boolean => /^\d/.test(label) || rin
 export function clockName(at: Date, like: string): string {
   const [hour, minutes, was] = [at.getHours(), `:${String(at.getMinutes()).padStart(2, "0")}`, like.toLowerCase()];
   if (was === "noon" || was.endsWith("m") || was === "midnight") return `${hour % 12 || 12}${at.getMinutes() ? minutes : ""} ${hour > 11 ? "pm" : "am"}`;
-  const first = Number.parseInt(was, 10);
+  const first = Number.parseInt(was, 10) || 0;
   return `${first < 1 || first > 12 ? hour : hour % 12 || 12}${minutes}`;
 }
 
@@ -235,8 +235,9 @@ const saidAlarm = (t: string): Record<string, ArgValue> => (/\balarm\b/.test(t) 
 function thisOne(name: string, t: string): Record<string, ArgValue> {
   if (!name) return /\balarm\b/.test(t) ? { kind: "alarm" } : {};
   const label = name.replace(/ ?\bsleep$/, "");
-  if (label !== name) return { kind: "sleep", ...(label ? { label } : {}) };
-  return { label, ...saidAlarm(t) };
+  // "the go to sleep alarm" is no sleep timer
+  if (label !== name && !(label && saidAlarm(t)["alarm"])) return { kind: "sleep", ...(label ? { label } : {}) };
+  return { label: name, ...saidAlarm(t) };
 }
 /** "5 more minutes", "add 5 minutes", "make it 5 minutes longer" */
 const SOME_MORE =
@@ -414,7 +415,7 @@ export function planAnswer(question: string, choices: string[], utterance: strin
   let said = digits(t.replace(/^(?:(?:make|set) it )?(?:(?:for|in|to|at|about) )?/, ""));
   if (question.endsWith(ASK_LOUD) && full(String.raw`\d{1,3}(?: percent|%)?`, said)) return planText(`volume ${said}`);
   const at = full(String.raw`(?:(?:make|set) it )?(?:for )?(?:at|until|till) (${CLOCK}|\d{1,2})`, digits(t));
-  if (question === ASK_ALARM && !at && /^\d{1,3}$/.test(said) && (Number(said) > 23 || choices.join(" ").includes(` ${said} minutes`))) said += " minutes"; // no hour of the day
+  if (question === ASK_ALARM && !at && /^\d{1,3}$/.test(said) && (/^(?:(?:make|set) it )?in /.test(t) || Number(said) > 23 || choices.join(" ").includes(` ${said} minutes`))) said += " minutes"; // no hour of the day
   if (question === ASK_ALARM && (length(said) || full(CLOCK, said))) return planText(`set an alarm for ${said}`);
   if (at && [ASK_SLEEP, ASK_TIMER, ASK_ALARM].includes(question)) {
     const then = planText(`${question === ASK_SLEEP ? "pause at" : "alarm for"} ${g(at, 1)}`); // "at 7" is no length
@@ -859,7 +860,7 @@ function planSmallTalk(t: string): Plan | null {
   if (full(A_FILM, name)) return plan("timer", [step("time_left", { of: "film" })]);
   if (name === "sleep" || name === "sleep timer") return plan("timer", [step("time_left", { kind: "sleep" })]);
   const named = !["", "it", "timer", "alarm", "timers", "alarms", "there", "time"].includes(name);
-  return plan("timer", [step("time_left", named ? { label: name, ...saidAlarm(t) } : /\balarms?\b/.test(t) ? { kind: "alarm" } : {})]);
+  return plan("timer", [step("time_left", named ? thisOne(name, t) : /\balarms?\b/.test(t) ? { kind: "alarm" } : {})]);
 }
 
 export function planText(utterance: string): Plan | null {

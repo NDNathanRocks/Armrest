@@ -558,6 +558,15 @@ Severity: P0 broken or unsafe, P1 core flow wrong, P2 noticeable defect, P3 poli
 | BJ8 | P3 | build_mac.sh, armrest-mac.spec | The Mac app had no licence list. | Made and checked in the build. | fixed (no Mac here) |
 | BJ9 | P3 | start_daemon.ps1 | A source copy restarted a crashed daemon only after the TV browser closed. | At once. | fixed |
 | BJ10 | P3 | deploy_relay.ps1 | `-Set Name=` kept the old value without a word. | Refused, with what to do. | fixed |
+| BK1 | P2 | cloud_relay_client.py, main.py | (Twenty-sixth review, a57c1c7) A PC started without internet kept showing a code that needs it, and never "Local mode". | A first try that fails is told; no relay at all is local too. | fixed |
+| BK2 | P3 | undoByWords.ts | "Undo" did not take back "go to 25:43" or "back 30 seconds". | Any number, and "play from". | fixed |
+| BK3 | P3 | undoByWords.ts, useLastUndo.ts | Nor "40" after "How loud?", "vol 45" or "turn it all the way up". | The volume goes back. | fixed |
+| BK4 | P3 | App.tsx, tvs.ts | A phone removed from one TV could not get back to its other one. | It goes on with that one and says so, also after the app was closed. | fixed |
+| BK5 | P3 | graph.py, executor.ts | "Added 5 minutes to the go to timer". | The name of the timer that changed. | fixed |
+| BK6 | P3 | fastpath (both) | "How long is left on the 45 minutes sleep timer" found none. | Found. | fixed |
+| BK7 | P3 | fastpath (both) | "In 5" to "When should it ring?" was five o'clock. | Five minutes. | fixed |
+| BK8 | P3 | fastpath.py | An alarm the AI called "7 p.m." could not be moved. | Any way to write it. | fixed |
+| BK9 | P3 | relay_router.py, models.py, INSTALL.md | An odd message ended the relay's handler after it was delivered; the install guide was behind the app. | Counted or refused in plain words; the guide is right again. | fixed (relay: with its next deploy) |
 
 ## Decisions
 - **Design direction, "lamplight":** the app is used on a sofa in a dim room, so the remote is a dark green room with one warm lamp. The lamp's
@@ -605,6 +614,7 @@ Severity: P0 broken or unsafe, P1 core flow wrong, P2 noticeable defect, P3 poli
 - **Twenty-fourth full review (G2, 6e0615a):** one P2 and seven P3; BH1-BH6 answer them.
 - **Twenty-fifth full review (G2, e8cd930):** no P0, P1 or P2; four P3; BI1-BI4 answer them. The same reviewer then read what it had left out
   (PC window, voice files, Mac modules, installers, scripts, the rest of the extension): three P2 and seven P3; BJ1-BJ10 answer them.
+- **Twenty-sixth full review (G2, a57c1c7):** every shipped part was read. One P2 (called borderline) and seven P3; BK1-BK9 answer them and its notes.
 - **Dependencies, 2026-12-26:** jsdom 31, FastAPI 0.168.5, ctranslate2 4.9.5, edge-tts 7.4.3, python-dotenv 1.2.5. json-schema-to-typescript 17 waits: it is one day old.
 - **"All timers" means timers.** A morning alarm that is lost by accident costs more than a second sentence.
 - **Publisher's details are never invented.** The pages leave blanks out and call themselves an early version until the owner has filled in and read them.
