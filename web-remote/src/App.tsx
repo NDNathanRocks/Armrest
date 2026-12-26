@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type CSSProperties } from "react";
 import { flushSync } from "react-dom";
 import { ConnectionBadge } from "./components/ConnectionBadge";
-import { FriendsBar, phoneNames } from "./components/FriendsBar";
+import { FriendsBar, knowColours, phoneNames } from "./components/FriendsBar";
 import { CommandBar } from "./components/CommandBar";
 import { Favorites } from "./components/Favorites";
 import { Icon } from "./components/Icon";
@@ -46,7 +46,7 @@ import { useLockScreen } from "./hooks/useLockScreen";
 import { useSpeech } from "./hooks/useSpeech";
 import { useViewport } from "./hooks/useViewport";
 import { loadMicMode, saveMicMode, type MicMode } from "./hooks/useVoice";
-import { selectDevices, selectPcOnline } from "./state/roomReducer";
+import { selectDevices, selectPcOnline, type Toast } from "./state/roomReducer";
 import { arrowKeys } from "./utils/arrowKeys";
 import { resolveEndpoint } from "./utils/config";
 import { GUEST_FAVORITES, hasOwnFavorites, loadFavorites, saveFavorites, shareArgs, type CustomButton, type Fav, type Grid } from "./utils/favorites";
@@ -55,7 +55,7 @@ import { dismissGuide, guideDismissed, isStandalone, wantsHomeScreenGuide } from
 import { bannerDismissed, dismissBanner } from "./utils/installPrompt";
 import { clearSharedLink, linkHost, readSharedLink } from "./utils/links";
 import { loadRecents, rememberCommand } from "./utils/recents";
-import { browserPairingStorage, storedRoomId, type Pairing } from "./utils/storage";
+import { browserPairingStorage, guessDeviceName, storedRoomId, type Pairing } from "./utils/storage";
 import { forgetTv, loadTvs, rememberTv, renameTv, type Tv } from "./utils/tvs";
 import { CURRENT_PC, abilitiesOf, recallAgent, markWelcomed, recallGuest, rememberAgent, rememberGuest, wasWelcomed } from "./utils/capabilities";
 import { applyTheme, crossFade, followSystem, loadTheme, saveTheme, type ThemeChoice } from "./utils/theme";
@@ -63,7 +63,7 @@ import { GetTheApp } from "./components/GetTheApp";
 import { applyPortraitLock, loadPortraitLock, loadTab, savePortraitLock, saveTab, useLandscape, type Tab } from "./utils/layout";
 import { clearLaunchAction, readLaunchAction } from "./utils/launch";
 import { linkNote } from "./utils/linkQuality";
-import { isCalled, loadMyName, saveMyName } from "./utils/myName";
+import { loadMyName, nameToTell, saveMyName } from "./utils/myName";
 import { timerAgain } from "./utils/timerAgain";
 import { typeModeOff, typeModeReducer } from "./utils/typeMode";
 
@@ -168,6 +168,7 @@ export default function App() {
   const paired = self !== null || (pairParams === null && !pairingNow && view.connection !== "idle");
   const devices = selectDevices(view);
   const names = phoneNames(devices);
+  knowColours(devices); // a friend's words carry their colour on every tab
   const phoneOffline = !useOnline();
   // a press on a key that cannot work now is answered: the light that says why shakes its head
   const [nudge, setNudge] = useState(0);
@@ -178,9 +179,9 @@ export default function App() {
     lastNudge.current = e.timeStamp;
     setNudge((n) => n + 1);
   };
-  useArrivals(devices.map((d) => ({ ...d, name: names.get(d.device_id) ?? d.name })), connected && view.hasSnapshot, self?.deviceId ?? null, (name) => {
+  useArrivals(devices.map((d) => ({ ...d, name: names.get(d.device_id) ?? d.name })), connected && view.hasSnapshot, self?.deviceId ?? null, (name, id) => {
     if (inviteOpen) return; // the sheet celebrates it
-    actions.welcomeFriend(name);
+    actions.welcomeFriend(name, id);
     tap(20);
   });
   const progress = Object.values(view.pending).at(-1) ?? null;
@@ -307,13 +308,10 @@ export default function App() {
   const lastUndo = useLastUndo(view.toasts);
   const sendTyped = (text: string) => {
     if (/^\s*undo(?: (?:that|it|this))?[.!]?\s*$/i.test(text)) {
-      const last = lastUndo();
+      const last = lastUndo.last();
       if (!last) actions.notify("Nothing to undo right now.");
-      else {
-        actions.dismiss(last.id);
-        if (last.undoTab) reopenTab(last.undoTab);
-        else if (last.undoSay) sendCommand(last.undoSay);
-      }
+      else if (!undo(last)) return false; // nothing went out: the word stays in the field
+      else actions.dismiss(last.id);
       return true;
     }
     const sent = sendCommand(text);
@@ -329,7 +327,13 @@ export default function App() {
   /** "Undo" after closing a tab. The TV kept its whole address; the one in the list is shortened. */
   const reopenTab = (tabId: string) => {
     tap();
-    actions.sendButton("tab_reopen", { tab_id: tabId });
+    return actions.sendButton("tab_reopen", { tab_id: tabId });
+  };
+  /** By its button or by the word: once, and only when it went out. */
+  const undo = (toast: Toast): boolean => {
+    const sent = toast.undoTab ? reopenTab(toast.undoTab) : toast.undoSay ? sendCommand(toast.undoSay) : false;
+    if (sent) lastUndo.done(toast.id);
+    return sent;
   };
   const changeGrid = (grid: Grid) => (next: (string | null)[]) => {
     if (grid === "remote") setOwnFavorites(true);
@@ -399,19 +403,21 @@ export default function App() {
   // Whose phone this is. Said once here, and to every TV it meets that does not call it that yet.
   const [myName, setMyName] = useState(loadMyName);
   const canName = abilities.has("phone_names") && view.hasSnapshot;
+  const toldName = useRef("");
   const changeName = (name: string) => {
     tap();
     const mine = saveMyName(name);
     setMyName(mine);
-    if (!mine) actions.sendButton("set_name", { name: "" });
+    toldName.current = ""; // said again, even if it is what this TV refused before
   };
   const calledHere = devices.find((d) => d.device_id === self?.deviceId)?.name;
-  const toldName = useRef("");
   useEffect(() => {
-    if (!connected || !canName || !myName || calledHere === undefined || isCalled(calledHere, myName)) return;
-    if (toldName.current === `${roomId} ${myName}`) return; // on its way
-    toldName.current = `${roomId} ${myName}`;
-    actions.sendButton("set_name", { name: myName });
+    if (!connected) toldName.current = ""; // whatever was on its way may be lost
+    if (!connected || !canName || calledHere === undefined) return;
+    const name = nameToTell(calledHere, myName, guessDeviceName());
+    if (name === null || toldName.current === `${roomId} ${name}`) return; // right already, or on its way
+    toldName.current = `${roomId} ${name}`;
+    actions.sendButton("set_name", { name });
   }, [connected, canName, myName, calledHere, roomId, actions]);
   const clockAheadMs = view.clockAheadMs;
   const tvNow = useCallback(() => Date.now() - clockAheadMs, [clockAheadMs]);
@@ -494,11 +500,27 @@ export default function App() {
   const problem = view.toasts.findLast((t) => t.kind === "error")?.id;
   const [isPlaying, flipPlaying] = useInstant(reportedPlaying?.is_playing, problem);
   const [isMuted, flipMuted] = useInstant(view.room.muted, problem);
+  const nowPlaying = useMemo(() => reportedPlaying && { ...reportedPlaying, is_playing: isPlaying }, [reportedPlaying, isPlaying]);
+  const typing = typeMode.on && live && inputAllowed;
+  const sheetOpen = settingsOpen || inviteOpen || logOpen;
+  // Phone on its side: a laptop-like layout, touchpad on the left filling the height.
+  const twoColumn = landscape && live && inputAllowed;
+  // the slim bar stands in for the big keys while those are out of sight
+  const [keysRef, keysSeen] = useInView();
+  // (on a phone on its side it stands in its own column, where the keys are a short scroll away)
+  const miniShown = live && connected && !typing && nowPlaying !== null && (tab === "remote" ? !twoColumn && !keysSeen : !(twoColumn && tab === "keys")); // (beside the touchpad the arrows need all the height)
   // What the TV answered to words from this phone is said where they were typed, while that is in
-  // sight; everything else that passes by goes into the header.
+  // sight. Everything else that passes by goes into the header; that being out of sight, into the
+  // command box or the playback bar if one is on screen, and only then over the page.
+  const [topRef, atTop] = useInView();
+  const inHeader = !twoColumn && atTop && !sheetOpen && !(paired && tvs.length > 1);
+  const passer = inHeader || twoColumn || sheetOpen || typing ? undefined : view.toasts.findLast(isGlance);
   const [boxRef, boxSeen] = useInView();
-  const atBox = tab === "remote" && boxSeen && !settingsOpen && !inviteOpen && !logOpen;
-  const answer = atBox ? view.toasts.findLast((t) => t.typed && isGlance(t)) : undefined;
+  const atBox = tab === "remote" && boxSeen && !sheetOpen;
+  const [boxBusy, setBoxBusy] = useState(false); // words are in it
+  const answer = atBox ? (view.toasts.findLast((t) => t.typed && isGlance(t)) ?? (boxBusy ? undefined : passer)) : undefined;
+  const inBar = miniShown && !answer ? passer : undefined;
+  const saying = (t: Toast) => ({ id: t.id, text: t.by && names.has(t.by) ? `${names.get(t.by)}: ${t.text}` : t.text });
   // ...and once: it does not follow you to the next tab, or into Settings
   const readAtBox = useRef<string[]>([]);
   const { dismiss } = actions;
@@ -511,7 +533,6 @@ export default function App() {
   useEffect(() => {
     if (atBox) readAtBox.current = [answer?.id, trouble?.id].filter((id) => id !== undefined);
   }, [atBox, answer?.id, trouble?.id]);
-  const nowPlaying = useMemo(() => reportedPlaying && { ...reportedPlaying, is_playing: isPlaying }, [reportedPlaying, isPlaying]);
   const [jump, setJump] = useState({ by: 0, n: 0 });
   /** A button that shows what it does at once, and lets the TV catch up. */
   const press = (action: QuickAction) => {
@@ -525,27 +546,21 @@ export default function App() {
     actions.notify(timeIsUp(t), "bell", true);
   });
   const lights = !live ? "low" : !connected ? "off" : nowPlaying?.is_playing ? "low" : "up";
-  const typing = typeMode.on && live && inputAllowed;
   const oldProblem = typing ? problem : undefined;
   useEffect(() => {
     if (oldProblem) dismiss(oldProblem); // read by now, and it would lie over the keys
   }, [typing]); // eslint-disable-line react-hooks/exhaustive-deps -- one that comes while typing stays
-  // Phone on its side: a laptop-like layout, touchpad on the left filling the height.
-  const twoColumn = landscape && live && inputAllowed;
   // ...and there the tabs and Settings share a row, as long as there is nothing else to say in it
   // (a guest has no touchpad beside the keys, and as little height)
   const oneRow = landscape && live && connected && tvs.length <= 1;
   // The first moment of a visit: a phone that knows its TV is about to say "Connecting…", not
   // "Not paired", and has no use for the way to pair.
   const waking = !woke && view.connection === "idle" && pairParams === null && tvs.length > 0;
-  // the slim bar stands in for the big keys while those are out of sight
-  const [keysRef, keysSeen] = useInView();
   const [headRef, headSeen] = useInView(); // scrolled away: the tabs hold on to the top edge
   const outOfReach = live && view.connection === "unreachable";
-  const toasts = (live ? view.toasts : view.toasts.filter((t) => !t.code)).filter((t) => typing || (t !== answer && t !== trouble)).map((t) => (t.offline && outOfReach ? { ...t, quiet: true } : guest && t.by && t.undoSay ? { ...t, undoSay: undefined } : t));
+  const toasts = (live ? view.toasts : view.toasts.filter((t) => !t.code)).filter((t) => typing || (t !== answer && t !== trouble && t !== inBar)).map((t) => (t.offline && outOfReach ? { ...t, quiet: true } : guest && t.by && t.undoSay ? { ...t, undoSay: undefined } : t));
   // A passing word ("Paused") takes the app's name's place in the header, while that is in sight
   const [headerSpot, setHeaderSpot] = useState<HTMLElement | null>(null);
-  const sheetOpen = settingsOpen || inviteOpen || logOpen;
   // What was said before a sheet opens is not laid over its buttons (a timer's bell still rings)
   const said = useRef(view.toasts);
   useEffect(() => {
@@ -554,12 +569,7 @@ export default function App() {
   useLayoutEffect(() => {
     if (sheetOpen) said.current.filter((t) => !t.bell).forEach((t) => dismiss(t.id));
   }, [sheetOpen, dismiss]);
-  const [tabsSpot, setTabsSpot] = useState<HTMLElement | null>(null);
-  const [topRef, atTop] = useInView();
-  const inHeader = !twoColumn && atTop && !sheetOpen && !(paired && tvs.length > 1);
   const glancing = inHeader && toasts.some(isGlance);
-  // (on a phone on its side it stands in its own column, where the keys are a short scroll away)
-  const miniShown = live && connected && !typing && nowPlaying !== null && (tab === "remote" ? !twoColumn && !keysSeen : !(twoColumn && tab === "keys")); // (beside the touchpad the arrows need all the height)
   // From a tablet up, a view is two columns; on a phone they follow each other. In both, the first
   // column is what the TV is doing and how to tell it something.
   const columns = "grid grid-cols-1 gap-4 md:grid-cols-2 md:items-start md:gap-5";
@@ -568,6 +578,8 @@ export default function App() {
     <HomeScreenGuide
       owner={paired && !guest && abilities.has("phone_roles")}
       wide={!paired}
+      phones={devices.flatMap((d) => (d.device_id === self?.deviceId ? [] : [{ ...d, name: names.get(d.device_id) ?? d.name }]))}
+      onOwner={(id) => void actions.sendButton("set_role", { device_id: id, role: "owner" })}
       onDismiss={() => {
         dismissGuide();
         setShowGuide(false);
@@ -581,6 +593,8 @@ export default function App() {
       shown={miniShown}
       level={view.room.volume}
       muted={isMuted}
+      said={inBar && saying(inBar)}
+      onSaid={dismiss}
       onPress={(action) => {
         tap();
         press(action);
@@ -788,7 +802,6 @@ export default function App() {
               </button>
             ))}
           </nav>
-          <div ref={setTabsSpot} role="status" aria-live="polite" className="pointer-events-none absolute inset-x-0 top-full" />
           </div>
 
           <ViewStage key={tab}>
@@ -817,6 +830,7 @@ export default function App() {
                   onSeek={canSlide && connected ? (s) => actions.sendSlider("seek_to", s) : undefined}
                   stale={!connected || !selectPcOnline(view)}
                   fresh={welcome}
+                  pick={!view.searched ? null : inputAllowed ? "Pick one with the touchpad, or say “play the first one”." : "Say “play the first one”, or type it below."}
                 />
                 )}
                 <div ref={keysRef}>
@@ -854,7 +868,7 @@ export default function App() {
                   </div>
                 )}
                 {/* while typing, the Type mode field is the only text field (one keyboard target) */}
-                {!typing && <div ref={boxRef}><CommandBar answer={answer} trouble={trouble} onAnswered={actions.dismiss} disabled={!connected} voice={voice} micMode={micMode} onSend={sendTyped} failed={view.failed} /></div>}
+                {!typing && <div ref={boxRef}><CommandBar answer={answer && saying(answer)} trouble={trouble} onAnswered={actions.dismiss} onBusy={setBoxBusy} disabled={!connected} voice={voice} micMode={micMode} onSend={sendTyped} failed={view.failed} /></div>}
                 <Unfold open={!view.room.now_playing} inColumn>
                   <Suggestions disabled={!connected} recents={recents.filter((r) => !Object.values(view.textOf).includes(r))} onSend={sendCommand} />
                 </Unfold>
@@ -980,9 +994,8 @@ export default function App() {
         toasts={toasts}
         names={names}
         header={inHeader ? headerSpot : null}
-        tabs={!inHeader && !sheetOpen && !twoColumn ? tabsSpot : null}
-        place={twoColumn && !sheetOpen && !typing ? "pad" : "top"}
-        onDismiss={actions.dismiss} onSuggest={sendCommand} onUndo={reopenTab} />
+        place={sheetOpen || typing ? "top" : twoColumn ? "pad" : "foot"}
+        onDismiss={actions.dismiss} onSuggest={sendCommand} onUndo={undo} />
       {typing && (
         <TypeMode
           disabled={!connected}

@@ -22,6 +22,7 @@ from urllib.parse import urlsplit, urlunsplit
 from pydantic import BaseModel
 
 from activity import ActivityLog
+from agent.fastpath import clock_text
 from agent.graph import AgentRunner
 from agent.policy import url_allowed
 from capabilities import desktop_agent
@@ -247,13 +248,6 @@ TAB_ACTIONS = {
 CLOSED_TABS_KEPT = 10
 
 
-def clock_text(seconds: float) -> str:
-    """1543 -> "25:43"."""
-    hours, rest = divmod(max(0, int(seconds)), 3600)
-    minutes, secs = divmod(rest, 60)
-    return f"{hours}:{minutes:02d}:{secs:02d}" if hours else f"{minutes}:{secs:02d}"
-
-
 def tab_name(tab: TabEntry | None) -> str:
     title = (tab.title if tab is not None else "").strip()
     return "the tab" if not title else title if len(title) <= 40 else f"{title[:39].rstrip()}…"
@@ -403,7 +397,10 @@ class CommandService:
             return
         self.revoked.add(device_id)
         self.roles.forget(device_id)
-        self.on_revoke(device_id)
+        try:
+            self.on_revoke(device_id)
+        except Exception:  # noqa: BLE001 - the rest of cutting it off must still happen
+            log.warning("a removed phone could not be recorded", exc_info=True)
         self.on_access_lost()
         self._end_drag(device_id)
         self._forget_typing(device_id)
@@ -555,7 +552,12 @@ class CommandService:
 
     def _push_devices(self) -> None:
         merged = [
-            d.model_copy(update={"role": "guest" if self.is_guest(d.device_id) else "owner"})
+            d.model_copy(
+                update={
+                    "role": "guest" if self.is_guest(d.device_id) else "owner",
+                    "hue": None if d.device_id in AT_THE_PC else self.roles.hue(d.device_id),
+                }
+            )
             for d in self._known_devices()
         ]
         was_watched = self.phones_online

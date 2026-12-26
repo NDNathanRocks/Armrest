@@ -250,7 +250,7 @@ def _clause(step: ActionStep, plan: IntentPlan) -> Clause | None:
         return Clause("volume_level", level=int(a.get("level", 0)))
     if op == "seek":
         return Clause("seek")
-    if op == "timer_start":
+    if op in ("timer_start", "timer_add"):
         return Clause("timer")
     if op == "timer_cancel":
         return Clause("timer_off")

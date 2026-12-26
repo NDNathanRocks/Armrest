@@ -77,6 +77,8 @@ export interface Toast {
   by?: string;
   /** This friend has just joined. */
   friend?: string;
+  /** ...and its id, for its colour. */
+  friendId?: string;
   /** An answer to words typed or said on this phone. */
   typed?: boolean;
   /** The control that was pressed shows it already: said to a screen reader only. */
@@ -144,6 +146,8 @@ export interface RoomView {
   failed: { id: string; text: string } | null;
   /** The last words that did what they said, for the "Recent" row. */
   worked: { id: string; text: string } | null;
+  /** The last thing the TV did here was a search: its results are there to choose from. */
+  searched: boolean;
   /** A timer that is gone from the list: the words that start it again, and when (the TV's time). */
   gone: { say: string; at: number } | null;
   /** command_id -> the page of the tab it closes, for "Undo". */
@@ -235,6 +239,7 @@ export const initialView: RoomView = {
   textOf: {},
   failed: null,
   worked: null,
+  searched: false,
   gone: null,
   undoOf: {},
   buttonOf: {},
@@ -329,6 +334,10 @@ const SHOWS_ON_PLAYER = new Set(["play_pause", "seek_fwd_10", "seek_back_10"]);
 /** The TV's words for it. */
 const TIMER_CANCELLED = "Timer cancelled";
 const GONE_MS = 3000;
+/** The TV's words after a search. */
+const SEARCHED = /^(?:Search(?:ed|ing)|Showing results)\b/;
+/** Buttons that put another page in place of the results. */
+const LEAVES_RESULTS = new Set(["open_url", "tab_activate", "tab_close", "tab_reopen", "new_tab", "next_tab", "prev_tab", "go_back", "back"]);
 const showsItself = (view: RoomView, commandId: string): boolean => {
   const button = view.buttonOf[commandId] ?? "";
   return SHOWS_ITSELF.has(button) || (SHOWS_ON_PLAYER.has(button) && view.room.now_playing !== null);
@@ -464,7 +473,7 @@ function reduceMessage(view: RoomView, msg: Incoming): RoomView {
   switch (msg.type) {
     case "state.snapshot":
       // A snapshot always wins, even with a lower rev: the PC may have restarted.
-      return { ...view, room: normalizeRoom(msg.payload as Partial<RoomSnapshot>), hasSnapshot: true, needsSync: false };
+      return { ...view, room: normalizeRoom(msg.payload as Partial<RoomSnapshot>), hasSnapshot: true, needsSync: false, searched: false };
     case "state.patch": {
       const rev = msg.payload["rev"];
       if (typeof rev !== "number" || rev <= view.room.rev) return view; // stale or malformed
@@ -476,7 +485,7 @@ function reduceMessage(view: RoomView, msg: Incoming): RoomView {
         const told = view.toasts.map((t) => ((t.by || t.typed) && !t.undoSay && t.text === TIMER_CANCELLED ? { ...t, undoSay: say } : t));
         view = { ...view, toasts: told, gone: { say, at: msgTime(msg) } };
       }
-      return { ...view, room: normalizeRoom(merged), needsSync: view.needsSync || rev > view.room.rev + 1 };
+      return { ...view, room: normalizeRoom(merged), searched: view.searched && !merged.now_playing, needsSync: view.needsSync || rev > view.room.rev + 1 };
     }
     case "presence":
       return { ...view, relayDevices: msg.payload.devices ?? [], relayPcOnline: msg.payload.pc_online ?? false };
@@ -541,6 +550,7 @@ function reduceMessage(view: RoomView, msg: Incoming): RoomView {
         failed: ok || !mine ? view.failed : gaveUp(view, command_id, msg.id),
         worked: ok && typed && !ask ? { id: msg.id, text: typed } : view.worked,
         gone: stopped ? null : view.gone,
+        searched: ok && (typed || LEAVES_RESULTS.has(view.buttonOf[command_id] ?? "") || theirs) ? SEARCHED.test(message) : view.searched,
         ask: mine ? card : view.ask, // my next result closes my open question
         toasts: card ? view.toasts.filter((t) => !t.typed) : pushToast(view.toasts, {
           id: msg.id,
@@ -611,7 +621,7 @@ export function selectDevices(view: RoomView): DevicePresence[] {
   const known = new Map(view.room.devices.map((d) => [d.device_id, d]));
   return view.relayDevices.map((d) => {
     const here = known.get(d.device_id); // its name here too: "iPhone 2"
-    return here?.role ? { ...d, role: here.role, name: here.name || d.name } : d;
+    return here?.role ? { ...d, role: here.role, name: here.name || d.name, hue: here.hue } : d;
   });
 }
 

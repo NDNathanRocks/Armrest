@@ -347,6 +347,7 @@ export type Bookmarks = Bookmark[];
 export type Adblock = boolean;
 export type DaemonVersion = string;
 export type DeviceId1 = string;
+export type Hue = number | null;
 export type LastSeen = number;
 export type Name1 = string;
 export type Online = boolean;
@@ -875,6 +876,7 @@ export interface BrowserState {
 }
 export interface DevicePresence {
   device_id: DeviceId1;
+  hue?: Hue;
   last_seen: LastSeen;
   name: Name1;
   online: Online;

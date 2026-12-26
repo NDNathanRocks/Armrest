@@ -224,7 +224,7 @@ export function KeyPad({ onKey, disabled, mine }: Props) {
           Tab
         </Key>
         <Key label="Key space" disabled={disabled} onPress={() => press("space")} className={`${corner} bottom-[4.25rem] right-3`}>
-          <span className="mt-1 block h-1 w-6 rounded-full border-x-2 border-b-2 border-current" aria-hidden />
+          <span className="mb-1 mt-1 block h-1 w-6 rounded-full border-x-2 border-b-2 border-current" aria-hidden />
           Space
         </Key>
 

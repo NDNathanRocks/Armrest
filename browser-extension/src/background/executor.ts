@@ -5,7 +5,7 @@
  * Whole-computer steps (power, screen off, spoken replies) are not failures here: the answer
  * says the Armrest app does them, matching the phone's "Get the Armrest app for full control".
  */
-import { type ArgValue, howLong, type Plan, sameTimer, type Step } from "../agent/fastpath";
+import { type ArgValue, clockText, howLong, normalize, type Plan, sameTimer, type Step } from "../agent/fastpath";
 import { sharedUrlAllowed, urlAllowed } from "../agent/policy";
 import languages from "../agent/languages.gen.json";
 import type { Item } from "../site/snippets.gen.js";
@@ -13,6 +13,7 @@ import type { Lib, LibCall, LibResult } from "../site/lib";
 import type { AskPrompt } from "../contracts.gen";
 import type { Bookmark, TimerInfo } from "../protocol";
 import { CannotSave } from "./savedPages";
+import { MAX_TIMER_MIN } from "./timers";
 
 export interface TabInfo {
   id: number;
@@ -42,6 +43,8 @@ export interface Env {
   };
   timer(minutes: number, label: string, action: "pause" | "notify"): Promise<void>;
   timers(): TimerInfo[];
+  /** More time for a timer that runs; false when that would be more than a day. */
+  extendTimer(id: string, minutes: number): Promise<boolean>;
   /** Stop one timer, or all of them without an id. False when there was none. */
   cancelTimer(id?: string): Promise<boolean>;
   /** "reset" also cuts off guest phones; "clear" every phone but ``asker``. */
@@ -58,7 +61,6 @@ export interface Outcome {
   ask?: AskPrompt;
 }
 
-const MAX_TIMER_MIN = 24 * 60;
 const APP = "the Armrest app";
 const needsApp = (what: string): Outcome => ({
   ok: false,
@@ -109,6 +111,13 @@ export function pickItem(items: Item[], args: Record<string, ArgValue>): Item | 
   return (results.length ? results : items.filter((i) => i.onscreen))[n - 1] ?? null;
 }
 
+/** What was said may be the name of something: one tap looks for it on YouTube. */
+export function searchOffer(utterance: string): { label: string; text: string } | undefined {
+  const words = normalize(utterance).replace(/^(?:play|watch|put on|listen to|search(?: for)?|find|open) /, "");
+  if (words.length < 2 || words.length > 80) return undefined;
+  return { label: `Search YouTube for “${words.length <= 30 ? words : `${words.slice(0, 29).trimEnd()}…`}”`, text: `search youtube for ${words}` };
+}
+
 export type QrAction = "show" | "hide" | "toggle" | "reset" | "clear";
 
 export class Executor {
@@ -135,13 +144,25 @@ export class Executor {
     return this.env.timers().filter((t) => (!label || sameTimer(t.label, label)) && (a["kind"] !== "sleep" || t.action !== "notify"));
   }
 
+  /** Two of the same length: the plain timer before the sleep timer, the sooner first. */
+  private likeliest(a: Record<string, ArgValue>) {
+    const late = (t: { action?: string }) => (t.action === "notify" ? 0 : 1);
+    return this.timersMeant(a).sort((x, y) => late(x) - late(y) || x.ends_at - y.ends_at);
+  }
+
   /** "Cancel the timer" while several run: asked before anything else of the same sentence is done. */
   private whichTimer(plan: Plan): Outcome | null {
-    const vague = plan.steps.find((s) => s.op === "timer_cancel" && Object.keys(s.args).every((k) => k === "kind"));
+    const vague = plan.steps.find(
+      (s) => (s.op === "timer_cancel" || s.op === "timer_add") && Object.keys(s.args).every((k) => k === "kind" || k === "minutes"),
+    );
     const meant = vague ? this.timersMeant(vague.args) : [];
     if (meant.length < 2) return null;
     const asleep = meant.filter((t) => t.action !== "notify").length;
     const name = (t: (typeof meant)[number]) => (t.action === "notify" ? t.label : asleep === 1 ? "sleep" : `${t.label} sleep`);
+    if (vague!.op === "timer_add") {
+      const more = howLong(Number(vague!.args["minutes"]));
+      return ask("Which timer?", [...new Set(meant.slice(0, 6).map((t) => `Add ${more} to the ${name(t)} timer`))]);
+    }
     const choices = new Set(meant.slice(0, 5).map((t) => `Cancel the ${name(t)} timer`));
     return ask("Which timer?", [...choices, "Cancel all timers"]);
   }
@@ -157,6 +178,7 @@ export class Executor {
         return v ? done(`Volume ${v.volume}%`) : fail("There's nothing playing to change the volume of.");
       }
       case "seek":
+        if (a["to_s"] !== undefined) return this.seek({ to: Math.max(0, Number(a["to_s"])) }, `At ${clockText(Number(a["to_s"]))}`);
         return this.seek({ by: Number(a["delta_s"]) });
       case "speed": {
         const r = await this.env.pageAny((x) => x !== false, "speed", a["rate"] !== undefined ? { rate: Number(a["rate"]) } : { by: Number(a["delta"]) });
@@ -202,9 +224,7 @@ export class Executor {
       case "timer_cancel": {
         let id = String(a["timer_id"] ?? "");
         const label = String(a["label"] ?? "").toLowerCase();
-        // two of the same length: the plain timer before the sleep timer, the sooner first
-        const late = (t: { action?: string }) => (t.action === "notify" ? 0 : 1);
-        const meant = this.timersMeant(a).sort((x, y) => late(x) - late(y) || x.ends_at - y.ends_at);
+        const meant = this.likeliest(a);
         if (label || a["kind"]) {
           if (!meant.length) return fail(`There is no ${label || "sleep"} timer.`);
           if (a["every"]) for (const t of meant.slice(1)) await this.env.cancelTimer(t.timer_id);
@@ -213,14 +233,22 @@ export class Executor {
         if (await this.env.cancelTimer(id || undefined)) return done(a["every"] ? "Timers cancelled" : "Timer cancelled");
         return fail(id ? "That timer is already over." : "There is no timer to cancel.");
       }
+      case "timer_add": {
+        const [minutes, name] = [Number(a["minutes"]), String(a["label"] ?? a["kind"] ?? "")];
+        const timer = this.likeliest(a)[0];
+        if (!timer) return fail(name ? `There is no ${name.toLowerCase()} timer.` : "There is no timer running.");
+        if (!(await this.env.extendTimer(timer.timer_id, minutes))) return fail("Timers can run for up to 24 hours");
+        return done(`Added ${howLong(minutes)} to ${name ? `the ${name} timer` : "the timer"}`);
+      }
       case "timer_start": {
         const minutes = Number(a["minutes"]);
         if (minutes <= 0) return fail("A timer needs some time to run.");
         if (!(minutes <= MAX_TIMER_MIN)) return fail("Timers can run for up to 24 hours");
-        await this.env.timer(minutes, String(a["label"]), a["action"] === "pause" ? "pause" : "notify");
+        await this.env.timer(minutes, String(a["label"]), a["action"] === "notify" ? "notify" : "pause"); // an extension cannot turn the screen off: it pauses
         const [span, name] = [howLong(minutes), String(a["label"])];
-        if (a["action"] === "pause") return done(`Pausing in ${span}`);
-        return done(!name || /^\d/.test(name) ? `Timer set for ${span}` : `${name} timer set for ${span}`);
+        if (a["action"] !== "notify") return done(`Pausing in ${span}`);
+        if (!name || /^\d/.test(name)) return done(`Timer set for ${span}`);
+        return done(name.split(" ").length > 2 ? `Timer set for ${span}: ${name}` : `${name} timer set for ${span}`); // "turn off the oven" is no name for a timer
       }
       case "ask":
         return ask(String(a["question"]), String(a["choices"]).split("|"));

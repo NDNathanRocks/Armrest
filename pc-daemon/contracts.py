@@ -11,12 +11,14 @@ import os
 import re
 import time
 from typing import Annotated, Any, Literal, get_args
+from unicodedata import category
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, model_validator
 
 PROTOCOL_VERSION = 1  # keep in sync with _EnvelopeBase.v
 MAX_AUDIO_CHUNK_B64 = 24 * 1024
 MAX_URL_LEN = 2000
+NOT_WRITTEN = {"Cc", "Cf", "Cs", "Co", "Zl", "Zp"}  # Unicode: control, direction, line breaks
 
 QuickAction = Literal[
     "play_pause",
@@ -146,6 +148,7 @@ class DevicePresence(_Model):
     online: bool
     last_seen: float
     role: Literal["owner", "guest"] = "owner"  # PC 1.0.0+; guests have no touchpad/keys/settings
+    hue: int | None = Field(default=None, ge=0, lt=360)  # its colour on every phone and the TV
 
 
 ReplyStyle = Literal["jarvis", "friendly", "brief"]
@@ -396,7 +399,8 @@ class CmdButtonPayload(_Model):
             name = self.args.get("name")
             if set(self.args) != {"name"} or not isinstance(name, str) or len(name) > 40:
                 raise ValueError("set_name needs only a name of at most 40 characters")
-            if not all(c.isprintable() for c in name):
+            # an emoji this Python does not know yet is a name all the same; a joiner makes one
+            if any(category(c) in NOT_WRITTEN and c != "\u200d" for c in name):
                 raise ValueError("a name is plain text")
             return self
         if self.action == "phone_remove":

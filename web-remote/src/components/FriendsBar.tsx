@@ -37,13 +37,33 @@ export function phoneNames(devices: readonly DevicePresence[]): Map<string, stri
   return names;
 }
 
-/** Each phone's own colour, by its name here: "iPhone" and "iPhone 2" are far apart. One lightness
- * for every hue (oklch), so white letters read on all. */
-export function phoneColour(name: string): string {
-  const number = Number(/ \(?(\d{1,3})\)?$/.exec(name)?.[1] ?? 1);
-  let hash = 0;
-  for (const ch of name.replace(/ \(?\d{1,3}\)?$/, "")) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
-  return `oklch(0.45 0.09 ${((hash % 360) + number * 137) % 360})`;
+/** Eight hues that are told apart at a glance. One lightness for all (oklch), so white letters read on each. */
+const HUES = [25, 70, 115, 160, 205, 250, 295, 340] as const; // (as in pc-daemon/roles.py)
+const hueOf = new Map<string, number>();
+
+/** The TV gives each phone its colour (0.9.1+), the same for everybody; for an older one each phone
+ * chooses for itself: those who are here first. */
+export function knowColours(devices: readonly DevicePresence[]): void {
+  for (const d of devices) if (typeof d.hue === "number") hueOf.set(d.device_id, d.hue);
+  const ids = devices.map((d) => d.device_id);
+  for (const d of [...devices.filter((o) => o.online), ...devices]) phoneColour(d.device_id, ids);
+}
+
+/** Each phone's own colour, by its id: a new name does not change it, and phones that are here
+ * together have different ones for as long as there are colours left. */
+export function phoneColour(id: string, here: readonly string[] = []): string {
+  let hue = hueOf.get(id);
+  if (hue === undefined) {
+    let hash = 0;
+    for (const ch of id) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
+    const taken = here.flatMap((other) => (other !== id && hueOf.has(other) ? [hueOf.get(other)!] : []));
+    const gap = (h: number) => Math.min(360, ...taken.map((t) => Math.min(Math.abs(h - t), 360 - Math.abs(h - t))));
+    const first = hash % HUES.length;
+    const inTurn = [...HUES.slice(first), ...HUES.slice(0, first)]; // its own colour, unless that is taken
+    hue = gap(inTurn[0]!) >= 90 ? inTurn[0]! : inTurn.reduce((best, h) => (gap(h) > gap(best) ? h : best));
+    hueOf.set(id, hue);
+  }
+  return `oklch(0.45 0.11 ${hue})`;
 }
 
 /** What a chip opens may start below the edge. */
@@ -76,6 +96,7 @@ export function FriendsBar({ devices, selfId, unknown = false, onInvite, onRole,
   const [picked, setPicked] = useState<string | null>(null);
   const online = devices.filter((d) => d.online);
   const names = phoneNames(devices);
+  knowColours(devices);
   // phones that left long ago would bury the ones that are here: the latest few, then the rest on request
   const left = devices.filter((d) => !d.online).sort((a, b) => b.last_seen - a.last_seen);
   const [all, setAll] = useState(false);
@@ -182,7 +203,7 @@ function Person({ device, name, self = false, unknown }: { device: DevicePresenc
   const role = device.role === "guest" ? "Guest" : device.role === "owner" ? "Owner" : "";
   return (
     <>
-      <span className="relative flex h-7 w-7 flex-none items-center justify-center rounded-full text-xs font-semibold text-[#fff]" style={{ background: phoneColour(name) }} aria-hidden>
+      <span className="relative flex h-7 w-7 flex-none items-center justify-center rounded-full text-xs font-semibold text-[#fff]" style={{ background: phoneColour(device.device_id) }} aria-hidden>
         {initials(name)}
         {!unknown && <span className={`absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full ring-2 ring-line ${device.online ? "bg-good" : "bg-muted"}`} />}
       </span>

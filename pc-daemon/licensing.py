@@ -23,8 +23,6 @@ import datetime as dt
 import json
 import logging
 import math
-import os
-import tempfile
 import time
 import webbrowser
 from collections.abc import Awaitable, Callable
@@ -34,7 +32,7 @@ from typing import Any, Literal
 
 from brand import APP_NAME, BUY_URL, STORE_PRODUCT_ID
 from build_info import Channel
-from datafiles import read_saved
+from datafiles import atomic_write_text, read_saved
 
 log = logging.getLogger(__name__)
 
@@ -140,16 +138,7 @@ class LicenceFile:
         return data if isinstance(data, dict) else {}
 
     def save(self, data: dict[str, Any]) -> None:
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        fd, tmp = tempfile.mkstemp(dir=self.path.parent, prefix=".license-", suffix=".tmp")
-        try:
-            with os.fdopen(fd, "w", encoding="utf-8") as fh:
-                json.dump(data, fh)
-            os.replace(tmp, self.path)  # atomic: a crash never leaves half a file
-        except OSError:
-            with contextlib.suppress(OSError):
-                os.unlink(tmp)
-            raise
+        atomic_write_text(self.path, json.dumps(data))
 
 
 def trial_licence(first_run: float, now: float, days: int = TRIAL_DAYS) -> Licence:
@@ -302,7 +291,7 @@ class LicenceManager:
         except PermissionError:
             data = {}  # a genuine key is all that counts
         data["key"] = "".join(text.split())
-        self._record.save(data)
+        self._record.save(data)  # raises OSError: a key that is not kept is not taken
         self.current = direct_licence(data, self._clock(), self._public_key)
         return self.current
 

@@ -11,9 +11,9 @@ import base64
 import hashlib
 import json
 import logging
-import os
 import secrets
 import sys
+import threading
 import time
 from collections.abc import Iterable
 from dataclasses import dataclass, replace
@@ -21,6 +21,8 @@ from pathlib import Path
 from urllib.parse import urlencode
 
 from cryptography.exceptions import InvalidTag
+
+from datafiles import atomic_write_text
 
 log = logging.getLogger(__name__)
 
@@ -95,6 +97,7 @@ class RoomIdentity:
 
 
 READ_TRIES = 5
+SAVE_AGAIN_S = 5.0
 
 
 class RoomStore:
@@ -104,6 +107,8 @@ class RoomStore:
         self.started_over = False  # the saved room could not be read: every phone must pair again
         self.created = False  # this run made the room: no phone was ever paired to it
         self._identity: RoomIdentity | None = None
+        self._unsaved = False  # a change that is not in the file yet
+        self._writing = threading.Lock()
 
     @property
     def identity(self) -> RoomIdentity:
@@ -120,7 +125,7 @@ class RoomStore:
                 pc_key=secrets.token_urlsafe(32),
                 created_at=time.time(),
             )
-            self._write(self._identity)
+            self._write(self._identity)  # with no saved room there is nothing to pair with
             self.created = True
         return self._identity
 
@@ -134,23 +139,13 @@ class RoomStore:
     def rotate_secret(self) -> RoomIdentity:
         """Issue a new room_secret (invalidates the old QR) while keeping room_id and pc_key."""
         current = self.identity
-        self._identity = RoomIdentity(
-            room_id=current.room_id,
-            room_secret=secrets.token_urlsafe(24),
-            pc_key=current.pc_key,
-            created_at=current.created_at,
-            room_key=current.room_key,
-            revoked=current.revoked,
-        )
-        self._write(self._identity)
-        return self._identity
+        return self._change(replace(current, room_secret=secrets.token_urlsafe(24)))
 
     def set_room_key(self, room_key: str) -> RoomIdentity:
         """Remember the relay-issued room key (idempotent)."""
         current = self.identity
         if current.room_key != room_key:
-            self._identity = replace(current, room_key=room_key)
-            self._write(self._identity)
+            self._change(replace(current, room_key=room_key))
         return self.identity
 
     def add_revoked(self, device_ids: Iterable[str]) -> RoomIdentity:
@@ -158,9 +153,40 @@ class RoomStore:
         current = self.identity
         merged = current.revoked | frozenset(device_ids)
         if merged != current.revoked:
-            self._identity = replace(current, revoked=merged)
-            self._write(self._identity)
+            self._change(replace(current, revoked=merged))
         return self.identity
+
+    def _change(self, identity: RoomIdentity) -> RoomIdentity:
+        """In force at once, whatever the disk says: a removed phone stays out and an old QR stops
+        pairing. A file that cannot be written now is written as soon as it can be."""
+        self._identity = identity
+        try:
+            with self._writing:
+                self._write(identity)
+                self._unsaved = False
+        except OSError:
+            log.warning("room.json could not be saved; trying again soon", exc_info=True)
+            if not self._unsaved:
+                self._unsaved = True
+                self._save_later()
+        return identity
+
+    def _save_later(self) -> None:
+        timer = threading.Timer(SAVE_AGAIN_S, self._save_again)
+        timer.daemon = True
+        timer.start()
+
+    def _save_again(self) -> None:
+        with self._writing:
+            if not self._unsaved or self._identity is None:
+                return
+            try:
+                self._write(self._identity)
+                self._unsaved = False
+                return
+            except OSError:
+                pass  # still held
+        self._save_later()
 
     def _read_or_set_aside(self) -> RoomIdentity | None:
         """The saved room, or None after putting a file nobody can read out of the way.
@@ -201,7 +227,6 @@ class RoomStore:
         )
 
     def _write(self, ident: RoomIdentity) -> None:
-        self._path.parent.mkdir(parents=True, exist_ok=True)
         sec = json.dumps(
             {"room_secret": ident.room_secret, "pc_key": ident.pc_key, "room_key": ident.room_key}
         ).encode()
@@ -211,8 +236,4 @@ class RoomStore:
             "revoked": sorted(ident.revoked),
             "secrets": base64.b64encode(protect_bytes(sec)).decode("ascii"),
         }
-        tmp = self._path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(doc), encoding="utf-8")
-        if sys.platform != "win32":
-            os.chmod(tmp, 0o600)
-        tmp.replace(self._path)
+        atomic_write_text(self._path, json.dumps(doc))

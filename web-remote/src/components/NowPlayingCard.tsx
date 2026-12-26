@@ -26,6 +26,8 @@ const SOURCES: Record<NowPlaying["source"] & string, string> = {
 /** A jump further than this can be taken back for a while. */
 const FAR_S = 60;
 const BACK_MS = 8000;
+/** The seek bar's knob (h-4 w-4 below): it stays inside the bar's ends. */
+const KNOB = 16;
 
 interface Props {
   playing: NowPlaying | null;
@@ -40,6 +42,8 @@ interface Props {
   stale?: boolean;
   /** This phone has just got its TV: the lamp in the room goes on. */
   fresh?: boolean;
+  /** Results of a search are on the TV: how this phone picks one. */
+  pick?: string | null;
 }
 
 /** What this page showed last: a film opens its curtain when it starts, not each time you come back
@@ -49,7 +53,7 @@ const remember = (title: string | null | undefined) => {
   if (title !== undefined) lastShown = title;
 };
 
-export function NowPlayingCard({ playing, pageUrl, pending, jump, onSeek, stale = false, fresh = false }: Props) {
+export function NowPlayingCard({ playing, pageUrl, pending, jump, onSeek, stale = false, fresh = false, pick = null }: Props) {
   const title = playing?.title ?? (stale ? undefined : null); // undefined: not known yet
   const [seen, setSeen] = useState(lastShown);
   const [starts, setStarts] = useState<string | null>(null);
@@ -70,8 +74,8 @@ export function NowPlayingCard({ playing, pageUrl, pending, jump, onSeek, stale 
             <Icon name="lamp" size={24} />
           </div>
           <div className="min-w-0 flex-1 text-center short:text-left">
-            <p className="text-lg font-semibold leading-snug">Nothing playing</p>
-            <p className={`text-sm ${pending ? "text-accent" : "text-muted"}`}>{pending ?? "Say what you want to watch, or type it below."}</p>
+            <p key={pick ? "pick" : "idle"} className="swap text-lg font-semibold leading-snug">{pick ? "The results are on the TV" : "Nothing playing"}</p>
+            <p className={`text-sm ${pending ? "text-accent" : "text-muted"}`}>{pending ?? pick ?? "Say what you want to watch, or type it below."}</p>
           </div>
         </div>
       </section>
@@ -181,10 +185,10 @@ function PlayingBody({ playing, starts, pageUrl, pending, jump, onSeek, stale }:
           >
             {({ fraction, dragging }) => (
               <>
-                <Track fraction={fraction} dragging={dragging} height={10} rest={2} glide="1s linear" />
+                <Track fraction={fraction} dragging={dragging} height={10} rest={2} knob={KNOB} glide="1s linear" />
                 {/* the moving layer is as wide as the bar: cut off just past its end, or the page grows wider */}
                 <div aria-hidden className="pointer-events-none absolute inset-y-0 -inset-x-4 overflow-x-clip">
-                  <div className="absolute inset-x-4 inset-y-0" style={{ transform: `translateX(${fraction * 100}%)`, transition: dragging ? "none" : "transform 1s linear" }}>
+                  <div className="absolute inset-x-6 inset-y-0" style={{ transform: `translateX(${fraction * 100}%)`, transition: dragging ? "none" : "transform 1s linear" }}>
                     <div className={`absolute left-0 top-1/2 h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full bg-accent shadow-key transition-transform duration-150 ${dragging ? "scale-150" : ""}`} />
                   </div>
                 </div>

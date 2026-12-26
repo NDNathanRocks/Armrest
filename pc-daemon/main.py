@@ -330,6 +330,7 @@ def build_runtime(settings: Settings, *, dry_run: bool) -> Runtime:
             version=__version__,
         )
     deps.is_guest = service.is_guest
+    deps.owner_name = lambda: service.roles.owner_name
     service.state.update(voice=deps.voice.state, browser=prefs.state, bookmarks=bookmarks.shown())
     return Runtime(service, telemetry, watchdog, room_id, room_store, bus, deps, stt)
 
@@ -343,8 +344,12 @@ def start_licensing(rt: Runtime, settings: Settings) -> asyncio.Task[None]:
         preview=is_preview(__version__),
     )
     key = settings.license_key.get_secret_value() if settings.license_key else None
-    if key and not manager.uses_store and manager.enter_key(key) is None:
-        log.warning("ARMREST_LICENSE_KEY is not a valid %s licence key", APP_NAME)
+    if key and not manager.uses_store:
+        try:
+            if manager.enter_key(key) is None:
+                log.warning("ARMREST_LICENSE_KEY is not a valid %s licence key", APP_NAME)
+        except OSError:  # it is read again at the next start
+            log.warning("the licence key could not be saved", exc_info=True)
     rt.service.licence = manager
     service = rt.service
 

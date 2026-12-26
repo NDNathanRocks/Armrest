@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { FriendsBar, phoneColour } from "../components/FriendsBar";
 import { QRScanner } from "../components/QRScanner";
@@ -56,14 +56,13 @@ it("an owner can take a phone off the list, after a question", () => {
 });
 
 it("a second Pixel 9 is \"Pixel 9 (2)\", in a colour of its own", () => {
-  expect(phoneColour("Pixel 9 (2)")).not.toBe(phoneColour("Pixel 9"));
+  expect(phoneColour("id-2", ["id-1", "id-2"])).not.toBe(phoneColour("id-1", ["id-1", "id-2"]));
 });
 
-it("passing words hang under the tabs when the header is out of sight", () => {
-  const spot = document.body.appendChild(document.createElement("div"));
-  render(<Toasts toasts={[{ id: "t", kind: "ok", text: "Louder", mine: false }]} tabs={spot} onDismiss={vi.fn()} />);
-  expect(spot).toHaveTextContent("Louder");
-  act(() => spot.remove());
+it("passing words stand with the other messages, off the keys, when nothing on the page can say them", () => {
+  render(<Toasts toasts={[{ id: "t", kind: "ok", text: "Louder", mine: false }]} place="foot" onDismiss={vi.fn()} />);
+  const word = screen.getByText("Louder");
+  expect(word.closest("ul")).toHaveClass("bottom-0", "pointer-events-none");
 });
 
 it("a phone without a network is not offered to pair again: that cannot work", () => {

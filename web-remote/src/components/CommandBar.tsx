@@ -23,6 +23,8 @@ interface Props {
   /** What the TV did with the last words: said right here, where the eyes are. */
   answer?: { id: string; text: string };
   onAnswered?: (id: string) => void;
+  /** There are words in the field, so nothing can be said there. */
+  onBusy?: (busy: boolean) => void;
   /** Why the last words did nothing: said right under them. */
   trouble?: { id: string; text: string };
 }
@@ -32,7 +34,7 @@ interface Props {
  * (until 0.8.0 it was a dock pinned over the bottom of the screen, which got in the way), stays
  * one row tall until you talk, and only then grows into a short "listening" panel.
  */
-export function CommandBar({ disabled, voice, micMode, onSend, failed = null, answer, onAnswered, trouble }: Props) {
+export function CommandBar({ disabled, voice, micMode, onSend, failed = null, answer, onAnswered, onBusy, trouble }: Props) {
   const [text, setText] = useState("");
   const [seen, setSeen] = useState(failed?.id);
   /** The words in the field are the ones that did not work, untouched so far: saying it another
@@ -46,6 +48,15 @@ export function CommandBar({ disabled, voice, micMode, onSend, failed = null, an
       setReturned(true);
     }
   }
+  const busy = text !== "";
+  const tellBusy = useRef(onBusy);
+  useEffect(() => {
+    tellBusy.current = onBusy;
+  });
+  useEffect(() => {
+    tellBusy.current?.(busy);
+    return () => tellBusy.current?.(false);
+  }, [busy]);
   const [lastTrouble, setLastTrouble] = useState(trouble?.text); // still there while it folds away
   if (trouble && trouble.text !== lastTrouble) setLastTrouble(trouble.text);
   const input = useRef<HTMLInputElement | null>(null);
@@ -122,12 +133,14 @@ export function CommandBar({ disabled, voice, micMode, onSend, failed = null, an
       {/* Hold to talk: the mic button stays where it is, under the finger, so letting go is heard. */}
       {panel}
       {voice.armed && (
-        <p className="mb-2 flex items-center justify-center gap-2 px-2 text-center text-xs text-accent" role="status">
-          {pending ? "Sending when you stop…" : "Tap the mic on your keyboard and speak"}
-          <button type="button" onClick={voice.disarm} className="press min-h-11 rounded-key px-3 text-muted underline underline-offset-2">
-            cancel
+        <div className="fade mb-1.5 flex items-center gap-3 pl-4">
+          <p className="min-w-0 flex-1 text-base font-semibold leading-snug text-fg" role="status">
+            {pending ? "Sending when you stop…" : "Tap the mic on your keyboard and speak"}
+          </p>
+          <button type="button" onClick={voice.disarm} className="press keycap min-h-11 flex-none px-4 text-sm font-medium">
+            Cancel
           </button>
-        </p>
+        </div>
       )}
       {!voice.supported && <p className="mb-2 px-2 text-center text-xs text-muted">Voice needs a secure (https) connection. Type instead.</p>}
       <form
@@ -173,7 +186,7 @@ export function CommandBar({ disabled, voice, micMode, onSend, failed = null, an
             if (!text.trim()) voice.disarm(); // the keyboard closed without words: not waiting any more
           }}
           maxLength={500}
-          placeholder={voice.armed ? "Listening through the keyboard…" : answer ? "" : "Say or type a command"}
+          placeholder={voice.armed ? "Your words appear here" : answer ? "" : "Say or type a command"}
           aria-label="Type a command"
           enterKeyHint="send"
           autoCapitalize="none"
@@ -245,7 +258,7 @@ export function CommandBar({ disabled, voice, micMode, onSend, failed = null, an
             onKeyUp={hold ? (e) => (e.key === " " || e.key === "Enter") && voice.holdEnd() : undefined}
             onContextMenu={(e) => e.preventDefault()}
             style={{ touchAction: "none", WebkitUserSelect: "none", userSelect: "none" }}
-            className={`flex h-12 w-12 flex-none items-center justify-center rounded-key text-ink press disabled:opacity-40 ${voice.armed ? "bg-bad" : "bg-accent"}`}
+            className={`flex h-12 w-12 flex-none items-center justify-center rounded-key text-ink press disabled:opacity-40 bg-accent`}
           >
             <Icon name="mic" size={20} />
           </button>

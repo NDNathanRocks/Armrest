@@ -28,6 +28,9 @@ log = logging.getLogger(__name__)
 
 Role = Literal["owner", "guest"]
 
+# Told apart at a glance; the first ones are the furthest from each other (HUES in FriendsBar.tsx).
+HUES = (250, 25, 160, 340, 70, 205, 295, 115)
+
 
 class RoleStore:
     def __init__(self, path: Path | None) -> None:
@@ -41,6 +44,7 @@ class RoleStore:
         # friend who joins later never renames the ones who were here first.
         self._labels: dict[str, tuple[str, str]] = {}
         self._called: dict[str, str] = {}  # what a phone asked to be called ("Nick")
+        self._hues: dict[str, int] = {}  # each phone's colour: kept, whatever it is called
         # True until the PC first hears which phones are paired. A roles.json from before owners
         # were recorded (or none at all) means every phone paired so far was an owner.
         self._adopting = True
@@ -67,11 +71,15 @@ class RoleStore:
                 }
             with contextlib.suppress(ValueError, AttributeError, TypeError):
                 self._called = {str(d): str(name) for d, name in data.get("called", {}).items()}
+            with contextlib.suppress(ValueError, AttributeError, TypeError):
+                self._hues = {
+                    str(d): int(hue) for d, hue in data.get("hues", {}).items() if int(hue) in HUES
+                }
 
     def start_over(self) -> None:
         """A brand-new room: no phone is paired, and the first one to pair is the owner."""
         self._guests, self._owners, self._wifi, self._adopting = set(), set(), {}, False
-        self._labels, self._called = {}, {}
+        self._labels, self._called, self._hues = {}, {}, {}
         self._save()
 
     def close(self) -> None:
@@ -99,6 +107,12 @@ class RoleStore:
         return frozenset(self._guests)
 
     @property
+    def owner_name(self) -> str:
+        """The name the owner gave, for a guest who needs to ask. "" when none or several did."""
+        names = {self._called[d] for d in self._owners if d in self._called}
+        return names.pop() if len(names) == 1 else ""
+
+    @property
     def everyone(self) -> frozenset[str]:
         """Every phone with a recorded role, connected this session or not."""
         return frozenset(self._guests | self._owners | set(self._wifi))
@@ -121,6 +135,14 @@ class RoleStore:
         self._labels[device_id] = (given, label)
         self._save()
         return label
+
+    def hue(self, device_id: str) -> int:
+        """Its colour in every list and on the TV: the one the fewest others have."""
+        if device_id not in self._hues:
+            taken = list(self._hues.values())
+            self._hues[device_id] = min(HUES, key=taken.count)
+            self._save()
+        return self._hues[device_id]
 
     def call(self, device_id: str, name: str) -> None:
         """The phone says whose it is; "" is the phone's own name again."""
@@ -172,6 +194,7 @@ class RoleStore:
         """A removed phone keeps no role behind (if it ever pairs again, it is new)."""
         named = self._labels.pop(device_id, None) is not None
         named |= self._called.pop(device_id, None) is not None
+        named |= self._hues.pop(device_id, None) is not None
         if named or device_id in self.everyone:
             self._wifi.pop(device_id, None)
             self._guests.discard(device_id)
@@ -186,6 +209,7 @@ class RoleStore:
             "wifi": self._wifi,
             "labels": self._labels,
             "called": self._called,
+            "hues": self._hues,
         }
         if not self._adopting:  # until then the phones paired so far are owners, unrecorded
             data["owners"] = sorted(self._owners)

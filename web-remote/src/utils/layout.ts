@@ -5,18 +5,24 @@ export const LANDSCAPE_QUERY = "(orientation: landscape) and (max-height: 500px)
 
 const PORTRAIT_KEY = "cj.layout.portrait";
 const TAB_KEY = "cj.tab";
+const TAB_AT_KEY = "cj.tab.at";
+/** After this long you come for the remote itself, not for where you once left it. */
+export const TAB_KEPT_MS = 30 * 60_000;
 
 export type Tab = "remote" | "saved" | "keys";
 const TAB_IDS: readonly Tab[] = ["remote", "saved", "keys"];
 
 /**
  * The tab the phone was last on. The touchpad moved onto the Remote tab in 0.8.0, so a phone that
- * was last on the old Touchpad tab opens the Remote tab, where its touchpad now is.
+ * was last on the old Touchpad tab opens the Remote tab, where its touchpad now is. So does one
+ * that has not changed tabs for a while.
  */
 export function loadTab(): Tab {
   try {
     const saved = localStorage.getItem(TAB_KEY);
     if (saved === "touchpad") return "remote";
+    const at = localStorage.getItem(TAB_AT_KEY); // (none: saved by an older version)
+    if (at !== null && !(Math.abs(Date.now() - Number(at)) < TAB_KEPT_MS)) return "remote";
     if (saved && (TAB_IDS as readonly string[]).includes(saved)) return saved as Tab;
   } catch {
     /* blocked storage */
@@ -27,6 +33,7 @@ export function loadTab(): Tab {
 export function saveTab(tab: Tab): void {
   try {
     localStorage.setItem(TAB_KEY, tab);
+    localStorage.setItem(TAB_AT_KEY, String(Date.now()));
   } catch {
     /* private mode: lasts until the page closes */
   }

@@ -44,6 +44,19 @@ class TimerService:
         self._changed()
         return info
 
+    def extend(self, timer_id: str, minutes: float) -> TimerInfo:
+        """More time for a timer that runs. It keeps its place, its name and what it does."""
+        old = self._timers[timer_id]
+        left = old.ends_at - time.time() + minutes * 60
+        if not minutes > 0 or left > MAX_TIMER_MIN * 60:
+            raise ValueError("timer must be between 0 and 24 hours")
+        self._tasks.pop(timer_id).cancel()
+        info = old.model_copy(update={"ends_at": old.ends_at + minutes * 60})
+        self._timers[timer_id] = info
+        self._tasks[timer_id] = asyncio.create_task(self._run(info, max(0.0, left)))
+        self._changed()
+        return info
+
     def cancel(self, timer_id: str) -> bool:
         task = self._tasks.pop(timer_id, None)
         if task is None:

@@ -1,7 +1,18 @@
 import { useState } from "react";
 import { APP_NAME } from "../brand";
+import type { DevicePresence } from "../protocol";
 import { Icon } from "./Icon";
 import { Sheet } from "./Sheet";
+
+interface Props {
+  owner?: boolean;
+  wide?: boolean;
+  /** The other phones on this TV. */
+  phones?: readonly DevicePresence[];
+  /** Make one of them an owner. */
+  onOwner?: (id: string) => void;
+  onDismiss?: () => void;
+}
 
 /**
  * iPhone and iPad Safari only: how to get the remote onto the home screen. One line on the page,
@@ -9,8 +20,19 @@ import { Sheet } from "./Sheet";
  * more by itself (scan or code) after it is added, and the TV takes it for a new phone: a guest,
  * until this one (the owner) says otherwise.
  */
-export function HomeScreenGuide({ owner = false, wide = false, onDismiss }: { owner?: boolean; wide?: boolean; onDismiss?: () => void }) {
+export function HomeScreenGuide({ owner = false, wide = false, phones = [], onOwner, onDismiss }: Props) {
   const [open, setOpen] = useState(false);
+  // who was here when the steps were opened: a guest that comes after that is most likely this very phone's app
+  const [before, setBefore] = useState<ReadonlySet<string>>(new Set());
+  const [mine, setMine] = useState<string | null>(null);
+  const show = () => {
+    setBefore(new Set(phones.map((p) => p.device_id)));
+    setMine(null);
+    setOpen(true);
+  };
+  const came = phones.filter((p) => p.online && !before.has(p.device_id));
+  const app = came.find((p) => p.device_id === mine) ?? came.findLast((p) => p.role === "guest");
+  const done = app !== undefined && app.device_id === mine && app.role === "owner";
   const steps = [
     <>
       Tap <b>Share</b> <span className="inline-block align-middle"><Icon name="share" size={16} /></span> in Safari's
@@ -26,7 +48,7 @@ export function HomeScreenGuide({ owner = false, wide = false, onDismiss }: { ow
     ...(owner
       ? [
           <>
-            It joins as a guest. Come back to this page, tap its name under <b>Connected</b>, and choose <b>Make owner</b>.
+            It joins as a guest. Come back here and make it an owner, like this one.
           </>,
         ]
       : []),
@@ -34,7 +56,7 @@ export function HomeScreenGuide({ owner = false, wide = false, onDismiss }: { ow
   return (
     <>
       <aside className={`card-surface rise mx-auto flex w-full max-w-xl items-center gap-1 rounded-card pl-4 pr-1 ${wide ? "md:max-w-3xl" : ""}`} aria-label={`${APP_NAME} on your home screen`}>
-        <button type="button" onClick={() => setOpen(true)} className="press flex min-h-12 min-w-0 flex-1 items-center gap-3 text-left text-sm">
+        <button type="button" onClick={show} className="press flex min-h-12 min-w-0 flex-1 items-center gap-3 text-left text-sm">
           <span className="flex-none text-accent" aria-hidden>
             <Icon name="share" size={18} />
           </span>
@@ -60,6 +82,25 @@ export function HomeScreenGuide({ owner = false, wide = false, onDismiss }: { ow
               </li>
             ))}
           </ol>
+          {owner && onOwner && app && (
+            <div className="rise mb-4 rounded-card bg-key p-4 shadow-key" role="status">
+              <p className="font-semibold">{done ? `Done. “${app.name}” is an owner too.` : `“${app.name}” has just joined as a guest`}</p>
+              {done ? (
+                <p className="mt-1 text-sm text-fg-2">From now on, use the one on your home screen.</p>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMine(app.device_id);
+                    onOwner(app.device_id);
+                  }}
+                  className="press mt-3 min-h-12 w-full rounded-key bg-accent px-4 font-semibold text-ink shadow-key"
+                >
+                  It's mine: make it an owner
+                </button>
+              )}
+            </div>
+          )}
         </Sheet>
       )}
     </>

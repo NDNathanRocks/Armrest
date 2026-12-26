@@ -37,6 +37,7 @@ StepOp = Literal[
     "page_search",
     "wait_for",
     "timer_start",
+    "timer_add",  # {"minutes": 5}: more time for the one that runs, or {"label": "pasta"}
     # {"timer_id": ...}, {"label": "pasta"}, {"every": True}, or {} for the one that runs
     "timer_cancel",
     "whats_playing",

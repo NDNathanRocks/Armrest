@@ -67,6 +67,17 @@ def _seek(delta: int) -> IntentPlan:
     return _plan(Intent.MEDIA_CONTROL, [ActionStep(op="seek", args={"delta_s": delta})])
 
 
+def _seek_to(second: int) -> IntentPlan:
+    return _plan(Intent.MEDIA_CONTROL, [ActionStep(op="seek", args={"to_s": second})])
+
+
+def clock_text(seconds: float) -> str:
+    """1543 -> "25:43"."""
+    hours, rest = divmod(max(0, int(seconds)), 3600)
+    minutes, secs = divmod(rest, 60)
+    return f"{hours}:{minutes:02d}:{secs:02d}" if hours else f"{minutes}:{secs:02d}"
+
+
 _UNIT = r"(?:hours?|hrs?|minutes?|mins?|seconds?|secs?)"
 _ONE_LENGTH = rf"(?:\d{{1,3}}(?:\.\d)? ?{_UNIT}|(?:an?|one) {_UNIT}|half an hour)"
 _REST = rf"(?:(?:,? and|,)? (?:\d{{1,3}} ?{_UNIT}|a half))"
@@ -260,6 +271,12 @@ def plan_answer(question: str, choices: list[str], utterance: str) -> IntentPlan
     if question in (_ASK_SLEEP, _ASK_TIMER) and _length(said):
         return plan_text(f"{'sleep ' if question == _ASK_SLEEP else ''}timer {said}")
     commands = [normalize(choice) for choice in choices]
+    if commands and commands[0].startswith("add "):  # "Add 5 minutes to the pasta timer"
+        which = re.sub(r"^(?:to )?(?:(?:the|my) )?|(?: one| timer)$", "", said)
+        nth = len(commands) if which == "last" else _ORDINALS.get(which, 0)
+        if 0 < nth <= len(commands):
+            return plan_text(commands[nth - 1])
+        return next((plan_text(c) for c in commands if c.endswith(f" the {which} timer")), None)
     if "cancel all timers" in commands:
         if re.fullmatch(r"(?:all|both|every one|everything)(?: of them| timers)?", said):
             return plan_text("cancel all timers")
@@ -301,13 +318,15 @@ def _plan_subtitles(t: str) -> IntentPlan | None:
     end = r"(?: please)?"
     if re.fullmatch(rf"(?:turn off|switch off|disable|hide|remove|stop)(?: the)? {_SUBS}{end}", t):
         return _subtitles("off")
-    if re.fullmatch(rf"{_SUBS} off{end}", t):
+    if re.fullmatch(rf"(?:(?:turn|switch) )?(?:the )?{_SUBS} off{end}", t):
         return _subtitles("off")
     on = r"(?:turn on|switch on|enable|show|display|put on|activate)"
     m = re.fullmatch(rf"{on}(?: the)?(?: ({_LANG}))? {_SUBS}(?: in ({_LANG}))?{end}", t)
     if m:
         return _subtitles("on", m.group(1) or m.group(2))
-    m = re.fullmatch(rf"(?:the )?(?:({_LANG}) )?{_SUBS}(?: on)?(?: in ({_LANG}))?{end}", t)
+    m = re.fullmatch(
+        rf"(?:(?:turn|switch) )?(?:the )?(?:({_LANG}) )?{_SUBS}(?: on)?(?: in ({_LANG}))?{end}", t
+    )
     if m:
         lang = m.group(1) or m.group(2)
         return _subtitles("on" if lang or t.endswith(" on") else "toggle", lang)
@@ -342,7 +361,7 @@ def _plan_browser(t: str) -> IntentPlan | None:
         t,
     ):
         return _browser("duplicate_tab")
-    m = re.fullmatch(r"scroll (up|down)(?: a (?:bit|little)| some| more| a lot)?", t)
+    m = re.fullmatch(r"(?:scroll|page) (up|down)(?: a (?:bit|little)| some| more| a lot)?", t)
     if m:
         return _browser(f"scroll_{m.group(1)}")
     return None
@@ -362,6 +381,14 @@ def _plan_page_actions(t: str) -> IntentPlan | None:
             ],
             {"query": m.group(1)},
         )
+    if t.endswith(" in a new tab"):
+        here = _plan_page_actions(t.removesuffix(" in a new tab"))
+        if here is not None and here.steps[0].op == "navigate":
+            return here.model_copy(update={"steps": [_NEW_TAB, *here.steps]})
+        if here is not None and here.steps[0].op == "page_search":  # not on this page
+            return _plan_page_actions(f"search the web for {here.slots['query']}")
+        if here is not None and here.steps[0].op == "web_search":  # which opens its own
+            return here
     engines = r"(google|bing|duckduckgo|edge|the web|the internet)"
     for pattern in (
         rf"(?:search|look up|find)(?: for)? (?P<q>.+?) (?:on|in|with|using) (?P<e>{engines})",
@@ -380,13 +407,13 @@ def _plan_page_actions(t: str) -> IntentPlan | None:
     m = re.fullmatch(rf"(?:search|look up)(?: for)? (.+?) on {site}", t)
     if m:
         return _search_plan(m.group(1), "music" in m.group(2) or m.group(2) == "yt music")
-    m = re.fullmatch(rf"search {site} for (.+)", t)
+    m = re.fullmatch(rf"(?:search (?:(?:on|in) )?|look (?:on|in) ){site} for (.+)", t)
     if m:
         return _search_plan(m.group(2), "music" in m.group(1) or m.group(1) == "yt music")
     others = "|".join(re.escape(n) for n in sorted(_OPEN_URLS, key=len, reverse=True))
-    m = re.fullmatch(rf"(?:search|look on) (?P<s>{others}) for (?P<q>.+)", t) or re.fullmatch(
-        rf"(?:search(?: for)?|look up|find) (?P<q>.+) on (?P<s>{others})", t
-    )
+    m = re.fullmatch(
+        rf"(?:search (?:(?:on|in) )?|look (?:on|in) )(?P<s>{others}) for (?P<q>.+)", t
+    ) or re.fullmatch(rf"(?:search(?: for)?|look up|find) (?P<q>.+) on (?P<s>{others})", t)
     if m:  # their own search: go there, then type into its search bar
         return _plan(
             Intent.NAVIGATE,
@@ -469,6 +496,45 @@ _OPEN_URLS = {
     "max": "https://play.max.com/", "apple tv": "https://tv.apple.com/",
 }  # fmt: skip
 _NEW_TAB = ActionStep(op="browser_nav", args={"action": "new_tab"})
+
+
+# Said without "open", a word with a dot is only taken for an address when it ends like one.
+_ADDRESS_ENDS = (
+    r"(?:[a-z]{2}|com|org|net|edu|gov|info|app|dev|live|video|film|stream|online|site|news|show"
+    r"|movie|tube|games?|world|radio|music|club|shop|store|media|xyz)"
+)
+_ADDRESS = re.compile(
+    r"(?:(?:open(?: up)?|go to|visit|take me to|bring up|show(?: me)?|load|launch)"
+    r"(?: the)?(?: website| site| page)? )?"
+    r"(?P<scheme>https?://)?(?P<host>(?:[a-z0-9-]+(?:\.| dot ))+" + _ADDRESS_ENDS + r")"
+    r"(?P<rest>(?::\d{1,5})?(?:[/?#]\S*)?)(?: website| site)?(?: on the (?:tv|screen))?",
+    re.IGNORECASE,
+)
+_ANY_CASE_FILLER = re.compile(_FILLER.pattern, re.IGNORECASE)
+_SITE_HOSTS = {
+    re.sub(r"^https://(?:www|open|app|play)?\.?|/$", "", url): name
+    for name, url in reversed([*_OPEN_URLS.items(), *_SITE_URLS.items()])
+}
+
+
+def _plan_address(utterance: str) -> IntentPlan | None:
+    """ "open bbc.co.uk", "bbc dot co dot uk", or a pasted link: that page. As it was typed: what
+    follows the host may depend on capitals."""
+    said = _TRAILING.sub("", _ANY_CASE_FILLER.sub("", utterance.strip()))
+    said = re.sub(r"(?:,? please)+$", "", said, flags=re.IGNORECASE)
+    m = _ADDRESS.fullmatch(said)
+    if m is None:
+        return None
+    host = m["host"].lower().replace(" dot ", ".")
+    name = _SITE_HOSTS.get(re.sub(r"^www\.", "", host))
+    if name is not None and not m["rest"].strip("/"):
+        return _plan_site(f"open {name}")
+    url = f"{(m['scheme'] or 'https://').lower()}{host}{m['rest']}"
+    return _plan(
+        Intent.NAVIGATE,
+        [ActionStep(op="open_url", args={"url": url})],
+        {"address": host.removeprefix("www.")},
+    )
 
 
 def _plan_site(t: str) -> IntentPlan | None:
@@ -643,6 +709,8 @@ def plan_text(utterance: str) -> IntentPlan | None:
 
     A request made of several recognized commands ("open a new tab and play X on youtube music")
     becomes ONE plan whose steps run in order."""
+    if (address := _plan_address(utterance)) is not None:
+        return address
     if _SEARCH_THEN_PICK.match(normalize(utterance)):
         return (
             None  # "search X and play a song with Y": needs a look at the results, so ask the LLM
@@ -662,6 +730,7 @@ def plan_text(utterance: str) -> IntentPlan | None:
 _NOT_A_NAME = re.compile(
     r"(?:it|this|that|these|those|one|something|anything|another|more)"
     r"(?: (?:one|video|song|episode|result|movie|show|page|else|again|now|here|next)s?)?"
+    r"|(?:it|this|that) on .*"
     r"|(?:number|episode|season|result)(?: .*)?"
     r"|(?:the |my )?(?:first|second|third|last|next|previous|other|same)"
     r"(?: (?:one|video|song|episode|result|movie|show))?"
@@ -735,22 +804,48 @@ def plan_without_ai(utterance: str) -> IntentPlan | None:
     are put right here too."""
     if (plan := respelled(utterance)) is not None:
         return plan
+    spelled = _spelled(utterance)
+    places = "|".join(re.escape(n) for n in sorted({**_OPEN_URLS, **_SITE_URLS}, key=len))
+    m = re.fullmatch(  # "go to netflix and play dune", "put dune on"
+        rf"(?:open|go to|launch) (?P<s>{places}) (?:and then|then|and)"
+        r" (?:play|watch|put on|search(?: for)?|find|look for) (?P<q>.+)",
+        spelled,
+    )
+    if m:
+        wish = f"play {m['q']} on {m['s']}"
+        return plan_text(wish) or plan_without_ai(wish)
+    m = re.fullmatch(r"put (?!on )(.{2,100}) on", spelled)
+    if m:
+        return plan_without_ai(f"play {m.group(1)}")
+    m = re.fullmatch(r"(?:show|find) me (?:some |a )?(.{2,100})", spelled)
+    if m and not _NOT_A_NAME.fullmatch(m.group(1)):  # which one is for them to say
+        return _plan_page_actions(f"search youtube for {m.group(1)}")
     m = re.fullmatch(
         r"(?:play|put on|listen to|watch)(?: me)?(?: some)? (.{2,100}?)(?: for (?:me|us))?"
-        r"(?: on (?:the )?(?:tv|screen))?",
-        _spelled(utterance),
+        r"(?: on (?:the )?(?:tv|screen))?( in a new tab)?",
+        spelled,
     )
-    if m is None or _NOT_A_NAME.fullmatch(m.group(1)):
+    if m is None:
         return None
+    if _NOT_A_NAME.fullmatch(m.group(1)):  # "play dune on netflix and volume 30": both
+        both = re.fullmatch(r"(.+?) (?:and then|then|and) (.+)", spelled)
+        rest = plan_text(both.group(2)) if both else None
+        first = plan_without_ai(both.group(1)) if both and rest else None
+        if first is None or rest is None or rest.steps[0].op == "ask":
+            return None
+        return merge_plans([first, rest])
+    tab = m.group(2) or ""
     if (service := m.group(1).removeprefix("the ")) in _OPEN_URLS or service in _SITE_URLS:
-        return _plan_site(f"open {service}")  # "watch netflix": the place, not a video about it
+        return _plan_site(
+            f"open {service}{tab}"
+        )  # "watch netflix": the place, not a video about it
     elsewhere = "|".join(re.escape(n) for n in sorted(_OPEN_URLS, key=len, reverse=True))
     there = re.fullmatch(rf"(.+) (?:on|from|in|with) ({elsewhere})", m.group(1))
     if there:  # YouTube is not what was asked for: that site's own search
         if _NOT_A_NAME.fullmatch(there.group(1)):  # "something on netflix": choose there
-            return _plan_site(f"open {there.group(2)}")
-        return _plan_page_actions(f"search {there.group(1)} on {there.group(2)}")
-    return _plan_site(f"play {m.group(1)} on youtube")
+            return _plan_site(f"open {there.group(2)}{tab}")
+        return _plan_page_actions(f"search {there.group(1)} on {there.group(2)}{tab}")
+    return _plan_site(f"play {m.group(1)} on youtube{tab}")
 
 
 _SEARCH_THEN_PICK = re.compile(
@@ -955,9 +1050,18 @@ def _plan_single(utterance: str) -> IntentPlan | None:
         return _media("pause", "paused")
     if re.fullmatch(rf"(?:resume|continue|unpause|play|start){_MEDIA_NOUN}", t):
         return _media("play", "video_playing")
-    if re.fullmatch(rf"(?:next|skip|skip to next|play next){_MEDIA_NOUN}", t):
+    move = r"(?:skip|go|jump|move)(?: on)?(?: forward| back)? to (?:the )?"
+    if re.fullmatch(
+        rf"(?:next|skip|skip to next|play (?:the )?next){_MEDIA_NOUN}"
+        rf"|{move}next(?: one)?{_MEDIA_NOUN}|next one",
+        t,
+    ):
         return _media("next")
-    if re.fullmatch(rf"(?:previous|prev|last|play previous){_MEDIA_NOUN}", t):
+    if re.fullmatch(
+        rf"(?:previous|prev|last|play (?:the )?previous){_MEDIA_NOUN}"
+        rf"|{move}(?:previous|last)(?: one)?{_MEDIA_NOUN}|previous one",
+        t,
+    ):
         return _media("prev")
 
     m = re.fullmatch(
@@ -1013,10 +1117,16 @@ def _plan_single(utterance: str) -> IntentPlan | None:
     )
     if m:  # a press of the key is two points
         return _volume_key(f"vol_{m.group(1)}", max(1, min(25, (int(m.group(2)) + 1) // 2)))
-    if re.fullmatch(r"(?:mute|silence|be quiet)(?: the)?(?: tv| sound| audio| volume| it)?", t):
+    if re.fullmatch(
+        r"(?:mute|silence|be quiet)(?: the)?(?: tv| sound| audio| volume| it)?"
+        r"|(?:turn )?(?:the )?sound off|turn off the sound",
+        t,
+    ):
         return _mute("on")
     if re.fullmatch(
-        r"(?:unmute|turn the sound back on)(?: the)?(?: tv| sound| audio| volume| it)?", t
+        r"(?:unmute|turn the sound back on)(?: the)?(?: tv| sound| audio| volume| it)?"
+        r"|(?:turn )?(?:the )?sound (?:back )?on",
+        t,
     ):
         return _mute("off")
 
@@ -1030,7 +1140,7 @@ def _plan_single(utterance: str) -> IntentPlan | None:
         t,
     ):
         return _browser("exit_fullscreen")
-    if re.fullmatch(r"(?:play |go to |watch |start )?(?:the )?next episode", t):
+    if re.fullmatch(rf"(?:(?:play|watch|start) (?:the )?|{move}|the )?next episode", t):
         return _plan(Intent.NAVIGATE, [ActionStep(op="click_text", args={"text": "Next Episode"})])
     m = re.fullmatch(r"skip(?: the| this)? (intro|recap|credits|opening)", t)
     if m:  # the streaming sites' own buttons: "Skip Intro", "Skip Recap", "Skip Credits"
@@ -1048,7 +1158,10 @@ def _plan_single(utterance: str) -> IntentPlan | None:
     if re.fullmatch(r"close(?: this| the)? tab", t):
         return _plan(Intent.TAB, [ActionStep(op="close_tab")])
 
-    span = rf"(?: (?:by )?(?:{_NUM}|(a|an|one)) ?(seconds?|secs?|minutes?|mins?))?"
+    span = (
+        rf"(?: (?:by )?(?:{_NUM}|(a|an|one)) ?(seconds?|secs?|minutes?|mins?)"
+        r"| a (?:little )?bit| a little)?"
+    )
     m = re.fullmatch(
         rf"(?:skip ahead|skip forward|seek forward|forward|fast forward|jump ahead|go forward)"
         rf"{span}",
@@ -1060,7 +1173,7 @@ def _plan_single(utterance: str) -> IntentPlan | None:
     if m:
         return _seek(-_seconds(m, default=10))
     m = re.fullmatch(rf"go back{span}", t)  # plain "go back" is the browser's back button
-    if m and (m.group(1) or m.group(2)):
+    if m and t != "go back":
         return _seek(-_seconds(m, default=10))
 
     m = re.fullmatch(  # "skip 30 seconds", "jump 2 minutes back"
@@ -1075,6 +1188,20 @@ def _plan_single(utterance: str) -> IntentPlan | None:
     if m:  # "skip 30": seconds
         return _seek(int(m.group(2)) * (-1 if m.group(1) else 1))
 
+    m = re.fullmatch(  # "jump to 10:00", "go to 1 hour 20 minutes", "the 10 minute mark"
+        r"(?:(?:skip|jump|seek|go|move|fast forward|rewind)"
+        r"(?: (?:ahead|forwards?|back(?:wards?)?))? to"
+        r"|(?:play|start|continue|resume)(?: it| this)? from) (?:the )?"
+        rf"(?:(?:(\d{{1,2}}):)?(\d{{1,3}}):(\d{{2}})|minute {_NUM}|({_LENGTH})(?: in| mark)?)",
+        t,
+    )
+    if m:
+        if m.group(3):
+            hours, minutes, seconds = (int(m.group(i) or 0) for i in (1, 2, 3))
+            return _seek_to(hours * 3600 + minutes * 60 + seconds)
+        long = _length(m.group(4) or m.group(5))
+        return _seek_to(round(long[0] * 60)) if long else None
+
     set_up = r"(?:(?:set|start|add|make|create|give)(?: me)? )"
     m = re.fullmatch(
         rf"{set_up}?(?:a |an |my |the )?(?:new |another )?(sleep )?timer"
@@ -1087,14 +1214,39 @@ def _plan_single(utterance: str) -> IntentPlan | None:
     if m:
         return _timer(m.group(1), "notify")
     m = re.fullmatch(  # "set a 10 minute timer", "half an hour sleep timer"
-        rf"{set_up}?(?:a |an )?({_LENGTH}) (?:(?!and )([a-z]+(?: [a-z]+)?) )?timer", t
+        rf"{set_up}?(?:a |an )?({_LENGTH})"
+        r" (?:(?!(?:and|to|the|my|for|of|on|more) )([a-z]+(?: [a-z]+)?) )?timer",
+        t,
     )
     if m:
         name = m.group(2) or ""
         return _timer(m.group(1), *(("pause",) if name == "sleep" else ("notify", name)))
+    running = (  # "the timer", "my pasta timer", "the 10 minute timer"
+        r"(?:the |my |that )?(?:(?!(?:the|my|that|a|new|another)\b)"
+        r"([a-z0-9]+(?: [a-z0-9]+){0,3}) )?timer"
+    )
+    more = r"(?:another |an extra )?"
+    longer = re.sub(rf"\bmore (?={_UNIT}\b)", "", t)  # "5 more minutes"
+    m = re.fullmatch(
+        rf"(?:add|put|give(?: me)?) {more}(?P<n>{_LENGTH})(?: more)? (?:to|on) {running}", longer
+    )
+    m = m or re.fullmatch(
+        rf"(?:extend|lengthen) {running} (?:by|for) {more}(?P<n>{_LENGTH})", longer
+    )
+    m = m or re.fullmatch(rf"give {running} {more}(?P<n>{_LENGTH})(?: more)?", longer)
+    if m and (long := _length(m["n"])):
+        name = next((g for g in m.groups() if g and g != m["n"]), "")
+        which = {"kind": "sleep"} if re.search(r"\bsleep$", name) else {}
+        if label := re.sub(r" ?\bsleep$", "", name):  # "the 45 minutes sleep timer"
+            which["label"] = label
+        return _plan(Intent.TIMER, [ActionStep(op="timer_add", args={"minutes": long[0], **which})])
     m = re.fullmatch(rf"(?:pause|stop)(?: playing)?{_MEDIA_NOUN} in ({_LENGTH})", t)
     if m:
         return _timer(m.group(1), "pause")
+    screen = r"(?:the )?(?:tv|telly|television|screen|display)"
+    m = re.fullmatch(rf"(?:turn|switch)(?: off(?: {screen})?| {screen} off) in ({_LENGTH})", t)
+    if m:
+        return _timer(m.group(1), "sleep_display")
     m = re.fullmatch(
         rf"{set_up}?(?:a |an |my )?(?!(?:{_OFF}|the|new|another)\b)([a-z]+(?: [a-z]+)?) timer"
         rf" (?:for |of )({_LENGTH})",
@@ -1106,6 +1258,7 @@ def _plan_single(utterance: str) -> IntentPlan | None:
         rf"(?:(?:the|my|a|an|some) )?(?!(?:{_OFF}|the|new|another|sleep|me|us|now|it|this|that)\b)"
         r"(?!.*\b(?:and|then|timer)\b)([a-z]+(?: [a-z]+){0,3})"
     )
+    thing = r"(?!.*\btimer\b)(.{2,60}?)"  # what to be reminded of, in any words
     name_it = r"(?:for|called|named|labell?ed)"
     m = re.fullmatch(  # "set a timer for 10 minutes called pasta", "timer 5 minutes for pizza"
         rf"{set_up}?(?:a |an |my |the )?(?:new |another )?timer (?:for |of )?({_LENGTH})"
@@ -1118,10 +1271,10 @@ def _plan_single(utterance: str) -> IntentPlan | None:
         rf"{set_up}?(?:a |an |my )?(?:new |another )?timer (?:called|named) {called}"
         rf" for ({_LENGTH})",
         t,
-    ) or re.fullmatch(rf"remind (?:me|us) to {called} in ({_LENGTH})", t)
+    ) or re.fullmatch(rf"remind (?:me|us) to {thing} in ({_LENGTH})", t)
     if m:
         return _timer(m.group(2), "notify", m.group(1))
-    m = re.fullmatch(rf"(?:remind|wake|tell) (?:me|us)(?: up)? in ({_LENGTH})(?: to {called})?", t)
+    m = re.fullmatch(rf"(?:remind|wake|tell) (?:me|us)(?: up)? in ({_LENGTH})(?: to {thing})?", t)
     if m:
         return _timer(m.group(1), "notify", m.group(2) or "")
     m = re.fullmatch(r"(?:for )?(\d.*(?:minutes?|mins?|hours?|hrs?).*)", t)
@@ -1186,7 +1339,7 @@ def _plan_single(utterance: str) -> IntentPlan | None:
     return _power_phrase(t) or _plan_number_words(t)
 
 
-_WITH_NUMBERS = {"timer_start", "timer_cancel", "volume_set", "media_key", "seek"}
+_WITH_NUMBERS = {"timer_start", "timer_add", "timer_cancel", "volume_set", "media_key", "seek"}
 
 
 def _plan_number_words(t: str) -> IntentPlan | None:

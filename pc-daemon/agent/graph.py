@@ -22,7 +22,9 @@ from langgraph.graph import END, StateGraph
 from pydantic import ValidationError
 
 from agent.fastpath import (
+    clock_text,
     how_long,
+    normalize,
     plan_answer,
     plan_button,
     plan_text,
@@ -32,6 +34,7 @@ from agent.fastpath import (
 )
 from agent.memory import ConversationMemory
 from agent.policy import (
+    GUEST_REFUSAL,
     guest_refusal,
     key_allowed,
     normalize_keys,
@@ -262,6 +265,7 @@ class AgentDeps:
     progress: ProgressFn = lambda *_: None
     verify_delays_s: tuple[float, ...] = (0.0, 0.4, 0.8)
     is_guest: Callable[[str], bool] = lambda _device_id: False  # set by main (roles.py)
+    owner_name: Callable[[], str] = lambda: ""  # whom a guest can ask, when they gave a name
     media_apps: MediaApps | None = None  # Spotify, VLC...: Windows media sessions (None = keys)
 
 
@@ -331,9 +335,40 @@ def timer_message(args: dict[str, str | int | float | bool]) -> str:
     span, label = how_long(float(args["minutes"])), str(args.get("label", ""))
     if args.get("action") == "pause":
         return f"Pausing in {span}"
+    if args.get("action") == "sleep_display":
+        return f"Screen off in {span}"
     if not label or label == "timer" or label[0].isdigit():
         return f"Timer set for {span}"
+    if len(label.split()) > 2:  # "turn off the oven" is no name for a timer
+        return f"Timer set for {span}: {label}"
     return f"{label} timer set for {span}"
+
+
+def click_message(text: str) -> str:
+    """What was pressed: never a bare "Done"."""
+    if text == "Next Episode":
+        return "Next episode"
+    if text.startswith("Skip "):
+        return f"Skipped the {text.removeprefix('Skip ').lower()}"
+    return f"Pressed “{text[:60]}”"
+
+
+def leave_offer(query: str, play: bool) -> dict[str, str]:
+    """The TV stayed on its page: one tap says that YouTube was meant."""
+    short = query if len(query) <= 30 else f"{query[:29].rstrip()}…"
+    if play:
+        return {"label": f"Play “{short}” on YouTube", "text": f"play {query[:400]} on youtube"}
+    return {"label": f"Search YouTube for “{short}”", "text": f"search youtube for {query[:400]}"}
+
+
+def search_offer(utterance: str) -> dict[str, str] | None:
+    """What was said may be the name of something: one tap looks for it on YouTube."""
+    words = normalize(utterance)
+    words = re.sub(r"^(?:play|watch|put on|listen to|search(?: for)?|find|open) ", "", words)
+    if not 2 <= len(words) <= 80:
+        return None
+    short = words if len(words) <= 30 else f"{words[:29].rstrip()}…"
+    return {"label": f"Search YouTube for “{short}”", "text": f"search youtube for {words}"}
 
 
 def _named_timers(
@@ -353,7 +388,11 @@ def _named_timers(
 def which_timer(plan: IntentPlan, timers: TimerService | None) -> IntentPlan:
     """ "Cancel the timer" while several run: ask, instead of stopping someone's sleep timer.
     Asked before anything else of the same sentence is done."""
-    vague = [s for s in plan.steps if s.op == "timer_cancel" and not {*s.args} - {"kind"}]
+    vague = [
+        s
+        for s in plan.steps
+        if s.op in ("timer_cancel", "timer_add") and not {*s.args} - {"kind", "minutes"}
+    ]
     if not vague or timers is None:
         return plan
     meant = _named_timers(timers, vague[0].args)
@@ -366,8 +405,13 @@ def which_timer(plan: IntentPlan, timers: TimerService | None) -> IntentPlan:
             return t.label
         return "sleep" if len(asleep) == 1 else f"{t.label} sleep"
 
-    choices = [*dict.fromkeys(f"Cancel the {name(t)} timer" for t in meant[:5])]
-    ask = {"question": "Which timer?", "choices": "|".join([*choices, "Cancel all timers"])}
+    if vague[0].op == "timer_add":
+        more = how_long(float(vague[0].args["minutes"]))
+        choices = [*dict.fromkeys(f"Add {more} to the {name(t)} timer" for t in meant[:6])]
+    else:
+        choices = [*dict.fromkeys(f"Cancel the {name(t)} timer" for t in meant[:5])]
+        choices.append("Cancel all timers")
+    ask = {"question": "Which timer?", "choices": "|".join(choices)}
     return plan.model_copy(update={"steps": [ActionStep(op="ask", args={**ask})]})
 
 
@@ -427,8 +471,15 @@ def success_message(plan: IntentPlan) -> str:
             return "Timers cancelled"
         if step.op == "timer_start" and len(plan.steps) == 1:
             return timer_message(step.args)
+        if step.op == "timer_add" and len(plan.steps) == 1:
+            name = str(step.args.get("label") or step.args.get("kind") or "")
+            which = f"the {name} timer" if name else "the timer"
+            return f"Added {how_long(float(step.args['minutes']))} to {which}"
         if step.op == "open_url":
-            return "Opened your link on the TV"
+            address = plan.slots.get("address")
+            return f"Opened {address}" if address else "Opened your link on the TV"
+        if step.op == "click_text" and len(plan.steps) == 1:
+            return click_message(str(step.args.get("text", "")))
     several = written_message(plan)
     if several is not None:
         return several
@@ -475,6 +526,8 @@ def success_message(plan: IntentPlan) -> str:
         return key_message(last.args)
     if last is not None and last.op == "volume_set":
         return f"Volume {int(last.args.get('level', 0))}%"
+    if last is not None and last.op == "seek" and "to_s" in last.args:
+        return f"At {clock_text(float(last.args['to_s']))}"
     if last is not None and last.op == "seek":
         by = int(last.args.get("delta_s", 0))
         if by <= -100_000:
@@ -640,7 +693,11 @@ def build_graph(deps: AgentDeps) -> Any:
                 span.set_error(exc)
                 plan = plan_without_ai(state.utterance)
                 if plan is None:
-                    return {"status": "failed", "final_message": brain_message(exc)}
+                    return {
+                        "status": "failed",
+                        "final_message": brain_message(exc),
+                        "suggest": search_offer(state.utterance),
+                    }
             talking = plan is not None and any(s.op in ("say", "ask") for s in plan.steps)
             if not talking and not _understood(plan):  # perhaps only a slip of the thumb
                 plan = respelled(state.utterance) or plan
@@ -663,6 +720,7 @@ def build_graph(deps: AgentDeps) -> Any:
                 "plan": plan,
                 "status": "failed",
                 "final_message": NOT_CAUGHT,
+                "suggest": search_offer(state.utterance),
             }
         return {"plan": plan, "status": "executing"}
 
@@ -742,7 +800,10 @@ def build_graph(deps: AgentDeps) -> Any:
                     and not _ASKED_TO_SEARCH.search(utterance)
                 ):
                     # Playing "episode 5" must never yank the TV off the site it is showing.
-                    return ActionResult(False, "dom", LEAVE_PAGE_MESSAGE, "off_site")
+                    offer = leave_offer(str(a["query"]), bool(a.get("play", True)))
+                    return ActionResult(
+                        False, "dom", LEAVE_PAGE_MESSAGE, "off_site", {"suggest": offer}
+                    )
                 return await deps.browser.search_and_play(
                     str(a["query"]), str(a.get("source", "youtube")), play=bool(a.get("play", True))
                 )
@@ -759,6 +820,8 @@ def build_graph(deps: AgentDeps) -> Any:
             if not res.ok and await level_now() is None:
                 return ActionResult(False, "os", NO_SOUND, "unsupported")
             return res
+        if op == "seek" and "to_s" in a:
+            return await deps.browser.seek_to(max(0.0, float(a["to_s"])))
         if op == "seek":
             return await deps.browser.seek(int(a["delta_s"]))
         if op == "speed":
@@ -870,6 +933,18 @@ def build_graph(deps: AgentDeps) -> Any:
             if minutes > MAX_TIMER_MIN:
                 return ActionResult(False, "os", "Timers can run for up to 24 hours", "unsupported")
             deps.timers.start(minutes, str(a.get("label", "timer")), str(a.get("action", "notify")))
+            return ActionResult(True, "os")
+        if op == "timer_add":
+            meant = _named_timers(deps.timers, a) if deps.timers is not None else []
+            meant.sort(key=lambda t: (t.action != "notify", t.ends_at))  # as for cancelling one
+            if deps.timers is None or not meant:
+                name = str(a.get("label") or a.get("kind") or "").lower()
+                gone = f"There is no {name} timer." if name else "There is no timer running."
+                return ActionResult(False, "os", gone, "unsupported")
+            try:
+                deps.timers.extend(meant[0].timer_id, float(a["minutes"]))
+            except ValueError:
+                return ActionResult(False, "os", "Timers can run for up to 24 hours", "unsupported")
             return ActionResult(True, "os")
         if op == "timer_cancel":
             if deps.timers is None:
@@ -1010,6 +1085,8 @@ def build_graph(deps: AgentDeps) -> Any:
             refusal = guest_refusal([(s.op, dict(s.args)) for s in steps])
             if refusal is not None:
                 span.set_attribute("cj.guest_refused", True)
+                if (owner := deps.owner_name()) and refusal == GUEST_REFUSAL:
+                    refusal = f"Guests can't do that. Ask {owner}."
                 return {"status": "failed", "final_message": refusal}
         outcomes = list(state.outcomes)
         cursor, tier_used = state.cursor, state.tier_used

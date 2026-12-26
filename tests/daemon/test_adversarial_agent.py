@@ -101,7 +101,7 @@ async def test_llm_cannot_press_os_shortcuts(env: AgentEnv) -> None:
 
 async def test_llm_may_press_allowlisted_media_keys(env: AgentEnv) -> None:
     env.router.replies = [plan({"op": "key", "args": {"keys": "Shift+N"}})]
-    result = await env.runner().run(text("go to the next one", "ok"))
+    result = await env.runner().run(text("the one after that", "ok"))
     assert result.ok and env.os.keys == ["shift+n"]
 
 

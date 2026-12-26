@@ -1135,6 +1135,20 @@
           "title": "Device Id",
           "type": "string"
         },
+        "hue": {
+          "anyOf": [
+            {
+              "exclusiveMaximum": 360,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Hue"
+        },
         "last_seen": {
           "title": "Last Seen",
           "type": "number"

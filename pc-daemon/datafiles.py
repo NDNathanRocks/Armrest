@@ -25,18 +25,27 @@ log = logging.getLogger(__name__)
 DATA_VERSION = 1
 READ_TRIES = 20
 READ_WAIT_S = 0.1
+WRITE_TRIES = 10  # shorter than reading: the phones wait while a change is being saved
 SCHEMA_FILE = "schema.json"
 # from-version -> step that upgrades the folder to from-version + 1
 MIGRATIONS: dict[int, Callable[[Path], None]] = {}
 
 
-def atomic_write_text(path: Path, text: str) -> None:
-    """Replace a file in one step: a crash or full disk never leaves half a file."""
+def atomic_write_text(path: Path, text: str, newline: str | None = None) -> None:
+    """Replace a file in one step: a crash or full disk never leaves half a file, and a program
+    that holds the old one for a moment (a virus scanner, a sync tool) does not lose the change.
+    Only this user can read it (mkstemp)."""
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}-", suffix=".tmp")
     try:
-        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+        with os.fdopen(fd, "w", encoding="utf-8", newline=newline) as fh:
             fh.write(text)
+        for _ in range(WRITE_TRIES - 1):
+            try:
+                os.replace(tmp, path)
+                return
+            except PermissionError:
+                time.sleep(READ_WAIT_S)
         os.replace(tmp, path)
     except OSError:
         with contextlib.suppress(OSError):

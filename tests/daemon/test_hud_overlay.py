@@ -18,6 +18,7 @@ from PySide6.QtWidgets import QApplication  # noqa: E402
 from hud.qr import qr_matrix  # noqa: E402
 from hud.tv_overlay import TvOverlay, initials, phone_colour  # noqa: E402
 from hud.viewmodel import HudViewModel  # noqa: E402
+from roles import HUES  # noqa: E402
 
 URL = "https://pwa.example/?room=room-abcdef123&secret=abcdefghijklmnop"
 
@@ -279,7 +280,14 @@ def test_a_film_that_starts_and_a_friend_who_joins_come_up_in_lamplight(qapp: QA
     vm = HudViewModel(cloud_url=lambda: URL, lan_url=lambda: None, clock=lambda: clock[0])
     overlay = TvOverlay(vm)
     me = {"device_id": "a", "name": "Ana", "online": True, "last_seen": 1, "role": "owner"}
-    bob = {"device_id": "b", "name": "Bob", "online": True, "last_seen": 1, "role": "guest"}
+    bob = {
+        "device_id": "b",
+        "name": "Bob",
+        "online": True,
+        "last_seen": 1,
+        "role": "guest",
+        "hue": 25,
+    }
     vm.handle_event("state.snapshot", {"devices": [me]})
     vm.handle_event("cmd.result", {"command_id": "c", "ok": True, "message": "Playing Dune"})
     vm.new_phone("Bob")  # the PC has never met this one
@@ -300,7 +308,7 @@ def test_a_film_that_starts_and_a_friend_who_joins_come_up_in_lamplight(qapp: QA
 
     assert warmth(late) > warmth(early) > 0
     edge = late.pixelColor(int(face.x() + 10), int(face.center().y()))
-    his = phone_colour("Bob")
+    his = phone_colour(bob["hue"])
     for got, want in zip(edge.getRgb()[:3], his.getRgb()[:3], strict=True):
         assert abs(got - want) <= 1
     # Bob's phone locks and wakes up: that is no arrival
@@ -314,8 +322,12 @@ def test_a_phone_has_the_colour_and_the_letters_it_has_on_the_phones() -> None:
     # what a browser makes of the oklch() in FriendsBar.tsx, give or take the rounding
     for name, letters in (("Sam's Pixel", "SP"), ("iPhone 2", "I"), ("Ana", "A"), ("7", "7")):
         assert initials(name) == letters
-    assert phone_colour("iPhone") != phone_colour("iPhone 2")
-    assert phone_colour("iPhone 2") == phone_colour("iPhone (2)")
+    assert len({phone_colour(hue).name() for hue in HUES}) == len(HUES)
+    for hue in HUES:  # white letters read on every one of them (4.5 : 1)
+        rgb = phone_colour(hue).getRgbF()[:3]
+        lin = [c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in rgb]
+        light = 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2]
+        assert 1.05 / (light + 0.05) >= 4.5, hue
 
 
 def test_a_phone_the_pc_knows_is_not_greeted_as_new_after_a_start() -> None:

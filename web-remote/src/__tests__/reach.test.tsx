@@ -138,7 +138,7 @@ describe("friends", () => {
     rerender(<Probe devices={[phone("a"), phone("c", false)]} />); // not here
     rerender(<Probe devices={[]} ready={false} />);
     rerender(<Probe devices={[phone("d")]} />); // joined while we were away
-    expect(joined.mock.calls).toEqual([["Phone b"]]);
+    expect(joined.mock.calls).toEqual([["Phone b", "b"]]);
   });
 });
 

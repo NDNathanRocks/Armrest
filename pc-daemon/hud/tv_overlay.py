@@ -329,8 +329,9 @@ class TvOverlay(QWidget):
         """The lamp comes up over a film that starts, or over the friend who has just joined, in
         the colour their phone has everywhere."""
         radius = design.RADIUS_CARD * s
-        glow = QRadialGradient(badge.center(), card.width() * (0.35 + 0.4 * light))
-        for at, alpha in ((0.0, 90 * light), (1.0, 0.0)):
+        # out before the card's far side, and slowly: a pool of light has no edge
+        glow = QRadialGradient(badge.center(), card.width() * (0.35 + 0.5 * light))
+        for at, alpha in ((0.0, 90 * light), (0.3, 58 * light), (0.6, 20 * light), (1.0, 0.0)):
             shade = QColor(LAMP)
             shade.setAlpha(int(alpha))
             glow.setColorAt(at, shade)
@@ -346,7 +347,7 @@ class TvOverlay(QWidget):
             p.setBrush(DARK_INK)
             p.drawPolygon([badge.topLeft() + QPointF(x * side, y * side) for x, y in corners])
         else:
-            p.setBrush(phone_colour(toast.name))
+            p.setBrush(phone_colour(toast.hue))
             p.drawEllipse(badge)
             p.setFont(font(design.TV_TEXT * s, QFont.Weight.Bold))
             p.setPen(WHITE)
@@ -449,14 +450,9 @@ def initials(name: str) -> str:
     return (words[0][0] + (words[-1][0] if len(words) > 1 else "")).upper()
 
 
-def phone_colour(name: str) -> QColor:
+def phone_colour(hue: int) -> QColor:
     """The colour this phone has in everybody's list (phoneColour in FriendsBar.tsx)."""
-    m = re.search(r" \(?(\d{1,3})\)?$", name)
-    number, base = (int(m.group(1)), name[: m.start()]) if m else (1, name)
-    hashed = 0
-    for ch in base:
-        hashed = (hashed * 31 + int.from_bytes(ch.encode("utf-16-le")[:2], "little")) % 2**32
-    return _oklch(0.45, 0.09, (hashed % 360 + number * 137) % 360)
+    return _oklch(0.45, 0.11, hue)
 
 
 def _oklch(light: float, chroma: float, hue: float) -> QColor:

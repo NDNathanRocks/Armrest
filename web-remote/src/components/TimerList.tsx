@@ -13,6 +13,9 @@ export function remainingLabel(endsAtSeconds: number, nowMs: number): string {
   return `${h > 0 ? `${h}:` : ""}${mm}:${String(s).padStart(2, "0")}`;
 }
 
+/** So many timers, and how many more there are. */
+const AT_A_GLANCE = 2;
+
 interface Props {
   timers: TimerInfo[];
   now?: () => number;
@@ -37,11 +40,15 @@ export function TimerList({ timers, now = Date.now, disabled = false, onCancel, 
     return () => clearInterval(id);
   }, [timers.length, now]);
 
-  const rows = useListMotion<HTMLUListElement>(ids);
-
   const [last, setLast] = useState(timers); // still drawn while the list folds away
   if (timers.length > 0 && timers !== last) setLast(timers);
-  const shown = timers.length > 0 ? timers : last;
+  const all = timers.length > 0 ? timers : last;
+  // the first to ring are what matters; the rest would push the page away
+  const [expanded, setExpanded] = useState(false);
+  const soonest = [...all].sort((a, b) => a.ends_at - b.ends_at).slice(0, AT_A_GLANCE);
+  const folds = all.length > AT_A_GLANCE + 1;
+  const shown = folds && !expanded ? all.filter((t) => t.action === "shutdown" || soonest.includes(t)) : all;
+  const rows = useListMotion<HTMLUListElement>(shown.map((t) => t.timer_id).join());
   return (
     <Unfold open={timers.length > 0} inColumn>
     <section aria-label="Active timers" className="space-y-2">
@@ -65,6 +72,7 @@ export function TimerList({ timers, now = Date.now, disabled = false, onCancel, 
             <span className="min-w-0 flex-1 break-words py-3 text-sm text-fg">
               {t.label}
               {t.action === "pause" && <span className="ml-2 text-xs text-muted">then pause</span>}
+              {t.action === "sleep_display" && t.label !== "Screen off" && <span className="ml-2 text-xs text-muted">then screen off</span>}
             </span>
             <span className="flex-none pl-3 text-lg font-semibold tabular-nums text-accent">{remainingLabel(t.ends_at, tick)}</span>
             {onCancel && (
@@ -75,6 +83,11 @@ export function TimerList({ timers, now = Date.now, disabled = false, onCancel, 
           </li>
         ))}
       </ul>
+      {folds && (
+        <button type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)} className="press min-h-11 w-full rounded-key text-sm font-medium text-muted">
+          {expanded ? "Show fewer" : `Show all ${all.length} timers`}
+        </button>
+      )}
     </section>
     </Unfold>
   );

@@ -19,6 +19,7 @@ You can chain several: *"mute, new tab and play lofi on YouTube"*.
 | "play" · "resume" · "continue" | Plays |
 | "next" · "skip this song" · "previous" | Next or previous video or track |
 | "skip ahead 30 seconds" · "forward a minute" · "rewind 20 seconds" · "go back 10 seconds" | Seeks (10 seconds if you don't say) |
+| "jump to 10:00" · "go to 1 hour 5 minutes" · "go to minute 12" | Goes to that moment |
 | "start over" · "restart the video" · "play from the beginning" | Back to the start |
 | "change the speed of the player to 1.25 times speed" · "play at 2x" · "1.5x speed" | Sets the playback speed (0.25x to 4x) |
 | "normal speed" · "half speed" · "double speed" · "reset the speed" | Common speeds |
@@ -69,6 +70,7 @@ phone you can paste a link into the box on the **Browse** tab.
 | "play bruno mars on YouTube" · "play lofi on YouTube Music" | Searches and plays the first result |
 | "play Stranger Things on Netflix" · "search Spotify for daft punk" | Opens that site and searches there (with the AI helper it may also open the right one) |
 | "open Netflix" · "open Disney plus" · "go to Twitch" | Opens the site (Netflix, YouTube, YouTube Music, Prime Video, Disney+, Spotify, Twitch, Plex, Crunchyroll, Hulu, Max, Apple TV) |
+| "open bbc.co.uk" · "go to bbc dot co dot uk" | Opens that address |
 | "search for bruno mars on YouTube" · "search X on Google" | Shows the results and **waits** for you to choose |
 | "search big bang theory" | Types it into the search box of the page you're on |
 | "search ariana grande on YouTube Music and play a song featuring the weeknd" | Searches, reads the results and opens the best match (AI helper) |
@@ -115,6 +117,8 @@ of the phone that taps it.
 | "timer 5 minutes for pizza" · "set a timer called pasta for 10 minutes" · "remind me in 10 minutes to check the oven" | A timer with that name |
 | "undo" (typed or dictated on the phone) | Takes back the last tab closed, jump or cancelled timer |
 | "sleep timer 30 minutes" | Pauses the video when the time is up |
+| "turn off the tv in 30 minutes" | Turns the screen off when the time is up |
+| "add 5 minutes to the timer" · "extend the pasta timer by 10 minutes" | More time for a timer that runs |
 | "timer" · "sleep timer" | Asks how long, with lengths to tap |
 | "cancel the timer" · "cancel the pasta timer" · "cancel all timers" | Stops the timer (with several running it asks which), the one you name, or all of them |
 | "pair a friend" · "show the QR code" | Shows the pairing code on the TV |

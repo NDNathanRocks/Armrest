@@ -309,7 +309,15 @@ class ControlWindow(QWidget):
             self.show_activity()
         elif page == "Status":
             if self._status_box.count() == 0:  # the browser check can take a second or two
-                self._status_box.addWidget(_label("Checking this PC\u2026", "muted"))
+                card = QFrame()
+                card.setObjectName("card")
+                box = QVBoxLayout(card)
+                box.setContentsMargins(16, 14, 16, 14)
+                box.addWidget(_label("Checking this PC\u2026"))
+                box.addWidget(
+                    _label("The browser, the link to your phones and your keys.", "muted")
+                )
+                self._status_box.addWidget(card)
             spawn(self.backend.status(), self.show_status, self._status_failed)
         elif page == "Phones":
             self.show_phones()
@@ -1142,7 +1150,13 @@ class ControlWindow(QWidget):
         )
 
     def activate_key(self) -> bool:
-        ok = self.backend.enter_key(self.key_input.text())
+        try:
+            ok = self.backend.enter_key(self.key_input.text())
+        except OSError:
+            self._licence_note.setText(
+                "The key could not be saved: another program is using the file. Try again."
+            )
+            return False
         self._licence_note.setText(
             "Activated. Thank you!" if ok else "That key is not valid. Check it was pasted whole."
         )

@@ -389,6 +389,28 @@ Severity: P0 broken or unsafe, P1 core flow wrong, P2 noticeable defect, P3 poli
 | AQ11 | P3 | TouchPad.tsx | The hint broke in the middle of a gesture. | It breaks between them only. | fixed |
 | AQ12 | P3 | App.tsx | The first page slid in from the side. | Only a change of tab does. | fixed |
 | AQ13 | P3 | fakes.py | "Next" changed nothing in practice mode. | The next title plays. | fixed |
+| AR1 | P2 | datafiles.py, room.py and every saved file | A save failed for good when a virus scanner or sync tool held the file; a removed phone could come back after a restart. | Saving tries again for a second; the room's changes count at once and are written when the file is free. | fixed |
+| AR2 | P2 | fastpath.py, .ts | "Open bbc.co.uk" and other addresses were searched for or refused. | An address said or typed opens. | fixed |
+| AR3 | P2 | fastpath.py, .ts | "Skip to the next song" jumped ten seconds. | It goes to the next one. | fixed |
+| AR4 | P3 | graph.py | Some answers were a bare "Done". | They say what was pressed or opened. | fixed |
+| AR5 | P3 | graph.py | "Turn off the oven timer set for..." read badly. | Long names follow the time. | fixed |
+| AR6 | P3 | useLastUndo.ts | After the Undo button, the word "undo" did it a second time; an undo that did not go out was lost. | Once, and only when it was sent. | fixed |
+| AR7 | P3 | App.tsx | A name whose message was lost was never told again. | Told again on the next connection. | fixed |
+| AR8 | P3 | myName.ts | A cleared name stayed on TVs that were off at that moment. | The phone remembers its old names and corrects them. | fixed |
+| AR9 | P3 | contracts.py, myName.ts | Family emoji could not be part of a name. | They can, and are never cut in half. | fixed |
+| AR10 | P3 | tvs.ts | A ninth TV was forgotten at once. | The oldest one makes way. | fixed |
+| AS1 | P2 | fastpath.py, .ts | Everyday phrases were refused: "jump to 10:00", "add 5 minutes to the timer", "put dune on", "page down". | Understood on both apps; what is not gets "Search YouTube for ..." with one tap. | fixed |
+| AS2 | P2 | HomeScreenGuide.tsx | An iPhone's home-screen app joins as a guest and its owner has to find it. | The page with the steps shows it as it joins, with one button to make it an owner. | fixed |
+| AS3 | P2 | fakes.py | The practice TV said "Forward 10 seconds" with nothing playing. | It fails with a reason, like the real one. | fixed |
+| AS4 | P2 | NowPlayingCard.tsx | After a search the phone still said "Nothing playing". | "The results are on the TV", and how to pick one. | fixed |
+| AS5 | P2 | App.tsx, Toasts.tsx, MiniPlayer.tsx | A passing word covered Play while the page was scrolled. | It is said in the command box or the playback bar; over the page only when neither is there. | fixed |
+| AS6 | P2 | CommandBar.tsx | "Listening through the keyboard..." before anything listened, in red. | "Tap the mic on your keyboard and speak", with a Cancel button. | fixed |
+| AS7 | P3 | roles.py, FriendsBar.tsx, tv_overlay.py | Friends' colours were alike and changed with a name. | The PC gives each phone one of eight colours for good; phones and TV show the same. | fixed |
+| AS8 | P3 | graph.py, service.ts | "Ask the owner", without a name. | "Ask Ann", when the owner gave a name. | fixed |
+| AS9 | P3 | Track.tsx | Near zero a slider's fill was a sliver, and the knob hung over the edge. | A whole round end; the knob stays inside. | fixed |
+| AS10 | P3 | qt_common.py, tv_overlay.py | The light in the setup and on the TV's card ended in a hard line. | It fades out before the edge. | fixed |
+| AS11 | P3 | several | Small things: code off centre, many timers push the page away, "Recent" kept one-time commands, the app reopened on an old tab, PC settings began with keys. | All changed. Accepted: a timer brought back by Undo is announced as set. | fixed |
+| AS12 | P3 | graph.py | "Play dune" on an ordinary web page was refused without a next step. | One tap plays it on YouTube. | fixed |
 
 ## Decisions
 - **Design direction, "lamplight":** the app is used on a sofa in a dim room, so the remote is a dark green room with one warm lamp. The lamp's
@@ -417,6 +439,8 @@ Severity: P0 broken or unsafe, P1 core flow wrong, P2 noticeable defect, P3 poli
 - **Fourteenth full review (G2, 0b93e0e):** one P1, one P2 and two P3, all in the newest commit; AO1-AO4 answer them.
 - **Fifteenth full review (G2, 612e47f):** two P2 and five P3; AP1-AP7 answer them.
 - **Tenth G8 scoring (612e47f): failed on clarity only** (8.5, 7.5, 8, 8.5, 8.5, 8). AQ1-AQ13 answer it. A name is offered on joining, never asked: the remote must work at once.
+- **Sixteenth full review (G2, 23c44d2):** three P2 and seven P3; AR1-AR10 answer them.
+- **Eleventh G8 scoring (23c44d2): failed on clarity only** (8.5, 7.5, 8, 8.5, 8.5, 8). AS1-AS12 answer it.
 - **Ninth G8 scoring (dbd2731): failed** (8, 7.5, 7.5, 8, 9, 7.5). AN1-AN14 answer it. Accepted: two steps of the PC's setup stay mostly empty; one thing is asked at a time.
 - The anonymous usage counts know the new "timer cancelled" button only after the relay is deployed; the button itself does not need the relay.
 - **The version stays 0.9.0.** 0.9.0 was cut on 2026-12-13, so a release of this branch needs a new number, and 1.0.0 would start the trial and

@@ -9,11 +9,15 @@ const POWER = new RegExp(
   "i",
 );
 
+/** Done once: a tap on it later would close, stop or change something else. */
+const ONCE = /^(?:please )?(?:close|cancel|stop|clear|delete|remove|forget|undo|reopen|add|extend|give|yes|no|ok|okay|never ?mind)\b|^(?:the )?(?:first|second|third|last)(?: one)?$/i;
+const kept = (text: string): boolean => !POWER.test(text) && !ONCE.test(text);
+
 /** The commands you typed lately, newest first, so a repeat is one tap. */
 export function loadRecents(): string[] {
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) ?? "[]") as unknown;
-    return Array.isArray(raw) ? raw.filter((x): x is string => typeof x === "string" && !POWER.test(x)).slice(0, MAX) : [];
+    return Array.isArray(raw) ? raw.filter((x): x is string => typeof x === "string" && kept(x)).slice(0, MAX) : [];
   } catch {
     return [];
   }
@@ -21,7 +25,7 @@ export function loadRecents(): string[] {
 
 export function rememberCommand(text: string): string[] {
   const clean = text.trim();
-  if (POWER.test(clean)) return loadRecents();
+  if (!kept(clean)) return loadRecents();
   const next = [clean, ...loadRecents().filter((r) => r.toLowerCase() !== clean.toLowerCase())].filter(Boolean).slice(0, MAX);
   try {
     localStorage.setItem(KEY, JSON.stringify(next));

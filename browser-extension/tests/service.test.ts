@@ -283,6 +283,7 @@ function fakeEnv(over: Partial<Env> = {}): Env & { opened: string[] } {
     timer: vi.fn(async () => undefined),
     timers: () => [],
     cancelTimer: vi.fn(async () => true),
+    extendTimer: vi.fn(async () => true),
     qr: vi.fn(async () => undefined),
     refresh: () => undefined,
     ...over,

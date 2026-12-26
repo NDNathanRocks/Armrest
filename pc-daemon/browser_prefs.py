@@ -12,7 +12,7 @@ from typing import Any
 from pydantic import ValidationError
 
 from contracts import BrowserState
-from datafiles import read_saved
+from datafiles import atomic_write_text, read_saved
 
 log = logging.getLogger(__name__)
 
@@ -53,10 +53,7 @@ class BrowserPrefs:
     def _save(self) -> None:
         if self._path is None:
             return
-        tmp = self._path.with_suffix(".tmp")
         try:
-            self._path.parent.mkdir(parents=True, exist_ok=True)
-            tmp.write_text(json.dumps(self.state.model_dump()), encoding="utf-8")
-            tmp.replace(self._path)
+            atomic_write_text(self._path, json.dumps(self.state.model_dump()))
         except OSError:
             log.warning("could not save browser preferences", exc_info=True)

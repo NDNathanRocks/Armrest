@@ -86,7 +86,7 @@ export function VolumeSlider({ level, muted, disabled, onLevel, onToggleMute }: 
         }}
         className="relative h-11 flex-1 cursor-pointer"
       >
-        {({ fraction, dragging }) => <Track fraction={fraction} off={off} dragging={dragging} height={28} rest={6} glide="180ms ease-out" />}
+        {({ fraction, dragging }) => <Track fraction={fraction} off={off || shown <= 0} dragging={dragging} height={28} rest={6} glide="180ms ease-out" />}
       </Slider>
       <output aria-live="off" className={`w-13 flex-none text-right font-semibold tabular-nums ${off ? "text-sm text-fg-2" : "text-base text-fg"}`}>
         {off ? "Muted" : `${Math.round(shown)}%`}

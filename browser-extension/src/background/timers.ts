@@ -9,6 +9,7 @@ import type { KeyValueStore } from "./store";
 const KEY = "timers.v1";
 /** A timer whose alarm comes this late (the computer was off) is dropped, not acted on. */
 export const TOO_LATE_S = 300;
+export const MAX_TIMER_MIN = 24 * 60;
 
 export interface TimerDeps {
   store: KeyValueStore;
@@ -63,6 +64,20 @@ export class SleepTimers {
       await this.save([...this.list, timer]);
       await this.deps.setAlarm(alarmName(timer), timer.ends_at * 1000);
     });
+  }
+
+  /** More time for one that runs; false when it is over, or that would be more than a day. */
+  async extend(id: string, minutes: number): Promise<boolean> {
+    let longer = false;
+    await this.change(async () => {
+      const old = this.list.find((t) => t.timer_id === id);
+      const ends = (old?.ends_at ?? 0) + minutes * 60;
+      if (!old || !(minutes > 0) || ends - this.now() > MAX_TIMER_MIN * 60) return;
+      longer = true;
+      await this.save(this.list.map((t) => (t === old ? { ...old, ends_at: ends } : t)));
+      await this.deps.setAlarm(alarmName(old), ends * 1000);
+    });
+    return longer;
   }
 
   running(): TimerInfo[] {

@@ -110,7 +110,7 @@ it("two phones of the same make are told apart, the same way on every phone", ()
   render(<FriendsBar devices={devices} selfId="a" onRole={vi.fn()} />);
   expect(screen.getByRole("button", { name: /iPhone 2 Guest/ })).toBeInTheDocument();
   expect(screen.getByText("Owner")).toBeInTheDocument();
-  for (const id of ["a", "b", "phone-77"]) expect(phoneColour(id)).toMatch(/^oklch\(0\.45 0\.09 /); // white reads on every hue
+  for (const id of ["a", "b", "phone-77"]) expect(phoneColour(id)).toMatch(/^oklch\(0\.45 0\.11 /); // white reads on every hue
 });
 
 it("the letter on a site's tile is a drawing, not part of the button's words", () => {
@@ -148,7 +148,7 @@ it("a closed tab can be had back, and only by the phone that closed it", () => {
   const onUndo = vi.fn();
   render(<Toasts toasts={mine.toasts} onDismiss={vi.fn()} onUndo={onUndo} />);
   fireEvent.click(screen.getByRole("button", { name: "Undo" }));
-  expect(onUndo).toHaveBeenCalledWith("T1");
+  expect(onUndo).toHaveBeenCalledWith(expect.objectContaining({ undoTab: "T1" }));
 });
 
 it("a refused code no longer shows once the phone is paired", () => {

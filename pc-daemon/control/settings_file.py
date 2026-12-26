@@ -12,16 +12,13 @@ file has both, ``ARMREST_`` wins, as it does for the app (config.py).
 
 from __future__ import annotations
 
-import contextlib
-import os
 import re
-import tempfile
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
-from datafiles import read_user_text
+from datafiles import atomic_write_text, read_user_text
 
 Kind = Literal["bool", "choice", "text", "secret", "number"]
 _ACTIVE = re.compile(r"^\s*((?:ARMREST|CJ)_[A-Z0-9_]+)\s*=\s*(.*?)\s*$")
@@ -51,6 +48,42 @@ class Field:
 
 
 FIELDS: tuple[Field, ...] = (
+    Field(
+        "ARMREST_SUBTITLE_LANG",
+        "Subtitle language",
+        "text",
+        "en",
+        section="TV",
+        help='Two-letter code used by "turn on subtitles": en, fr, es...',
+    ),
+    Field(
+        "ARMREST_HUD_SCREEN_INDEX",
+        "Show the QR code and messages on",
+        "number",
+        "0",
+        section="TV",
+        help="The screen that is your TV.",
+        minimum=0,
+        maximum=15,
+    ),
+    Field(
+        "ARMREST_HUD_BADGE_HIDE_S",
+        "Hide the TV status pill after (seconds)",
+        "number",
+        "10",
+        section="TV",
+        help="0 keeps it on screen.",
+        minimum=0,
+        maximum=3600,
+    ),
+    Field(
+        "ARMREST_REMOTE_INPUT",
+        "Phones may use the touchpad and keyboard",
+        "bool",
+        "true",
+        section="Phones",
+        help="Turn off to limit phones to media and browser commands.",
+    ),
     Field(
         "ARMREST_GEMINI_API_KEY",
         "Google AI key (free)",
@@ -99,42 +132,6 @@ FIELDS: tuple[Field, ...] = (
         "",
         section="Voice",
         help="Optional: natural spoken replies (its free plan has a monthly allowance).",
-    ),
-    Field(
-        "ARMREST_SUBTITLE_LANG",
-        "Subtitle language",
-        "text",
-        "en",
-        section="Voice",
-        help='Two-letter code used by "turn on subtitles": en, fr, es...',
-    ),
-    Field(
-        "ARMREST_REMOTE_INPUT",
-        "Phones may use the touchpad and keyboard",
-        "bool",
-        "true",
-        section="Phones",
-        help="Turn off to limit phones to media and browser commands.",
-    ),
-    Field(
-        "ARMREST_HUD_SCREEN_INDEX",
-        "Show the QR code and messages on",
-        "number",
-        "0",
-        section="TV",
-        help="The screen that is your TV.",
-        minimum=0,
-        maximum=15,
-    ),
-    Field(
-        "ARMREST_HUD_BADGE_HIDE_S",
-        "Hide the TV status pill after (seconds)",
-        "number",
-        "10",
-        section="TV",
-        help="0 keeps it on screen.",
-        minimum=0,
-        maximum=3600,
     ),
     Field(
         "ARMREST_UPDATE_CHECK",
@@ -256,7 +253,7 @@ def save(path: Path, changes: Mapping[str, str]) -> list[str]:
         value = changes[name].strip()
         if name not in written and value:
             out.append(f"{name}={_quote(value)}")
-    _write_atomic(path, "\n".join(out) + "\n")
+    atomic_write_text(path, "\n".join(out) + "\n", newline="\n")
     return changed
 
 
@@ -268,16 +265,3 @@ def _unquote(value: str) -> str:
     if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
         return value[1:-1]
     return value.split(" #", 1)[0].strip()
-
-
-def _write_atomic(path: Path, text: str) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".config-", suffix=".tmp")
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as fh:
-            fh.write(text)
-        os.replace(tmp, path)
-    except OSError:
-        with contextlib.suppress(OSError):
-            os.unlink(tmp)
-        raise

@@ -116,9 +116,9 @@ it("a cancelled timer can be started again with the time it had left", () => {
   const gone = run(initialView, { type: "sent", messageId: "m", commandId: "c", button: "timer_cancel", undoTab: { say: "timer 9 minutes" } }, result("c", "Timer cancelled"));
   expect(gone.toasts).toMatchObject([{ text: "Timer cancelled", undoSay: "timer 9 minutes" }]);
   const say = vi.fn();
-  render(<Toasts toasts={gone.toasts} onDismiss={vi.fn()} onSuggest={say} />);
+  render(<Toasts toasts={gone.toasts} onDismiss={vi.fn()} onUndo={say} />);
   fireEvent.click(screen.getByRole("button", { name: /Undo/ }));
-  expect(say).toHaveBeenCalledWith("timer 9 minutes");
+  expect(say).toHaveBeenCalledWith(expect.objectContaining({ undoSay: "timer 9 minutes" }));
 });
 
 it("Time's up can be closed", () => {

@@ -14,7 +14,7 @@ from urllib.parse import urlparse
 from pydantic import ValidationError
 
 from contracts import Bookmark
-from datafiles import read_saved
+from datafiles import atomic_write_text, read_saved
 
 log = logging.getLogger(__name__)
 
@@ -144,10 +144,7 @@ class BookmarkStore:
     def _save(self) -> None:
         if self._path is None or (self._unread and not self._rejoin()):
             return
-        tmp = self._path.with_suffix(".tmp")
         try:
-            self._path.parent.mkdir(parents=True, exist_ok=True)
-            tmp.write_text(json.dumps([b.model_dump() for b in self._items]), encoding="utf-8")
-            tmp.replace(self._path)
+            atomic_write_text(self._path, json.dumps([b.model_dump() for b in self._items]))
         except OSError:
             log.warning("could not save bookmarks", exc_info=True)

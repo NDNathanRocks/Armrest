@@ -9,10 +9,10 @@
  * - anything only the desktop app can do answers "Get the Armrest app for full control".
  */
 import { type Plan, planAnswer, planButton, planText, planWithoutAi } from "../agent/fastpath";
-import { guestRefusal } from "../agent/policy";
+import { GUEST_REFUSAL, guestRefusal } from "../agent/policy";
 import type { DevicePresence, Envelope, QuickAction } from "../protocol";
 import { envelope } from "../protocol";
-import type { Executor, Outcome } from "./executor";
+import { type Executor, type Outcome, searchOffer } from "./executor";
 import { type Draft, SHARED_ID, parseDrafts } from "./sharedButtons";
 import { TYPING_WAIT_MS, TypingOrder } from "./typingOrder";
 import { within } from "./within";
@@ -51,6 +51,8 @@ export interface ServiceDeps {
   roomId: () => string;
   executor: Executor;
   role: (deviceId: string) => Role;
+  /** The name the owner gave, for a guest who needs to ask; "" when there is none. */
+  ownerName?: () => string;
   setRole: (deviceId: string, role: Role) => Promise<void>;
   /** What a phone wants to be called; the name it got ("Nick 2" when there is a Nick). */
   setName: (deviceId: string, name: string) => Promise<string>;
@@ -86,6 +88,9 @@ const PHONE_ID = /^[A-Za-z0-9_-]{1,64}$/;
 const SLIDERS = new Set(["volume_set", "seek_to"]);
 
 const STOPPED: Outcome = { ok: false, message: "Stopped" };
+
+/** Control and direction marks; not the joiner emoji are made with, nor signs too new to be known here. */
+const UNWRITTEN = /[\p{Cc}\p{Cs}\p{Co}\p{Zl}\p{Zp}]|(?!\u200d)\p{Cf}/u;
 
 export class AgentService {
   private readonly buttons = new TokenBucket(4, 12);
@@ -237,10 +242,12 @@ export class AgentService {
     const answer = asked && performance.now() - asked.at < ANSWER_WITHIN_MS ? planAnswer(asked.question, asked.choices, said) : null;
     const plan = answer ?? planText(said) ?? planWithoutAi(said);
     if (!plan) {
+      const offer = searchOffer(said);
       const outcome: Outcome = {
         ok: false,
         message: "I know the simple phrases here: ask \"what can you do?\" to see some. Get the Armrest app on the computer for the full assistant.",
         detail: "needs_app",
+        ...(offer ? { suggest: offer } : {}),
       };
       return [this.ack(commandId, msg.id), this.result(from, commandId, outcome, performance.now(), said)];
     }
@@ -250,7 +257,8 @@ export class AgentService {
   private enqueue(msg: Envelope, from: string, commandId: string, plan: Plan, heard: string, urgent = false): Envelope[] {
     if (this.deps.role(from) === "guest") {
       const why = guestRefusal(plan.steps);
-      if (why) return [this.error("guest", why, msg.id)];
+      const owner = this.deps.ownerName?.();
+      if (why) return [this.error("guest", owner && why === GUEST_REFUSAL ? `Guests can't do that. Ask ${owner}.` : why, msg.id)];
     }
     this.asked.delete(from); // answered, or something else was wanted
     const started = performance.now();
@@ -304,7 +312,7 @@ export class AgentService {
   private async setName(msg: Envelope, from: string, commandId: string, args: Record<string, string | number | boolean>): Promise<Envelope[]> {
     if (!this.buttons.allow(from)) return [this.error("rate_limited", "Slow down", msg.id, true)];
     const name = args["name"];
-    if (typeof name !== "string" || name.length > 40 || /\p{C}/u.test(name)) return [this.error("bad_message", "A name is needed", msg.id)];
+    if (typeof name !== "string" || name.length > 40 || UNWRITTEN.test(name)) return [this.error("bad_message", "A name is needed", msg.id)];
     if (!this.deps.onlineDevices().some((d) => d.device_id === from)) return [this.error("not_a_phone", "Only a paired phone has a name here.", msg.id)];
     const started = performance.now();
     const label = await this.deps.setName(from, name.trim().replace(/\s+/g, " "));

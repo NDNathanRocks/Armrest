@@ -55,9 +55,10 @@ describe("several phones, one TV", () => {
     expect(names.get("a-new")).toBe("iPhone 2");
   });
 
-  it("phones of the same kind get colours far apart", () => {
-    const hue = (name: string) => Number(/ ([\d.]+)\)$/.exec(phoneColour(name))?.[1]);
-    const hues = ["iPhone", "iPhone 2", "iPhone 3", "iPhone 4"].map(hue);
+  it("phones that are here together get colours far apart", () => {
+    const ids = ["p-1", "p-2", "p-3", "p-4"];
+    const hue = (id: string) => Number(/ ([\d.]+)\)$/.exec(phoneColour(id, ids))?.[1]);
+    const hues = ids.map(hue);
     for (const [i, a] of hues.entries()) for (const b of hues.slice(i + 1)) expect(Math.min(Math.abs(a - b), 360 - Math.abs(a - b))).toBeGreaterThan(40);
   });
 

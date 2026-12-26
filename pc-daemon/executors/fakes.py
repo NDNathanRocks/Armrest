@@ -285,6 +285,9 @@ class FakeBrowser:
         self.snap = self.snap.model_copy(update={"is_fullscreen": True, "ad_showing": False})
 
 
+NOTHING_HERE = ActionResult(False, "dom", NO_MEDIA, "no_media")
+
+
 class PracticeBrowser(FakeBrowser):
     """What `--dry-run` shows: a film with a length, whose clock runs while it plays."""
 
@@ -359,10 +362,37 @@ class PracticeBrowser(FakeBrowser):
         end = self.snap.duration_s or self.LENGTH_S
         self.snap = self.snap.model_copy(update={"position_s": max(0.0, min(end, position_s))})
 
+    def _film(self) -> bool:
+        return bool(self.snap.is_playing or self.snap.duration_s)
+
     async def seek(self, delta_s: int) -> ActionResult:
+        self.no_media = not self._film()
         result = await super().seek(delta_s)
-        self._go_to(self.snap.position_s + delta_s)
+        if result.ok:
+            self._go_to(self.snap.position_s + delta_s)
+        self.no_media = False  # (Play starts the practice film anywhere)
         return result
+
+    async def seek_to(self, position_s: float) -> ActionResult:
+        if not self._film():
+            return NOTHING_HERE
+        return await super().seek_to(position_s)
+
+    async def set_speed(
+        self, rate: float | None = None, delta: float | None = None
+    ) -> ActionResult:
+        return await super().set_speed(rate, delta) if self._film() else NOTHING_HERE
+
+    async def set_subtitles(self, state: str, lang: str) -> ActionResult:
+        return await super().set_subtitles(state, lang) if self._film() else NOTHING_HERE
+
+    async def click_text(self, text: str) -> ActionResult:
+        self.visible_text = {"next episode"} if self._film() else set()
+        done = await super().click_text(text)
+        if not done.ok:  # (a screenshot of the practice TV would show nothing either)
+            return ActionResult(False, "dom", done.error, "item_not_found")
+        await self.media_command("next")
+        return done
 
 
 class FakeScreen:

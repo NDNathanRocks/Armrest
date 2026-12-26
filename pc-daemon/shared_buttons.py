@@ -17,7 +17,7 @@ from pathlib import Path
 from pydantic import ValidationError
 
 from contracts import MAX_SHARED_BUTTONS, SharedButton, SharedButtonDraft
-from datafiles import read_saved
+from datafiles import atomic_write_text, read_saved
 from remote_input import key_combo_allowed
 
 log = logging.getLogger(__name__)
@@ -132,11 +132,8 @@ class SharedButtonStore:
     def _save(self) -> None:
         if self._path is None or (self._unread and not self._rejoin()):
             return
-        tmp = self._path.with_suffix(".tmp")
         try:
-            self._path.parent.mkdir(parents=True, exist_ok=True)
             data = [b.model_dump(exclude_none=True) for b in self._items]
-            tmp.write_text(json.dumps(data), encoding="utf-8")
-            tmp.replace(self._path)
+            atomic_write_text(self._path, json.dumps(data))
         except OSError:
             log.warning("could not save the shared buttons", exc_info=True)

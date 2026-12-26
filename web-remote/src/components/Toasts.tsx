@@ -18,10 +18,11 @@ export const NEWS_TOAST_MS = 6500;
 /** Two short lines in the header; anything longer is something to read, at the bottom. */
 const GLANCE_LENGTH = 60;
 
-/** Where a passing word goes: into the header, or (that being out of sight) under the tabs, over
- * the touchpad of a phone on its side, or at the very top over a sheet. Never on a key in use. */
-export type GlancePlace = "pad" | "top";
-const PLACE: Record<GlancePlace, string> = {
+/** Where a passing word goes when nothing on the page says it (the header, the command box, the
+ * playback bar): over the touchpad of a phone on its side, at the very top over a sheet, or at the
+ * foot with the other messages. Never on a key in use. */
+export type GlancePlace = "pad" | "top" | "foot";
+const PLACE: Record<Exclude<GlancePlace, "foot">, string> = {
   pad: "left-0 w-1/2 mt-[calc(env(safe-area-inset-top)+5.25rem)] justify-items-center px-4",
   top: "inset-x-0 mt-[calc(env(safe-area-inset-top)+0.75rem)] justify-items-center px-4",
 };
@@ -32,7 +33,7 @@ interface ItemProps {
   name?: string;
   onDismiss: (id: string) => void;
   onSuggest?: (text: string) => void;
-  onUndo?: (tabId: string) => void;
+  onUndo?: (toast: Toast) => boolean | void;
 }
 
 /** It only confirms: nothing to press and little to read. What a friend did, and a long title, is cut
@@ -47,15 +48,15 @@ function useGone(id: string, ms: number, onDismiss: (id: string) => void): void 
 }
 
 /** "Paused", or "iPhone: Paused" with that phone's colour when a friend did it. */
-function Glance({ toast, name, inHeader, onDismiss }: { toast: Toast; name?: string; inHeader: boolean; onDismiss: (id: string) => void }) {
+function Glance({ toast, name, inHeader, foot = false, onDismiss }: { toast: Toast; name?: string; inHeader: boolean; foot?: boolean; onDismiss: (id: string) => void }) {
   useGone(toast.id, toast.friend ? TOAST_MS : GLANCE_MS, onDismiss);
   const who = toast.friend ?? (toast.by ? name : undefined);
   return (
     <li
-      className={`toast toast-top flex max-w-full items-center gap-2 text-sm font-semibold leading-tight text-fg ${inHeader ? "" : "rounded-full bg-key-2 px-4 py-2.5 shadow-float"}`}
+      className={`toast ${foot ? "self-center" : "toast-top"} flex max-w-full items-center gap-2 text-sm font-semibold leading-tight text-fg ${inHeader ? "" : "rounded-full bg-key-2 px-4 py-2.5 shadow-float"}`}
     >
       {who && (
-        <span aria-hidden className={`flex size-6 flex-none items-center justify-center rounded-full text-[0.625rem] text-[#fff] ${toast.friend ? "arrive" : ""}`} style={{ background: phoneColour(who) }}>
+        <span aria-hidden className={`flex size-6 flex-none items-center justify-center rounded-full text-[0.625rem] text-[#fff] ${toast.friend ? "arrive" : ""}`} style={{ background: phoneColour(toast.friendId ?? toast.by ?? who) }}>
           {initials(who)}
         </span>
       )}
@@ -129,16 +130,13 @@ function ToastItem({ toast, name, onDismiss, onSuggest, onUndo }: ItemProps) {
     );
   }
   if (toast.undoTab || toast.undoSay) {
-    const { undoTab, undoSay } = toast;
     return (
       <li className="toast pointer-events-auto flex w-full items-center justify-between gap-1 rounded-bed bg-key-2 pl-5 pr-1 text-sm font-semibold text-fg shadow-float">
         <span className="min-w-0 truncate py-3">{toast.by && name ? `${name}: ` : ""}{toast.text}</span>
         <button
           type="button"
           onClick={() => {
-            if (undoSay) onSuggest?.(undoSay);
-            else if (undoTab) onUndo?.(undoTab);
-            onDismiss(toast.id);
+            if (onUndo?.(toast) !== false) onDismiss(toast.id); // (nothing went out: it can be tried again)
           }}
           className="press min-h-11 flex-none rounded-key px-4 text-accent"
         >
@@ -189,7 +187,6 @@ export function Toasts({
   raised = false,
   names,
   header = null,
-  tabs = null,
   place = "top",
   overSheet = false,
 }: {
@@ -198,34 +195,31 @@ export function Toasts({
   raised?: boolean;
   onDismiss: (id: string) => void;
   onSuggest?: (text: string) => void;
-  /** Bring back a tab that was closed. */
-  onUndo?: (tabId: string) => void;
+  /** Bring back a tab that was closed, or a timer. */
+  onUndo?: (toast: Toast) => boolean | void;
   /** What the phones here are called, by id. */
   names?: ReadonlyMap<string, string>;
   /** The spot in the header where a passing word is shown, while it is in sight. */
   header?: HTMLElement | null;
-  /** The spot right under the tabs, for when it is not. */
-  tabs?: HTMLElement | null;
   place?: GlancePlace;
   /** A sheet is open: its buttons are at the bottom, so what is said now is said at the top. */
   overSheet?: boolean;
 }) {
   const glances = toasts.filter(isGlance);
-  const spot = header ?? tabs;
-  const passingWords = (
-    <ul className={header ? "absolute inset-0 grid items-center" : tabs ? "absolute inset-x-0 top-1 grid justify-items-center" : `pointer-events-none fixed top-0 z-[60] grid ${PLACE[place]}`}>
-      {glances.map((t) => (
-        <Glance key={t.id} toast={t} name={t.by ? names?.get(t.by) : undefined} inHeader={header !== null} onDismiss={onDismiss} />
-      ))}
-    </ul>
+  const foot = !header && place === "foot";
+  const words = glances.map((t) => (
+    <Glance key={t.id} toast={t} name={t.by ? names?.get(t.by) : undefined} inHeader={header !== null} foot={foot} onDismiss={onDismiss} />
+  ));
+  const passingWords = !foot && (
+    <ul className={header || place === "foot" ? "absolute inset-0 grid items-center" : `pointer-events-none fixed top-0 z-[60] grid ${PLACE[place]}`}>{words}</ul>
   );
   return (
     <>
-      {spot && createPortal(passingWords, spot)}
+      {header && createPortal(passingWords, header)}
       {createPortal(
       // (on the page itself, or an open sheet would darken what is said)
       <div role="status" aria-live="polite">
-        {!spot && passingWords}
+        {!header && passingWords}
         <ul>
           {toasts.filter((t) => t.quiet).map((t) => (
             <Quiet key={t.id} toast={t} onDismiss={onDismiss} />
@@ -235,6 +229,7 @@ export function Toasts({
           data-over-sheet={overSheet || undefined}
           className={`pointer-events-none fixed inset-x-0 z-[60] mx-auto ${overSheet ? "top-0 mt-[calc(env(safe-area-inset-top)+0.75rem)]" : "bottom-0"} ${overSheet ? "" : raised ? "mb-[calc(env(safe-area-inset-bottom)+5.5rem)]" : "mb-[calc(env(safe-area-inset-bottom)+1rem)]"} flex max-w-md flex-col gap-2 px-4 ${place === "pad" ? "short:mx-0 short:w-[46vw] short:pl-[max(1rem,env(safe-area-inset-left))]" : ""}`}
         >
+          {foot && words}
           {toasts.filter((t) => !t.quiet && !isGlance(t)).map((t) => (
             <ToastItem key={t.id} toast={t} name={t.by ? names?.get(t.by) : undefined} onDismiss={onDismiss} onSuggest={onSuggest} onUndo={onUndo} />
           ))}

@@ -114,11 +114,11 @@ describe("a friend stops a timer", () => {
   });
 
   it("says who it was, beside Undo", () => {
-    const onSuggest = vi.fn();
-    render(<Toasts toasts={after(gone, news)} names={new Map([["dev-2", "Pixel 10"]])} onDismiss={vi.fn()} onSuggest={onSuggest} />);
+    const onUndo = vi.fn();
+    render(<Toasts toasts={after(gone, news)} names={new Map([["dev-2", "Pixel 10"]])} onDismiss={vi.fn()} onUndo={onUndo} />);
     expect(screen.getByText("Pixel 10: Timer cancelled")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Undo" }));
-    expect(onSuggest).toHaveBeenCalledWith("set a pasta timer for 600 seconds");
+    expect(onUndo).toHaveBeenCalledWith(expect.objectContaining({ undoSay: "set a pasta timer for 600 seconds" }));
   });
 
   it("an old one that is gone is not taken for it", () => {

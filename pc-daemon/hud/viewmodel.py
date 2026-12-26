@@ -27,6 +27,7 @@ class ToastItem:
     moment: Moment | None = None
     name: str = ""
     detail: str = ""
+    hue: int = 0  # the friend's colour, as on every phone
     slider: bool = False  # a volume or timeline drag: its next value takes this one's place
 
 
@@ -156,9 +157,12 @@ class HudViewModel:
         moment: Moment | None = None,
         name: str = "",
         detail: str = "",
+        hue: int | None = None,
     ) -> None:
         now = self._clock()
-        item = ToastItem(text, kind, now + (ttl_s or self._ttl), now, moment, name, detail)
+        item = ToastItem(
+            text, kind, now + (ttl_s or self._ttl), now, moment, name, detail, hue=hue or 0
+        )
         self._toasts = [t for t in self._toasts if t.text != text] + [item]
         self._toasts = self._toasts[-self._max :]
 
@@ -218,7 +222,8 @@ class HudViewModel:
                         self._first_timers.discard(name)
                         guest = device.get("role") == "guest"
                         joined = "Joined as a guest" if guest else "Has the remote"
-                        self.toast(f"{name} connected", "info", None, "friend", name, joined)
+                        hue = device.get("hue")
+                        self.toast(f"{name} connected", "info", None, "friend", name, joined, hue)
             if after:
                 if announce and after - before and self._wants_qr(self._clock()):
                     # someone just scanned it: show it worked for a moment, then clear the picture

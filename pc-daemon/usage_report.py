@@ -27,7 +27,6 @@ import datetime as dt
 import hashlib
 import json
 import logging
-import os
 import re
 import secrets
 import threading
@@ -48,7 +47,7 @@ from contracts import (
     NowPlaying,
     UsageReportPayload,
 )
-from datafiles import read_saved
+from datafiles import atomic_write_text, read_saved
 
 log = logging.getLogger(__name__)
 
@@ -264,9 +263,6 @@ class WifiUsage:
         if self._path is None:
             return
         try:
-            self._path.parent.mkdir(parents=True, exist_ok=True)
-            tmp = self._path.with_suffix(".tmp")
-            tmp.write_text(json.dumps({"salt": self._salt, "days": self._days}), encoding="utf-8")
-            os.replace(tmp, self._path)
+            atomic_write_text(self._path, json.dumps({"salt": self._salt, "days": self._days}))
         except OSError:
             log.warning("could not save the Wi-Fi usage totals", exc_info=True)

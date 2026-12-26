@@ -140,7 +140,7 @@ export function InviteSheet({ invite, blocked = null, onRequest, deviceCount, de
         {live && (
           <>
             <p className="mt-4 text-center text-sm text-muted">Or type this code in {APP_NAME}</p>
-            <p className="mt-1 text-center select-text text-4xl font-bold tabular-nums tracking-[0.12em]" data-testid="invite-code">
+            <p className="mt-1 select-text pl-[0.12em] text-center text-4xl font-bold tabular-nums tracking-[0.12em]" data-testid="invite-code">
               {displayCode(invite.code)}
             </p>
             <p className="mt-1 text-center text-sm text-muted">

@@ -26,9 +26,10 @@ export function loadTvs(): Tv[] {
   }
 }
 
-function save(tvs: Tv[]): Tv[] {
+function save(all: Tv[]): Tv[] {
+  const tvs = all.slice(-MAX_TVS); // one too many: the oldest goes, not the one just paired
   try {
-    localStorage.setItem(KEY, JSON.stringify(tvs.slice(0, MAX_TVS)));
+    localStorage.setItem(KEY, JSON.stringify(tvs));
   } catch {
     /* storage blocked: the active pairing still works, only the list is lost */
   }

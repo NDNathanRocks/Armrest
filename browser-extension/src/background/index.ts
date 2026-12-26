@@ -385,6 +385,7 @@ const env: Env = {
   bookmarks: bookmarkStore,
   timer: (minutes, label, action) => timers.start(minutes, label, action),
   timers: () => timers.running(),
+  extendTimer: (id, minutes) => timers.extend(id, minutes),
   cancelTimer: (id) => timers.cancel(id),
   qr,
   refresh: () => setTimeout(() => void poll(), 600),
@@ -395,6 +396,10 @@ const service = new AgentService({
   roomId: () => roomId,
   executor,
   role: (id) => roleOf(roles, id),
+  ownerName: () => {
+    const names = new Set(Object.entries(called).flatMap(([id, name]) => (roleOf(roles, id) === "owner" ? [name] : [])));
+    return names.size === 1 ? [...names][0]! : "";
+  },
   setRole,
   setName,
   removePhone: async (id) => {

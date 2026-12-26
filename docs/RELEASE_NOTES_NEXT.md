@@ -20,10 +20,15 @@ the trial and licences.
 - **The room comes alive.** When a film starts, its picture opens like a curtain and the lamp comes up, on the phone and
   on the TV. When a friend joins for the first time, the TV greets them by name.
 - **Say who you are.** Tap *Add your name*, and the TV and your friends see "Nick" instead of "iPhone 2".
+- **More time for a timer:** "add 5 minutes to the pasta timer". And "turn off the TV in 30 minutes".
+- **Any address opens:** say or type "open bbc.co.uk". Jump to a moment with "jump to 10:00".
+- **When the app does not understand you, one tap searches YouTube for it.** After a search, the phone says how to pick a result.
 - The TV shows the volume or the time while someone moves a slider.
 - **Friends join as guests** with playback, volume, tabs and voice. An owner taps a friend's name under *Connected* to make
   them an owner. When someone joins, your phone says so. Guests get a short
-  welcome and buttons of their own; an owner can also remove a phone; two phones called "iPhone" are told apart by number and colour.
+  welcome and buttons of their own; an owner can also remove a phone; two phones called "iPhone" are told apart by number, and every phone has
+  a colour of its own, the same on the TV and on every phone.
+- **Armrest on an iPhone's home screen** can be made an owner with one tap, on the page that explains how to add it.
 - The PC tells you once when it is ready and when a phone has paired, starts with Windows if you like, and warns about
   unsaved settings.
 - The TV's pairing card shows the address to open and the code in large letters, for phones without a camera.
@@ -54,6 +59,9 @@ the trial and licences.
 - A guest's phone keeps playing its own music. Lock-screen controls are there for guests too: switch them on in Settings.
 - Scanning the TV's QR code again no longer turns an owner into a guest, and a phone that forgets a TV leaves its list.
 - Say "pause in 10 minutes".
+- A guest who may not do something is told whom to ask, by name.
+- With many timers running, the phone shows the first two and folds the rest away.
+- Settings, saved pages and removed phones are kept even when another program is using the file at that moment.
 - A pairing code that is refused stays in its field, with the reason, so you can put it right.
 - A command that could not be sent goes back into its field with "Try again".
 - When the TV cannot be reached, the phone shows what it played last, and ways to go on.

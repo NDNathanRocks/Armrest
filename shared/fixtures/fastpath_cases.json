@@ -6483,7 +6483,22 @@
   },
   {
    "text": "remind me to call mum and dad in 10 minutes",
-   "plan": null
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 10.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 10.0,
+       "label": "Call mum and dad",
+       "action": "notify"
+      }
+     }
+    ]
+   }
   },
   {
    "text": "wake me up in half an hour",
@@ -6522,6 +6537,1161 @@
   {
    "text": "cancel the music and the timer",
    "plan": null
+  },
+  {
+   "text": "open bbc.co.uk",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "address": "bbc.co.uk"
+    },
+    "steps": [
+     {
+      "op": "open_url",
+      "args": {
+       "url": "https://bbc.co.uk"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "go to bbc.co.uk",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "address": "bbc.co.uk"
+    },
+    "steps": [
+     {
+      "op": "open_url",
+      "args": {
+       "url": "https://bbc.co.uk"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "bbc.co.uk",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "address": "bbc.co.uk"
+    },
+    "steps": [
+     {
+      "op": "open_url",
+      "args": {
+       "url": "https://bbc.co.uk"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "BBC.co.uk/iPlayer",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "address": "bbc.co.uk"
+    },
+    "steps": [
+     {
+      "op": "open_url",
+      "args": {
+       "url": "https://bbc.co.uk/iPlayer"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "please open https://youtu.be/dQw4w9WgXcQ",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "address": "youtu.be"
+    },
+    "steps": [
+     {
+      "op": "open_url",
+      "args": {
+       "url": "https://youtu.be/dQw4w9WgXcQ"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "open bbc dot co dot uk",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "address": "bbc.co.uk"
+    },
+    "steps": [
+     {
+      "op": "open_url",
+      "args": {
+       "url": "https://bbc.co.uk"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "open the website bbc.com please",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "address": "bbc.com"
+    },
+    "steps": [
+     {
+      "op": "open_url",
+      "args": {
+       "url": "https://bbc.com"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "Can you go to Netflix.com?",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "site": "netflix"
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "url": "https://www.netflix.com/"
+      },
+      "expect": "navigated"
+     }
+    ]
+   }
+  },
+  {
+   "text": "www.youtube.com",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "site": "youtube"
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "url": "https://www.youtube.com/"
+      },
+      "expect": "navigated"
+     }
+    ]
+   }
+  },
+  {
+   "text": "open spotify.com",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "site": "spotify"
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "url": "https://open.spotify.com/"
+      },
+      "expect": "navigated"
+     }
+    ]
+   }
+  },
+  {
+   "text": "youtube.com/watch?v=AbC",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "address": "youtube.com"
+    },
+    "steps": [
+     {
+      "op": "open_url",
+      "args": {
+       "url": "https://youtube.com/watch?v=AbC"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "open mr.robot",
+   "plan": null
+  },
+  {
+   "text": "ok.computer",
+   "plan": null
+  },
+  {
+   "text": "vol.2",
+   "plan": null
+  },
+  {
+   "text": "polka dot dress",
+   "plan": null
+  },
+  {
+   "text": "jump to 10:00",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "seek",
+      "args": {
+       "to_s": 600
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "go to 10 minutes",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "seek",
+      "args": {
+       "to_s": 600
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "go to the 10 minute mark",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "seek",
+      "args": {
+       "to_s": 600
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "skip to 1:02:03",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "seek",
+      "args": {
+       "to_s": 3723
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "go to minute 12",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "seek",
+      "args": {
+       "to_s": 720
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "jump to ten minutes",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "seek",
+      "args": {
+       "to_s": 600
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "play from 10:00",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "seek",
+      "args": {
+       "to_s": 600
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "go back to 5:30",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "seek",
+      "args": {
+       "to_s": 330
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "start from 1 hour 20 minutes",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "seek",
+      "args": {
+       "to_s": 4800
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "go to an hour",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "seek",
+      "args": {
+       "to_s": 3600
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "skip to the next song",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "media_key",
+      "args": {
+       "key": "next"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "skip to the next one",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "media_key",
+      "args": {
+       "key": "next"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "go to the next video",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "media_key",
+      "args": {
+       "key": "next"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "next one",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "media_key",
+      "args": {
+       "key": "next"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "play the next video",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "media_key",
+      "args": {
+       "key": "next"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "go back to the previous song",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "media_key",
+      "args": {
+       "key": "prev"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "skip to the next episode",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {},
+    "steps": [
+     {
+      "op": "click_text",
+      "args": {
+       "text": "Next Episode"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "jump to the next tab",
+   "plan": null
+  },
+  {
+   "text": "add 5 minutes to the timer",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "timer_add",
+      "args": {
+       "minutes": 5.0
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "add five minutes to the timer",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "timer_add",
+      "args": {
+       "minutes": 5.0
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "add another 10 minutes to the pasta timer",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "timer_add",
+      "args": {
+       "minutes": 10.0,
+       "label": "pasta"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "extend the timer by 5 minutes",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "timer_add",
+      "args": {
+       "minutes": 5.0
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "extend my sleep timer by half an hour",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "timer_add",
+      "args": {
+       "minutes": 30.0,
+       "kind": "sleep"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "give the timer 5 more minutes",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "timer_add",
+      "args": {
+       "minutes": 5.0
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "give me 5 more minutes on the timer",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "timer_add",
+      "args": {
+       "minutes": 5.0
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "add 5 minutes to the 10 minute timer",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "timer_add",
+      "args": {
+       "minutes": 5.0,
+       "label": "10 minute"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "add 5 minutes to the 45 minutes sleep timer",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "timer_add",
+      "args": {
+       "minutes": 5.0,
+       "kind": "sleep",
+       "label": "45 minutes"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "add a 5 minute timer",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 5.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 5.0,
+       "label": "5 minutes",
+       "action": "notify"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "search on netflix for dune",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "site": "netflix",
+     "query": "dune"
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "url": "https://www.netflix.com/"
+      },
+      "expect": "navigated"
+     },
+     {
+      "op": "page_search",
+      "args": {
+       "query": "dune"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "search in youtube for cats",
+   "plan": {
+    "intent": "media.play",
+    "slots": {
+     "query": "cats"
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "query": "cats",
+       "source": "youtube",
+       "play": false
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "look on youtube for cats",
+   "plan": {
+    "intent": "media.play",
+    "slots": {
+     "query": "cats"
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "query": "cats",
+       "source": "youtube",
+       "play": false
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "search netflix for dune in a new tab",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "site": "netflix",
+     "query": "dune"
+    },
+    "steps": [
+     {
+      "op": "browser_nav",
+      "args": {
+       "action": "new_tab"
+      }
+     },
+     {
+      "op": "navigate",
+      "args": {
+       "url": "https://www.netflix.com/"
+      },
+      "expect": "navigated"
+     },
+     {
+      "op": "page_search",
+      "args": {
+       "query": "dune"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "search for dune on netflix in a new tab",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "site": "netflix",
+     "query": "dune"
+    },
+    "steps": [
+     {
+      "op": "browser_nav",
+      "args": {
+       "action": "new_tab"
+      }
+     },
+     {
+      "op": "navigate",
+      "args": {
+       "url": "https://www.netflix.com/"
+      },
+      "expect": "navigated"
+     },
+     {
+      "op": "page_search",
+      "args": {
+       "query": "dune"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "search youtube for cats in a new tab",
+   "plan": {
+    "intent": "media.play",
+    "slots": {
+     "query": "cats"
+    },
+    "steps": [
+     {
+      "op": "browser_nav",
+      "args": {
+       "action": "new_tab"
+      }
+     },
+     {
+      "op": "navigate",
+      "args": {
+       "query": "cats",
+       "source": "youtube",
+       "play": false
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "google cats in a new tab",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "query": "cats"
+    },
+    "steps": [
+     {
+      "op": "web_search",
+      "args": {
+       "query": "cats",
+       "engine": "google"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "search for cats in a new tab",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "query": "cats"
+    },
+    "steps": [
+     {
+      "op": "web_search",
+      "args": {
+       "query": "cats",
+       "engine": "bing"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "remind me to turn off the oven in 10 minutes",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 10.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 10.0,
+       "label": "Turn off the oven",
+       "action": "notify"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "remind me to stop the washing machine in 1 hour",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 60.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 60.0,
+       "label": "Stop the washing machine",
+       "action": "notify"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "remind me in 10 minutes to take the cake out of the oven",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 10.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 10.0,
+       "label": "Take the cake out of the oven",
+       "action": "notify"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "remind me to check the oven in 10 minutes and pause",
+   "plan": {
+    "intent": "media.control",
+    "slots": {
+     "minutes": 10.0,
+     "parts": 2
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 10.0,
+       "label": "Check the oven",
+       "action": "notify"
+      }
+     },
+     {
+      "op": "media_key",
+      "args": {
+       "key": "pause"
+      },
+      "expect": "paused"
+     }
+    ]
+   }
+  },
+  {
+   "text": "remind me to set a timer in 5 minutes",
+   "plan": null
+  },
+  {
+   "text": "add 5 minutes more to the timer",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "timer_add",
+      "args": {
+       "minutes": 5.0
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "search netflix in a new tab",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "query": "netflix"
+    },
+    "steps": [
+     {
+      "op": "web_search",
+      "args": {
+       "query": "netflix",
+       "engine": "bing"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "go back a bit",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "seek",
+      "args": {
+       "delta_s": -10
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "rewind a little",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "seek",
+      "args": {
+       "delta_s": -10
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "skip ahead a bit",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "seek",
+      "args": {
+       "delta_s": 10
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "go back",
+   "plan": {
+    "intent": "browser.tab",
+    "slots": {},
+    "steps": [
+     {
+      "op": "browser_nav",
+      "args": {
+       "action": "back"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "turn subtitles off",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "subtitles",
+      "args": {
+       "state": "off"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "turn the captions on",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "subtitles",
+      "args": {
+       "state": "on"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "switch subtitles on",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "subtitles",
+      "args": {
+       "state": "on"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "page down",
+   "plan": {
+    "intent": "browser.tab",
+    "slots": {},
+    "steps": [
+     {
+      "op": "browser_nav",
+      "args": {
+       "action": "scroll_down"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "sound off",
+   "plan": {
+    "intent": "volume",
+    "slots": {},
+    "steps": [
+     {
+      "op": "media_key",
+      "args": {
+       "key": "mute",
+       "state": "on"
+      },
+      "expect": "muted"
+     }
+    ]
+   }
+  },
+  {
+   "text": "turn the sound on",
+   "plan": {
+    "intent": "volume",
+    "slots": {},
+    "steps": [
+     {
+      "op": "media_key",
+      "args": {
+       "key": "mute",
+       "state": "off"
+      },
+      "expect": "unmuted"
+     }
+    ]
+   }
+  },
+  {
+   "text": "turn off the tv in 30 minutes",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 30.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 30.0,
+       "label": "30 minutes",
+       "action": "sleep_display"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "switch the screen off in an hour",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 60.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 60.0,
+       "label": "1 hour",
+       "action": "sleep_display"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "turn off in 20 minutes",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 20.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 20.0,
+       "label": "20 minutes",
+       "action": "sleep_display"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "turn off the tv",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "sleep_display",
+      "args": {}
+     }
+    ]
+   }
   }
  ],
  "without_ai": [
@@ -6840,7 +8010,30 @@
   },
   {
    "text": "play lofi and then fullscreen",
-   "plan": null
+   "plan": {
+    "intent": "video.fullscreen",
+    "slots": {
+     "query": "lofi",
+     "site": "youtube",
+     "parts": 2
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "query": "lofi",
+       "source": "youtube",
+       "play": true
+      },
+      "expect": "video_playing"
+     },
+     {
+      "op": "fullscreen",
+      "args": {},
+      "expect": "is_fullscreen"
+     }
+    ]
+   }
   },
   {
    "text": "put on the tv",
@@ -7212,6 +8405,285 @@
        "url": "https://www.netflix.com/"
       },
       "expect": "navigated"
+     }
+    ]
+   }
+  },
+  {
+   "text": "watch the crown on netflix in a new tab",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "site": "netflix",
+     "query": "the crown"
+    },
+    "steps": [
+     {
+      "op": "browser_nav",
+      "args": {
+       "action": "new_tab"
+      }
+     },
+     {
+      "op": "navigate",
+      "args": {
+       "url": "https://www.netflix.com/"
+      },
+      "expect": "navigated"
+     },
+     {
+      "op": "page_search",
+      "args": {
+       "query": "the crown"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "play lofi in a new tab",
+   "plan": {
+    "intent": "media.play",
+    "slots": {
+     "query": "lofi",
+     "site": "youtube"
+    },
+    "steps": [
+     {
+      "op": "browser_nav",
+      "args": {
+       "action": "new_tab"
+      }
+     },
+     {
+      "op": "navigate",
+      "args": {
+       "query": "lofi",
+       "source": "youtube",
+       "play": true
+      },
+      "expect": "video_playing"
+     }
+    ]
+   }
+  },
+  {
+   "text": "open netflix in a new tab",
+   "plan": null
+  },
+  {
+   "text": "play dune on netflix and volume 30",
+   "plan": {
+    "intent": "volume",
+    "slots": {
+     "site": "netflix",
+     "query": "dune",
+     "level": 30,
+     "parts": 2
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "url": "https://www.netflix.com/"
+      },
+      "expect": "navigated"
+     },
+     {
+      "op": "page_search",
+      "args": {
+       "query": "dune"
+      }
+     },
+     {
+      "op": "volume_set",
+      "args": {
+       "level": 30
+      },
+      "expect": "volume_set"
+     }
+    ]
+   }
+  },
+  {
+   "text": "play lofi then fullscreen",
+   "plan": {
+    "intent": "video.fullscreen",
+    "slots": {
+     "query": "lofi",
+     "site": "youtube",
+     "parts": 2
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "query": "lofi",
+       "source": "youtube",
+       "play": true
+      },
+      "expect": "video_playing"
+     },
+     {
+      "op": "fullscreen",
+      "args": {},
+      "expect": "is_fullscreen"
+     }
+    ]
+   }
+  },
+  {
+   "text": "play pride and prejudice on netflix",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "site": "netflix",
+     "query": "pride and prejudice"
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "url": "https://www.netflix.com/"
+      },
+      "expect": "navigated"
+     },
+     {
+      "op": "page_search",
+      "args": {
+       "query": "pride and prejudice"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "play it and volume 30",
+   "plan": null
+  },
+  {
+   "text": "play lofi and set the volume",
+   "plan": null
+  },
+  {
+   "text": "go to netflix and play dune",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "site": "netflix",
+     "query": "dune"
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "url": "https://www.netflix.com/"
+      },
+      "expect": "navigated"
+     },
+     {
+      "op": "page_search",
+      "args": {
+       "query": "dune"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "open youtube and play lofi",
+   "plan": {
+    "intent": "media.play",
+    "slots": {
+     "query": "lofi",
+     "site": "youtube"
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "query": "lofi",
+       "source": "youtube",
+       "play": true
+      },
+      "expect": "video_playing"
+     }
+    ]
+   }
+  },
+  {
+   "text": "put dune on",
+   "plan": {
+    "intent": "media.play",
+    "slots": {
+     "query": "dune",
+     "site": "youtube"
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "query": "dune",
+       "source": "youtube",
+       "play": true
+      },
+      "expect": "video_playing"
+     }
+    ]
+   }
+  },
+  {
+   "text": "put it on",
+   "plan": null
+  },
+  {
+   "text": "show me cat videos",
+   "plan": {
+    "intent": "media.play",
+    "slots": {
+     "query": "cat videos"
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "query": "cat videos",
+       "source": "youtube",
+       "play": false
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "show me",
+   "plan": null
+  },
+  {
+   "text": "show me more",
+   "plan": null
+  },
+  {
+   "text": "play this on my phone",
+   "plan": null
+  },
+  {
+   "text": "play this is us",
+   "plan": {
+    "intent": "media.play",
+    "slots": {
+     "query": "this is us",
+     "site": "youtube"
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "query": "this is us",
+       "source": "youtube",
+       "play": true
+      },
+      "expect": "video_playing"
      }
     ]
    }
