@@ -13,7 +13,7 @@ import type { Lib, LibCall, LibResult, PageSnapshot } from "../site/lib";
 import type { AskPrompt } from "../contracts.gen";
 import type { Bookmark, TimerInfo } from "../protocol";
 import { CannotSave } from "./savedPages";
-import { MAX_TIMER_MIN, MAX_TIMERS } from "./timers";
+import { isAlarm, MAX_TIMER_MIN, MAX_TIMERS } from "./timers";
 
 /** A jump this long is held against what is left: a film's very end would start the next one. */
 const FAR_S = 60;
@@ -23,7 +23,7 @@ export interface TabInfo {
   url: string;
   title: string;
 }
-export type NavAction = "back" | "forward" | "reload" | "next_tab" | "prev_tab" | "duplicate_tab" | "new_tab" | "close_tab";
+export type NavAction = "back" | "forward" | "reload" | "next_tab" | "prev_tab" | "duplicate_tab" | "new_tab" | "close_tab" | "reopen_tab";
 
 export interface Env {
   page<K extends keyof Lib>(...call: Extract<LibCall, [K, ...unknown[]]>): Promise<LibResult<K>>;
@@ -44,7 +44,8 @@ export interface Env {
     add(b: { title: string; url: string }): Promise<Bookmark>;
     remove(id: string): Promise<void>;
   };
-  timer(minutes: number, label: string, action: "pause" | "notify"): Promise<void>;
+  /** ``alarm``: it was set for a time of the day. */
+  timer(minutes: number, label: string, action: "pause" | "notify", alarm?: boolean): Promise<void>;
   timers(): TimerInfo[];
   /** More time for a timer that runs; false when that would be more than a day. */
   extendTimer(id: string, minutes: number): Promise<boolean>;
@@ -137,9 +138,17 @@ function timerSet(span: string, name: string, noun = "Timer"): string {
 }
 
 /** What stopped ringing. */
-function bellMessage(label: string): string {
-  if (ringsByTheClock(label)) return "Alarm stopped";
+function bellMessage(timer: TimerInfo): string {
+  const { label } = timer;
+  if (isAlarm(timer)) return "Alarm stopped";
   return /^\d/.test(label) || label.includes(" ") ? "Timer stopped" : `${label} timer stopped`;
+}
+
+const TOO_LONG = "Timers can run for up to 24 hours";
+const TOO_MANY = `${MAX_TIMERS} timers are running. Cancel one first.`;
+function noTimer(a: Record<string, ArgValue>): Outcome {
+  const name = String(a["label"] ?? a["kind"] ?? "").toLowerCase();
+  return fail(name ? `There is no ${name === "alarm" ? "alarm" : `${name} timer`}.` : "There is no timer running.");
 }
 
 export class Executor {
@@ -158,13 +167,14 @@ export class Executor {
       if (!last.ok) return last;
     }
     this.env.refresh();
+    if (last.ok && plan.steps.length > 1 && plan.steps.every((s) => s.args["back"])) return done("The timers are back");
     return last;
   }
 
   private timersMeant(a: Record<string, ArgValue>) {
     const label = String(a["label"] ?? "");
     let some = this.env.timers().filter((t) => a["kind"] !== "sleep" || t.action !== "notify");
-    if (a["kind"] === "alarm" && some.some((t) => ringsByTheClock(t.label))) some = some.filter((t) => ringsByTheClock(t.label));
+    if (a["kind"] === "alarm") some = some.filter(isAlarm); // (the pasta timer is none)
     return label ? timersCalled(some.map((t) => t.label), label).map((i) => some[i]!) : some;
   }
 
@@ -182,19 +192,17 @@ export class Executor {
     }
     const some = a["of"] ? [] : this.timersMeant(a).sort((x, y) => x.ends_at - y.ends_at);
     if (some.length) {
-      const alarm = (t: (typeof some)[number]) => t.action === "notify" && ringsByTheClock(t.label);
       const toGo = (t: (typeof some)[number]) => t.ends_at - Date.now() / 1000;
       const near = some.slice(0, 3);
-      const each = near.filter((t) => !alarm(t)).map((t) => {
+      const each = near.filter((t) => !isAlarm(t)).map((t) => {
         const name = t.action !== "notify" ? "Sleep" : some.length === 1 && /^\d/.test(t.label) ? "" : t.label;
         return `${name ? `${name}: ` : ""}${toGo(t) < 3600 ? clockText(toGo(t)) : howLong(Math.round(toGo(t) / 60))}`;
       });
-      const alarms = near.filter(alarm).map((t) => `${t.label} alarm in ${howLong(Math.max(1, Math.round(toGo(t) / 60)))}`);
+      const alarms = near.filter(isAlarm).map((t) => `${t.label} alarm in ${howLong(Math.max(1, Math.round(toGo(t) / 60)))}`);
       const said = [...(each.length ? [`${each.join(", ")} left`] : []), ...alarms].join(", ");
       return told(said[0]!.toUpperCase() + said.slice(1));
     }
-    const name = a["label"] ?? a["kind"];
-    if (name) return fail(`There is no ${name} timer.`);
+    if (a["label"] ?? a["kind"]) return noTimer(a);
     // (a page that extensions may not look into has nothing playing)
     const seen = (what: (r: PageSnapshot) => boolean) => this.env.pageAny(what, "snapshot").catch(() => null);
     const snap = (await seen((x) => x.is_playing === true)) ?? (await seen((x) => !!x.duration_s));
@@ -208,17 +216,50 @@ export class Executor {
       (s) => (s.op === "timer_cancel" || s.op === "timer_add") && Object.keys(s.args).every((k) => k === "kind" || k === "minutes"),
     );
     const meant = vague ? this.timersMeant(vague.args) : [];
-    if (meant.length < 2) return null;
+    // "stop the alarm": the one that rings
+    if (meant.length < 2 || (vague!.args["kind"] === "alarm" && this.env.ringing().some(isAlarm))) return null;
     const asleep = meant.filter((t) => t.action !== "notify").length;
     const name = (t: (typeof meant)[number]) => (t.action === "notify" ? t.label : asleep === 1 ? "sleep" : `${t.label} sleep`);
-    const which = meant.some((t) => name(t) && t.action === "notify" && ringsByTheClock(t.label)) ? "Which one?" : "Which timer?";
-    const called = (t: (typeof meant)[number]) => `${name(t)} ${t.action === "notify" && ringsByTheClock(t.label) ? "alarm" : "timer"}`;
+    const which = meant.some(isAlarm) ? "Which one?" : "Which timer?";
+    const called = (t: (typeof meant)[number]) => `${name(t)} ${isAlarm(t) ? "alarm" : "timer"}`;
     if (vague!.op === "timer_add") {
       const more = howLong(Number(vague!.args["minutes"]));
       return ask(which, [...new Set(meant.slice(0, 6).map((t) => `Add ${more} to the ${called(t)}`))]);
     }
     const choices = new Set(meant.slice(0, 5).map((t) => `Cancel the ${called(t)}`));
-    return ask(which, [...choices, "Cancel all timers"]);
+    return ask(which, [...choices, meant.some(isAlarm) ? "Cancel everything" : "Cancel all timers"]);
+  }
+
+  /**
+   * "Stop all timers", those that ring too. An alarm that is still to come stays: it wakes someone
+   * up. "All alarms" and "everything" stop those.
+   */
+  private async cancelEvery(a: Record<string, ArgValue>): Promise<Outcome> {
+    const [kind, some] = [String(a["kind"] ?? ""), this.timersMeant(a)];
+    const stay = kind ? [] : some.filter(isAlarm);
+    const meant = some.filter((t) => !stay.includes(t));
+    const bells = kind === "sleep" ? [] : this.env.ringing().filter((t) => kind !== "alarm" || isAlarm(t));
+    for (const t of bells) await this.env.timerSeen(t.timer_id);
+    for (const t of meant) await this.env.cancelTimer(t.timer_id);
+    const left = stay.length > 1 ? `. ${stay.length} alarms stay` : stay.length ? `. The ${stay[0]!.label} alarm stays` : "";
+    if (!meant.length && !bells.length) return kind ? noTimer(a) : fail(`There is no timer to cancel${left}.`);
+    return done(`${kind === "alarm" ? "Alarms" : kind === "any" ? "Timers and alarms" : "Timers"} cancelled${left}`);
+  }
+
+  /** One timer: the one tapped, the one named, or the only one there is. */
+  private async cancelTimer(a: Record<string, ArgValue>): Promise<Outcome> {
+    if (a["timer_id"]) return (await this.env.cancelTimer(String(a["timer_id"]))) ? done("Timer cancelled") : fail("That timer is already over.");
+    const [first] = this.likeliest(a);
+    if (a["kind"] === "alarm") {
+      // what is heard is meant before what is still to come
+      const rung = this.env.ringing();
+      const alarms = rung.filter(isAlarm);
+      const bells = alarms.length ? alarms : first ? [] : rung;
+      for (const t of bells) await this.env.timerSeen(t.timer_id);
+      if (bells.length) return done(bellMessage(bells.at(-1)!));
+    }
+    if (!first) return (a["label"] ?? a["kind"]) ? noTimer(a) : fail("There is no timer to cancel.");
+    return (await this.env.cancelTimer(first.timer_id)) ? done("Timer cancelled") : fail("That timer is already over.");
   }
 
   /** ``opened``: the step before opened a page, which may still be drawing itself. */
@@ -269,7 +310,7 @@ export class Executor {
         return told(String(a["text"]));
       case "web_search": {
         const query = String(a["query"]);
-        if (a["aside"] && (await this.env.pageAny((x) => x.is_playing === true, "snapshot").catch(() => null))?.is_playing) {
+        if (a["aside"] && (await this.env.pageAny((x) => x.is_playing === true || !!x.duration_s, "snapshot").catch(() => null))) {
           // a question asked during the film: the answer must not cover it unasked
           return { ok: false, message: "The answer would cover what's playing. Search the web for it?", suggest: { label: "Search the web", text: `search the web for ${query.slice(0, 400)}` } };
         }
@@ -291,40 +332,25 @@ export class Executor {
         return (await this.env.nav("close_tab")) ? done("Closed the tab") : fail("There's no tab to close.");
       case "bookmark":
         return this.bookmark(a);
-      case "timer_cancel": {
-        let id = String(a["timer_id"] ?? "");
-        const label = String(a["label"] ?? "").toLowerCase();
-        let meant = this.likeliest(a);
-        // "stop all timers", or all alarms: those that ring too (a sleep timer never does)
-        const bells = !a["every"] || a["kind"] === "sleep" ? [] : this.env.ringing().filter((t) => a["kind"] !== "alarm" || ringsByTheClock(t.label));
-        for (const t of bells) await this.env.timerSeen(t.timer_id);
-        if (label || a["kind"]) {
-          if (a["kind"] === "alarm" && bells.length) meant = meant.filter((t) => ringsByTheClock(t.label)); // (the pasta timer is none)
-          if (!meant.length && bells.length) return done("Alarms cancelled");
-          if (!meant.length) return fail(a["kind"] === "alarm" ? "There is no alarm." : `There is no ${label || "sleep"} timer.`);
-          if (a["every"]) for (const t of meant.slice(1)) await this.env.cancelTimer(t.timer_id);
-          id = meant[0]!.timer_id;
-        }
-        if ((await this.env.cancelTimer(id || undefined)) || bells.length) return done(a["every"] ? (a["kind"] === "alarm" ? "Alarms cancelled" : "Timers cancelled") : "Timer cancelled");
-        return fail(id ? "That timer is already over." : "There is no timer to cancel.");
-      }
+      case "timer_cancel":
+        return a["every"] ? this.cancelEvery(a) : this.cancelTimer(a);
       case "timer_add": {
         const [minutes, name] = [Number(a["minutes"]), String(a["label"] ?? a["kind"] ?? "")];
         const timer = this.likeliest(a)[0];
-        const rung = timer || !a["label"] ? [] : this.env.ringing();
-        const called = timersCalled(rung.map((t) => t.label), name).at(-1);
-        if (called !== undefined) return this.step({ op: "timer_seen", args: { timer_id: rung[called]!.timer_id, minutes } });
+        const rung = timer || !name ? [] : this.env.ringing();
+        const called = a["kind"] === "alarm" ? rung.findLastIndex(isAlarm) : a["label"] ? (timersCalled(rung.map((t) => t.label), name).at(-1) ?? -1) : -1;
+        if (called >= 0) return this.step({ op: "timer_seen", args: { timer_id: rung[called]!.timer_id, minutes } });
         // when nobody said which one it is, the answer does
         const own = timer?.action !== "notify" ? "sleep" : onlySaysWhen(timer.label) ? "" : timer.label.toLowerCase();
-        const which = !name && timer?.action === "notify" && ringsByTheClock(timer.label) ? "alarm" : `${name || own} timer`.trim();
-        if (!timer) return fail(name ? `There is no ${name.toLowerCase()} timer.` : "There is no timer running.");
+        if (!timer) return noTimer(a);
+        const which = isAlarm(timer) ? `${a["label"] ?? ""} alarm`.trim() : `${name || own} timer`.trim();
         if (a["total"]) {
-          if (!(minutes > 0 && minutes <= MAX_TIMER_MIN)) return fail("Timers can run for up to 24 hours");
+          if (!(minutes > 0 && minutes <= MAX_TIMER_MIN)) return fail(TOO_LONG);
           // one called by its length gets the new one for a name
           await this.env.setTimer(timer.timer_id, minutes, onlySaysWhen(timer.label) ? howLong(minutes) : timer.label);
           return done(`${which[0]!.toUpperCase()}${which.slice(1)} changed to ${howLong(minutes)}`);
         }
-        if (!(await this.env.extendTimer(timer.timer_id, minutes))) return fail("Timers can run for up to 24 hours");
+        if (!(await this.env.extendTimer(timer.timer_id, minutes))) return fail(TOO_LONG);
         return done(`Added ${howLong(minutes)} to the ${which}`);
       }
       case "timer_seen": {
@@ -332,13 +358,15 @@ export class Executor {
         const meant = this.env.ringing().filter((t) => !id || t.timer_id === id);
         const last = meant.at(-1);
         if (!last) return id ? done("Timer stopped") : fail("No timer is ringing."); // (a friend was quicker)
+        if (minutes > MAX_TIMER_MIN) return fail(TOO_LONG); // it goes on ringing: nobody has a new one
+        if (minutes > 0 && this.env.timers().length >= MAX_TIMERS) return fail(TOO_MANY);
         for (const t of meant) await this.env.timerSeen(t.timer_id);
         if (minutes > 0) {
           const label = onlySaysWhen(last.label) ? howLong(minutes) : last.label;
           await this.env.timer(minutes, label, "notify");
           return done(timerSet(howLong(minutes), label));
         }
-        return done(meant.length > 1 ? "Timers stopped" : bellMessage(last.label));
+        return done(meant.length > 1 ? "Timers stopped" : bellMessage(last));
       }
       case "timer_start": {
         const said = a["at"] === undefined ? "" : String(a["at"]);
@@ -347,15 +375,17 @@ export class Executor {
         const at = said && !a["back"] ? whichHalf(said, new Date(Date.now() + minutes * 60_000 + 30_000)) : said;
         const label = String(a["label"]) === said ? at : String(a["label"]);
         if (minutes <= 0) return fail("A timer needs some time to run.");
-        if (!(minutes <= MAX_TIMER_MIN)) return fail("Timers can run for up to 24 hours");
-        if (this.env.timers().length >= MAX_TIMERS) return fail(`${MAX_TIMERS} timers are running. Cancel one first.`);
-        await this.env.timer(minutes, label, a["action"] === "notify" ? "notify" : "pause"); // an extension cannot turn the screen off: it pauses
+        if (!(minutes <= MAX_TIMER_MIN)) return fail(TOO_LONG);
+        if (this.env.timers().length >= MAX_TIMERS) return fail(TOO_MANY);
+        await this.env.timer(minutes, label, a["action"] === "notify" ? "notify" : "pause", !!(said || a["alarm"])); // an extension cannot turn the screen off: it pauses
         const [span, name] = [at || howLong(minutes), label];
         if (a["back"]) {
           // an undo: "for 4 minutes 59 seconds" is not what anyone set
-          if (a["action"] === "notify" && ringsByTheClock(name)) return done(`The ${name.toLowerCase()} alarm is back`);
-          const named = a["action"] === "notify" ? (/^\d/.test(name) || name.split(" ").length > 2 ? "" : name.toLowerCase()) : "sleep";
-          return done(`The ${named} timer is back`.replace("  ", " "));
+          const clock = ringsByTheClock(name);
+          const alarm = a["action"] === "notify" && (!!a["alarm"] || clock);
+          const unnamed = !clock && (/^\d/.test(name) || name.split(" ").length > 2);
+          const named = a["action"] !== "notify" ? "sleep" : unnamed ? "" : name.toLowerCase();
+          return done(`The ${named} ${alarm ? "alarm" : "timer"} is back`.replace("  ", " "));
         }
         if (a["action"] !== "notify") return done(`Pausing ${at ? "at" : "in"} ${span}`);
         return done(timerSet(span, name === at ? "" : name, at ? "Alarm" : "Timer"));
@@ -550,6 +580,7 @@ export class Executor {
       case "next_tab":
       case "prev_tab":
       case "duplicate_tab":
+      case "reopen_tab":
       case "new_tab": {
         const ok = await this.env.nav(action);
         const said: Record<string, string> = {
@@ -559,8 +590,10 @@ export class Executor {
           next_tab: "Next tab",
           prev_tab: "Previous tab",
           duplicate_tab: "Duplicated the tab",
+          reopen_tab: "The tab is back",
           new_tab: "New tab",
         };
+        if (!ok && action === "reopen_tab") return fail("There is no closed tab to bring back.");
         return ok ? done(said[action]!) : fail(action === "back" ? "There's no page to go back to." : action === "forward" ? "There's no page to go forward to." : "Couldn't do that here.");
       }
       default:

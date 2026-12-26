@@ -67,7 +67,7 @@ export function PairPanel({ onScan, onCode, busy = false, refused = null, proble
         onClick={() => setMode("code")}
         className={`press min-h-12 rounded-key font-semibold disabled:opacity-50 ${desk ? first : "keycap"}`}
       >
-        {desk ? "Type the code on the TV" : "Type the code instead"}
+        {desk ? "Enter the code from the TV" : "Type the code instead"}
       </button>
     </div>
   );

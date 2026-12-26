@@ -152,7 +152,7 @@ QToolTip {{ background: {KEY}; color: {FG}; border: 1px solid {LINE}; padding: 6
 QFrame#item {{ background: {SURFACE}; border: none; border-radius: {RADIUS_KEY}px; }}
 QWizard {{ background: {CANVAS}; }}
 /* the buttons end where the page's text and fields do */
-QWizard QPushButton[lead="true"] {{ margin-right: 25px; }}
+QWizard QPushButton[last="true"] {{ margin-right: 25px; }}
 QWizard QPushButton[quiet="true"] {{ margin-left: 7px; }}
 QWizardPage {{ background: qradialgradient(cx: 0.5, cy: -0.1, radius: 0.5, fx: 0.5, fy: -0.1,
     stop: 0 {LAMPLIGHT}, stop: 1 {CANVAS}); }}

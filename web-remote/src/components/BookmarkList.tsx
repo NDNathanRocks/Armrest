@@ -6,8 +6,8 @@ interface Props {
   disabled: boolean;
   /** A web page is on the TV: there is something to save. */
   canSave?: boolean;
-  /** The address of the page on the TV. */
-  onTv?: string;
+  /** The page on the TV is among them. The TV says so: the address phones see is a shortened one. */
+  saved?: boolean;
   /** Send a command to the TV (the same words you could say). */
   onCommand: (text: string) => void;
 }
@@ -20,12 +20,8 @@ function host(url: string): string {
   }
 }
 
-/** The same page, whatever it was scrolled to. */
-const page = (url: string): string => url.replace(/#.*$/, "").replace(/\/$/, "");
-
 /** Pages saved with "Save this page": tap one and the TV opens it in the tab it is showing. */
-export function BookmarkList({ items, disabled, canSave = true, onTv, onCommand }: Props) {
-  const saved = !!onTv && items.some((item) => page(item.url) === page(onTv));
+export function BookmarkList({ items, disabled, canSave = true, saved = false, onCommand }: Props) {
   return (
     <section aria-labelledby="saved-h" className="space-y-2">
       <div className="flex items-center justify-between">

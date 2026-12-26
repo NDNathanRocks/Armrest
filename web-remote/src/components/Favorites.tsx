@@ -58,6 +58,8 @@ interface Props {
   rows?: boolean;
   /** Something around the grid already names it (the Keys drawer): keep the heading for screen readers only. */
   quietTitle?: boolean;
+  /** Beside the heading. */
+  aside?: ReactNode;
   /** This TV's button gallery (PC 0.9.0+): buttons shared by an owner's phone, to copy. */
   shared?: readonly SharedButton[];
   /** Put this phone's buttons in the TV's gallery (absent: a guest, or a TV without one). */
@@ -121,6 +123,7 @@ export function Favorites({
   onShare,
   onUnshare,
   screenOff = false,
+  aside,
 }: Props) {
   const [editing, setEditing] = useState(false);
   // the slot being filled; `slots.length` on a growable grid means "a new slot at the end"
@@ -262,6 +265,7 @@ export function Favorites({
     <section ref={box} aria-label={title} className="scroll-mb-24 scroll-mt-20 space-y-2.5">
       <div className={`flex items-center ${quietTitle ? "-mt-1 justify-end" : "justify-between"}`}>
         <h2 className={quietTitle ? "sr-only" : "heading"}>{title}</h2>
+        {!editing && aside}
         <button
           type="button"
           onClick={() => {

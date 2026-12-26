@@ -20,7 +20,7 @@ import { AppsRow } from "./components/AppsRow";
 import { BookmarkList } from "./components/BookmarkList";
 import { QuestionCard } from "./components/QuestionCard";
 import { Suggestions } from "./components/Suggestions";
-import { TimerList } from "./components/TimerList";
+import { NextTimer, TimerList } from "./components/TimerList";
 import { Toasts, isGlance } from "./components/Toasts";
 import { TouchPad } from "./components/TouchPad";
 import { TypeMode } from "./components/TypeMode";
@@ -205,7 +205,7 @@ export default function App() {
     const before = wasGuest.current;
     wasGuest.current = roleKnown ? guest : null;
     if (!roleKnown || before === null || before === guest) return;
-    notify(guest ? "You're a guest now: playback, volume, tabs and voice." : "You're an owner now. The touchpad, the keyboard and this TV's settings are yours too.", true);
+    notify(guest ? "You're a guest now: playback, volume, tabs and voice." : "You're an owner now. The touchpad, the keyboard and this TV's settings are yours too.", true, false, { topic: "role" });
   }, [roleKnown, guest, notify]);
   useEffect(() => {
     if (roleKnown && roomId) rememberGuest(roomId, guest);
@@ -323,7 +323,7 @@ export default function App() {
       if (last ? !undo(last) : said?.back && !takeBack(said.back)) return false; // nothing went out: the word stays in the field
       if (last || said?.back) lastUndo.forget();
       if (last) dismiss(last.id);
-      else if (!said?.back) actions.notify(said ? `I can't undo “${said.text.length > 24 ? `${said.text.slice(0, 23).trimEnd()}…` : said.text}”` : "Nothing to undo right now", "box");
+      else if (!said?.back) actions.notify(said ? `I can't undo “${said.text.length > 24 ? `${said.text.slice(0, 23).trimEnd()}…` : said.text}”` : "Nothing to undo right now", "box", false, { told: true });
       return true;
     }
     const sent = sendCommand(text);
@@ -472,6 +472,7 @@ export default function App() {
   const from = lastIndex === null ? "0px" : tabIndex >= lastIndex ? "28px" : "-28px"; // (the first one is just there)
   const chooseTab = (next: Tab) => {
     view.toasts.filter((t) => t.suggest).forEach((t) => dismiss(t.id)); // an offer about what was said on the other page
+    if (typeMode.on) leaveTypeMode(); // it belongs to the page it was opened on
     setLastIndex(tabIndex);
     setTab(next);
     saveTab(next);
@@ -577,6 +578,19 @@ export default function App() {
   useEffect(() => {
     if (atBox) readAtBox.current = [answer?.id, trouble?.id].filter((id) => id !== undefined);
   }, [atBox, answer?.id, trouble?.id]);
+  // the minute before a shutdown stays in sight; everything else that counts has its place below
+  const { timers } = view.room;
+  const stopping = useMemo(() => timers.filter((t) => t.action === "shutdown"), [timers]);
+  const counting = useMemo(() => timers.filter((t) => t.action !== "shutdown"), [timers]);
+  const timersRef = useRef<HTMLDivElement>(null);
+  const showTimers = () => timersRef.current?.scrollIntoView?.({ block: "center", behavior: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  const cancelTimer = abilities.has("timer_cancel")
+    ? (id: string) => {
+        const timer = timers.find((t) => t.timer_id === id);
+        const again = timer && timerAgain(timer, tvNow(), abilities.has("timer_back"));
+        actions.sendButton("timer_cancel", { timer_id: id }, again ? { say: again } : undefined);
+      }
+    : undefined;
   const [jump, setJump] = useState({ by: 0, n: 0 });
   /** A button that shows what it does at once, and lets the TV catch up. */
   const press = (action: QuickAction, boxed = false): boolean => {
@@ -881,7 +895,7 @@ export default function App() {
                   jump={jump}
                   pageUrl={view.room.tab?.url}
                   pending={progress}
-                  onSeek={canSlide && connected ? (s) => actions.sendSlider("seek_to", s) : undefined}
+                  onSeek={canSlide ? (s) => actions.sendSlider("seek_to", s) : undefined}
                   stale={!connected || !selectPcOnline(view)}
                   fresh={welcome}
                   pick={!view.searched ? null : inputAllowed ? "Pick one with the touchpad, or say “play the first one”." : "Say “play the first one”, or type it below."}
@@ -923,23 +937,29 @@ export default function App() {
                 )}
                 {/* while typing, the Type mode field is the only text field (one keyboard target) */}
                 {!typing && <div ref={boxRef}><CommandBar answer={answer && { ...saying(answer), ...(undoes(answer) ? { onUndo: () => undo(answer) } : {}) }} trouble={trouble} onAnswered={actions.dismiss} onSuggest={sendCommand} onBusy={setBoxBusy} disabled={!connected} voice={voice} micMode={micMode} onSend={sendTyped} failed={view.failed} /></div>}
+                <TimerList guest={guest} timers={stopping} now={tvNow} disabled={!connected} onCancel={cancelTimer} />
+              </div>
+              {/* above the touchpad: a thumb that comes down on that moves the pointer, not the page.
+                  What comes and goes is below them, so that a button stays where the thumb left it */}
+              <div className={column}>
+                <Favorites
+                  rows
+                  slots={remoteFavorites}
+                  connected={connected}
+                  keysAllowed={inputAllowed}
+                  abilities={abilities}
+                  screenOff={view.room.screen_off}
+                  onSend={sendFavorite}
+                  onChange={changeGrid("remote")}
+                  aside={<NextTimer timers={counting} now={tvNow} onShow={showTimers} />}
+                  {...gallery}
+                />
+                <div ref={timersRef} className="scroll-mb-24 scroll-mt-20">
+                  <TimerList guest={guest} timers={counting} now={tvNow} disabled={!connected} onCancel={cancelTimer} />
+                </div>
                 <Unfold open={!view.room.now_playing} inColumn>
                   <Suggestions disabled={!connected} recents={recents.filter((r) => !Object.values(view.textOf).includes(r))} onSend={sendCommand} />
                 </Unfold>
-                <TimerList guest={guest}
-                  timers={view.room.timers}
-                  now={tvNow}
-                  disabled={!connected}
-                  onCancel={abilities.has("timer_cancel") ? (id) => {
-                    const timer = view.room.timers.find((t) => t.timer_id === id);
-                    const again = timer && timerAgain(timer, tvNow(), abilities.has("timer_back"));
-                    actions.sendButton("timer_cancel", { timer_id: id }, again ? { say: again } : undefined);
-                  } : undefined}
-                />
-              </div>
-              {/* above the touchpad: a thumb that comes down on that moves the pointer, not the page */}
-              <div className={column}>
-                <Favorites rows slots={remoteFavorites} connected={connected} keysAllowed={inputAllowed} abilities={abilities} screenOff={view.room.screen_off} onSend={sendFavorite} onChange={changeGrid("remote")} {...gallery} />
               </div>
               {/* landscape on a phone: the touchpad is already the left half of the screen */}
               {inputAllowed && !twoColumn && <div className={`${column} md:col-start-2 md:row-span-2 md:row-start-1 md:h-full`}>{pad("full")}</div>}
@@ -1008,7 +1028,7 @@ export default function App() {
                 {canShare && <OpenLink disabled={!connected} onOpen={openLink} onSearch={(words) => sendCommand(`search the web for ${words}`)} />}
                 {hasApps && <AppsRow disabled={!connected} onOpen={sendCommand} />}
                 </div>
-                <BookmarkList items={view.room.bookmarks} disabled={!connected} canSave={!abilities.has("tab_list") || !!view.room.tab} onTv={view.room.tab?.url} onCommand={sendCommand} />
+                <BookmarkList items={view.room.bookmarks} disabled={!connected} canSave={!abilities.has("tab_list") || !!view.room.tab} saved={view.room.tab?.saved} onCommand={sendCommand} />
               </div>
               </>
             )}

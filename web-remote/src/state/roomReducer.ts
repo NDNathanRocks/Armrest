@@ -1,5 +1,5 @@
 import type { AgentInfo, Bookmark, LicenseState, SharedButton, TabEntry, TabInfo, TierUsed } from "../contracts.gen";
-import { cancelledText, timerAgain } from "../utils/timerAgain";
+import { cancelledText, timerAgain, timersAgain } from "../utils/timerAgain";
 import type { DevicePresence, Incoming, NowPlaying, TimerInfo, VoicePrefs } from "../protocol";
 
 /**
@@ -93,6 +93,8 @@ export interface Toast {
   offline?: boolean;
   /** About this phone itself ("You're an owner now"): stays, whatever the others are doing. */
   news?: boolean;
+  /** What it is about: a newer one about the same takes its place. */
+  topic?: string;
   /** A timer ran out. */
   bell?: boolean;
   /** ...this one: answered on any phone, it stops on all. */
@@ -158,7 +160,7 @@ export interface RoomView {
   worked: { id: string; text: string } | null;
   /** The last thing the TV did here was a search: its results are there to choose from. */
   searched: boolean;
-  /** A timer that is gone from the list: the words that start it again, and when (the TV's time). */
+  /** Timers that are gone from the list: the words that start them again, and when (the TV's time). ``text``: what is said of a single one. */
   gone: { say: string; at: number; text: string } | null;
   /** A tab that is gone from the list, and when (the TV's time). */
   shut: { id: string; at: number } | null;
@@ -357,13 +359,14 @@ const SHOWS_ITSELF = new Set(["mute", "vol_up", "vol_down", "tab_activate", "tim
 const SHOWS_ON_PLAYER = new Set(["play_pause", "seek_fwd_10", "seek_back_10"]);
 /** The TV's words for it. */
 const TIMER_CANCELLED = "Timer cancelled";
+const TIMERS_CANCELLED = /^(?:Timers|Alarms|Timers and alarms) cancelled/;
 const GONE_MS = 3000;
 /** The PC's and the extension's words for a closed tab. */
 const TAB_CLOSED = new Set(["Tab closed", "Closed the tab"]);
 /** The TV's words after a search. */
 const SEARCHED = /^(?:Search(?:ed|ing)|Showing results)\b/;
 /** The TV's words for what leaves a page of results as it is. */
-const KEEPS_RESULTS = /\b(?:volume|muted?|unmuted|sound|louder|quieter|timers?|screen off|pausing (?:in|at)|scrolled)\b/i;
+const KEEPS_RESULTS = /\b(?:volume|muted?|unmuted|sound|louder|quieter|timers?|alarms?|screen (?:off|on)|pausing (?:in|at)|scrolled)\b/i;
 /** Buttons that put another page in place of the results. */
 const LEAVES_RESULTS = new Set(["open_url", "tab_activate", "tab_close", "tab_reopen", "new_tab", "next_tab", "prev_tab", "go_back", "back"]);
 const showsItself = (view: RoomView, commandId: string): boolean => {
@@ -387,7 +390,7 @@ function pushToast(toasts: Toast[], toast: Toast): Toast[] {
   // the same problem twice is one problem
   // (what only a screen reader is told does not take away what is being read)
   const makesWay = (t: Toast) => passing(t) && ((passing(next) && !next.quiet) || !!next.news);
-  const same = (t: Toast) => t.id === next.id || (t.kind === "error" && next.kind === "error" && t.text === next.text);
+  const same = (t: Toast) => t.id === next.id || (!!next.topic && t.topic === next.topic) || (t.kind === "error" && next.kind === "error" && t.text === next.text);
   const kept = [...toasts.filter((t) => !same(t) && !makesWay(t)), next];
   while (kept.length > MAX_TOASTS) kept.splice(Math.max(0, kept.findIndex((t) => !t.bell)), 1); // a bell waits for its phone
   return kept;
@@ -524,11 +527,13 @@ function reduceMessage(view: RoomView, msg: Incoming): RoomView {
       if (typeof rev !== "number" || rev <= view.room.rev) return view; // stale or malformed
       const merged = mergePatch(view.room, msg.payload) as RoomSnapshot;
       const left = view.room.timers.filter((t) => !merged.timers.some((m) => m.timer_id === t.timer_id));
-      const say = left.length === 1 ? timerAgain(left[0]!, msgTime(msg), view.room.agent?.capabilities?.includes("timer_back")) : undefined;
+      const back = !!view.room.agent?.capabilities?.includes("timer_back");
+      const say = left.length === 1 ? timerAgain(left[0]!, msgTime(msg), back) : back ? timersAgain(left, msgTime(msg)) : undefined;
       if (say) {
-        const text = cancelledText(left[0]!);
+        const text = left.length === 1 ? cancelledText(left[0]!) : "";
+        const about = (t: Toast) => (text ? t.text === TIMER_CANCELLED : TIMERS_CANCELLED.test(t.text));
         // the news that a friend stopped it may have come first
-        const told = view.toasts.map((t) => ((t.by || t.typed) && !t.undoSay && t.text === TIMER_CANCELLED ? { ...t, text, undoSay: say } : t));
+        const told = view.toasts.map((t) => ((t.by || t.typed) && !t.undoSay && about(t) ? { ...t, text: text || t.text, undoSay: say } : t));
         view = { ...view, toasts: told, gone: { say, at: msgTime(msg), text } };
       }
       // someone gave it five minutes more: the bell on the other phones is answered
@@ -591,7 +596,7 @@ function reduceMessage(view: RoomView, msg: Incoming): RoomView {
       const pendingAt = omit(view.pendingAt, command_id);
       const typed = mine ? view.textOf[command_id] : undefined;
       const inBox = mine && (command_id in view.textOf || view.boxed.includes(command_id));
-      const stopped = (theirs || inBox) && message === TIMER_CANCELLED && view.gone && Math.abs(msgTime(msg) - view.gone.at) < GONE_MS ? view.gone : undefined;
+      const stopped = (theirs || inBox) && (message === TIMER_CANCELLED || TIMERS_CANCELLED.test(message)) && view.gone && Math.abs(msgTime(msg) - view.gone.at) < GONE_MS ? view.gone : undefined;
       const shut = mine && TAB_CLOSED.has(message) && !view.undoOf[command_id] && view.shut && Math.abs(msgTime(msg) - view.shut.at) < GONE_MS ? view.shut.id : undefined;
       const card: AskCard | null =
         mine && ask
@@ -607,17 +612,18 @@ function reduceMessage(view: RoomView, msg: Incoming): RoomView {
         ...view,
         pending,
         pendingAt,
+        steps: typed && (!ok || detail === "answer") && !ask ? view.steps - 1 : view.steps, // nothing was done: "undo" means what came before
         failed: ok || !mine ? view.failed : gaveUp(view, command_id, msg.id),
         worked: ok && typed && !ask ? { id: msg.id, text: typed } : view.worked,
         gone: stopped ? null : view.gone,
         shut: shut ? null : view.shut,
-        searched: ok && (typed || LEAVES_RESULTS.has(view.buttonOf[command_id] ?? "") || theirs) ? SEARCHED.test(message) || (view.searched && KEEPS_RESULTS.test(message)) : view.searched,
+        searched: ok && (typed || LEAVES_RESULTS.has(view.buttonOf[command_id] ?? "") || theirs) ? SEARCHED.test(message) || (view.searched && (detail === "answer" || KEEPS_RESULTS.test(message))) : view.searched,
         ask: mine ? card : view.ask, // my next result closes my open question
         // a friend is asked something: that is between them and the TV
         toasts: theirs && ask ? view.toasts : card ? view.toasts.filter((t) => !t.typed) : pushToast(view.toasts, {
           id: msg.id,
           kind: ok ? "ok" : "error",
-          text: stopped?.text ?? message,
+          text: (message === TIMER_CANCELLED && stopped?.text) || message,
           mine,
           // only the phone that asked is offered the follow-up, not its friends
           ...(mine && suggest ? { suggest: { label: suggest.label, text: suggest.text } } : {}),

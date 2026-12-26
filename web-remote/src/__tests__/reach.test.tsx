@@ -109,7 +109,7 @@ describe("friends", () => {
     render(<FriendsBar devices={list} selfId="me" />);
     expect(screen.getByText("Phone old5")).toBeInTheDocument();
     expect(screen.queryByText("Phone old1")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "4 more not here now" }));
+    fireEvent.click(screen.getByRole("button", { name: "Show 4 more" }));
     expect(screen.getByText("Phone old1")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Show fewer" }));
     expect(screen.queryByText("Phone old1")).toBeNull();

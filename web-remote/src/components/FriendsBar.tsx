@@ -193,7 +193,7 @@ export function FriendsBar({ devices, selfId, unknown = false, onInvite, onRole,
         {away === groups.length - 1 && left.length > AWAY_SHOWN && (
           <li>
             <button type="button" aria-expanded={all} onClick={() => setAll(!all)} className="press min-h-11 rounded-full px-4 text-sm font-medium text-muted underline underline-offset-2">
-              {all ? "Show fewer" : `${hidden.size} more not here now`}
+              {all ? "Show fewer" : `Show ${hidden.size} more`}
             </button>
           </li>
         )}

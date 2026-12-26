@@ -13,8 +13,10 @@ a store submission, or an outward-facing deploy.
 
 - [ ] `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/deploy_web.ps1`: ships the "Get the Armrest app"
       prompt, the updated privacy and get pages, and `appcast-mac.xml`.
-- [ ] Fill the placeholders in `docs/GET.md` (Mac DMG link, store links) and `docs/PRIVACY.md` (publisher, contact,
-      date), then `python scripts/legal_pages.py` and deploy again.
+- [ ] Fill in `docs/publisher.json` (your name, place, support email, date, governing law, refunds, store and download
+      links), run `python scripts/legal_pages.py`, read the pages, set `reviewed` to `true` and run it again.
+      `python scripts/legal_pages.py --release` must say "ready" before Armrest is announced. Until then the pages leave
+      out what is blank and call themselves an early version.
 
 ## 3. Windows
 
@@ -48,7 +50,7 @@ a store submission, or an outward-facing deploy.
       permission justifications and privacy answers in `docs/EXTENSION_STORE_LISTING.md`. Expect extra review time for
       the `debugger` permission (required at install: Chrome refuses it as optional; the feature itself is off by
       default). An update that adds it disables the extension until the user accepts, so ship it in the first release.
-- [ ] After approval: put the store links in `docs/GET.md`, the README and the extension listing doc.
+- [ ] After approval: put the store links in `docs/publisher.json`, the README and the extension listing doc.
 - [ ] Note: the Chrome Web Store gives the extension a fixed ID; nothing in the code depends on it.
 
 ## 6. Crash reports (optional)

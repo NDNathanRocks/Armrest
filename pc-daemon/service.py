@@ -302,6 +302,7 @@ class CommandService:
         self._typing_locks: dict[str, asyncio.Lock] = {}  # phone -> one batch of keys at a time
         self.remote_input_enabled = remote_input
         self.licence: LicenceGate | None = None  # set by main; None = always licensed (tests)
+        self.is_saved: Callable[[str], bool] = lambda _url: False  # set by main (bookmarks.py)
         self._closed_tabs: dict[str, str] = {}  # tab id -> address, for "Undo"; never saved
         self._listed_tabs: dict[str, str] = {}  # ...and of those open when last looked
         self.roles = RoleStore(None)  # owner/guest phones; main gives it a file
@@ -807,6 +808,17 @@ class CommandService:
             self.state.update(tabs=tabs)
         self._poll_wake.set()  # the new page's title, playing state and address
         return []
+
+    async def reopen_last_tab(self) -> ActionResult:
+        """ "Reopen the tab": the one closed last, by whomever."""
+        await self._open_tabs()  # closed a moment ago: perhaps not noticed yet
+        if not self._closed_tabs:
+            return ActionResult(False, "dom", "There is no closed tab to bring back.", "no_tab")
+        tab_id, url = self._closed_tabs.popitem()
+        done = await self._browser.open_tab(url)  # type: ignore[attr-defined]
+        if not done.ok:
+            self._keep_closed(tab_id, url)
+        return done  # type: ignore[no-any-return]
 
     def _keep_closed(self, tab_id: str, url: str) -> None:
         self._closed_tabs[tab_id] = url
@@ -1330,7 +1342,8 @@ class CommandService:
             )
         timers: list[TimerInfo] = self._timers.list()
         url = shareable_url(snap.url or "")
-        tab = TabInfo(url=url, title=(snap.title or "")[:300]) if url else None
+        saved = self.is_saved(snap.url or "")
+        tab = TabInfo(url=url, title=(snap.title or "")[:300], saved=saved) if url else None
         tabs = await self._open_tabs()
         if this < self._refresh_shown:
             return  # one that began later is shown already: this one read an older screen

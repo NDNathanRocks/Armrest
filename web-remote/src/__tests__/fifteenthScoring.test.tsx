@@ -104,10 +104,10 @@ it("a friend's new name is told, and only that", async () => {
 it("the page on the TV is shown as saved", () => {
   const items = [{ id: "1", title: "BBC", url: "https://www.bbc.co.uk/news/" }];
   const send = vi.fn();
-  const { rerender } = render(<BookmarkList items={items as never} disabled={false} onTv="https://www.bbc.co.uk/news" onCommand={send} />);
+  const { rerender } = render(<BookmarkList items={items as never} disabled={false} saved onCommand={send} />);
   fireEvent.click(screen.getByRole("button", { name: "This page is saved" }));
   expect(send).not.toHaveBeenCalled();
-  rerender(<BookmarkList items={items as never} disabled={false} onTv="https://www.bbc.co.uk/sport" onCommand={send} />);
+  rerender(<BookmarkList items={items as never} disabled={false} saved={false} onCommand={send} />);
   fireEvent.click(screen.getByRole("button", { name: "Save the TV's page" }));
   expect(send).toHaveBeenCalledWith("save this page");
 });

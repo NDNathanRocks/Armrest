@@ -29,7 +29,7 @@ export function useLastUndo(toasts: readonly Toast[], playing: Said["room"]["now
     const { position: reported, running: on, at } = report.current;
     return reported + (on ? (Date.now() - at) / 1000 : 0);
   }, []);
-  const words = useRef<(Said & { step: number }) | null>(null);
+  const words = useRef<(Said & { step: number })[]>([]);
   const last = useRef<{ toast: Toast; at: number; steps: number } | null>(null);
   const count = useRef(steps);
   const offered = toasts.findLast((t) => t.undoTab || t.undoSay);
@@ -50,16 +50,17 @@ export function useLastUndo(toasts: readonly Toast[], playing: Said["room"]["now
       last: recall,
       done,
       sent: (text, room) => {
-        words.current = { text, at: Date.now(), room, place: placeNow(), step: count.current + 1 }; // (they are a step themselves)
+        const step = count.current + 1; // (they are a step themselves)
+        words.current = [...words.current.filter((w) => w.step < step), { text, at: Date.now(), room, place: placeNow(), step }].slice(-5);
       },
       said: (room) => {
-        const was = words.current;
+        const was = words.current.findLast((w) => w.step <= count.current); // (those that did nothing count for nothing)
         const now = Date.now();
         if (!was || count.current > was.step || now - was.at >= UNDO_BY_WORD_MS) return null;
         return { text: was.text, back: undoSaid(was, room, placeNow(), now) };
       },
       forget: () => {
-        words.current = null;
+        words.current = [];
       },
     }),
     [recall, done, placeNow],

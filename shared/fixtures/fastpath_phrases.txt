@@ -641,3 +641,52 @@ stop everything
 pause everything
 cancel everything
 start the film again
+set a timer for 10 minutes for pasta and play dune
+timer 5 minutes for tea and pause
+timer 10 minutes called rock and roll
+add 5 minutes to the alarm
+add 5 minutes to the 7 am alarm
+extend the alarm by 10 minutes
+make the alarm 20 minutes
+how long is left on the alarm
+what alarms are set
+when is my alarm
+which timers are running
+stop the alarm
+cancel all timers
+cancel all timers and alarms
+stop the timers and the alarms
+cancel everything
+pasta timer 12 minutes
+egg timer 3 minutes
+set egg timer 3 minutes
+sleep timer in half an hour
+timer in 10 minutes
+extend timer 5 minutes
+reset timer 5 minutes
+play timer 5 minutes
+reopen tab
+reopen the last tab
+re-open the tab i closed
+bring back the tab
+undo close tab
+open the closed tab again
+vol 45
+vol up
+vol down
+vol
+play vol 2 on youtube
+when does it finish
+when does this movie end
+what time will the film be over
+when is it over
+how much is left
+how much is left of the film
+how much of the movie is left
+how much more of this is left
+how much time is left
+when does the match end
+when does the world cup final end
+bring back the alarm with 3600 seconds: Medicine
+bring back the timer with 240 seconds: Pasta
+bring back the sleep timer with 600 seconds: 30 minutes

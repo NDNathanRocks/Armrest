@@ -37,7 +37,7 @@ def said(words: str) -> tuple[str, dict[str, Any]]:
         ("how long has the rice timer got left", {"label": "rice"}),
         ("how much time do I have left on the rice timer", {"label": "rice"}),
         ("how many minutes are left in the game", {"of": "film"}),
-        ("when is my alarm", {}),
+        ("when is my alarm", {"kind": "alarm"}),
     ],
 )
 def test_how_long_is_left_is_known_here(words: str, args: dict[str, Any]) -> None:

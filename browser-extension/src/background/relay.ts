@@ -192,7 +192,7 @@ export class RelayConnection {
       if (this.keepalive) clearInterval(this.keepalive);
       this.keepalive = null;
       // a connection that lasted a while was fine: start the backoff over
-      if ((this.opts.now ?? Date.now)() - this.openedAt >= STABLE_AFTER_MS) this.attempt = 0;
+      if (this.openedAt > 0 && (this.opts.now ?? Date.now)() - this.openedAt >= STABLE_AFTER_MS) this.attempt = 0;
       this.openedAt = 0;
       this.setStatus("down");
       this.scheduleRetry();

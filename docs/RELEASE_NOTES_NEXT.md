@@ -16,13 +16,13 @@ the trial and licences.
 
 - **Cancel a timer** with the cross beside it, or say "cancel the timer". A slip? *Undo* starts it again with the time it had left.
 - **A shutdown counts down on every phone**, with a Cancel button for owners.
-- **Undo a closed tab**, and go back after a far jump in a film. When a guest stops a timer, the owner can undo that too.
+- **Undo a closed tab** (or say "reopen the tab"), bring back several timers at once, and go back after a far jump in a film. When a guest stops a timer, the owner can undo that too.
 - **The room comes alive.** When a film starts, its picture opens like a curtain and the lamp comes up, on the phone and
   on the TV. When a friend joins for the first time, the TV greets them by name.
 - **Say who you are.** Tap *Add your name*, and the TV and your friends see "Nick" instead of "iPhone 2".
 - **More time for a timer:** "add 5 minutes to the pasta timer". And "turn off the TV in 30 minutes".
 - **Alarms by the clock:** "set an alarm for 7 pm", "remind me at 18:30 to call mom", "pause at 11 pm". They have a bell of
-  their own in the list, and say how long it still is.
+  their own in the list, and say how long it still is. "Cancel all timers" leaves them alone.
 - **Turned the screen off from the sofa?** The same button turns it on again. Or say "screen on".
 - **"How long is left on the rice timer?"** is answered at once, for timers and for the film. A new *Sleep timer* button
   can join your own buttons.
@@ -50,8 +50,10 @@ the trial and licences.
 - When a friend changes their name, your phone says so. A page you saved already shows a full heart.
 - "Add 5 minutes" and "make it 20 minutes" work without naming the timer. "Good night" asks what the TV should do.
 - When one film follows another, its picture fades over the last one.
-- Favourites come before the touchpad, so your thumb can scroll the page.
-- **A question never covers your film.** "How tall is the Eiffel Tower" offers a web search while something plays;
+- Favourites come before the touchpad, so your thumb can scroll the page, and stay in one place while films and
+  timers come and go. The next timer to ring is shown beside them.
+- The website's privacy, terms, support and download pages have the app's look, in the colours you chose.
+- **A question never covers your film.** "How tall is the Eiffel Tower" offers a web search while something plays or is paused;
   "search the web for…" does it at once.
 - "Play it slower", "make it louder" and "play that again" do that, instead of looking for a video.
 - Half a command is enough: say "timer", "volume" or just "netflix". With several timers running, "cancel the timer"

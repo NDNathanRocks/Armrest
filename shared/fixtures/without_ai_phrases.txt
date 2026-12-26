@@ -86,3 +86,5 @@ watch the menu
 show me funny cats
 find me some jazz
 play will.i.am
+set a timer for 10 minutes for pasta and play dune
+timer 5 minutes and put on lofi

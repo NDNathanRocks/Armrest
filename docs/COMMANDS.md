@@ -82,7 +82,7 @@ phone you can paste a link into the box on the **Browse** tab.
 
 | Say | What happens |
 |---|---|
-| "new tab" · "close this tab" · "duplicate this tab" | Tabs |
+| "new tab" · "close this tab" · "reopen the tab" · "duplicate this tab" | Tabs |
 | "next tab" · "previous tab" | Switch tabs |
 | "go back" · "go forward" · "reload" | Page history |
 | "scroll down" · "scroll up" | Scrolls the page |
@@ -119,13 +119,14 @@ of the phone that taps it.
 | "sleep timer 30 minutes" | Pauses the video when the time is up |
 | "turn off the tv in 30 minutes" | Turns the screen off when the time is up |
 | "set an alarm for 7 pm" · "wake me up at 7:30" · "remind me at 18:30 to call mom" · "pause at 11 pm" | The same, by the clock: the next time it says that. For minutes and for times of day, up to 24 hours ahead |
-| "add 5 minutes" · "extend the pasta timer by 10 minutes" · "make it 20 minutes" | More time for a timer that runs, or another length |
+| "add 5 minutes" · "extend the pasta timer by 10 minutes" · "make it 20 minutes" · "add 5 minutes to the alarm" | More time for a timer that runs or for an alarm, or another length |
 | "stop" · "ok" · "stop the timer", while one rings | Stops the bell on every phone; the film goes on |
 | "snooze" · "5 more minutes", while one rings | Rings again later |
-| "how long is left on the pasta timer" · "how much time is left" · "what timers are running" | Says it: for a timer, or for the film when no timer runs |
+| "how long is left on the pasta timer" · "how much time is left" · "when does it finish" · "when is my alarm" · "what timers are running" | Says it: for a timer, or for the film when no timer runs |
 | "timer" · "sleep timer" | Asks how long, with lengths to tap |
 | "cancel the alarm" · "cancel the 7 am alarm" | Stops the alarm and leaves the timers |
-| "cancel the timer" · "cancel the pasta timer" · "cancel all timers" | Stops the timer (with several running it asks which), the one you name, or all of them |
+| "cancel the timer" · "cancel the pasta timer" · "cancel all timers" | Stops the timer (with several running it asks which), the one you name, or all of them. Alarms stay |
+| "cancel all timers and alarms" · "cancel everything" | Stops those too |
 | "pair a friend" · "show the QR code" | Shows the pairing code on the TV |
 | "hide the QR code" · "reset the QR code" | Hides it, or makes a new one: old codes stop working and guest phones are removed |
 | "remove every other phone" | A new QR code, and every phone but yours is removed (owners only) |

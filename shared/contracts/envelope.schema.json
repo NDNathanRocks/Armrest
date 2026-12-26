@@ -3416,6 +3416,11 @@
       "additionalProperties": false,
       "description": "The web page the TV shows, so a phone can open it too (\"Watch on this phone\").",
       "properties": {
+        "saved": {
+          "default": false,
+          "title": "Saved",
+          "type": "boolean"
+        },
         "title": {
           "default": "",
           "maxLength": 300,
@@ -3441,6 +3446,11 @@
           "default": "notify",
           "title": "Action",
           "type": "string"
+        },
+        "alarm": {
+          "default": false,
+          "title": "Alarm",
+          "type": "boolean"
         },
         "ends_at": {
           "title": "Ends At",

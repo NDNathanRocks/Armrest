@@ -77,6 +77,8 @@ def called(timer: dict[str, Any]) -> str:
     label = str(timer.get("label", "Timer"))
     if timer.get("action") == "notify" and rings_by_the_clock(label):
         return f"Alarm {label.lower()}"
+    if timer.get("alarm"):
+        return f"Alarm: {label}"
     return "Sleep timer" if timer.get("action") == "pause" and label[:1].isdigit() else label
 
 

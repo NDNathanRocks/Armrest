@@ -87,6 +87,8 @@ class WelcomeWizard(QWizard):
         ):
             self.setButtonText(which, text)
         self.button(QWizard.WizardButton.NextButton).setProperty("lead", True)  # Qt keeps its names
+        for last in (QWizard.WizardButton.NextButton, QWizard.WizardButton.FinishButton):
+            self.button(last).setProperty("last", True)
         self.button(QWizard.WizardButton.CancelButton).setProperty("quiet", True)
         load_fonts()
         self.setStyleSheet(STYLE)

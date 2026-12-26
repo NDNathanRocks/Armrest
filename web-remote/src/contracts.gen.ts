@@ -373,6 +373,7 @@ export type QueueDepth = number;
 export type RemoteInput = boolean;
 export type Rev = number;
 export type Action2 = string;
+export type Alarm = boolean;
 export type EndsAt = number;
 export type Label1 = string;
 export type TimerId = string;
@@ -396,6 +397,7 @@ export type Text3 = string | null;
  * @maxItems 24
  */
 export type SharedButtons = SharedButton[];
+export type Saved = boolean;
 export type Title2 = string;
 export type Url1 = string;
 export type Active = boolean;
@@ -907,6 +909,7 @@ export interface NowPlaying {
 }
 export interface TimerInfo {
   action?: Action2;
+  alarm?: Alarm;
   ends_at: EndsAt;
   label: Label1;
   timer_id: TimerId;
@@ -929,6 +932,7 @@ export interface SharedButton {
  * The web page the TV shows, so a phone can open it too ("Watch on this phone").
  */
 export interface TabInfo {
+  saved?: Saved;
   title?: Title2;
   url: Url1;
 }

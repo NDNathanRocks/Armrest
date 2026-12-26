@@ -1126,3 +1126,26 @@ def test_a_screen_is_called_something_a_person_knows(monkeypatch: pytest.MonkeyP
     monkeypatch.setattr(qt_common.QGuiApplication, "primaryScreen", lambda: panel)
     names = [qt_common.screen_name(i, s) for i, s in enumerate((panel, tv, code))]  # type: ignore[arg-type]
     assert names == ["Screen 1 (main)", "Screen 2: LG TV", "Screen 3"]
+
+
+def test_the_last_button_ends_in_one_place_on_every_step(tmp_path: Path) -> None:
+    from PySide6.QtWidgets import QApplication, QWizard
+
+    from control.wizard import WelcomeWizard
+
+    app = QApplication.instance() or QApplication([])
+    wizard = WelcomeWizard(FakeBackend(tmp_path), on_finished=lambda: None)
+    wizard.show()
+    ends = set()
+    for _ in wizard.pageIds():
+        app.processEvents()
+        buttons = (QWizard.WizardButton.NextButton, QWizard.WizardButton.FinishButton)
+        shown = [wizard.button(b) for b in buttons if wizard.button(b).isVisible()]
+        assert len(shown) == 1
+        assert shown[0].property("last") is True
+        ends.add(shown[0].geometry().right())
+        wizard.next()
+    wizard.close()
+    wizard.deleteLater()
+    app.processEvents()
+    assert len(ends) == 1

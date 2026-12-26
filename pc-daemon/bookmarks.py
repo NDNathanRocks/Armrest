@@ -86,6 +86,9 @@ class BookmarkStore:
         self._changed()
         return item, True
 
+    def has(self, url: str) -> bool:
+        return any(b.url == url for b in self._items)
+
     def remove(self, bookmark_id: str) -> Bookmark | None:
         gone = next((b for b in self._items if b.id == bookmark_id), None)
         if gone is not None:

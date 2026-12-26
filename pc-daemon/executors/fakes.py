@@ -299,6 +299,7 @@ class PracticeBrowser(FakeBrowser):
         self._title = self.snap.title
         self._since = time.monotonic()
         self._pages: dict[str, BrowserSnapshot] = {}  # what each tab was doing when it was left
+        self._closed: dict[str, BrowserSnapshot] = {}  # ...and those that are shut
 
     def _show(self, tab: dict[str, str], others: list[dict[str, str]]) -> None:
         self._pages[self.tab_id] = self.snap
@@ -306,6 +307,19 @@ class PracticeBrowser(FakeBrowser):
         page = self._pages.get(tab["id"], BrowserSnapshot(url=tab["url"], title=tab["title"]))
         self.snap = page.model_copy(update={"tab_count": len(others) + 1})
         self._title = self.snap.title  # it goes on where it was
+
+    async def close_tab_by_id(self, tab_id: str) -> ActionResult:
+        page = self.snap if tab_id == self.tab_id else self._pages.get(tab_id)
+        if page is not None:
+            self._closed[page.url] = page.model_copy(update={"is_playing": False})
+        return await super().close_tab_by_id(tab_id)
+
+    async def open_tab(self, url: str) -> ActionResult:
+        done = await super().open_tab(url)
+        if (page := self._closed.pop(url, None)) is not None:  # brought back: as it was left
+            self.snap = page.model_copy(update={"tab_count": self.snap.tab_count})
+            self._title = self.snap.title
+        return done
 
     async def navigate(self, url: str, *, to_search: bool = False) -> ActionResult:
         host = (urlsplit(url).hostname or url).removeprefix("www.")

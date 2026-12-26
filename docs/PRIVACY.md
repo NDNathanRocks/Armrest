@@ -1,9 +1,11 @@
 # Armrest privacy policy
 
-Last updated: [DATE OF PUBLICATION]
-
-> Draft for the publisher to review before publishing. It describes how the app works as built; it is not legal
-> advice. Replace every [BRACKETED] item.
+<!-- if reviewed published -->
+Last updated: {{published}}
+<!-- else -->
+> This is an early version of the policy, for people who try Armrest before its release. It describes how the app
+> works today.
+<!-- end -->
 
 Armrest lets your phones control the computer connected to your TV. It comes as an app for Windows and Mac, and as a
 browser extension for Chrome, Edge, Brave and Arc. It is built to keep your data on your own devices: there are no
@@ -11,7 +13,11 @@ accounts, no advertising and no selling or sharing of personal data.
 
 ## Who we are
 
-Armrest is published by [PUBLISHER NAME], [CITY, COUNTRY]. Contact: [SUPPORT EMAIL].
+<!-- if name place email -->
+Armrest is published by {{name}}, {{place}}. Contact: {{email}}.
+<!-- else -->
+The publisher's name and address for questions are added here before Armrest is released.
+<!-- end -->
 
 ## What stays on your computer (the Windows and Mac app)
 
@@ -124,8 +130,11 @@ Armrest is not directed at children under 13 and does not knowingly collect thei
 ## Your rights
 
 You can see and delete everything stored on your PC and phone yourself (above), and remove your cloud data at any
-time. For questions or requests, including requests under privacy laws such as PIPEDA, GDPR or CCPA, contact
-[SUPPORT EMAIL].
+time.
+
+<!-- if email -->
+For questions or requests, including requests under privacy laws such as PIPEDA, GDPR or CCPA, contact {{email}}.
+<!-- end -->
 
 ## Changes
 

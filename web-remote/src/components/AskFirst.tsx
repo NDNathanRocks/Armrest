@@ -15,12 +15,17 @@ interface Props {
 export function AskFirst({ label, question, confirm, disabled, onConfirm, className = "" }: Props) {
   const [asking, setAsking] = useState(false);
   const back = useRef<HTMLButtonElement>(null);
+  const box = useRef<HTMLDivElement>(null);
   const start = useRef<HTMLButtonElement>(null);
   const wasAsking = useRef(false);
   // focus follows the swap: to the safe answer, then back to the button that asked
   useEffect(() => {
-    if (asking) back.current?.focus();
-    else if (wasAsking.current) start.current?.focus();
+    if (asking) {
+      back.current?.focus({ preventScroll: true });
+      // asked at the end of a sheet: the question and both answers have to be in sight
+      const quiet = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+      box.current?.scrollIntoView?.({ block: "nearest", behavior: quiet ? "auto" : "smooth" });
+    } else if (wasAsking.current) start.current?.focus();
     wasAsking.current = asking;
   }, [asking]);
 
@@ -32,7 +37,7 @@ export function AskFirst({ label, question, confirm, disabled, onConfirm, classN
     );
   }
   return (
-    <div className="fade space-y-3 rounded-key p-3 ring-1 ring-line" role="alertdialog" aria-label={label}>
+    <div ref={box} className="fade scroll-my-20 space-y-3 rounded-key p-3 ring-1 ring-line" role="alertdialog" aria-label={label}>
       <p className="text-sm">{question}</p>
       <div className="grid grid-cols-2 gap-2">
         <button ref={back} type="button" onClick={() => setAsking(false)} className="press keycap min-h-11 text-sm font-medium">

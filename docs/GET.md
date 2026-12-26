@@ -21,29 +21,41 @@ touchpad and a keyboard. No accounts and no Wi-Fi setup.
 
 One licence key works with both.
 
+<!-- if not microsoft_store chrome_store edge_store mac_download -->
+## Where to get it
+
+Armrest is not in the stores yet. The downloads are listed here from the day it is released.
+<!-- end -->
+
+<!-- if mac_download -->
 ## Mac
 
-[Download Armrest for Mac]([MAC DMG LINK]) (Apple silicon and Intel). Open the disk image, drag Armrest to
+[Download Armrest for Mac]({{mac_download}}) (Apple silicon and Intel). Open the disk image, drag Armrest to
 Applications and open it. Armrest lives in the menu bar; it updates itself.
+<!-- end -->
 
+<!-- if chrome_store edge_store -->
 ## Browser extension
 
-[Chrome Web Store]([CHROME WEB STORE LINK]) (also for Brave and Arc) · [Microsoft Edge Add-ons]([EDGE ADD-ONS LINK])
+[Chrome Web Store]({{chrome_store}}) (also for Brave and Arc) · [Microsoft Edge Add-ons]({{edge_store}})
+<!-- end -->
 
+<!-- if microsoft_store -->
 ## Microsoft Store (recommended)
 
-[Get Armrest from the Microsoft Store]([STORE LINK]). The Store installs updates for you, and the free trial and
+[Get Armrest from the Microsoft Store]({{microsoft_store}}). The Store installs updates for you, and the free trial and
 purchase are handled by Microsoft.
+<!-- end -->
 
+<!-- if checkout -->
 ## Buy a licence key (website download)
 
-The website version is free to try for 14 days. To keep using it, [buy a licence key]([CHECKOUT LINK]), then paste it
+The website version is free to try for 14 days. To keep using it, [buy a licence key]({{checkout}}), then paste it
 in the Armrest window on your PC under Licence.
+<!-- end -->
 
 ## How to start
 
 - Install Armrest on the PC and open it.
 - A QR code appears on the TV.
 - Scan it with your phone's camera and open the link. You only do this once.
-
-[Privacy](/privacy.html) · [Terms](/terms.html) · [Support](/support.html)

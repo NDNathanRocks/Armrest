@@ -192,6 +192,7 @@ function PlayingBody({ playing, starts, art, before, pending, jump, onSeek, stal
             value={now}
             max={duration}
             step={10}
+            disabled={stale}
             valueText={`${formatClock(now)} of ${formatClock(duration)}`}
             onChange={(v) => {
               from.current ??= now;

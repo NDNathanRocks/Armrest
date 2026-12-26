@@ -28,6 +28,8 @@ export interface TimerDeps {
   now?: () => number;
 }
 
+/** It rings at a time of the day: "the 7 am alarm", or one called "Medicine". */
+export const isAlarm = (t: TimerInfo): boolean => t.action === "notify" && (!!t.alarm || ringsByTheClock(t.label));
 /** Enough for any kitchen; the list has to fit in one message to the phones. */
 export const MAX_TIMERS = 20;
 /** Whether a new timer is more time for the one that rang: it has its name, or is what "+5 min" starts from a phone too old to answer a bell itself. */
@@ -94,9 +96,9 @@ export class SleepTimers {
     });
   }
 
-  start(minutes: number, label: string, action: "pause" | "notify"): Promise<void> {
+  start(minutes: number, label: string, action: "pause" | "notify", alarm = false): Promise<void> {
     return this.change(async () => {
-      const timer: TimerInfo = { timer_id: crypto.randomUUID().slice(0, 12), label, ends_at: this.now() + minutes * 60, action };
+      const timer: TimerInfo = { timer_id: crypto.randomUUID().slice(0, 12), label, ends_at: this.now() + minutes * 60, action, ...(alarm && action === "notify" ? { alarm } : {}) };
       // "five more minutes" answers the one that rang
       if (action === "notify" && this.rung.length) await this.setRung(this.rung.filter((r) => !answers(label, r.timer.label)));
       await this.save([...this.list, timer]);
@@ -125,7 +127,7 @@ export class SleepTimers {
     return this.change(async () => {
       const old = this.list.find((t) => t.timer_id === id);
       if (!old) return;
-      const changed = { ...old, label, ends_at: this.now() + minutes * 60 };
+      const changed = { ...old, label, ends_at: this.now() + minutes * 60, alarm: false };
       await this.save(this.list.map((t) => (t === old ? changed : t)));
       await this.deps.setAlarm(alarmName(changed), changed.ends_at * 1000);
     });

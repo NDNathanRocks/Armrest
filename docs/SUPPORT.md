@@ -1,7 +1,12 @@
 # Armrest support
 
-Email [SUPPORT EMAIL] and we will get back to you. To help us help you, attach a diagnostics file: in the Armrest window
+<!-- if email -->
+Email {{email}} and we will get back to you. To help us help you, attach a diagnostics file: in the Armrest window
 on your PC, open Help > Save a diagnostics file for support. It contains no names, addresses, keys or what you watch.
+<!-- else -->
+Most problems have a quick fix below. The Armrest window on your PC checks itself too: its Status page says what is
+wrong, with a button to fix it.
+<!-- end -->
 
 ## Quick fixes
 
@@ -16,5 +21,3 @@ on your PC, open Help > Save a diagnostics file for support. It contains no name
 - **A phone should not control the PC any more.** Armrest window > Phones > Remove. Make it a guest instead to give it
   media and volume only.
 - **Pairing a new phone.** Right-click the Armrest icon in the tray and choose Show / hide QR code (or open Armrest > Phones), then scan it from the TV.
-
-[Get Armrest](/get.html) · [Privacy](/privacy.html) · [Terms](/terms.html)

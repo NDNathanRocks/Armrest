@@ -65,5 +65,5 @@ it("an alarm rings the next time the clock says that", async () => {
   const { run } = at("https://a.example/", { timer, timers: () => [] } as never);
   expect((await run("set an alarm for 7pm")).message).toBe("Alarm set for 7 pm");
   expect((await run("pause at 11 pm")).message).toBe("Pausing at 11 pm");
-  expect(timer).toHaveBeenCalledWith(expect.any(Number), "7 pm", "notify");
+  expect(timer).toHaveBeenCalledWith(expect.any(Number), "7 pm", "notify", true);
 });

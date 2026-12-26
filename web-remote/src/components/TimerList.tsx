@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useListMotion } from "../hooks/useListMotion";
 import type { TimerInfo } from "../protocol";
-import { BY_THE_CLOCK } from "../utils/timerAgain";
+import { isAlarm } from "../utils/timerAgain";
 import { Icon } from "./Icon";
 import { Unfold } from "./Unfold";
 
@@ -15,11 +15,39 @@ export function remainingLabel(endsAtSeconds: number, nowMs: number): string {
   return `${m}:${String(s).padStart(2, "0")}`;
 }
 
-/** It rings at a time of the day: an alarm, not a timer. */
-const isAlarm = (t: TimerInfo): boolean => t.action === "notify" && BY_THE_CLOCK.test(t.label);
-
 /** So many timers, and how many more there are. */
 const AT_A_GLANCE = 2;
+
+/** The clock of what counts down: it stands still while nothing does. */
+function useTick(timers: TimerInfo[], now: () => number): number {
+  const [tick, setTick] = useState(now());
+  const ids = timers.map((t) => t.timer_id).join();
+  const [seen, setSeen] = useState(ids);
+  if (seen !== ids) {
+    setSeen(ids);
+    setTick(now()); // a new one starts from this moment
+  }
+  useEffect(() => {
+    if (timers.length === 0) return;
+    const id = setInterval(() => setTick(now()), 1000);
+    return () => clearInterval(id);
+  }, [timers.length, now]);
+  return tick;
+}
+
+/** The first to ring, beside the favourites: the list itself is further down the page. */
+export function NextTimer({ timers, now, onShow }: { timers: TimerInfo[]; now: () => number; onShow: () => void }) {
+  const tick = useTick(timers, now);
+  const next = [...timers].sort((a, b) => a.ends_at - b.ends_at)[0];
+  if (!next) return null;
+  const left = remainingLabel(next.ends_at, tick);
+  return (
+    <button type="button" onClick={onShow} aria-label={`${isAlarm(next) ? "Alarm" : "Timer"}: ${next.label}, ${left}. Show ${timers.length > 1 ? `all ${timers.length}` : "it"}`} className="press fade ml-auto flex min-h-11 items-center gap-1.5 rounded-key px-3 text-sm font-semibold tabular-nums text-accent md:hidden">
+      <Icon name={isAlarm(next) ? "bell" : "timer"} size={14} />
+      {left}
+    </button>
+  );
+}
 
 interface Props {
   timers: TimerInfo[];
@@ -32,19 +60,7 @@ interface Props {
 }
 
 export function TimerList({ timers, now = Date.now, disabled = false, onCancel, guest = false }: Props) {
-  const [tick, setTick] = useState(now());
-  const ids = timers.map((t) => t.timer_id).join();
-  const [seen, setSeen] = useState(ids);
-  if (seen !== ids) {
-    setSeen(ids);
-    setTick(now()); // the clock stands still while there is no timer: a new one starts from this moment
-  }
-  useEffect(() => {
-    if (timers.length === 0) return;
-    const id = setInterval(() => setTick(now()), 1000);
-    return () => clearInterval(id);
-  }, [timers.length, now]);
-
+  const tick = useTick(timers, now);
   const [last, setLast] = useState(timers); // still drawn while the list folds away
   if (timers.length > 0 && timers !== last) setLast(timers);
   const all = timers.length > 0 ? timers : last;

@@ -6,34 +6,17 @@
 <meta name="description" content="Armrest: Armrest privacy policy">
 <link rel="icon" type="image/png" href="/icons/icon-192.png">
 <title>Armrest privacy policy</title>
-<style>
-:root { color-scheme: dark; --bg: #0e1815; --text: #f4f0e4; --muted: #a9bbb1; --line: #2c3f38; --accent: #ffc65c; }
-@media (prefers-color-scheme: light) {
-  :root:not([data-theme="dark"]) { color-scheme: light; --bg: #e9eee6; --text: #14211c; --muted: #4f6058; --line: #cbd6ca; --accent: #1c6250; }
-}
-body { margin: 0; background: var(--bg); color: var(--text);
-       font: 16px/1.6 Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-main { max-width: 46rem; margin: 0 auto; padding: 2rem 16px 4rem; }
-h1 { font-size: 1.8rem; line-height: 1.2; } h2 { font-size: 1.2rem; margin-top: 2rem; }
-a { color: var(--accent); } code { font-size: .9em; }
-blockquote { margin: 1rem 0; padding: .5rem 1rem; border-left: 3px solid var(--accent);
-             color: var(--muted); }
-.table { overflow-x: auto; } table { border-collapse: collapse; width: 100%; font-size: .95rem; }
-th, td { text-align: left; vertical-align: top; padding: .5rem;
-         border-bottom: 1px solid var(--line); }
-tr > th[scope="row"] { font-weight: inherit; }
-nav { font-size: .9rem; color: var(--muted); }
-</style>
+<script src="/page.js"></script>
+<link rel="stylesheet" href="/page.css">
 </head>
 <body>
+<header><a class="home" href="/"><img src="/icons/icon-192.png" alt="" width="28" height="28">Armrest</a><nav><a href="/get.html">Get it</a><a href="/support.html">Support</a><a href="/privacy.html" aria-current="page">Privacy</a><a href="/terms.html">Terms</a><a href="/licenses.html">Licences</a></nav></header>
 <main>
-<nav><a href="/">Armrest</a> · <a href="/privacy.html">Privacy</a> · <a href="/terms.html">Terms</a> · <a href="/licenses.html">Licences</a></nav>
 <h1>Armrest privacy policy</h1>
-<p>Last updated: [DATE OF PUBLICATION]</p>
-<blockquote>Draft for the publisher to review before publishing. It describes how the app works as built; it is not legal advice. Replace every [BRACKETED] item.</blockquote>
+<blockquote>This is an early version of the policy, for people who try Armrest before its release. It describes how the app works today.</blockquote>
 <p>Armrest lets your phones control the computer connected to your TV. It comes as an app for Windows and Mac, and as a browser extension for Chrome, Edge, Brave and Arc. It is built to keep your data on your own devices: there are no accounts, no advertising and no selling or sharing of personal data.</p>
 <h2>Who we are</h2>
-<p>Armrest is published by [PUBLISHER NAME], [CITY, COUNTRY]. Contact: [SUPPORT EMAIL].</p>
+<p>The publisher's name and address for questions are added here before Armrest is released.</p>
 <h2>What stays on your computer (the Windows and Mac app)</h2>
 <ul><li>Your settings (<code>config.env</code>), including any API keys you add yourself.</li><li>This TV's pairing identity, the list of paired phones, their roles (owner or guest) and the names people gave themselves on them.</li><li>Saved pages, spoken-reply preferences and the last few commands (so "do that again" works).</li><li>Buttons an owner's phone shared with this TV (what each button does, its name and the name of the phone that shared it), so every phone of this TV can copy them.</li><li>Logs (a few megabytes; the oldest lines are overwritten) and performance records (kept for 14 days).</li><li>Your sign-ins to streaming sites, inside the app's own browser profile (Microsoft Edge on Windows; Chrome, Edge or Brave on a Mac).</li></ul>
 <p>On Windows the pairing secrets are encrypted with Windows' own data protection for your user account. On a Mac they are encrypted with a key kept in your login Keychain, which never leaves the Mac.</p>
@@ -57,7 +40,7 @@ nav { font-size: .9rem; color: var(--muted); }
 <h2>Children</h2>
 <p>Armrest is not directed at children under 13 and does not knowingly collect their personal information.</p>
 <h2>Your rights</h2>
-<p>You can see and delete everything stored on your PC and phone yourself (above), and remove your cloud data at any time. For questions or requests, including requests under privacy laws such as PIPEDA, GDPR or CCPA, contact [SUPPORT EMAIL].</p>
+<p>You can see and delete everything stored on your PC and phone yourself (above), and remove your cloud data at any time.</p>
 <h2>Changes</h2>
 <p>If this policy changes, the new version is published at this address with a new date.</p>
 </main>

@@ -135,6 +135,7 @@ class TabInfo(_Model):
 
     url: str = Field(max_length=2048)
     title: str = Field(default="", max_length=300)
+    saved: bool = False  # it is among the saved pages (the phones see its address shortened)
 
 
 class TimerInfo(_Model):
@@ -142,6 +143,7 @@ class TimerInfo(_Model):
     label: str
     ends_at: float
     action: str = "notify"
+    alarm: bool = False  # set for a time of the day, also when it has a name of its own
 
 
 class DevicePresence(_Model):

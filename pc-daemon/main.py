@@ -331,6 +331,8 @@ def build_runtime(settings: Settings, *, dry_run: bool) -> Runtime:
         )
     deps.is_guest = service.is_guest
     deps.owner_name = lambda: service.roles.owner_name
+    deps.reopen_tab = service.reopen_last_tab
+    service.is_saved = bookmarks.has
     service.state.update(voice=deps.voice.state, browser=prefs.state, bookmarks=bookmarks.shown())
     return Runtime(service, telemetry, watchdog, room_id, room_store, bus, deps, stt)
 

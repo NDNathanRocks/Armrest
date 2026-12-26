@@ -199,6 +199,10 @@ async function waitForLoad(tabId?: number, ms = 15_000): Promise<void> {
 }
 
 async function nav(action: NavAction): Promise<boolean> {
+  if (action === "reopen_tab") {
+    const last = [...closedTabs.keys()].at(-1); // by whomever it was closed
+    return last !== undefined && (await reopenTab(last)).ok;
+  }
   const tab = await tvTab();
   if (!tab?.id) return false;
   switch (action) {
@@ -383,7 +387,7 @@ const env: Env = {
   key: (name, mods) => input.key(name, mods),
   inputAllowed,
   bookmarks: bookmarkStore,
-  timer: (minutes, label, action) => timers.start(minutes, label, action),
+  timer: (minutes, label, action, alarm) => timers.start(minutes, label, action, alarm),
   timers: () => timers.running(),
   extendTimer: (id, minutes) => timers.extend(id, minutes),
   setTimer: (id, minutes, label) => timers.setLeft(id, minutes, label),
@@ -534,7 +538,7 @@ async function poll(): Promise<void> {
   try {
     const tab = await tvTab();
     const shared = tab?.url && !restricted(tab.url) ? shareableUrl(tab.url) : null;
-    state.update({ tab: shared ? { url: shared, title: (tab?.title ?? "").slice(0, 300) } : null });
+    state.update({ tab: shared ? { url: shared, title: (tab?.title ?? "").slice(0, 300), saved: bookmarks.some((b) => b.url === tab?.url) } : null });
     if (!tab?.id || restricted(tab.url) || !(await hasPageAccess())) {
       state.update({ now_playing: null });
       return;

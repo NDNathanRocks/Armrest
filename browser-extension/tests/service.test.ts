@@ -336,7 +336,7 @@ describe("running plans in the browser", () => {
     expect(env.timer).not.toHaveBeenCalled();
     expect((await ex.run(planText("cancel the egg timer")!)).message).toBe("There is no egg timer.");
     await ex.run(planText(which.ask!.choices![2]!)!);
-    expect(env.cancelTimer).toHaveBeenLastCalledWith(undefined);
+    expect(vi.mocked(env.cancelTimer).mock.calls.slice(1)).toEqual([["t0"], ["t1"]]);
   });
 
   it("asks which timer before it does the rest, and takes any way of saying its length", async () => {

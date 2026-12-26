@@ -1,15 +1,18 @@
 # Armrest terms of use
 
-Last updated: [DATE OF PUBLICATION]
+<!-- if reviewed published -->
+Last updated: {{published}}
+<!-- else -->
+> These are early terms, for people who try Armrest before its release.
+<!-- end -->
 
-> Draft for the publisher to review before publishing; not legal advice. Replace every [BRACKETED] item.
-> The Microsoft Store version is also covered by the Microsoft Store terms.
+The Microsoft Store version is also covered by the Microsoft Store terms.
 
 By installing or using Armrest ("the app"), from the Microsoft Store or our website, you agree to these terms.
 
 ## Your licence
 
-[PUBLISHER NAME] grants you a personal, non-transferable licence to install and use the app on PCs you own or are
+{{name|The publisher of Armrest}} grants you a personal, non-transferable licence to install and use the app on PCs you own or are
 allowed to control, with phones you and the people you invite use. The app is licensed, not sold.
 
 - **Free trial.** The app can be tried free for the period shown in the app. After it ends, phones can still connect
@@ -34,8 +37,10 @@ Third-party licences, under their own licences.
 
 ## Updates and support
 
-We may update the app to fix problems, add features or keep it working with third-party services. Support:
-[SUPPORT EMAIL].
+We may update the app to fix problems, add features or keep it working with third-party services.
+<!-- if email -->
+Support: {{email}}.
+<!-- end -->
 
 ## No warranty
 
@@ -44,23 +49,26 @@ particular purpose and uninterrupted or error-free operation.
 
 ## Limitation of liability
 
-To the extent the law allows, [PUBLISHER NAME] is not liable for indirect, incidental or consequential damages, or
+To the extent the law allows, {{name|the publisher of Armrest}} is not liable for indirect, incidental or consequential damages, or
 for lost data or profits. Our total liability is limited to the amount you paid for the app. Some places do not allow
 these limits, so they may not apply to you.
 
 ## Refunds
 
-Store purchases are refunded under the Microsoft Store's refund policy. Website purchases: [REFUND POLICY, e.g. within
-14 days on request].
+Store purchases are refunded under the Microsoft Store's refund policy.
+<!-- if refunds -->
+Website purchases: {{refunds}}.
+<!-- end -->
 
 ## Ending these terms
 
 You can stop using the app and uninstall it at any time. The licence ends if you break these terms.
 
+<!-- if law -->
 ## Governing law
 
-These terms are governed by the laws of [PROVINCE/STATE, COUNTRY], except where your local consumer law says
-otherwise.
+These terms are governed by the laws of {{law}}, except where your local consumer law says otherwise.
+<!-- end -->
 
 ## Changes
 

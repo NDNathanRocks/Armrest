@@ -29,6 +29,11 @@ MAX_TIMERS = 20
 _FIVE_MORE = "5 minutes"
 
 
+def is_alarm(timer: TimerInfo) -> bool:
+    """It rings at a time of the day: "the 7 am alarm", or one called "Medicine"."""
+    return timer.action == "notify" and (timer.alarm or rings_by_the_clock(timer.label))
+
+
 def _answers(label: str, rung: str) -> bool:
     """Whether a new timer is more time for the one that rang: it has its name."""
     if only_says_when(rung):
@@ -45,7 +50,12 @@ class TimerService:
         self._rung: dict[str, tuple[TimerInfo, float]] = {}  # and when it did
 
     def start(
-        self, minutes: float, label: str, action: str = "notify", timer_id: str = ""
+        self,
+        minutes: float,
+        label: str,
+        action: str = "notify",
+        timer_id: str = "",
+        alarm: bool = False,
     ) -> TimerInfo:
         if not 0 < minutes <= MAX_TIMER_MIN:
             raise ValueError("timer must be between 0 and 24 hours")
@@ -54,6 +64,7 @@ class TimerService:
             label=label,
             ends_at=time.time() + minutes * 60,
             action=action,
+            alarm=alarm and action == "notify",
         )
         if action == "notify":  # "five more minutes" answers the one that rang
             for rung in self.ringing():
@@ -80,7 +91,8 @@ class TimerService:
         if not 0 < minutes <= MAX_TIMER_MIN:
             raise ValueError("timer must be between 0 and 24 hours")
         ends_at = time.time() + minutes * 60
-        changed = self._timers[timer_id].model_copy(update={"ends_at": ends_at, "label": label})
+        update = {"ends_at": ends_at, "label": label, "alarm": False}
+        changed = self._timers[timer_id].model_copy(update=update)
         return self._run_until(changed, minutes * 60)
 
     def _run_until(self, info: TimerInfo, left: float) -> TimerInfo:
@@ -101,7 +113,7 @@ class TimerService:
         return True
 
     def cancel_all(self) -> int:
-        """ "Cancel the timers": not the shutdown, which has words of its own."""
+        """Not the shutdown, which has words of its own."""
         return sum(self.cancel(t) for t in list(self._timers) if t != SHUTDOWN_TIMER)
 
     def shutting_down(self, soon: bool) -> None:

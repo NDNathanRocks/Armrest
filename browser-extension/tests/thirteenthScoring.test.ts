@@ -38,7 +38,7 @@ it("does not cover a film with the answer to a question", async () => {
 it("brings a timer back under its own name", async () => {
   const { env, run } = at();
   expect((await run("bring back the timer with 300 seconds: Rice")).message).toBe("The rice timer is back");
-  expect(env.timer).toHaveBeenCalledWith(5, "Rice", "notify");
+  expect(env.timer).toHaveBeenCalledWith(5, "Rice", "notify", false);
   expect((await run("bring back the sleep timer with 300 seconds: 30 minutes")).message).toBe("The sleep timer is back");
   expect(EXTENSION_CAPABILITIES).toContain("timer_back");
 });

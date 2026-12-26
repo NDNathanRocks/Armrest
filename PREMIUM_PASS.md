@@ -490,6 +490,23 @@ Severity: P0 broken or unsafe, P1 core flow wrong, P2 noticeable defect, P3 poli
 | BA8 | P3 | window.py, qt_common.py, health.py | PC settings: three left edges, one field higher; the voice row had no button. | One edge, one height, "Open Settings". | fixed |
 | BA9 | P3 | PairPanel.tsx, InviteSheet.tsx, Favorites.tsx | The code's example stood too high; a word alone on a line; dots nobody explained. | All three. | fixed |
 | BA10 | P3 | graph.py | "Cancel the timer" also stopped an older bell. | Only the timer that runs. | fixed |
+| BB1 | P2 | graph.py, executor.ts, fastpath | (Twenty-first review, 8afc129) An alarm with a name was a timer to words: "cancel the alarm" missed it. | The PC marks alarms (`TimerInfo.alarm`); words, lists and bells use it. | fixed |
+| BB2 | P2 | graph.py, executor.ts | "Cancel all timers" deleted the morning's alarm. | Alarms stay and are named; "cancel everything" takes them too. | fixed |
+| BB3 | P2 | useArrivals.ts | "Maya is now iPhone" each time the PC went away: the relay knows no names. | Only the PC's list tells of a new name. | fixed |
+| BB4 | P2 | fastpath (both) | "Timer 10 minutes for pasta and play dune" made a timer called "Pasta and play dune". | A command after "and" is a command. | fixed |
+| BB5 | P3 | timers, timerAgain.ts | A cancelled alarm came back as a timer. | "Bring back the alarm with ...". | fixed |
+| BB6 | P3 | graph.py | A snooze that was refused had stopped the bell already. | Refused first. | fixed |
+| BB7 | P3 | relay.ts | The extension's waiting time started over when a socket never opened. | Only a socket that opened resets it. | fixed |
+| BB8 | P3 | roomReducer.ts | "The results are on the TV" went away after an alarm, "screen on" or an answer. | Kept. | fixed |
+| BB9 | P3 | BookmarkList.tsx, service.py | "This page is saved" for another page of the same site (phones get shortened addresses). | The PC says it. | fixed |
+| BC1 | P2 | legal_pages.py, docs | (Sixteenth scoring, 8afc129) The website's pages showed "[PUBLISHER NAME]" and drafting notes, in another typeface. | The details live in docs/publisher.json; what is blank is left out; the app's look and theme; `--release` fails until they are filled in and read. | fixed (details: NEEDS HUMAN) |
+| BC2 | P2 | App.tsx, Favorites.tsx | Favourites moved under the thumb when a film or a timer came or went. | They stand right under the command box; timers and suggestions are below, and the next timer beside the heading. | fixed |
+| BC3 | P2 | roomReducer.ts, timerAgain.ts | No Undo after "cancel all timers". | One Undo for all of them. | fixed |
+| BC4 | P3 | useLastUndo.ts, App.tsx | "I can't undo ..." had a green tick; words that did nothing stood in the way of "undo". | No tick; they are passed over. | fixed |
+| BC5 | P3 | fastpath (both) | "vol 45", "when does it finish", "reopen tab" and others were not understood. | They are. | fixed |
+| BC6 | P3 | graph.py | A question opened a search over a paused film. | It is offered, as while one plays. | fixed |
+| BC7 | P3 | AskFirst.tsx, NowPlayingCard.tsx, NameForm.tsx, FriendsBar.tsx, PairPanel.tsx, wizard.py | "Forget?" opened half out of sight; the seek knob vanished offline; names stopped silently at 24 letters; old news of a role stayed; the setup's last button stood elsewhere. | All five. | fixed |
+| BC8 | P3 | fakes.py | Practice mode: a reopened tab had lost its film. | It comes back as it was. | fixed |
 
 ## Decisions
 - **Design direction, "lamplight":** the app is used on a sofa in a dim room, so the remote is a dark green room with one warm lamp. The lamp's
@@ -528,6 +545,10 @@ Severity: P0 broken or unsafe, P1 core flow wrong, P2 noticeable defect, P3 poli
 - **Fourteenth G8 scoring (ab02cce): failed on clarity and polish** (8.5, 7.5, 7.5, 8.5, 9, 8.5). AY1-AY10 answer it. Accepted: a question keeps its place for a minute (nothing jumps, and there is time to read); dark is the look people get first ("Auto" is in Settings).
 - **Twentieth full review (G2, b27e505):** three P2 and six P3; AZ1-AZ9 answer them.
 - **Fifteenth G8 scoring (11f7fda): failed on clarity only** (8.5, 7.5, 8, 8.5, 9, 8.5). BA1-BA9 answer it. Accepted: a name has 24 characters (the field stops there while you type); the setup's buttons keep the wizard's own margin.
+- **Twenty-first full review (G2, 8afc129):** four P2 and five P3; BB1-BB9 answer them.
+- **Sixteenth G8 scoring (8afc129): failed on polish only** (8.5, 8, 7.5, 8.5, 9, 8.5), held down by the website's pages. BC1-BC8 answer it.
+- **"All timers" means timers.** A morning alarm that is lost by accident costs more than a second sentence.
+- **Publisher's details are never invented.** The pages leave blanks out and call themselves an early version until the owner has filled in and read them.
 - **A bare word is about what the TV itself has just begun** (a bell, the minute before a shutdown), and only then about the film.
 - **The box answers the last words, and nothing older.** One rule for every answer, instead of a place for each kind.
 - **Ninth G8 scoring (dbd2731): failed** (8, 7.5, 7.5, 8, 9, 7.5). AN1-AN14 answer it. Accepted: two steps of the PC's setup stay mostly empty; one thing is asked at a time.
