@@ -229,11 +229,14 @@ const cancelTimer = (which: Record<string, ArgValue>): Plan => plan("timer", [st
 
 /** "the timer", "my pasta timer", "the 10 minute timer" */
 const RUNNING = String.raw`(?:the |my |that )?(?:(?!(?:the|my|that|a|new|another)\b)([a-z0-9]+(?: [a-z0-9]+){0,3}) )?(?:timer|alarm)`;
+/** "The 20 minute alarm", when a timer has that name too: the alarm is meant first. */
+const saidAlarm = (t: string): Record<string, ArgValue> => (/\balarm\b/.test(t) ? { alarm: true } : {});
 /** The arguments for that timer: "sleep", "45 minutes sleep", "pasta", or just "the alarm". */
 function thisOne(name: string, t: string): Record<string, ArgValue> {
   if (!name) return /\balarm\b/.test(t) ? { kind: "alarm" } : {};
   const label = name.replace(/ ?\bsleep$/, "");
-  return { ...(label !== name ? { kind: "sleep" } : {}), ...(label ? { label } : {}) };
+  if (label !== name) return { kind: "sleep", ...(label ? { label } : {}) };
+  return { label, ...saidAlarm(t) };
 }
 /** "5 more minutes", "add 5 minutes", "make it 5 minutes longer" */
 const SOME_MORE =
@@ -338,6 +341,7 @@ const ask = (question: string, ...choices: string[]): Plan => plan("system", [st
 const ASK_LOUD = "How loud?";
 const ASK_SLEEP = "Pause the TV in how long?";
 const ASK_TIMER = "How long should it run?";
+const ASK_ALARM = "When should it ring?";
 export const SCREEN_OFF = "Turn off the screen";
 const AT_NIGHT = [SCREEN_OFF, "Sleep timer 30 minutes", "Pause"];
 const HOW_LOUD = ["Volume 20", "Volume 40", "Volume 60", "Volume 80", "Mute"];
@@ -372,6 +376,7 @@ function planQuestion(t: string): Plan | null {
       "Set a sleep timer for 30 minutes",
     );
   const m = full(String.raw`(?:(?:set|start|add|make) )?(?:a |an |the |my )?(?:new )?(?:(sleep )?timer|alarm)`, t);
+  if (m && t.endsWith("alarm")) return ask(ASK_ALARM, ...["10 minutes", "30 minutes", "1 hour", "7 am", "8 am"].map((time) => `Set an alarm for ${time}`));
   if (m) {
     const sleep = !!g(m, 1);
     const name = sleep ? "Sleep timer" : "Timer";
@@ -396,7 +401,7 @@ const ALL = ["cancel all timers", "cancel everything"];
 function chosenTimer(choice: string): Plan | null {
   const { more, name, asleep } = choice.match(CHOSEN_TIMER)?.groups ?? {};
   if (!name || name.toLowerCase() === "sleep") return planText(choice);
-  const kind: Record<string, ArgValue> = asleep ? { kind: "sleep" } : {};
+  const kind: Record<string, ArgValue> = / alarm$/i.test(choice) ? { alarm: true } : asleep ? { kind: "sleep" } : {};
   if (more === undefined) return cancelTimer({ label: name, ...kind });
   const long = length(more.toLowerCase());
   return long && plan("timer", [step("timer_add", { minutes: long.minutes, label: name, ...kind })]);
@@ -407,27 +412,30 @@ export function planAnswer(question: string, choices: string[], utterance: strin
   const said = digits(t.replace(/^(?:(?:make|set) it )?(?:(?:for|in|to|at|about) )?/, ""));
   if (question.endsWith(ASK_LOUD) && full(String.raw`\d{1,3}(?: percent|%)?`, said)) return planText(`volume ${said}`);
   const at = full(String.raw`(?:(?:make|set) it )?(?:for )?(?:at|until|till) (${CLOCK}|\d{1,2})`, digits(t));
-  if (at && (question === ASK_SLEEP || question === ASK_TIMER)) {
+  if (question === ASK_ALARM && (length(said) || full(CLOCK, said))) return planText(`set an alarm for ${said}`);
+  if (at && [ASK_SLEEP, ASK_TIMER, ASK_ALARM].includes(question)) {
     const then = planText(`${question === ASK_SLEEP ? "pause at" : "alarm for"} ${g(at, 1)}`); // "at 7" is no length
     if (then) return then;
   }
   if ((question === ASK_SLEEP || question === ASK_TIMER) && length(said)) return planText(`${question === ASK_SLEEP ? "sleep " : ""}timer ${said}`);
   if ((question === ASK_SLEEP || question === ASK_TIMER) && full(CLOCK, said)) return planText(`${question === ASK_SLEEP ? "pause at" : "alarm for"} ${said}`); // "at 7 pm"
   const commands = choices.map(normalize);
+  const kinds = saidAlarm(t)["alarm"] ? ["alarm", "timer"] : ["timer", "alarm"]; // the one said first
   const offered = choices[commands.indexOf(t)] ?? "";
   if (CHOSEN_TIMER.test(offered)) return chosenTimer(offered);
   if (commands[0]?.startsWith("add ")) {
     // "Add 5 minutes to the pasta timer"
     const which = said.replace(/^(?:to )?(?:(?:the|my) )?|(?: one| timer| alarm)$/g, "");
     const nth = which === "last" ? commands.length : Object.hasOwn(ORDINALS, which) ? ORDINALS[which]! : 0;
-    const meant = nth > 0 && nth <= commands.length ? choices[nth - 1] : choices.find((_, i) => commands[i]!.endsWith(` the ${which} timer`) || commands[i]!.endsWith(` the ${which} alarm`));
+    const named = kinds.map((kind) => commands.findIndex((c) => c.endsWith(` the ${which} ${kind}`))).find((i) => i >= 0);
+    const meant = nth > 0 && nth <= commands.length ? choices[nth - 1] : choices[named ?? -1];
     return meant === undefined ? null : chosenTimer(meant);
   }
   if (ALL.includes(commands.at(-1) ?? "")) {
     if (full("(?:all|both|every one|everything)(?: of them| timers)?", said)) return planText(commands.at(-1)!);
     const which = said.replace(/^(?:(?:cancel|stop) )?(?:(?:the|my) )?/, "").replace(/ (?:one|timer|alarm)$/, "");
-    const same = commands.findIndex((c) => c === `cancel the ${which} timer` || c === `cancel the ${which} alarm`);
-    if (same >= 0) return chosenTimer(choices[same]!);
+    const same = kinds.map((kind) => commands.indexOf(`cancel the ${which} ${kind}`)).find((i) => i >= 0);
+    if (same !== undefined) return chosenTimer(choices[same]!);
     if (which === "sleep") return planText("cancel the sleep timer");
     const named = choices.slice(0, -1);
     const nth = which === "last" ? named.length : Object.hasOwn(ORDINALS, which) ? ORDINALS[which]! : 0;
@@ -435,7 +443,7 @@ export function planAnswer(question: string, choices: string[], utterance: strin
     const fits = timersCalled(named.map((c) => CHOSEN_TIMER.exec(c)?.groups?.["name"] ?? ""), which);
     if (fits.length === 1) return chosenTimer(named[fits[0]!]!);
     const long = length(which);
-    if (long) return cancelTimer({ label: long.name }); // "10 minute": never a new timer
+    if (long) return cancelTimer({ label: long.name, ...saidAlarm(t) }); // "10 minute": never a new timer
   }
   return null;
 }
@@ -848,7 +856,7 @@ function planSmallTalk(t: string): Plan | null {
   if (full(A_FILM, name)) return plan("timer", [step("time_left", { of: "film" })]);
   if (name === "sleep" || name === "sleep timer") return plan("timer", [step("time_left", { kind: "sleep" })]);
   const named = !["", "it", "timer", "alarm", "timers", "alarms", "there", "time"].includes(name);
-  return plan("timer", [step("time_left", named ? { label: name } : /\balarms?\b/.test(t) ? { kind: "alarm" } : {})]);
+  return plan("timer", [step("time_left", named ? { label: name, ...saidAlarm(t) } : /\balarms?\b/.test(t) ? { kind: "alarm" } : {})]);
 }
 
 export function planText(utterance: string): Plan | null {
@@ -1396,13 +1404,13 @@ function planSingle(utterance: string): Plan | null {
       String.raw` (?!.*\b(?:and|then)\b)(?:the |my )?([a-z0-9:]+(?: [a-z0-9]+){0,3})`,
     t,
   );
-  if (k) return cancelTimer({ label: (full(LENGTH, g(k, 1)!) && length(g(k, 1)!)?.name) || g(k, 1)! }); // "cancel the alarm at 7", "cancel the timer for the pasta"
+  if (k) return cancelTimer({ label: (full(LENGTH, g(k, 1)!) && length(g(k, 1)!)?.name) || g(k, 1)!, ...saidAlarm(t) }); // "cancel the alarm at 7", "cancel the timer for the pasta"
   if (full(String.raw`${off} (?:(?:the|my|that) )?alarm`, t)) return cancelTimer({ kind: "alarm" });
   if (full(String.raw`${off} (?:(?:the|my|that) )?(?:sleep )?timer`, t)) return cancelTimer(asleep);
   k = full(String.raw`${off} (?:(?:the|my|that) )?(${LENGTH})( sleep)? timer`, t);
   if (k) return cancelTimer({ label: length(g(k, 1)!)?.name ?? g(k, 1)!, ...(g(k, 2) ? { kind: "sleep" } : {}) });
   k = full(String.raw`${off} (?:(?:the|my|that) )?(?!.*\b(?:and|then)\b)([a-z0-9:]+(?: [a-z0-9]+){0,3}) (?:timer|alarm)`, t);
-  if (k) return cancelTimer({ label: g(k, 1)! }); // "cancel the pasta timer"
+  if (k) return cancelTimer({ label: g(k, 1)!, ...saidAlarm(t) }); // "cancel the pasta timer"
 
   const qr = String.raw`(?:the |a |my )?(?:pairing )?qr(?: code)?(?: on (?:the )?(?:tv|screen))?`;
   if (full(String.raw`(?:hide|remove|clear|dismiss|get rid of|turn off|take down|stop showing) ${qr}`, t))

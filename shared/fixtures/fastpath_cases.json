@@ -8079,8 +8079,8 @@
      {
       "op": "ask",
       "args": {
-       "question": "How long should it run?",
-       "choices": "Timer 5 minutes|Timer 10 minutes|Timer 20 minutes|Timer 30 minutes|Timer 1 hour"
+       "question": "When should it ring?",
+       "choices": "Set an alarm for 10 minutes|Set an alarm for 30 minutes|Set an alarm for 1 hour|Set an alarm for 7 am|Set an alarm for 8 am"
       }
      }
     ]
@@ -8152,7 +8152,8 @@
      {
       "op": "timer_cancel",
       "args": {
-       "label": "7:30 pm"
+       "label": "7:30 pm",
+       "alarm": true
       }
      }
     ]
@@ -8247,7 +8248,8 @@
      {
       "op": "time_left",
       "args": {
-       "label": "7 pm"
+       "label": "7 pm",
+       "alarm": true
       }
      }
     ]
@@ -8685,7 +8687,8 @@
      {
       "op": "timer_cancel",
       "args": {
-       "label": "7 pm"
+       "label": "7 pm",
+       "alarm": true
       }
      }
     ]
@@ -8700,7 +8703,8 @@
      {
       "op": "timer_cancel",
       "args": {
-       "label": "7"
+       "label": "7",
+       "alarm": true
       }
      }
     ]
@@ -8715,7 +8719,8 @@
      {
       "op": "timer_cancel",
       "args": {
-       "label": "7 pm"
+       "label": "7 pm",
+       "alarm": true
       }
      }
     ]
@@ -9584,7 +9589,8 @@
       "op": "timer_add",
       "args": {
        "minutes": 5.0,
-       "label": "7 am"
+       "label": "7 am",
+       "alarm": true
       }
      }
     ]

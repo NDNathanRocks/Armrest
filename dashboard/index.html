@@ -564,7 +564,7 @@ function render() {
   const lastMonth = months[months.length - 1] || {}, prevMonth = months[months.length - 2];
   const today = days[days.length - 1] || {};
   const half = Math.floor(days.length / 2);
-  const recent = days.slice(half), earlier = days.slice(0, half);
+  const recent = days.slice(-half), earlier = days.slice(-2 * half, -half); // (as many days in both)
 
   setText("updated", `${state.sample ? "Sample data · " : ""}Updated ${new Date(data.generated_at).toLocaleString("en", { dateStyle: "medium", timeStyle: "short" })}`);
 
@@ -761,7 +761,9 @@ const isStatsUrl = (u) => { try { const x = new URL(u); return x.protocol === "h
   if (u || k) history.replaceState(null, "", location.pathname + location.search);
 })();
 
+let loads = 0;
 async function load() {
+  const turn = ++loads; // an older range that answers late is not shown
   const cfg = config();
   document.getElementById("app").classList.add("loading");
   state.error = null;
@@ -776,11 +778,15 @@ async function load() {
       const url = new URL(cfg.url);
       url.searchParams.set("days", String(state.days));
       const resp = await fetch(url, { headers: { authorization: `Bearer ${cfg.token}` }, cache: "no-store" });
+      if (turn !== loads) return;
       if (resp.status === 401) throw new Error("The relay refused the stats token. Check it under Connect relay.");
       if (!resp.ok) throw new Error(`The relay answered ${resp.status}.`);
-      state.data = await resp.json();
+      const data = await resp.json();
+      if (turn !== loads) return;
+      state.data = data;
     }
   } catch (err) {
+    if (turn !== loads) return;
     state.error = err instanceof TypeError ? "Couldn't reach the stats URL. Check it under Connect relay." : String(err.message || err);
   }
   document.getElementById("app").classList.remove("loading");
@@ -804,6 +810,7 @@ function openDialog() {
   const cfg = config();
   $("f-url").value = cfg && !cfg.sample ? cfg.url : "";
   $("f-token").value = cfg && !cfg.sample ? cfg.token : "";
+  $("dlg").returnValue = ""; // Escape is not the button pressed last time
   $("dlg").showModal();
 }
 $("dlg").addEventListener("close", () => {

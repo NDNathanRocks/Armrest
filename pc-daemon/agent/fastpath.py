@@ -293,12 +293,19 @@ _RUNNING = (  # "the timer", "my pasta timer", "the 10 minute timer"
 )
 
 
-def _this_one(name: str, t: str) -> dict[str, str]:
+def _said_alarm(t: str) -> dict[str, bool]:
+    """ "The 20 minute alarm", when a timer has that name too: the alarm is meant first."""
+    return {"alarm": True} if re.search(r"\balarm\b", t) else {}
+
+
+def _this_one(name: str, t: str) -> dict[str, str | bool]:
     """The arguments for that timer: "sleep", "45 minutes sleep", "pasta", or just "the alarm"."""
     if not name:
         return {"kind": "alarm"} if re.search(r"\balarm\b", t) else {}
     label = re.sub(r" ?\bsleep$", "", name)
-    return ({"kind": "sleep"} if label != name else {}) | ({"label": label} if label else {})
+    if label != name:
+        return {"kind": "sleep", **({"label": label} if label else {})}
+    return {"label": label, **_said_alarm(t)}
 
 
 # "5 more minutes", "add 5 minutes", "make it 5 minutes longer"
@@ -449,6 +456,7 @@ def _ask(question: str, *choices: str) -> IntentPlan:
 _ASK_LOUD = "How loud?"
 _ASK_SLEEP = "Pause the TV in how long?"
 _ASK_TIMER = "How long should it run?"
+_ASK_ALARM = "When should it ring?"
 _AT_NIGHT = ("Turn off the screen", "Sleep timer 30 minutes", "Pause")
 _HOW_LOUD = ("Volume 20", "Volume 40", "Volume 60", "Volume 80", "Mute")
 _FULL_BLAST = ("Volume 60", "Volume 80", "Volume 100")  # to whoever asked for more than there is
@@ -480,6 +488,9 @@ def _plan_question(t: str) -> IntentPlan | None:
     m = re.fullmatch(
         r"(?:(?:set|start|add|make) )?(?:a |an |the |my )?(?:new )?(?:(sleep )?timer|alarm)", t
     )
+    if m and t.endswith("alarm"):
+        times = ("10 minutes", "30 minutes", "1 hour", "7 am", "8 am")
+        return _ask(_ASK_ALARM, *(f"Set an alarm for {time}" for time in times))
     if m:
         name = "Sleep timer" if m.group(1) else "Timer"
         times = ("15 minutes", "30 minutes", "45 minutes", "1 hour", "2 hours")
@@ -505,7 +516,9 @@ def _chosen_timer(choice: str) -> IntentPlan | None:
     m = _CHOSEN_TIMER.fullmatch(choice)
     if m is None or m["name"].lower() == "sleep":
         return plan_text(choice)
-    asleep = {"kind": "sleep"} if m["asleep"] else {}
+    asleep: dict[str, str | bool] = {"kind": "sleep"} if m["asleep"] else {}
+    if choice.lower().endswith(" alarm"):
+        asleep = {"alarm": True}
     if m["more"] is None:
         return _cancel_timer(label=m["name"], **asleep)
     more = _length(m["more"].lower())
@@ -525,7 +538,9 @@ def plan_answer(question: str, choices: list[str], utterance: str) -> IntentPlan
     at = re.fullmatch(
         rf"(?:(?:make|set) it )?(?:for )?(?:at|until|till) ({_CLOCK}|\d{{1,2}})", _digits(t)
     )
-    if at and question in (_ASK_SLEEP, _ASK_TIMER):  # "at 7" is no length
+    if question == _ASK_ALARM and (_length(said) or re.fullmatch(_CLOCK, said)):
+        return plan_text(f"set an alarm for {said}")
+    if at and question in (_ASK_SLEEP, _ASK_TIMER, _ASK_ALARM):  # "at 7" is no length
         begin = "pause at" if question == _ASK_SLEEP else "alarm for"
         if plan := plan_text(f"{begin} {at[1]}"):
             return plan
@@ -534,6 +549,7 @@ def plan_answer(question: str, choices: list[str], utterance: str) -> IntentPlan
     if question in (_ASK_SLEEP, _ASK_TIMER) and re.fullmatch(_CLOCK, said):  # "at 7 pm"
         return plan_text(f"{'pause at' if question == _ASK_SLEEP else 'alarm for'} {said}")
     commands = [normalize(choice) for choice in choices]
+    kinds = ("alarm", "timer") if _said_alarm(t) else ("timer", "alarm")  # the one said first
     offered = choices[commands.index(t)] if t in commands else ""
     if _CHOSEN_TIMER.fullmatch(offered):
         return _chosen_timer(offered)
@@ -542,15 +558,19 @@ def plan_answer(question: str, choices: list[str], utterance: str) -> IntentPlan
         nth = len(commands) if which == "last" else _ORDINALS.get(which, 0)
         if 0 < nth <= len(commands):
             return _chosen_timer(choices[nth - 1])
-        so = (f" the {which} timer", f" the {which} alarm")
-        named = (i for i, c in enumerate(commands) if c.endswith(so))
+        named = (
+            i
+            for kind in kinds
+            for i, c in enumerate(commands)
+            if c.endswith(f" the {which} {kind}")
+        )
         return next((_chosen_timer(choices[i]) for i in named), None)
     if commands and commands[-1] in _ALL:
         if re.fullmatch(r"(?:all|both|every one|everything)(?: of them| timers)?", said):
             return plan_text(commands[-1])
         which = re.sub(r"^(?:(?:cancel|stop) )?(?:(?:the|my) )?", "", said)
         which = re.sub(r" (?:one|timer|alarm)$", "", which)
-        for one in (f"cancel the {which} timer", f"cancel the {which} alarm"):
+        for one in (f"cancel the {which} {kind}" for kind in kinds):
             if one in commands:
                 return _chosen_timer(choices[commands.index(one)])
         if which == "sleep":
@@ -564,7 +584,7 @@ def plan_answer(question: str, choices: list[str], utterance: str) -> IntentPlan
         if len(fits) == 1:
             return _chosen_timer(each[fits[0]])
         if length := _length(which):  # "10 minute": never a new timer
-            return _cancel_timer(label=length[1])
+            return _cancel_timer(label=length[1], **_said_alarm(t))
     return None
 
 
@@ -1118,7 +1138,7 @@ def _plan_small_talk(t: str) -> IntentPlan | None:
     elif name in ("sleep", "sleep timer"):
         args = {"kind": "sleep"}
     elif name not in ("", "it", "timer", "alarm", "timers", "alarms", "there", "time"):
-        args = {"label": name}
+        args = {"label": name, **_said_alarm(t)}
     elif re.search(r"\balarms?\b", t):
         args = {"kind": "alarm"}
     return _plan(Intent.TIMER, [ActionStep(op="time_left", args=args)])
@@ -1852,7 +1872,7 @@ def _plan_single(utterance: str) -> IntentPlan | None:
     )
     if m:  # "cancel the alarm at 7", "cancel the timer for the pasta"
         length = _length(m[1]) if re.fullmatch(_LENGTH, m[1]) else None
-        return _cancel_timer(label=length[1] if length else m[1])
+        return _cancel_timer(label=length[1] if length else m[1], **_said_alarm(t))
     if re.fullmatch(rf"{off} (?:(?:the|my|that) )?alarm", t):
         return _cancel_timer(kind="alarm")
     if re.fullmatch(rf"{off} (?:(?:the|my|that) )?(?:sleep )?timer", t):
@@ -1868,7 +1888,7 @@ def _plan_single(utterance: str) -> IntentPlan | None:
         t,
     )
     if m:  # "cancel the pasta timer"
-        return _cancel_timer(label=m.group(1))
+        return _cancel_timer(label=m.group(1), **_said_alarm(t))
 
     qr = r"(?:the |a |my )?(?:pairing )?qr(?: code)?(?: on (?:the )?(?:tv|screen))?"
     if re.fullmatch(

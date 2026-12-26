@@ -22,13 +22,15 @@ export function cancelledText(timer: Pick<TimerInfo, "action" | "label" | "alarm
   return label.split(" ").length > 2 ? `Timer cancelled: ${label}` : `${label} timer cancelled`;
 }
 
+/** "20 minutes": how long it was, not what it is for. */
+const ONLY_LONG = /^\d+ (?:hour|minute|second)s?\b/i;
 /** What the TV calls five minutes more of something that has no name. */
 export const FIVE = "5 minutes";
 /** "Time's up: Eggs", and they need a little longer. */
 export function fiveMore(timer: TimerInfo, back = false): string | undefined {
   const plain = BY_THE_CLOCK.test(timer.label);
   // an alarm stays one, on a TV that knows the words for it
-  if (back && isAlarm(timer)) return timerAgain({ ...timer, label: plain ? FIVE : timer.label, alarm: true, ends_at: 300 }, 0, true);
+  if (back && isAlarm(timer)) return timerAgain({ ...timer, label: plain || ONLY_LONG.test(timer.label) ? FIVE : timer.label, alarm: true, ends_at: 300 }, 0, true);
   const label = plain ? "timer" : timer.label;
   return timer.action === "notify" ? timerAgain({ ...timer, label, ends_at: 300 }, 0) : undefined;
 }

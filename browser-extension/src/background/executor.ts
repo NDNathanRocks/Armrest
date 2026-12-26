@@ -176,7 +176,11 @@ export class Executor {
     const label = String(a["label"] ?? "");
     let some = this.env.timers().filter((t) => a["kind"] !== "sleep" || t.action !== "notify");
     if (a["kind"] === "alarm") some = some.filter(isAlarm); // (the pasta timer is none)
-    return label ? timersCalled(some.map((t) => t.label), label).map((i) => some[i]!) : some;
+    if (!label) return some;
+    const called = timersCalled(some.map((t) => t.label), label).map((i) => some[i]!);
+    // "the 20 minute alarm" and "the 20 minute timer", when there are both
+    const meant = called.filter((t) => isAlarm(t) === !!a["alarm"]);
+    return meant.length ? meant : called;
   }
 
   /** Two of the same length: the plain timer before the sleep timer, the sooner first. */

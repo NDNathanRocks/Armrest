@@ -107,7 +107,11 @@ function PowerSection({ disabled, onPower, shutdownMs }: { disabled: boolean; on
   const [guess, setLeft] = useState(shutdownLeft);
   const [now, setNow] = useState(() => Date.now());
   // the TV's own countdown knows of a cancel by voice or on another phone; an older PC sends none
-  const left = shutdownMs === undefined ? guess : Math.max(0, Math.ceil((shutdownMs - now) / 1000));
+  const left = shutdownMs === undefined ? guess : Math.max(0, Math.min(SHUTDOWN_MS / 1000, Math.ceil((shutdownMs - now) / 1000))); // (``now`` is as old as this sheet)
+  useEffect(() => {
+    const id = setTimeout(() => setNow(Date.now()), 0);
+    return () => clearTimeout(id);
+  }, [shutdownMs]);
   useEffect(() => {
     if (left <= 0) return;
     const id = setInterval(() => {

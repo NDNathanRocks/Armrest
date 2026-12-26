@@ -316,7 +316,20 @@ export const allow_next = () => ((dir) => {const pickMedia = () => {
     const s = getComputedStyle(e);
     return s.visibility !== 'hidden' && s.display !== 'none' && Number(s.opacity) > 0.05;
   };
-  if (!next) {
+  // (Netflix has no previous: back to the start, its own way)
+  const netflix = /(^|\.)netflix\.com$/.test(location.hostname);
+  if (!next && netflix && ((a) => {
+  try {
+    const vp = window.netflix.appContext.state.playerApp.getAPI().videoPlayer;
+    const ids = vp.getAllPlayerSessionIds();
+    const p = vp.getVideoPlayerBySessionId(ids.find((s) => s.startsWith('watch')) || ids[0]);
+    if (!p) return false;
+    const ms = a.to !== undefined ? a.to * 1000 : p.getCurrentTime() + a.by * 1000;
+    p.seek(Math.max(0, Math.min(ms, p.getDuration() || ms)));
+    return true;
+  } catch (e) { return false; }
+})({ to: 0 })) return true;
+  if (!next && !netflix) {
     const m = pickMedia();
     if (m && isFinite(m.duration) && m.currentTime > 3) { try { m.currentTime = 0; } catch (e) {} }
   }
@@ -353,7 +366,20 @@ export const allow_prev = () => ((dir) => {const pickMedia = () => {
     const s = getComputedStyle(e);
     return s.visibility !== 'hidden' && s.display !== 'none' && Number(s.opacity) > 0.05;
   };
-  if (!next) {
+  // (Netflix has no previous: back to the start, its own way)
+  const netflix = /(^|\.)netflix\.com$/.test(location.hostname);
+  if (!next && netflix && ((a) => {
+  try {
+    const vp = window.netflix.appContext.state.playerApp.getAPI().videoPlayer;
+    const ids = vp.getAllPlayerSessionIds();
+    const p = vp.getVideoPlayerBySessionId(ids.find((s) => s.startsWith('watch')) || ids[0]);
+    if (!p) return false;
+    const ms = a.to !== undefined ? a.to * 1000 : p.getCurrentTime() + a.by * 1000;
+    p.seek(Math.max(0, Math.min(ms, p.getDuration() || ms)));
+    return true;
+  } catch (e) { return false; }
+})({ to: 0 })) return true;
+  if (!next && !netflix) {
     const m = pickMedia();
     if (m && isFinite(m.duration) && m.currentTime > 3) { try { m.currentTime = 0; } catch (e) {} }
   }

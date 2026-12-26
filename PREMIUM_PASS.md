@@ -538,6 +538,12 @@ Severity: P0 broken or unsafe, P1 core flow wrong, P2 noticeable defect, P3 poli
 | BG3 | P3 | App.tsx, useInView.ts | A hard edge above the tabs while the page was scrolled a little. | Their backing comes when they really hold on to the edge. | fixed |
 | BG4 | P3 | FriendsBar.tsx, setup.tsx | "Remove Leo? It needs..."; a full stop after the pairing code. | Both. | fixed |
 | BG5 | P3 | fastpath, Favorites.tsx, SettingsSheet.tsx | "Restart the pc" and "close netflix" are not understood; Subtitles and Fullscreen do not show that they are on; "Add another TV" has no Cancel. | Later: new commands, and pages do not say reliably whether subtitles are on. | accepted |
+| BH1 | P2 | edge_cdp.py (and the extension's copy) | (Twenty-fourth review, 6e0615a) "Previous" on Netflix set the video's time, which Netflix answers with an error. | Back to the start through Netflix's own player; its video is never touched. | fixed |
+| BH2 | P3 | timerAgain.ts | "+5 min" on "alarm for 20 minutes" kept the name "20 minutes". | "5 minutes". | fixed |
+| BH3 | P3 | fastpath (both), graph.py, executor.ts | With a timer and an alarm of one name, choosing the alarm cancelled the timer. | The one that was said goes first. | fixed |
+| BH4 | P3 | fastpath (both) | "Set an alarm" asked how long, and set a timer. | "When should it ring?", and it sets an alarm. | fixed |
+| BH5 | P3 | SettingsSheet.tsx | The shutdown countdown could start at 100 s. | Never above 60. | fixed |
+| BH6 | P3 | dashboard/index.html | 7 days compared four days with three; a slow older answer replaced a newer one; Escape repeated the last button. | All three. | fixed |
 
 ## Decisions
 - **Design direction, "lamplight":** the app is used on a sofa in a dim room, so the remote is a dark green room with one warm lamp. The lamp's
@@ -582,6 +588,7 @@ Severity: P0 broken or unsafe, P1 core flow wrong, P2 noticeable defect, P3 poli
 - **Seventeenth G8 scoring (e4ff02d): passed** (9, 8, 8, 8, 9, 8.5). BE1-BE9 answer what it still found.
 - **Twenty-third full review (G2, 855f4a0):** one P2 and four P3; BF1-BF6 answer them.
 - **Eighteenth G8 scoring (855f4a0): passed** (8.5, 8, 8, 8.5, 9, 8.5). BG1-BG4 answer what mattered most.
+- **Twenty-fourth full review (G2, 6e0615a):** one P2 and seven P3; BH1-BH6 answer them.
 - **"All timers" means timers.** A morning alarm that is lost by accident costs more than a second sentence.
 - **Publisher's details are never invented.** The pages leave blanks out and call themselves an early version until the owner has filled in and read them.
 - **A bare word is about what the TV itself has just begun** (a bell, the minute before a shutdown), and only then about the film.

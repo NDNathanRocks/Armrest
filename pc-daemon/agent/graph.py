@@ -450,7 +450,11 @@ def _named_timers(
     ]
     if args.get("kind") == "alarm":  # (the pasta timer is none)
         some = [t for t in some if is_alarm(t)]
-    return [some[i] for i in timers_called([t.label for t in some], label)] if label else some
+    if not label:
+        return some
+    called = [some[i] for i in timers_called([t.label for t in some], label)]
+    # "the 20 minute alarm" and "the 20 minute timer", when there are both
+    return [t for t in called if is_alarm(t) == bool(args.get("alarm"))] or called
 
 
 def _time_to_go(seconds: float) -> str:

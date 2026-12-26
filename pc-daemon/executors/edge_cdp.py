@@ -95,6 +95,19 @@ PREV_BUTTONS = ", ".join(
     ]
 )
 
+# Netflix stops playback with an error when the <video> time is changed: use its own player API.
+JS_NETFLIX_SEEK = """(a) => {
+  try {
+    const vp = window.netflix.appContext.state.playerApp.getAPI().videoPlayer;
+    const ids = vp.getAllPlayerSessionIds();
+    const p = vp.getVideoPlayerBySessionId(ids.find((s) => s.startsWith('watch')) || ids[0]);
+    if (!p) return false;
+    const ms = a.to !== undefined ? a.to * 1000 : p.getCurrentTime() + a.by * 1000;
+    p.seek(Math.max(0, Math.min(ms, p.getDuration() || ms)));
+    return true;
+  } catch (e) { return false; }
+}"""
+
 # Next / previous track. The site's media-key handler first (when the hook above recorded it),
 # then its visible button, then any
 # visible button named "Next" / "Previous". "Previous" goes to the previous track, not back to
@@ -112,7 +125,12 @@ JS_TRACK = (
     const s = getComputedStyle(e);
     return s.visibility !== 'hidden' && s.display !== 'none' && Number(s.opacity) > 0.05;
   };
-  if (!next) {
+  // (Netflix has no previous: back to the start, its own way)
+  const netflix = /(^|\\.)netflix\\.com$/.test(location.hostname);
+  if (!next && netflix && ("""
+    + JS_NETFLIX_SEEK
+    + """)({ to: 0 })) return true;
+  if (!next && !netflix) {
     const m = pickMedia();
     if (m && isFinite(m.duration) && m.currentTime > 3) { try { m.currentTime = 0; } catch (e) {} }
   }
@@ -425,19 +443,6 @@ JS_SEEK = (
   return true;
 }"""
 )
-
-# Netflix stops playback with an error when the <video> time is changed: use its own player API.
-JS_NETFLIX_SEEK = """(a) => {
-  try {
-    const vp = window.netflix.appContext.state.playerApp.getAPI().videoPlayer;
-    const ids = vp.getAllPlayerSessionIds();
-    const p = vp.getVideoPlayerBySessionId(ids.find((s) => s.startsWith('watch')) || ids[0]);
-    if (!p) return false;
-    const ms = a.to !== undefined ? a.to * 1000 : p.getCurrentTime() + a.by * 1000;
-    p.seek(Math.max(0, Math.min(ms, p.getDuration() || ms)));
-    return true;
-  } catch (e) { return false; }
-}"""
 
 # {rate} sets the speed, {by} changes it; returns the speed now playing (0.25x - 4x).
 JS_SPEED = (

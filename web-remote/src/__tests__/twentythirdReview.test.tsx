@@ -40,6 +40,7 @@ const say = (text: string) => {
 it("five minutes more of an alarm is an alarm", () => {
   const at = (label: string, alarm = true) => timer("a", label, 1, { alarm });
   expect(fiveMore(at("7 pm", false), true)).toBe("bring back the alarm with 300 seconds: 5 minutes");
+  expect(fiveMore(at("20 minutes"), true)).toBe("bring back the alarm with 300 seconds: 5 minutes");
   expect(fiveMore(at("Take my pills"), true)).toBe("bring back the alarm with 300 seconds: Take my pills");
   expect(fiveMore(at("Pasta", false), true)).toBe("set a pasta timer for 300 seconds");
   expect(fiveMore(at("7 pm", false))).toBe("timer 5 minutes"); // an older TV
@@ -63,6 +64,19 @@ it("“undo” passes over words that failed after others were sent, and those l
   await answer("Volume 20%");
   say("undo");
   expect(last()).toMatchObject({ action: "volume_set", args: { level: 45 } });
+});
+
+it("the countdown to a shutdown never starts above a minute, however long Settings was open", async () => {
+  const now = vi.spyOn(Date, "now").mockReturnValue(1_000_000);
+  await arriving({ agent: { kind: "windows", name: "PC", capabilities: ["timers", "timer_cancel", "power", "phone_remove", "sliders"] } });
+  fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+  fireEvent.click(screen.getByRole("button", { name: /PC power/ }));
+  now.mockReturnValue(1_040_000);
+  await patch({ timers: [timer("shutdown", "Shutting down", 101, { action: "shutdown" })] });
+  const said = Number(/· (\d+) s left/.exec(document.body.textContent!)![1]);
+  expect(said).toBeGreaterThan(0);
+  expect(said).toBeLessThanOrEqual(60);
+  now.mockRestore();
 });
 
 it("a bell makes room for itself above any sheet", async () => {
