@@ -30,8 +30,16 @@ _SPOKEN_FIXES = (
 )
 
 
+_CURLY = str.maketrans("\u2018\u2019\u02bc", "'''")
+
+
+def straight(text: str) -> str:
+    """Phones type a curly apostrophe by themselves: "don\u2019t" is "don't"."""
+    return text.translate(_CURLY)
+
+
 def normalize(utterance: str) -> str:
-    text = utterance.strip().lower()
+    text = straight(utterance).strip().lower()
     text = _FILLER.sub("", text)
     for pattern, fix in _SPOKEN_FIXES:
         text = pattern.sub(fix, text)
@@ -185,6 +193,22 @@ def rings_by_the_clock(label: str) -> bool:
     return minutes_until(label.lower(), datetime(2000, 1, 1)) is not None
 
 
+def only_says_when(label: str) -> bool:
+    """ "10 minutes", "7 pm" and "noon" are no names: they change when the timer does."""
+    return label[:1].isdigit() or rings_by_the_clock(label)
+
+
+def clock_name(at: datetime, like: str) -> str:
+    """What an alarm is called that now rings at ``at``, written as it was: "7 pm" -> "7:05 pm"."""
+    like, minutes = like.lower(), f":{at.minute:02d}"
+    if like in ("noon", "midnight") or like.endswith("m"):
+        return (
+            f"{at.hour % 12 or 12}{minutes if at.minute else ''} {'pm' if at.hour > 11 else 'am'}"
+        )
+    whole_day = not 1 <= int(like.split(":")[0]) <= 12
+    return f"{at.hour if whole_day else at.hour % 12 or 12}{minutes}"
+
+
 def timers_called(labels: list[str], said: str) -> list[int]:
     """Which of these timers "the pasta timer" or "the 7 alarm" means. A time of day may leave
     out what only one alarm fits: "7" is "7 pm" when there is no "7 am"."""
@@ -318,7 +342,21 @@ def plan_moment(
 ) -> IntentPlan | None:
     """What "stop" means while a timer rings, or the PC is about to shut down. ``ringing``: the
     id and the name of each, the latest last; ``running``: another timer still counts."""
-    t = normalize(utterance)
+    said = normalize(utterance)
+    for t in dict.fromkeys((said, _digits(said))):  # "five more minutes" as well
+        plan = _plan_moment(t, ringing, rang_ago_s, running, shutting_down)
+        if plan is not None:
+            return plan
+    return None
+
+
+def _plan_moment(
+    t: str,
+    ringing: list[tuple[str, str]],
+    rang_ago_s: float,
+    running: bool,
+    shutting_down: bool,
+) -> IntentPlan | None:
     if shutting_down and not (ringing and t in ("ok", "okay")) and _CALL_OFF.fullmatch(t):
         return _power("cancel_shutdown") if not running or "timer" not in t else None
     if not ringing:
@@ -394,7 +432,7 @@ _ASK_TIMER = "How long should it run?"
 _AT_NIGHT = ("Turn off the screen", "Sleep timer 30 minutes", "Pause")
 _HOW_LOUD = ("Volume 20", "Volume 40", "Volume 60", "Volume 80", "Mute")
 _WHATS_PLAYING = re.compile(
-    r"(?:what(?:'s|\u2019s|s| is)|what (?:song|video|movie|show) is)(?: this)?"
+    r"(?:what(?:'s|s| is)|what (?:song|video|movie|show) is)(?: this)?"
     r"(?: currently)? (?:playing|on)(?: right)?(?: now)?(?: on (?:the )?(?:tv|screen))?"
 )
 
@@ -979,12 +1017,12 @@ _THANKS = re.compile(
 
 
 _CLOCK_PLEASE = re.compile(
-    r"(?:what(?:'s|\u2019s|s| is) the time|what time is it"
+    r"(?:what(?:'s|s| is) the time|what time is it"
     r"|(?:tell|show) me the time|do you (?:know|have) the time)(?: (?:now|right now|is it))?"
 )
 _GOOD_NIGHT = re.compile(
     r"(?:ok(?:ay)? )?(?:good ?night|night night|nighty night|time for bed|bed ?time"
-    r"|i(?:'m|\u2019m|m| am) (?:going|off) to (?:bed|sleep))(?: (?:everyone|all|armrest|tv))?"
+    r"|i(?:'m|m| am) (?:going|off) to (?:bed|sleep))(?: (?:everyone|all|armrest|tv))?"
 )
 _NO_PAUSE = "A timer can't be paused. Say \u201cadd 5 minutes\u201d to give it more time."
 _ONE_TAB = "I close one tab at a time: say \u201cclose the tab\u201d, or pick them under Browse."

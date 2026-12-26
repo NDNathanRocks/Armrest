@@ -40,7 +40,7 @@ import { useArrivals } from "./hooks/useArrivals";
 import { useOnline } from "./hooks/useOnline";
 import { useInView } from "./hooks/useInView";
 import { useInstant } from "./hooks/useInstant";
-import { timeIsUp, useTimersDone } from "./hooks/useTimersDone";
+import { timeIsUp, useBells, useTimersDone } from "./hooks/useTimersDone";
 import { useLastUndo } from "./hooks/useLastUndo";
 import { useLockScreen } from "./hooks/useLockScreen";
 import { useSpeech } from "./hooks/useSpeech";
@@ -584,8 +584,11 @@ export default function App() {
     return true;
   };
   useTimersDone(view.room.timers, roomId, tvNow, (t) => {
-    // this phone slept, and a friend has answered it by now
-    if (abilities.has("timer_seen") && t.action === "notify" && !view.room.ringing.some((r) => r.timer_id === t.timer_id)) return;
+    if (abilities.has("timer_seen") && t.action === "notify") return; // this TV says itself what rings
+    tap(80);
+    actions.notify(timeIsUp(t), "bell", true, { more: fiveMore(t) });
+  });
+  useBells(view.room.ringing, (t) => {
     tap(80);
     actions.notify(timeIsUp(t), "bell", true, { timer: t.timer_id, more: fiveMore(t) });
   });

@@ -120,3 +120,18 @@ it("icons stand level in a row where one name wraps, and only there", () => {
   heights.mockRestore();
   tops.mockRestore();
 });
+
+it("a bell still rings on a phone that comes back late, or was only just opened", async () => {
+  await returning({ timers: [], ringing: [{ ...ended("Pasta"), ends_at: -300 }] });
+  expect(screen.getByText("Time's up: Pasta")).toBeTruthy();
+  await patch({ volume: 20 });
+  expect(screen.getAllByText("Time's up: Pasta")).toHaveLength(1);
+});
+
+it("a bell that a friend answered while this phone slept is over when it wakes", async () => {
+  await returning({ timers: [ended("Pasta")] });
+  await patch({ timers: [], ringing: [ended("Pasta")] });
+  expect(screen.getByText("Time's up: Pasta")).toBeTruthy();
+  await act(async () => FakeSocket.last.receive(incoming("state.snapshot", { pc_online: true, rev: 9, daemon_version: "0.9.0", timers: [], ringing: [] } as never)));
+  expect(screen.queryByText("Time's up: Pasta")).toBeNull();
+});

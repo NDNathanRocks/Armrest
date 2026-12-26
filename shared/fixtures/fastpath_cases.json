@@ -8900,6 +8900,105 @@
      }
     ]
    }
+  },
+  {
+   "text": "don’t shut down the pc",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "power",
+      "args": {
+       "action": "cancel_shutdown"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "set an alarm for 7 o’clock",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "at": "7:00"
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "at": "7:00",
+       "label": "7:00",
+       "action": "notify"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "what’s playing",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "whats_playing",
+      "args": {}
+     }
+    ]
+   }
+  },
+  {
+   "text": "i’m going to bed",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "ask",
+      "args": {
+       "question": "Good night! And the TV?",
+       "choices": "Turn off the screen|Sleep timer 30 minutes|Pause"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "let’s play some jazz on youtube",
+   "plan": {
+    "intent": "media.play",
+    "slots": {
+     "query": "jazz",
+     "site": "youtube"
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "query": "jazz",
+       "source": "youtube",
+       "play": true
+      },
+      "expect": "video_playing"
+     }
+    ]
+   }
+  },
+  {
+   "text": "what’s the time",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "time_left",
+      "args": {
+       "of": "clock"
+      }
+     }
+    ]
+   }
   }
  ],
  "without_ai": [

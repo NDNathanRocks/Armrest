@@ -58,7 +58,7 @@ it("a page that extensions may not look into has nothing playing", async () => {
 
 it("all alarms are not all timers", async () => {
   const cancelTimer = vi.fn(async () => true);
-  const { run } = at({ cancelTimer, timers: () => [rice, { ...rice, timer_id: "2", label: "7 pm" }, { ...rice, timer_id: "3", label: "8 pm" }] });
+  const { run } = at({ cancelTimer, ringing: () => [], timers: () => [rice, { ...rice, timer_id: "2", label: "7 pm" }, { ...rice, timer_id: "3", label: "8 pm" }] });
   await run("cancel all alarms");
   expect(cancelTimer.mock.calls.flat().sort()).toEqual(["2", "3"]);
 });

@@ -500,11 +500,17 @@ export function roomReducer(view: RoomView, action: RoomAction): RoomView {
   }
 }
 
+/** A bell that someone answered is over here too. */
+function quietBells(view: RoomView): RoomView {
+  const over = (t: Toast) => !!t.timer && !view.room.ringing.some((r) => r.timer_id === t.timer);
+  return view.toasts.some(over) ? { ...view, toasts: view.toasts.filter((t) => !over(t)) } : view;
+}
+
 function reduceMessage(view: RoomView, msg: Incoming): RoomView {
   switch (msg.type) {
     case "state.snapshot":
       // A snapshot always wins, even with a lower rev: the PC may have restarted.
-      return { ...view, room: normalizeRoom(msg.payload as Partial<RoomSnapshot>), hasSnapshot: true, needsSync: false, searched: false };
+      return quietBells({ ...view, room: normalizeRoom(msg.payload as Partial<RoomSnapshot>), hasSnapshot: true, needsSync: false, searched: false });
     case "state.patch": {
       const rev = msg.payload["rev"];
       if (typeof rev !== "number" || rev <= view.room.rev) return view; // stale or malformed
@@ -521,8 +527,6 @@ function reduceMessage(view: RoomView, msg: Incoming): RoomView {
       const fresh = merged.timers.filter((t) => !view.room.timers.some((m) => m.timer_id === t.timer_id));
       const answered = (t: Toast) =>
         !!t.more && fresh.some((n) => (t.more === "timer 5 minutes" ? n.label === "5 minutes" : t.text.toLowerCase().endsWith(`: ${n.label.toLowerCase()}`)));
-      const quiet = view.room.ringing.filter((t) => !merged.ringing.some((m) => m.timer_id === t.timer_id)).map((t) => t.timer_id);
-      if (quiet.length) view = { ...view, toasts: view.toasts.filter((t) => !t.timer || !quiet.includes(t.timer)) };
       if (view.toasts.some(answered)) view = { ...view, toasts: view.toasts.filter((t) => !answered(t)) };
       // a tab this phone closed, by words or by a key: the news may have come first here too
       const shut = view.room.tabs.filter((t) => t.url && !merged.tabs.some((m) => m.id === t.id));
@@ -531,7 +535,7 @@ function reduceMessage(view: RoomView, msg: Incoming): RoomView {
         const told = view.toasts.map((t) => (t.mine && !t.undoTab && TAB_CLOSED.has(t.text) ? { ...t, undoTab: id } : t));
         view = { ...view, toasts: told, shut: { id, at: msgTime(msg) } };
       }
-      return { ...view, room: normalizeRoom(merged), searched: view.searched && !merged.now_playing, needsSync: view.needsSync || rev > view.room.rev + 1 };
+      return quietBells({ ...view, room: normalizeRoom(merged), searched: view.searched && !merged.now_playing, needsSync: view.needsSync || rev > view.room.rev + 1 });
     }
     case "presence":
       return { ...view, relayDevices: msg.payload.devices ?? [], relayPcOnline: msg.payload.pc_online ?? false };

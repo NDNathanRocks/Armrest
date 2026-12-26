@@ -4,7 +4,7 @@
  * waits for the saved list, and changes run one at a time.
  */
 import type { TimerInfo } from "../protocol";
-import { ringsByTheClock } from "../agent/fastpath";
+import { clockName, onlySaysWhen, ringsByTheClock } from "../agent/fastpath";
 import type { KeyValueStore } from "./store";
 
 const KEY = "timers.v1";
@@ -28,8 +28,10 @@ export interface TimerDeps {
   now?: () => number;
 }
 
-/** "10 minutes" and "7 pm" only say when: all such timers go by no name. */
-const ownName = (label: string) => (/^\d/.test(label) ? "" : label.toLowerCase());
+/** Enough for any kitchen; the list has to fit in one message to the phones. */
+export const MAX_TIMERS = 20;
+/** Whether a new timer is more time for the one that rang: it has its name, or is what "+5 min" starts from a phone too old to answer a bell itself. */
+const answers = (label: string, rung: string) => (onlySaysWhen(rung) ? label === "5 minutes" : label.toLowerCase() === rung.toLowerCase());
 const alarmName = (t: TimerInfo) => `timer:${t.timer_id}`;
 
 export class SleepTimers {
@@ -96,7 +98,7 @@ export class SleepTimers {
     return this.change(async () => {
       const timer: TimerInfo = { timer_id: crypto.randomUUID().slice(0, 12), label, ends_at: this.now() + minutes * 60, action };
       // "five more minutes" answers the one that rang
-      if (action === "notify" && this.rung.length) await this.setRung(this.rung.filter((r) => ownName(r.timer.label) !== ownName(label)));
+      if (action === "notify" && this.rung.length) await this.setRung(this.rung.filter((r) => !answers(label, r.timer.label)));
       await this.save([...this.list, timer]);
       await this.deps.setAlarm(alarmName(timer), timer.ends_at * 1000);
     });
@@ -110,7 +112,9 @@ export class SleepTimers {
       const ends = (old?.ends_at ?? 0) + minutes * 60;
       if (!old || !(minutes > 0) || ends - this.now() > MAX_TIMER_MIN * 60) return;
       longer = true;
-      await this.save(this.list.map((t) => (t === old ? { ...old, ends_at: ends } : t)));
+      // ("7 pm" would no longer be true)
+      const label = ringsByTheClock(old.label) ? clockName(new Date(Math.round(ends / 60) * 60_000), old.label) : old.label;
+      await this.save(this.list.map((t) => (t === old ? { ...old, ends_at: ends, label } : t)));
       await this.deps.setAlarm(alarmName(old), ends * 1000);
     });
     return longer;
@@ -149,7 +153,7 @@ export class SleepTimers {
     return this.change(async () => {
       const timer = this.list.find((t) => t.timer_id === id);
       if (!timer) return;
-      if (timer.action === "notify") await this.setRung([...this.rung.filter((r) => this.now() - r.at < RING_S), { timer, at: this.now() }]);
+      if (timer.action === "notify") await this.setRung([...this.rung.filter((r) => this.now() - r.at < RING_S), { timer, at: this.now() }].slice(-MAX_TIMERS));
       await this.save(this.list.filter((t) => t.timer_id !== id));
       this.say(timer.action === "pause" ? await this.pauseNow() : ringsByTheClock(timer.label) ? `It's ${timer.label.toLowerCase()}` : `Time's up: ${timer.label}`);
     });

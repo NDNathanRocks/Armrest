@@ -62,8 +62,11 @@ const SPOKEN_FIXES: [RegExp, string][] = [
   [/(\d) ?([ap])\. ?m\b\.?/g, "$1 $2m"], // as phones write "7 p.m."
 ];
 
+/** Phones type a curly apostrophe by themselves: "don\u2019t" is "don't". */
+export const straight = (text: string): string => text.replace(/[\u2018\u2019\u02bc]/g, "'");
+
 export function normalize(utterance: string): string {
-  let text = utterance.trim().toLowerCase();
+  let text = straight(utterance).trim().toLowerCase();
   text = text.replace(FILLER, "");
   for (const [pattern, fix] of SPOKEN_FIXES) text = text.replace(pattern, fix);
   text = text.replace(TRAILING, "").trim();
@@ -181,6 +184,17 @@ function sameClock(label: string, said: string): boolean {
 /** An alarm's name says when it rings: "7 pm". */
 export const ringsByTheClock = (label: string): boolean => minutesUntil(label.toLowerCase(), new Date(2000, 0, 1)) !== null;
 
+/** "10 minutes", "7 pm" and "noon" are no names: they change when the timer does. */
+export const onlySaysWhen = (label: string): boolean => /^\d/.test(label) || ringsByTheClock(label);
+
+/** What an alarm is called that now rings at ``at``, written as it was: "7 pm" -> "7:05 pm". */
+export function clockName(at: Date, like: string): string {
+  const [hour, minutes, was] = [at.getHours(), `:${String(at.getMinutes()).padStart(2, "0")}`, like.toLowerCase()];
+  if (was === "noon" || was.endsWith("m") || was === "midnight") return `${hour % 12 || 12}${at.getMinutes() ? minutes : ""} ${hour > 11 ? "pm" : "am"}`;
+  const first = Number.parseInt(was, 10);
+  return `${first < 1 || first > 12 ? hour : hour % 12 || 12}${minutes}`;
+}
+
 /** Which of these timers "the pasta timer" or "the 7 alarm" means. A time of day may leave out what only one alarm fits. */
 export function timersCalled(labels: string[], said: string): number[] {
   const those = (same: (label: string) => boolean) => labels.flatMap((label, i) => (same(label) ? [i] : []));
@@ -239,9 +253,13 @@ export interface Bells {
 }
 
 /** What "stop" means while a timer rings. (Shutting the PC down is the app's, so its words are too.) */
-export function planMoment(utterance: string, { ringing, rangAgo, running }: Bells): Plan | null {
-  if (!ringing.length) return null;
-  const t = normalize(utterance);
+export function planMoment(utterance: string, bells: Bells): Plan | null {
+  if (!bells.ringing.length) return null;
+  const said = normalize(utterance);
+  return momentPlan(said, bells) ?? momentPlan(digits(said), bells); // "five more minutes" as well
+}
+
+function momentPlan(t: string, { ringing, rangAgo, running }: Bells): Plan | null {
   const fresh = rangAgo < JUST_RANG_S;
   const every = ringing.length > 1 ? "" : ringing[0]!.timer_id;
   if (full(QUIET, t) || (fresh && full(HEARD, t))) return seen(every);
@@ -314,7 +332,7 @@ const HOW_LOUD = ["Volume 20", "Volume 40", "Volume 60", "Volume 80", "Mute"];
 function planQuestion(t: string): Plan | null {
   if (
     full(
-      String.raw`(?:what(?:'s|\u2019s|s| is)|what (?:song|video|movie|show) is)(?: this)?` +
+      String.raw`(?:what(?:'s|s| is)|what (?:song|video|movie|show) is)(?: this)?` +
         String.raw`(?: currently)? (?:playing|on)(?: right)?(?: now)?(?: on (?:the )?(?:tv|screen))?`,
       t,
     )
@@ -767,11 +785,11 @@ const THANKS =
   String.raw`(?: (?:a lot|so much|very much|mate|buddy|again|armrest|everyone))*`;
 
 const CLOCK_PLEASE =
-  String.raw`(?:what(?:'s|\u2019s|s| is) the time|what time is it` +
+  String.raw`(?:what(?:'s|s| is) the time|what time is it` +
   String.raw`|(?:tell|show) me the time|do you (?:know|have) the time)(?: (?:now|right now|is it))?`;
 const GOOD_NIGHT =
   String.raw`(?:ok(?:ay)? )?(?:good ?night|night night|nighty night|time for bed|bed ?time` +
-  String.raw`|i(?:'m|\u2019m|m| am) (?:going|off) to (?:bed|sleep))(?: (?:everyone|all|armrest|tv))?`;
+  String.raw`|i(?:'m|m| am) (?:going|off) to (?:bed|sleep))(?: (?:everyone|all|armrest|tv))?`;
 const NO_PAUSE = "A timer can't be paused. Say \u201cadd 5 minutes\u201d to give it more time.";
 const ONE_TAB = "I close one tab at a time: say \u201cclose the tab\u201d, or pick them under Browse.";
 const say = (text: string): Plan => plan("system", [step("say", { text })]);

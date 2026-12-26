@@ -5,7 +5,7 @@
  * Whole-computer steps (power, screen off, spoken replies) are not failures here: the answer
  * says the Armrest app does them, matching the phone's "Get the Armrest app for full control".
  */
-import { type ArgValue, clockText, howLong, minutesUntil, normalize, type Plan, type Step, ringsByTheClock, SCREEN_OFF, timersCalled } from "../agent/fastpath";
+import { type ArgValue, clockText, howLong, minutesUntil, normalize, onlySaysWhen, type Plan, type Step, straight, ringsByTheClock, SCREEN_OFF, timersCalled } from "../agent/fastpath";
 import { sharedUrlAllowed, urlAllowed } from "../agent/policy";
 import languages from "../agent/languages.gen.json";
 import type { Item } from "../site/snippets.gen.js";
@@ -13,7 +13,10 @@ import type { Lib, LibCall, LibResult, PageSnapshot } from "../site/lib";
 import type { AskPrompt } from "../contracts.gen";
 import type { Bookmark, TimerInfo } from "../protocol";
 import { CannotSave } from "./savedPages";
-import { MAX_TIMER_MIN } from "./timers";
+import { MAX_TIMER_MIN, MAX_TIMERS } from "./timers";
+
+/** A jump this long is held against what is left: a film's very end would start the next one. */
+const FAR_S = 60;
 
 export interface TabInfo {
   id: number;
@@ -93,8 +96,8 @@ export const hostOf = (url: string): string => {
 
 /** Best item for spoken text: exact, then starts-with, then contains (case-insensitive). */
 export function matchText(items: Item[], text: string): Item | null {
-  const want = text.toLowerCase().trim();
-  const norm = (s: string) => s.toLowerCase().replace(/\s+/g, " ").trim();
+  const want = straight(text).toLowerCase().trim();
+  const norm = (s: string) => straight(s).toLowerCase().replace(/\s+/g, " ").trim();
   return (
     items.find((i) => norm(i.text) === want) ??
     items.find((i) => norm(i.text).startsWith(want)) ??
@@ -226,6 +229,11 @@ export class Executor {
           if (film && Number.isFinite(film) && Number(a["to_s"]) > film) return fail(`This one is only ${clockText(film)} long`);
         }
         if (a["to_s"] !== undefined) return this.seek({ to: Math.max(0, Number(a["to_s"])) }, `At ${clockText(Number(a["to_s"]))}`);
+        if (Number(a["delta_s"]) >= FAR_S) {
+          const film = await this.env.pageAny((x) => !!x.duration_s, "snapshot").catch(() => null);
+          const left = film?.duration_s && Number.isFinite(film.duration_s) ? film.duration_s - (film.position_s ?? 0) : null;
+          if (left !== null && Number(a["delta_s"]) > left) return fail(`Only ${clockText(left)} of this one is left`);
+        }
         return this.seek({ by: Number(a["delta_s"]) });
       case "speed": {
         const r = await this.env.pageAny((x) => x !== false, "speed", a["rate"] !== undefined ? { rate: Number(a["rate"]) } : { by: Number(a["delta"]) });
@@ -277,25 +285,34 @@ export class Executor {
       case "timer_cancel": {
         let id = String(a["timer_id"] ?? "");
         const label = String(a["label"] ?? "").toLowerCase();
-        const meant = this.likeliest(a);
+        let meant = this.likeliest(a);
+        // "stop all timers", or all alarms: those that ring too (a sleep timer never does)
+        const bells = id || label || a["kind"] === "sleep" ? [] : this.env.ringing().filter((t) => a["kind"] !== "alarm" || ringsByTheClock(t.label));
+        for (const t of bells) await this.env.timerSeen(t.timer_id);
         if (label || a["kind"]) {
+          if (a["kind"] === "alarm" && bells.length) meant = meant.filter((t) => ringsByTheClock(t.label)); // (the pasta timer is none)
+          if (!meant.length && bells.length) return done("Alarms cancelled");
           if (!meant.length) return fail(a["kind"] === "alarm" ? "There is no alarm timer." : `There is no ${label || "sleep"} timer.`);
           if (a["every"]) for (const t of meant.slice(1)) await this.env.cancelTimer(t.timer_id);
           id = meant[0]!.timer_id;
         }
-        if (await this.env.cancelTimer(id || undefined)) return done(a["every"] ? (a["kind"] === "alarm" ? "Alarms cancelled" : "Timers cancelled") : "Timer cancelled");
+        if ((await this.env.cancelTimer(id || undefined)) || bells.length) return done(a["every"] ? (a["kind"] === "alarm" ? "Alarms cancelled" : "Timers cancelled") : "Timer cancelled");
         return fail(id ? "That timer is already over." : "There is no timer to cancel.");
       }
       case "timer_add": {
         const [minutes, name] = [Number(a["minutes"]), String(a["label"] ?? a["kind"] ?? "")];
         const timer = this.likeliest(a)[0];
+        const rung = timer || !a["label"] ? [] : this.env.ringing();
+        const called = timersCalled(rung.map((t) => t.label), name).at(-1);
+        if (called !== undefined) return this.step({ op: "timer_seen", args: { timer_id: rung[called]!.timer_id, minutes } });
         // when nobody said which one it is, the answer does
-        const which = `${name || (timer?.action !== "notify" ? "sleep" : /^\d/.test(timer.label) ? "" : timer.label.toLowerCase())} timer`.trim();
+        const own = timer?.action !== "notify" ? "sleep" : onlySaysWhen(timer.label) ? "" : timer.label.toLowerCase();
+        const which = !name && timer?.action === "notify" && ringsByTheClock(timer.label) ? "alarm" : `${name || own} timer`.trim();
         if (!timer) return fail(name ? `There is no ${name.toLowerCase()} timer.` : "There is no timer running.");
         if (a["total"]) {
           if (!(minutes > 0 && minutes <= MAX_TIMER_MIN)) return fail("Timers can run for up to 24 hours");
           // one called by its length gets the new one for a name
-          await this.env.setTimer(timer.timer_id, minutes, /^\d/.test(timer.label) ? howLong(minutes) : timer.label);
+          await this.env.setTimer(timer.timer_id, minutes, onlySaysWhen(timer.label) ? howLong(minutes) : timer.label);
           return done(`${which[0]!.toUpperCase()}${which.slice(1)} changed to ${howLong(minutes)}`);
         }
         if (!(await this.env.extendTimer(timer.timer_id, minutes))) return fail("Timers can run for up to 24 hours");
@@ -308,7 +325,7 @@ export class Executor {
         if (!last) return id ? done("Timer stopped") : fail("No timer is ringing."); // (a friend was quicker)
         for (const t of meant) await this.env.timerSeen(t.timer_id);
         if (minutes > 0) {
-          const label = /^\d/.test(last.label) ? howLong(minutes) : last.label;
+          const label = onlySaysWhen(last.label) ? howLong(minutes) : last.label;
           await this.env.timer(minutes, label, "notify");
           return done(timerSet(howLong(minutes), label));
         }
@@ -319,6 +336,7 @@ export class Executor {
         const minutes = at ? (minutesUntil(at, new Date()) ?? 0) : Number(a["minutes"]);
         if (minutes <= 0) return fail("A timer needs some time to run.");
         if (!(minutes <= MAX_TIMER_MIN)) return fail("Timers can run for up to 24 hours");
+        if (this.env.timers().length >= MAX_TIMERS) return fail(`${MAX_TIMERS} timers are running. Cancel one first.`);
         await this.env.timer(minutes, String(a["label"]), a["action"] === "notify" ? "notify" : "pause"); // an extension cannot turn the screen off: it pauses
         const [span, name] = [at || howLong(minutes), String(a["label"])];
         if (a["back"]) {
@@ -554,11 +572,11 @@ export class Executor {
       const tab = await this.env.tab();
       hit = list.find((b) => b.url === tab?.url);
     } else {
-      const name = String(a["name"] ?? "").toLowerCase();
+      const name = straight(String(a["name"] ?? "")).toLowerCase();
       hit =
         list.find((b) => b.id.toLowerCase() === name) ?? // the phone's Saved pages list names them by id
-        list.find((b) => b.title.toLowerCase() === name) ??
-        list.find((b) => b.title.toLowerCase().includes(name)) ??
+        list.find((b) => straight(b.title).toLowerCase() === name) ??
+        list.find((b) => straight(b.title).toLowerCase().includes(name)) ??
         list.find((b) => hostOf(b.url).includes(name.replace(/\s+/g, "")));
     }
     if (!hit) return fail("I can't find that saved page.");

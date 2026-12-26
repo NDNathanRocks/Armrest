@@ -13,6 +13,7 @@ from urllib.parse import urlparse
 
 from pydantic import ValidationError
 
+from agent.fastpath import straight
 from contracts import Bookmark
 from datafiles import atomic_write_text, read_saved
 
@@ -94,7 +95,7 @@ class BookmarkStore:
 
     def find(self, query: str) -> Bookmark | None:
         """An id, or the saved page whose title/site contains all the words said."""
-        q = query.strip().lower()
+        q = straight(query).strip().lower()
         if not q:
             return None
         for b in self._items:
@@ -111,7 +112,7 @@ class BookmarkStore:
         if best is not None:
             return best[1]
         # scripts written without spaces: "映画" inside "映画ランキング"
-        return next((b for b in reversed(self._items) if q in b.title.lower()), None)
+        return next((b for b in reversed(self._items) if q in straight(b.title).lower()), None)
 
     # ------------------------------------------------------------------ storage
 

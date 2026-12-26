@@ -54,7 +54,7 @@ export interface RoomActions {
   /** Somebody new is here. */
   welcomeFriend(name: string, id: string): void;
   /** "box": the answer to words typed here. ``more``: a bell's words for five minutes more. */
-  notify(text: string, news?: boolean | "bell" | "box", log?: boolean, bell?: { timer: string; more?: string }): void;
+  notify(text: string, news?: boolean | "bell" | "box", log?: boolean, bell?: { timer?: string; more?: string }): void;
   clearLog(): void;
 }
 

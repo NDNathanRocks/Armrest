@@ -15,6 +15,20 @@ export function timeIsUp({ action, label }: TimerInfo): string {
   return `Time's up: ${label}`;
 }
 
+/** Tells of every bell once, also when this phone comes back late or was only just opened. */
+export function useBells(ringing: TimerInfo[], onBell: (timer: TimerInfo) => void): void {
+  const told = useRef<ReadonlySet<string>>(new Set());
+  const latest = useRef(onBell);
+  useEffect(() => {
+    latest.current = onBell;
+  });
+  useEffect(() => {
+    const before = told.current;
+    told.current = new Set(ringing.map((t) => t.timer_id));
+    for (const t of ringing) if (!before.has(t.timer_id)) latest.current(t);
+  }, [ringing]);
+}
+
 /** Tells of timers that ran out (not of those someone cancelled). */
 export function useTimersDone(timers: TimerInfo[], roomId: string | null, now: () => number, onDone: (timer: TimerInfo) => void): void {
   const before = useRef<{ roomId: string | null; timers: TimerInfo[] }>({ roomId: null, timers: [] });

@@ -6,7 +6,9 @@ import asyncio
 import logging
 import time
 from collections.abc import Awaitable, Callable
+from datetime import datetime
 
+from agent.fastpath import clock_name, only_says_when, rings_by_the_clock
 from contracts import TimerInfo, new_id
 from executors.base import SHUTDOWN_DELAY_S
 
@@ -21,11 +23,17 @@ MAX_TIMER_MIN = 24 * 60
 SHUTDOWN_TIMER = "shutdown"
 # A timer that ran out rings until someone answers it, on any phone or by voice, or this long.
 RING_S = 600.0
+# Enough for any kitchen; the list has to fit in one message to a phone that is not on the Wi-Fi.
+MAX_TIMERS = 20
+# What "+5 min" starts from a phone too old to answer a bell itself.
+_FIVE_MORE = "5 minutes"
 
 
-def _own_name(label: str) -> str:
-    """ "10 minutes" and "7 pm" only say when: all such timers go by no name."""
-    return "" if label[:1].isdigit() else label.lower()
+def _answers(label: str, rung: str) -> bool:
+    """Whether a new timer is more time for the one that rang: it has its name."""
+    if only_says_when(rung):
+        return label == _FIVE_MORE
+    return label.lower() == rung.lower()
 
 
 class TimerService:
@@ -49,7 +57,7 @@ class TimerService:
         )
         if action == "notify":  # "five more minutes" answers the one that rang
             for rung in self.ringing():
-                if _own_name(rung.label) == _own_name(label):
+                if _answers(label, rung.label):
                     del self._rung[rung.timer_id]
         self._timers[info.timer_id] = info
         self._tasks[info.timer_id] = asyncio.create_task(self._run(info, minutes * 60))
@@ -57,12 +65,15 @@ class TimerService:
         return info
 
     def extend(self, timer_id: str, minutes: float) -> TimerInfo:
-        """More time for a timer that runs. It keeps its place, its name and what it does."""
+        """More time for a timer that runs. It keeps its place and what it does."""
         old = self._timers[timer_id]
         left = old.ends_at - time.time() + minutes * 60
         if not minutes > 0 or left > MAX_TIMER_MIN * 60:
             raise ValueError("timer must be between 0 and 24 hours")
-        return self._run_until(old.model_copy(update={"ends_at": old.ends_at + minutes * 60}), left)
+        ends_at, label = old.ends_at + minutes * 60, old.label
+        if rings_by_the_clock(label):  # "7 pm" would no longer be true
+            label = clock_name(datetime.fromtimestamp(round(ends_at / 60) * 60), label)
+        return self._run_until(old.model_copy(update={"ends_at": ends_at, "label": label}), left)
 
     def set_left(self, timer_id: str, minutes: float, label: str) -> TimerInfo:
         """ "Make it 20 minutes": this long from now."""
@@ -137,6 +148,8 @@ class TimerService:
         self._tasks.pop(info.timer_id, None)
         if info.action == "notify":
             self._rung[info.timer_id] = (info, time.time())
+            for forgotten in list(self._rung)[:-MAX_TIMERS]:
+                del self._rung[forgotten]
         self._changed()
         try:
             await self._on_fire(info)

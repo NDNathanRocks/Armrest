@@ -661,7 +661,7 @@ def _source_for(url: str) -> str:
 # the smallest exact match, climbing to the nearest clickable parent. An option inside a <select>
 # comes back as {select, option} so the caller can choose it instead of clicking.
 JS_FIND_TEXT = r"""(want) => {
-  const norm = (s) => (s || '').replace(/\s+/g, ' ').trim().toLowerCase();
+  const norm = (s) => (s || '').replace(/[\u2018\u2019\u02bc]/g, "'").replace(/\s+/g, ' ').trim().toLowerCase();
   const target = norm(want);
   if (!target) return null;
   const visible = (el) => {

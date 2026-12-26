@@ -27,6 +27,7 @@ from agent.fastpath import (
     how_long,
     minutes_until,
     normalize,
+    only_says_when,
     plan_answer,
     plan_button,
     plan_moment,
@@ -89,7 +90,7 @@ from llm.base import LLMError, TextLLM, brain_message
 from media_sessions import AppCommand, MediaApps
 from remote_input import key_combo_allowed
 from telemetry import AttrValue, Span, Telemetry, new_trace_id
-from timers import MAX_TIMER_MIN, SHUTDOWN_TIMER, TimerService
+from timers import MAX_TIMER_MIN, MAX_TIMERS, SHUTDOWN_TIMER, TimerService
 from voice import VoiceService, pref_message
 from voice.replies import written_message
 
@@ -180,6 +181,8 @@ def without_unrequested_clicks(plan: IntentPlan, utterance: str) -> IntentPlan:
     return plan.model_copy(update={"steps": steps}) if steps != plan.steps else plan
 
 
+# A jump this long is held against what is left: a film's very end would start the next one.
+FAR_S = 60
 _NEVER_MIND = re.compile(r"^(?:never ?mind|forget it|cancel(?: that)?|no thanks?|nothing)$", re.I)
 _FORGET = re.compile(r"^(?:forget (?:that|everything|all of that)|clear (?:your )?memory)$", re.I)
 
@@ -723,15 +726,18 @@ def build_graph(deps: AgentDeps) -> Any:
         owner = deps.owner_name()
         return f"Guests can't do that. Ask {owner}." if owner else GUEST_REFUSAL
 
-    def plan_now(utterance: str) -> IntentPlan | None:
-        """A bell, or a countdown to the PC's shutdown, is what a bare "stop" is about."""
+    def plan_now(utterance: str, may_call_off: bool = True) -> IntentPlan | None:
+        """A bell, or a countdown to the PC's shutdown, is what a bare "stop" is about.
+        ``may_call_off``: a guest's is about the film, as the shutdown is not theirs."""
         if deps.timers is None:
             return None
         ringing = [(t.timer_id, t.label) for t in deps.timers.ringing()]
         others = [t.action for t in deps.timers.list()]
         shutting_down = "shutdown" in others
         running = len(others) > shutting_down
-        return plan_moment(utterance, ringing, deps.timers.rang_ago(), running, shutting_down)
+        return plan_moment(
+            utterance, ringing, deps.timers.rang_ago(), running, shutting_down and may_call_off
+        )
 
     @node("intent_router")
     async def intent_router(state: AgentState, span: Span) -> dict[str, Any]:
@@ -748,7 +754,12 @@ def build_graph(deps: AgentDeps) -> Any:
             waiting = deps.memory.pending(state.issued_by) if deps.memory is not None else None
             if waiting is not None:
                 plan = plan_answer(waiting.question, waiting.choices, state.utterance)
-            plan = plan_now(state.utterance) or plan or plan_text(state.utterance)
+            plan = (
+                plan_now(state.utterance, may_call_off=not deps.is_guest(state.issued_by))
+                or plan
+                or plan_text(state.utterance)
+                or plan_now(state.utterance)
+            )
             if (
                 plan is not None
                 and waiting is not None
@@ -826,10 +837,16 @@ def build_graph(deps: AgentDeps) -> Any:
         said = "Timers stopped" if len(meant) > 1 else bell_message(meant[0].label)
         if minutes > 0:
             old = meant[-1].label
-            label = how_long(minutes) if old[:1].isdigit() else old
+            label = how_long(minutes) if only_says_when(old) else old
             deps.timers.start(minutes, label)
             said = timer_message({"minutes": minutes, "label": label})
         return ActionResult(True, "os", observed={"say": said})
+
+    def stop_bells(kind: str) -> int:
+        """ "Stop all timers", or all alarms: those that ring too. A sleep timer never does."""
+        rung = deps.timers.ringing() if deps.timers is not None and kind != "sleep" else []
+        meant = [t for t in rung if kind != "alarm" or rings_by_the_clock(t.label)]
+        return sum(deps.timers.seen(t.timer_id) for t in meant) if deps.timers is not None else 0
 
     async def set_power(action: PowerAction) -> ActionResult:
         """The countdown on the phones follows what Windows really does: a cancel that failed must
@@ -937,7 +954,14 @@ def build_graph(deps: AgentDeps) -> Any:
                 )
             return await deps.browser.seek_to(max(0.0, float(a["to_s"])))
         if op == "seek":
-            return await deps.browser.seek(int(a["delta_s"]))
+            delta = int(a["delta_s"])
+            if delta >= FAR_S:
+                snap = await deps.browser.snapshot()
+                left = (snap.duration_s or 0.0) - snap.position_s
+                if snap.duration_s and delta > left:
+                    said = f"Only {clock_text(max(0.0, left))} of this one is left"
+                    return ActionResult(False, "dom", said, "unsupported")
+            return await deps.browser.seek(delta)
         if op == "speed":
             if "rate" in a:
                 return await deps.browser.set_speed(rate=float(a["rate"]))
@@ -1050,11 +1074,18 @@ def build_graph(deps: AgentDeps) -> Any:
                 return ActionResult(False, "os", "A timer needs some time to run.", "unsupported")
             if minutes > MAX_TIMER_MIN:
                 return ActionResult(False, "os", "Timers can run for up to 24 hours", "unsupported")
+            if len(deps.timers.list()) >= MAX_TIMERS:
+                full = f"{MAX_TIMERS} timers are running. Cancel one first."
+                return ActionResult(False, "os", full, "unsupported")
             deps.timers.start(minutes, str(a.get("label", "timer")), str(a.get("action", "notify")))
             return ActionResult(True, "os")
         if op == "timer_add":
             meant = _named_timers(deps.timers, a) if deps.timers is not None else []
             meant.sort(key=lambda t: (t.action != "notify", t.ends_at))  # as for cancelling one
+            if deps.timers is not None and not meant and "label" in a:  # the one that rings
+                rung = deps.timers.ringing()
+                if called := timers_called([t.label for t in rung], str(a["label"])):
+                    return stop_bell(rung[called[-1]].timer_id, float(a["minutes"]))
             if deps.timers is None or not meant:
                 name = str(a.get("label") or a.get("kind") or "").lower()
                 gone = f"There is no {name} timer." if name else "There is no timer running."
@@ -1062,15 +1093,16 @@ def build_graph(deps: AgentDeps) -> Any:
             try:
                 timer, minutes = meant[0], float(a["minutes"])
                 if a.get("total"):  # one called by its length gets the new one for a name
-                    plain = timer.label[:1].isdigit()
+                    plain = only_says_when(timer.label)
                     label = how_long(minutes) if plain else timer.label
                     deps.timers.set_left(timer.timer_id, minutes, label)
                 else:
                     deps.timers.extend(timer.timer_id, minutes)
                 if not {"label", "kind"} & set(a):  # nobody said which one it is
-                    name = "" if timer.label[:1].isdigit() else timer.label.lower()
+                    name = "" if only_says_when(timer.label) else timer.label.lower()
                     kind = {"pause": "sleep", "sleep_display": "screen"}.get(timer.action, name)
-                    said = more_message(a, f"{kind} timer".strip())
+                    alarm = timer.action == "notify" and rings_by_the_clock(timer.label)
+                    said = more_message(a, "alarm" if alarm else f"{kind} timer".strip())
                     return ActionResult(True, "os", observed={"say": said})
             except ValueError:
                 return ActionResult(False, "os", "Timers can run for up to 24 hours", "unsupported")
@@ -1081,19 +1113,24 @@ def build_graph(deps: AgentDeps) -> Any:
             timer_id = str(a.get("timer_id", ""))
             if timer_id == SHUTDOWN_TIMER:
                 return await set_power("cancel_shutdown")
+            bells = stop_bells(str(a.get("kind", ""))) if not timer_id and "label" not in a else 0
             if name := str(a.get("label") or a.get("kind") or "").lower():
                 # two of the same length: the plain timer before the sleep timer, the sooner first
                 meant = sorted(
                     _named_timers(deps.timers, a), key=lambda t: (t.action != "notify", t.ends_at)
                 )
+                if name == "alarm" and bells:  # (the pasta timer is none)
+                    meant = [t for t in meant if rings_by_the_clock(t.label)]
                 named = [t.timer_id for t in meant]
+                if not named and bells:
+                    return ActionResult(True, "os")
                 if not named:
                     return ActionResult(False, "os", f"There is no {name} timer.", "unsupported")
                 for each in named[1:] if a.get("every") else []:
                     deps.timers.cancel(each)
                 timer_id = named[0]
             stopped = deps.timers.cancel(timer_id) if timer_id else deps.timers.cancel_all() > 0
-            if stopped:
+            if stopped or bells:
                 return ActionResult(True, "os")
             gone = "That timer is already over." if timer_id else "There is no timer to cancel."
             return ActionResult(False, "os", gone, "unsupported")
