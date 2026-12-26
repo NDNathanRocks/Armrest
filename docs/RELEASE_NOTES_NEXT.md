@@ -97,6 +97,10 @@ the trial and licences.
   there. Phones keep their names when others join.
 - A phone asks before it forgets a TV, and is told when it becomes an owner.
 - Every control works with a keyboard, a screen reader and voice control.
+- The offline AI downloads in one go, also right after Ollama is installed, and from the portable copy too.
+- Cancelling an update leaves Armrest running.
+- With the internet down, the code in the PC window opens the address that works on your Wi-Fi, as the one on the TV does.
+- "Previous" on Netflix goes back to the start through Netflix's own player.
 
 ## Safer
 
