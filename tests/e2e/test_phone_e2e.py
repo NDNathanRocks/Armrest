@@ -90,6 +90,8 @@ def test_button_mashing_never_freezes_the_page_and_reports_rate_limits(
         button.click(no_wait_after=True)
     elapsed = time.perf_counter() - t0
     assert elapsed < 15  # the page kept accepting taps
+    # on a busy test machine those can be slower than the limit (4 a second): these cannot
+    button.evaluate("b => { for (let i = 0; i < 40; i++) b.click(); }")
     expect(page.get_by_text("too many taps", exact=False).first).to_be_visible(timeout=10_000)
     # and recovers: after the limiter refills, a press works again
     time.sleep(4)
