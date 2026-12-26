@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
+import { useEvenLabels } from "../hooks/useEvenLabels";
 import type { Abilities } from "../utils/capabilities";
 import type { Modifier } from "../protocol";
 import type { SharedButton } from "../contracts.gen";
@@ -133,6 +134,7 @@ export function Favorites({
   const liftTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const liftedRef = useRef(false); // read by the native touchmove listener below
   const grid = useRef<HTMLDivElement>(null);
+  useEvenLabels(grid);
   const box = useRef<HTMLElement>(null);
   useEffect(() => {
     if (!editing) return;
@@ -340,7 +342,7 @@ export function Favorites({
               className={`${tile} ${entering ? "rise" : ""} ${editing && !picked ? "jiggle" : ""} ${picked ? "scale-110 shadow-float transition-[scale]" : ""} ${lifted ? "shadow-float" : ""} ${drag?.over === i ? "scale-90 outline-3 outline-offset-2 outline-accent transition-[scale]" : ""}`}
             >
               {fav.icon ? <Icon name={fav.icon} size={20} /> : <span className="text-sm font-bold">{fav.label}</span>}
-              {fav.icon && <span className="line-clamp-2 min-h-[2lh] px-0.5">{fav.label}</span>}
+              {fav.icon && <span data-label className="line-clamp-2 px-0.5">{fav.label}</span>}
             </button>
           );
         })}
@@ -458,6 +460,8 @@ function Picker({
   canMove?: { earlier: boolean; later: boolean };
 }) {
   const [creating, setCreating] = useState(false);
+  const choices = useRef<HTMLDivElement>(null);
+  useEvenLabels(choices);
 
   const choice = (fav: Fav, extra?: ReactNode) => {
     const inUse = used.includes(fav.id);
@@ -471,7 +475,7 @@ function Picker({
           className={`keycap press flex min-h-[4.5rem] w-full flex-col items-center justify-center gap-1 rounded-bed px-1 text-center text-xs leading-tight ${fav.id === current ? "ring-2 ring-accent" : ""} `}
         >
           {fav.icon ? <Icon name={fav.icon} size={20} /> : <span className="text-sm font-bold">{fav.label}</span>}
-          {fav.icon && <span className="line-clamp-2 min-h-[2lh]">{fav.label}</span>}
+          {fav.icon && <span data-label className="line-clamp-2">{fav.label}</span>}
           {inUse && fav.id !== current && <span className="absolute left-2 top-2 size-1.5 rounded-full bg-accent" aria-hidden />}
         </button>
         {extra}
@@ -512,7 +516,7 @@ function Picker({
         {creating ? (
           <ShortcutEditor onSave={onCreate} />
         ) : (
-          FAV_GROUPS.map((group) => {
+          <div ref={choices}>{FAV_GROUPS.map((group) => {
             if (group === "Custom") {
               const toShare = unshared(custom, shared);
               return (
@@ -575,7 +579,7 @@ function Picker({
                 <div className="grid grid-cols-4 gap-2">{shown.map((fav) => choice(fav))}</div>
               </div>
             );
-          })
+          })}</div>
         )}
     </Sheet>
   );

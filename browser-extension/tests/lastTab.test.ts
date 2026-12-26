@@ -34,6 +34,7 @@ it("hiding the QR never closes the browser with its last tab", async () => {
   setup();
   tabs = [{ id: 1, windowId: 1, active: true, url: "https://example.com/", title: "Ex" }];
   await import("../src/background/index");
+  await vi.waitFor(() => expect(socks).toHaveLength(1), 5000); // (a busy computer takes longer than one wait)
   await wait();
   const s = socks[0];
   const say = async (text: string) => {

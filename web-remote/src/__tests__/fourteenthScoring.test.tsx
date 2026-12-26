@@ -1,8 +1,10 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { useRef } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import App from "../App";
 import { NowPlayingCard } from "../components/NowPlayingCard";
 import { shortChoice } from "../components/QuestionCard";
+import { useEvenLabels } from "../hooks/useEvenLabels";
 import { initialView, roomReducer } from "../state/roomReducer";
 import { siteLetter } from "../utils/siteLetter";
 import { FakeSocket, incoming } from "./helpers";
@@ -98,4 +100,23 @@ it("favourites come before the touchpad, where a thumb still moves the page", as
   const [favourites, pad] = ["Favourites", "Touchpad"].map((n) => screen.getAllByLabelText(n, { selector: "section, div" })[0]!);
   expect(favourites!.compareDocumentPosition(pad!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(within(favourites!).getAllByRole("button").length).toBeGreaterThan(1);
+});
+
+it("icons stand level in a row where one name wraps, and only there", () => {
+  const heights = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) {
+    return this.textContent!.includes(" ") ? 30 : 15;
+  });
+  const tops = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+    return { top: Number(this.dataset["top"] ?? 0) } as DOMRect;
+  });
+  function Grid() {
+    const box = useRef<HTMLDivElement>(null);
+    useEvenLabels(box);
+    const names: [string, number][] = [["Mute", 0], ["Back", 1], ["Stop", 100], ["Scroll down", 100]];
+    return <div ref={box}>{names.map(([name, top]) => <button key={name} data-top={top}><span data-label>{name}</span></button>)}</div>;
+  }
+  render(<Grid />);
+  expect(["Mute", "Back", "Stop", "Scroll down"].map((n) => screen.getByText(n).style.minHeight)).toEqual(["", "", "30px", ""]);
+  heights.mockRestore();
+  tops.mockRestore();
 });
