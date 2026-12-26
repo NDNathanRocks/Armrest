@@ -103,18 +103,22 @@ class TimerService:
         self._changed()
         return info
 
-    def cancel(self, timer_id: str) -> bool:
-        task = self._tasks.pop(timer_id, None)
-        if task is None:
-            return False
-        task.cancel()
-        self._timers.pop(timer_id, None)
-        self._changed()
-        return True
+    def cancel(self, *timer_ids: str) -> bool:
+        """Several in one go are one piece of news: the phones offer to bring back what went
+        with it, all of it."""
+        gone = [i for i in timer_ids if i in self._tasks]
+        for timer_id in gone:
+            self._tasks.pop(timer_id).cancel()
+            self._timers.pop(timer_id, None)
+        if gone:
+            self._changed()
+        return bool(gone)
 
     def cancel_all(self) -> int:
         """Not the shutdown, which has words of its own."""
-        return sum(self.cancel(t) for t in list(self._timers) if t != SHUTDOWN_TIMER)
+        every = [t for t in self._timers if t != SHUTDOWN_TIMER]
+        self.cancel(*every)
+        return len(every)
 
     def shutting_down(self, soon: bool) -> None:
         if soon and SHUTDOWN_TIMER not in self._timers:

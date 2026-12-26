@@ -450,6 +450,7 @@ _ASK_SLEEP = "Pause the TV in how long?"
 _ASK_TIMER = "How long should it run?"
 _AT_NIGHT = ("Turn off the screen", "Sleep timer 30 minutes", "Pause")
 _HOW_LOUD = ("Volume 20", "Volume 40", "Volume 60", "Volume 80", "Mute")
+_FULL_BLAST = ("Volume 60", "Volume 80", "Volume 100")  # to whoever asked for more than there is
 _WHATS_PLAYING = re.compile(
     r"(?:what(?:'s|s| is)|what (?:song|video|movie|show) is)(?: this)?"
     r"(?: currently)? (?:playing|on)(?: right)?(?: now)?(?: on (?:the )?(?:tv|screen))?"
@@ -1019,7 +1020,7 @@ def _plan_timer_back(utterance: str) -> IntentPlan | None:
         if m[2].lower() == "alarm":
             args["alarm"] = True
         steps.append(ActionStep(op="timer_start", args=args))
-    return _plan(Intent.TIMER, steps)
+    return _plan(Intent.TIMER, steps) if len(steps) <= 8 else None  # (no plan is longer)
 
 
 _LEFT = r"(?:left|remaining|to go)"
@@ -1503,6 +1504,7 @@ _AND_ALL = (  # "... called fish and chips"
     rf"(?:(?:the|my|a|an|some) )?(?!(?:{_OFF}|the|new|another|sleep|me|us|now|it|this|that)\b)"
     rf"(?!.*\b(?:then|timer)\b)([a-z]+(?: [a-z]+){{0,2}} and (?!{_VERBS}\b)([a-z]+(?: [a-z]+)?))"
 )
+_ABOUT = r"(?:to|about|of)"
 _THING = r"(?!.*\btimer\b)(.{2,60}?)"  # what to be reminded of, in any words
 _TIME = rf"({_CLOCK}|\d{{1,2}})"  # after "at": a number alone will do
 
@@ -1520,11 +1522,11 @@ def _plan_alarm(t: str) -> IntentPlan | None:
     if m:
         return _alarm(m[1], "notify", m[2] or "")
     m = re.fullmatch(
-        rf"(?:remind|wake|tell) (?:me|us)(?: up)? (?:at|for|by) {_TIME}(?: to {_THING})?", t
+        rf"(?:remind|wake|tell) (?:me|us)(?: up)? (?:at|for|by) {_TIME}(?: {_ABOUT} {_THING})?", t
     )
     if m:
         return _alarm(m[1], "notify", m[2] or "")
-    m = re.fullmatch(rf"remind (?:me|us) to {_THING} at {_TIME}", t)
+    m = re.fullmatch(rf"remind (?:me|us) {_ABOUT} {_THING} at {_TIME}", t)
     if m:
         return _alarm(m[2], "notify", m[1])
     m = re.fullmatch(rf"(?:pause|stop)(?: playing)?{_MEDIA_NOUN} at {_TIME}", t)
@@ -1583,7 +1585,7 @@ def _plan_single(utterance: str) -> IntentPlan | None:
     if m:
         level = int(m.group(1))
         if level > 100:  # "volume 400": 40 misheard, more often than a wish for full blast
-            return _ask("The volume goes from 0 to 100. How loud?", *_HOW_LOUD)
+            return _ask("The volume goes from 0 to 100. How loud?", *_FULL_BLAST)
         return _plan(
             Intent.VOLUME,
             [ActionStep(op="volume_set", args={"level": level}, expect="volume_set")],
@@ -1803,10 +1805,12 @@ def _plan_single(utterance: str) -> IntentPlan | None:
         rf" (?:for |in )?({_LENGTH})",
         t,
     )
-    m = m or re.fullmatch(rf"remind (?:me|us) to {_THING} in ({_LENGTH})", t)
+    m = m or re.fullmatch(rf"remind (?:me|us) {_ABOUT} {_THING} in ({_LENGTH})", t)
     if m:
         return _timer(m.group(2), "notify", m.group(1))
-    m = re.fullmatch(rf"(?:remind|wake|tell) (?:me|us)(?: up)? in ({_LENGTH})(?: to {_THING})?", t)
+    m = re.fullmatch(
+        rf"(?:remind|wake|tell) (?:me|us)(?: up)? in ({_LENGTH})(?: {_ABOUT} {_THING})?", t
+    )
     if m:
         return _timer(m.group(1), "notify", m.group(2) or "")
     m = re.fullmatch(  # "timer 10 minutes tea"

@@ -507,6 +507,26 @@ Severity: P0 broken or unsafe, P1 core flow wrong, P2 noticeable defect, P3 poli
 | BC6 | P3 | graph.py | A question opened a search over a paused film. | It is offered, as while one plays. | fixed |
 | BC7 | P3 | AskFirst.tsx, NowPlayingCard.tsx, NameForm.tsx, FriendsBar.tsx, PairPanel.tsx, wizard.py | "Forget?" opened half out of sight; the seek knob vanished offline; names stopped silently at 24 letters; old news of a role stayed; the setup's last button stood elsewhere. | All five. | fixed |
 | BC8 | P3 | fakes.py | Practice mode: a reopened tab had lost its film. | It comes back as it was. | fixed |
+| BD1 | P2 | timers.py, timers.ts | (Twenty-second review, e4ff02d) Undo after "cancel all timers" brought back only the last: one change for each timer. | One change for all that were cancelled together. | fixed |
+| BD2 | P3 | fastpath (both), timerAgain.ts | Nine or more timers brought back at once: "internal error". | Undo is offered for up to eight; more are not understood. | fixed |
+| BD3 | P3 | graph.py, executor.ts | "There is no any timer." | "There is no timer or alarm to cancel." | fixed |
+| BD4 | P3 | graph.py | "Cancel everything" left a shutdown counting down. | It calls it off (owners). "All timers" still does not. | fixed |
+| BD5 | P3 | graph.py, executor.ts | A snoozed alarm came back as a timer. | It stays an alarm. | fixed |
+| BD6 | P3 | graph.py | Spoken replies called an alarm a timer, and did not say which one stays. | They say what the TV found. | fixed |
+| BD7 | P3 | edge_cdp.py, service.py | "Reopen the tab" could bring back an advert Armrest had closed. | Those are not remembered. | fixed |
+| BD8 | P3 | roomReducer.ts | "Undo" stuck on words the TV refused or lost. | It passes over them. | fixed |
+| BD9 | P3 | roomReducer.ts | After changing TVs, "undo" set the old TV's volume. | A change of TV ends it. | fixed |
+| BD10 | P3 | roomReducer.ts | No Undo when the result came before the change and one timer went. | Either order. | fixed |
+| BD11 | P3 | PRIVACY.md | The IP address was said to be kept one hour; it can be two days. | It says so. | fixed |
+| BE1 | P2 | App.tsx | (Seventeenth scoring, e4ff02d) "Time's up" covered the offline card, greeted guests who came after it rang, and stayed on a removed phone. | Hidden while the TV is out of reach, not told to newcomers, gone with the pairing. | fixed |
+| BE2 | P3 | App.tsx, roomReducer.ts | An old message came back as a pill when the playback bar went. | Said once. | fixed |
+| BE3 | P2 | QuestionCard.tsx | A question pushed the play button down. | The card has the player's height; more answers are reached by swiping. | fixed |
+| BE4 | P3 | App.tsx | A phone made an owner was greeted twice. | Once. | fixed |
+| BE5 | P3 | fastpath (both) | "Volume 120" offered 20 to 80%. | 60, 80 and 100%. | fixed |
+| BE6 | P3 | graph.py | "Faster" did not say how fast. | "Speed 1.25x". Beside "Playing" it is not shown: older PCs do not report it. | fixed |
+| BE7 | P3 | favorites.ts | An added row nobody filled stayed after Done. | It goes. | fixed |
+| BE8 | P3 | fastpath (both), CommandBar.tsx | "Remind me about pasta in 12 minutes" was not understood, and was cut off without a sign. | Understood; long words end in an ellipsis. | fixed |
+| BE9 | P3 | TimerList.tsx, FriendsBar.tsx | The timer beside the favourites had no name; "Make owner" was the brightest button. | Both. | fixed |
 
 ## Decisions
 - **Design direction, "lamplight":** the app is used on a sofa in a dim room, so the remote is a dark green room with one warm lamp. The lamp's
@@ -547,6 +567,8 @@ Severity: P0 broken or unsafe, P1 core flow wrong, P2 noticeable defect, P3 poli
 - **Fifteenth G8 scoring (11f7fda): failed on clarity only** (8.5, 7.5, 8, 8.5, 9, 8.5). BA1-BA9 answer it. Accepted: a name has 24 characters (the field stops there while you type); the setup's buttons keep the wizard's own margin.
 - **Twenty-first full review (G2, 8afc129):** four P2 and five P3; BB1-BB9 answer them.
 - **Sixteenth G8 scoring (8afc129): failed on polish only** (8.5, 8, 7.5, 8.5, 9, 8.5), held down by the website's pages. BC1-BC8 answer it.
+- **Twenty-second full review (G2, e4ff02d):** one P2 and ten P3; BD1-BD11 answer them.
+- **Seventeenth G8 scoring (e4ff02d): passed** (9, 8, 8, 8, 9, 8.5). BE1-BE9 answer what it still found.
 - **"All timers" means timers.** A morning alarm that is lost by accident costs more than a second sentence.
 - **Publisher's details are never invented.** The pages leave blanks out and call themselves an early version until the owner has filled in and read them.
 - **A bare word is about what the TV itself has just begun** (a bell, the minute before a shutdown), and only then about the film.

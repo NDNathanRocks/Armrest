@@ -31,7 +31,7 @@ export function fiveMore(timer: TimerInfo): string | undefined {
 export function timersAgain(timers: TimerInfo[], nowMs: number): string | undefined {
   const lines = timers.flatMap((t) => timerAgain(t, nowMs, true) ?? []);
   const say = lines.join("\n");
-  return lines.length && say.length <= 500 ? say : undefined;
+  return lines.length && lines.length <= 8 && say.length <= 500 ? say : undefined; // what the TV takes at once
 }
 
 /**

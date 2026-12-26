@@ -112,7 +112,7 @@ async def test_more_time_for_an_alarm(env: AgentEnv, say: Say) -> None:
     assert done.message == "Added 5 minutes to the 7 am alarm"
     await rung(env, "noon")
     kitchen(env).cancel_all()
-    assert (await say("add 5 minutes to the alarm")).message == "Timer set for 5 minutes"
+    assert (await say("add 5 minutes to the alarm")).message == "Alarm again in 5 minutes"
     assert labels(env) == (["5 minutes"], [])
 
 

@@ -175,8 +175,8 @@ describe("commands, progress and toasts", () => {
     expect(v.toasts[0]?.kind).toBe("error");
   });
 
-  it("reset returns to the initial view", () => {
-    expect(run(run(initialView, snapshot(3)), { type: "reset" })).toStrictEqual(initialView);
+  it("reset returns to the initial view (what was said before it cannot be undone after it)", () => {
+    expect(run(run(initialView, snapshot(3)), { type: "reset" })).toStrictEqual({ ...initialView, steps: initialView.steps + 1 });
   });
 
   it("progress text is friendly and includes what was heard", () => {

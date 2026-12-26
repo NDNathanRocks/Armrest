@@ -22,7 +22,8 @@ the trial and licences.
 - **Say who you are.** Tap *Add your name*, and the TV and your friends see "Nick" instead of "iPhone 2".
 - **More time for a timer:** "add 5 minutes to the pasta timer". And "turn off the TV in 30 minutes".
 - **Alarms by the clock:** "set an alarm for 7 pm", "remind me at 18:30 to call mom", "pause at 11 pm". They have a bell of
-  their own in the list, and say how long it still is. "Cancel all timers" leaves them alone.
+  their own in the list, and say how long it still is. "Cancel all timers" leaves them alone;
+  "cancel everything" stops them too, and a shutdown that is counting down.
 - **Turned the screen off from the sofa?** The same button turns it on again. Or say "screen on".
 - **"How long is left on the rice timer?"** is answered at once, for timers and for the film. A new *Sleep timer* button
   can join your own buttons.
@@ -60,10 +61,11 @@ the trial and licences.
   asks which one.
 - **"Play Stranger Things on Netflix"** opens Netflix and searches there, also without the AI helper. The search waits until
   the site is ready.
-- Timers take a name in any order: "timer 5 minutes for pizza", "remind me in 10 minutes to check the oven". Say or type
+- Timers take a name in any order: "timer 5 minutes for pizza", "remind me about pasta in 12 minutes". Say or type
   "undo" to take back the last thing: the volume, a pause, a jump, a timer or a closed tab. A timer that comes back
   keeps its name.
-- When you are asked something back, the answers are short words that all fit on the screen.
+- When you are asked something back, the answers are short words, and the buttons below stay where they are.
+- "Faster" tells you how fast: "Speed 1.25x".
 - A mistyped address, a link with a part missing and a phone nobody knows each say what is wrong and what to do.
 - Choose the language of subtitles by its name in the PC's settings.
 - Ask "what's playing?" or "what can you do?".

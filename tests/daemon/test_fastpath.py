@@ -24,7 +24,7 @@ CASES: list[tuple[str, Intent, str, dict[str, object]]] = [
         "volume at 250",
         Intent.SYSTEM,
         "ask",
-        {"choices": "Volume 20|Volume 40|Volume 60|Volume 80|Mute"},
+        {"choices": "Volume 60|Volume 80|Volume 100"},
     ),
     ("volume", Intent.SYSTEM, "ask", {"question": "How loud?"}),
     ("louder", Intent.VOLUME, "media_key", {"key": "vol_up"}),

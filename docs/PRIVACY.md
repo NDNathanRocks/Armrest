@@ -81,7 +81,7 @@ States, Ohio region). The relay:
   These are deleted 200 days after the phone was last seen;
 - keeps the network connection records for at most 3 hours, and short-lived records used to stop a command from
   running twice for 15 minutes;
-- uses your IP address to limit abuse (too many connections or new rooms). It is kept for at most one hour;
+- uses your IP address to limit abuse (too many connections or new rooms). It is kept for at most two days;
 - writes technical logs without message contents, kept for 3 days;
 - keeps anonymous usage totals, so we can see how Armrest is used and how well it works: for each day, week and
   month, counts such as how many TVs and phones connected, how many commands of each kind (for example "play/pause"

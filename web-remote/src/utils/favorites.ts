@@ -375,6 +375,15 @@ export function removeRow(slots: readonly (string | null)[]): (string | null)[] 
   return slots.slice(0, slots.length - ROW);
 }
 
+/** Done editing: a row nobody put anything in goes again. A gap in a row that is used stays. */
+export function withoutEmptyRows(slots: readonly (string | null)[]): (string | null)[] {
+  const next = [...slots];
+  for (let at = next.length - ROW; at >= 0 && next.length > SLOTS; at -= ROW) {
+    if (next.slice(at, at + ROW).every((s) => s === null)) next.splice(at, ROW);
+  }
+  return next;
+}
+
 export function saveFavorites(slots: readonly (string | null)[], grid: Grid = "remote"): void {
   try {
     localStorage.setItem(STORAGE_KEYS[grid], JSON.stringify(slots.slice(0, gridCapacity(grid))));

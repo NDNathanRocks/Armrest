@@ -32,6 +32,7 @@ import {
   makeCustomSay,
   saveCustomKeys,
   swap,
+  withoutEmptyRows,
   type CustomButton,
   type Fav,
 } from "../utils/favorites";
@@ -269,7 +270,11 @@ export function Favorites({
         <button
           type="button"
           onClick={() => {
-            setEditing((e) => !e);
+            if (editing && rows) {
+              const kept = withoutEmptyRows(slots);
+              if (kept.length !== slots.length) onChange(kept);
+            }
+            setEditing(!editing);
             setPicking(null);
             endDrag();
           }}

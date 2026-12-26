@@ -55,7 +55,7 @@ export interface Env {
   ringing(): TimerInfo[];
   timerSeen(id: string): Promise<void>;
   /** Stop one timer, or all of them without an id. False when there was none. */
-  cancelTimer(id?: string): Promise<boolean>;
+  cancelTimer(...ids: string[]): Promise<boolean>;
   /** "reset" also cuts off guest phones; "clear" every phone but ``asker``. */
   qr(action: QrAction, asker?: string): Promise<void>;
   /** Re-read the page soon (now playing, volume) after a command. */
@@ -148,6 +148,7 @@ const TOO_LONG = "Timers can run for up to 24 hours";
 const TOO_MANY = `${MAX_TIMERS} timers are running. Cancel one first.`;
 function noTimer(a: Record<string, ArgValue>): Outcome {
   const name = String(a["label"] ?? a["kind"] ?? "").toLowerCase();
+  if (name === "any") return fail("There is no timer or alarm to cancel.");
   return fail(name ? `There is no ${name === "alarm" ? "alarm" : `${name} timer`}.` : "There is no timer running.");
 }
 
@@ -240,7 +241,7 @@ export class Executor {
     const meant = some.filter((t) => !stay.includes(t));
     const bells = kind === "sleep" ? [] : this.env.ringing().filter((t) => kind !== "alarm" || isAlarm(t));
     for (const t of bells) await this.env.timerSeen(t.timer_id);
-    for (const t of meant) await this.env.cancelTimer(t.timer_id);
+    if (meant.length) await this.env.cancelTimer(...meant.map((t) => t.timer_id));
     const left = stay.length > 1 ? `. ${stay.length} alarms stay` : stay.length ? `. The ${stay[0]!.label} alarm stays` : "";
     if (!meant.length && !bells.length) return kind ? noTimer(a) : fail(`There is no timer to cancel${left}.`);
     return done(`${kind === "alarm" ? "Alarms" : kind === "any" ? "Timers and alarms" : "Timers"} cancelled${left}`);
@@ -363,8 +364,8 @@ export class Executor {
         for (const t of meant) await this.env.timerSeen(t.timer_id);
         if (minutes > 0) {
           const label = onlySaysWhen(last.label) ? howLong(minutes) : last.label;
-          await this.env.timer(minutes, label, "notify");
-          return done(timerSet(howLong(minutes), label));
+          await this.env.timer(minutes, label, "notify", isAlarm(last));
+          return done(isAlarm(last) ? `Alarm again in ${howLong(minutes)}` : timerSet(howLong(minutes), label));
         }
         return done(meant.length > 1 ? "Timers stopped" : bellMessage(last));
       }

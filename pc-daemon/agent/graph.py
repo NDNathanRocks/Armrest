@@ -499,7 +499,10 @@ def _only_the_tv_knows(plan: IntentPlan | None) -> bool:
         return False
     key = step.args.get("key") if step.op == "media_key" else None
     return (
-        step.op in ("whats_playing", "time_left", "timer_seen")
+        step.op in ("whats_playing", "time_left", "timer_seen", "timer_add")
+        # which alarm stays, and at what time one rings
+        or (step.op == "timer_cancel" and bool({"every", "kind"} & {*step.args}))
+        or (step.op == "timer_start" and ("at" in step.args or "alarm" in step.args))
         or key == "play_pause"
         or (key == "mute" and step.args.get("state") == "toggle")
     )
@@ -873,31 +876,36 @@ def build_graph(deps: AgentDeps) -> Any:
             deps.timers.seen(each.timer_id)
         said = "Timers stopped" if len(meant) > 1 else bell_message(meant[0])
         if minutes > 0:
-            old = meant[-1].label
+            old, alarm = meant[-1].label, is_alarm(meant[-1])
             label = how_long(minutes) if only_says_when(old) else old
-            deps.timers.start(minutes, label)
+            deps.timers.start(minutes, label, alarm=alarm)
             said = timer_message({"minutes": minutes, "label": label})
+            said = f"Alarm again in {how_long(minutes)}" if alarm else said
         return ActionResult(True, "os", observed={"say": said})
 
     def no_timer(a: dict[str, str | int | float | bool]) -> ActionResult:
         name = str(a.get("label") or a.get("kind") or "").lower()
+        if name == "any":
+            return ActionResult(False, "os", "There is no timer or alarm to cancel.", "unsupported")
         what = "alarm" if name == "alarm" else f"{name} timer"
         gone = f"There is no {what}." if name else "There is no timer running."
         return ActionResult(False, "os", gone, "unsupported")
 
-    def cancel_every(timers: TimerService, a: dict[str, Any]) -> ActionResult:
+    def cancel_every(timers: TimerService, a: dict[str, Any], off: bool = False) -> ActionResult:
         """ "Stop all timers", those that ring too. An alarm that is still to come stays: it wakes
-        someone up. "All alarms" and "everything" stop those."""
+        someone up. "All alarms" and "everything" stop those. ``off``: so was the shutdown."""
         kind, some = str(a.get("kind", "")), _named_timers(timers, a)
         stay = [] if kind else [t for t in some if is_alarm(t)]
         bells = [t for t in timers.ringing() if kind in ("", "any") or is_alarm(t)]
         meant = [t for t in some if t not in stay]
         for bell in bells if kind != "sleep" else []:
             timers.seen(bell.timer_id)
-        for timer in meant:
-            timers.cancel(timer.timer_id)
+        timers.cancel(*(t.timer_id for t in meant))
         left = f"{len(stay)} alarms stay" if len(stay) > 1 else ""
         left = f"The {stay[0].label} alarm stays" if len(stay) == 1 else left
+        if off:
+            said = "Everything cancelled" if meant or bells else "Shutdown cancelled"
+            return ActionResult(True, "os", observed={"say": f"{said}. {left}" if left else said})
         if not meant and (kind == "sleep" or not bells):
             gone = (
                 f"There is no timer to cancel. {left}." if left else "There is no timer to cancel."
@@ -1046,7 +1054,12 @@ def build_graph(deps: AgentDeps) -> Any:
         if op == "speed":
             if "rate" in a:
                 return await deps.browser.set_speed(rate=float(a["rate"]))
-            return await deps.browser.set_speed(delta=float(a.get("delta", 0.25)))
+            sped = await deps.browser.set_speed(delta=float(a.get("delta", 0.25)))
+            if not sped.ok or "rate" not in sped.observed:
+                return sped
+            return ActionResult(
+                True, sped.tier, observed={"say": f"Speed {sped.observed['rate']:g}x"}
+            )
         if op in ("fullscreen", "close_ad"):
             return await deps.fullscreener.dom_js_tiers(op)
         if op == "close_tab":
@@ -1210,7 +1223,12 @@ def build_graph(deps: AgentDeps) -> Any:
                 return ActionResult(False, "os", "timers unavailable")
             if a.get("timer_id") == SHUTDOWN_TIMER:
                 return await set_power("cancel_shutdown")
-            return (cancel_every if a.get("every") else cancel_timer)(deps.timers, a)
+            if not a.get("every"):
+                return cancel_timer(deps.timers, a)
+            counting = any(t.timer_id == SHUTDOWN_TIMER for t in deps.timers.list())
+            may = a.get("kind") == "any" and not deps.is_guest(issued_by)
+            off = counting and may and (await set_power("cancel_shutdown")).ok
+            return cancel_every(deps.timers, a, off)
         if op == "timer_seen":
             return stop_bell(str(a.get("timer_id", "")), float(a.get("minutes", 0.0)))
         if op == "time_left":

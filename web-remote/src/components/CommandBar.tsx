@@ -216,7 +216,7 @@ export function CommandBar({ disabled, voice, micMode, onSend, failed = null, an
           aria-label="Type a command"
           enterKeyHint="send"
           autoCapitalize="none"
-          className="h-12 w-full min-w-0 rounded-key bg-transparent px-4 text-base text-fg placeholder:text-muted outline-none"
+          className="h-12 w-full min-w-0 rounded-key text-ellipsis bg-transparent px-4 text-base text-fg placeholder:text-muted outline-none"
         />
         </div>
         )}

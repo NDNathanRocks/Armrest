@@ -44,6 +44,7 @@ export function NextTimer({ timers, now, onShow }: { timers: TimerInfo[]; now: (
   return (
     <button type="button" onClick={onShow} aria-label={`${isAlarm(next) ? "Alarm" : "Timer"}: ${next.label}, ${left}. Show ${timers.length > 1 ? `all ${timers.length}` : "it"}`} className="press fade ml-auto flex min-h-11 items-center gap-1.5 rounded-key px-3 text-sm font-semibold tabular-nums text-accent md:hidden">
       <Icon name={isAlarm(next) ? "bell" : "timer"} size={14} />
+      {next.action === "notify" && !/^\d/.test(next.label) && <span className="max-w-24 truncate">{next.label}</span>}
       {left}
     </button>
   );

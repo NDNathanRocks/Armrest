@@ -690,3 +690,9 @@ when does the world cup final end
 bring back the alarm with 3600 seconds: Medicine
 bring back the timer with 240 seconds: Pasta
 bring back the sleep timer with 600 seconds: 30 minutes
+remind me about pasta in 12 minutes
+remind me in 12 minutes about pasta
+remind me about the oven at 7 pm
+remind me at 18:30 about the match
+remind me of the match in 1 hour
+volume 120

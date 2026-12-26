@@ -359,7 +359,7 @@ const SHOWS_ITSELF = new Set(["mute", "vol_up", "vol_down", "tab_activate", "tim
 const SHOWS_ON_PLAYER = new Set(["play_pause", "seek_fwd_10", "seek_back_10"]);
 /** The TV's words for it. */
 const TIMER_CANCELLED = "Timer cancelled";
-const TIMERS_CANCELLED = /^(?:Timers|Alarms|Timers and alarms) cancelled/;
+const TIMERS_CANCELLED = /^(?:Timers|Alarms|Timers and alarms|Everything) cancelled/;
 const GONE_MS = 3000;
 /** The PC's and the extension's words for a closed tab. */
 const TAB_CLOSED = new Set(["Tab closed", "Closed the tab"]);
@@ -389,7 +389,7 @@ function pushToast(toasts: Toast[], toast: Toast): Toast[] {
   if (next.by && toasts.some((t) => t.news && !t.bell)) return toasts; // first what happened to this phone
   // the same problem twice is one problem
   // (what only a screen reader is told does not take away what is being read)
-  const makesWay = (t: Toast) => passing(t) && ((passing(next) && !next.quiet) || !!next.news);
+  const makesWay = (t: Toast) => passing(t) && ((passing(next) && !next.quiet) || !!next.news || !!next.undoTab || !!next.undoSay);
   const same = (t: Toast) => t.id === next.id || (!!next.topic && t.topic === next.topic) || (t.kind === "error" && next.kind === "error" && t.text === next.text);
   const kept = [...toasts.filter((t) => !same(t) && !makesWay(t)), next];
   while (kept.length > MAX_TOASTS) kept.splice(Math.max(0, kept.findIndex((t) => !t.bell)), 1); // a bell waits for its phone
@@ -413,7 +413,8 @@ export function progressText(node: string, status: string, detail: string): stri
 export function roomReducer(view: RoomView, action: RoomAction): RoomView {
   switch (action.type) {
     case "reset":
-      return { ...initialView, log: view.log }; // keep the log: it explains how we got here
+      // keep the log: it explains how we got here. (And "undo" is not about another TV.)
+      return { ...initialView, log: view.log, steps: view.steps + 1 };
     case "clear_log":
       return { ...view, log: [] };
     case "invite_asked":
@@ -511,6 +512,9 @@ export function roomReducer(view: RoomView, action: RoomAction): RoomView {
   }
 }
 
+/** Words that never reached the TV did nothing: "undo" means what came before them. */
+const notSaid = (view: RoomView, command: string): number => (command in view.textOf ? view.steps - 1 : view.steps);
+
 /** A bell that someone answered is over here too. */
 function quietBells(view: RoomView): RoomView {
   const over = (t: Toast) => !!t.timer && !view.room.ringing.some((r) => r.timer_id === t.timer);
@@ -531,9 +535,9 @@ function reduceMessage(view: RoomView, msg: Incoming): RoomView {
       const say = left.length === 1 ? timerAgain(left[0]!, msgTime(msg), back) : back ? timersAgain(left, msgTime(msg)) : undefined;
       if (say) {
         const text = left.length === 1 ? cancelledText(left[0]!) : "";
-        const about = (t: Toast) => (text ? t.text === TIMER_CANCELLED : TIMERS_CANCELLED.test(t.text));
+        const about = (t: Toast) => TIMERS_CANCELLED.test(t.text) || (!!text && t.text === TIMER_CANCELLED);
         // the news that a friend stopped it may have come first
-        const told = view.toasts.map((t) => ((t.by || t.typed) && !t.undoSay && about(t) ? { ...t, text: text || t.text, undoSay: say } : t));
+        const told = view.toasts.map((t) => ((t.by || t.typed) && !t.undoSay && about(t) ? { ...t, text: t.text === TIMER_CANCELLED ? text : t.text, undoSay: say } : t));
         view = { ...view, toasts: told, gone: { say, at: msgTime(msg), text } };
       }
       // someone gave it five minutes more: the bell on the other phones is answered
@@ -569,7 +573,7 @@ function reduceMessage(view: RoomView, msg: Incoming): RoomView {
           : msg.payload.reason === "queue_full"
             ? "The TV is busy. Try again in a few seconds."
             : "Command rejected";
-      const next = { ...view, pending, pendingAt, failed: gaveUp(view, msg.payload.command_id, msg.id), toasts: pushToast(view.toasts, { id: msg.id, kind: "error", text, mine: true }) };
+      const next = { ...view, pending, pendingAt, steps: notSaid(view, msg.payload.command_id), failed: gaveUp(view, msg.payload.command_id, msg.id), toasts: pushToast(view.toasts, { id: msg.id, kind: "error", text, mine: true }) };
       return withLog(next, { id: msg.id, at: msgTime(msg), level: "error", text, tech: `rejected: ${msg.payload.reason ?? "unknown"}` });
     }
     case "cmd.result": {
@@ -655,7 +659,7 @@ function reduceMessage(view: RoomView, msg: Incoming): RoomView {
       const command = msg.reply_to === null ? undefined : view.commandOf[msg.reply_to];
       if (command !== undefined && !(command in view.pending)) return view; // already answered
       if (command === undefined && msg.payload.code === "rate_limited") return view; // touchpad bursts: noise, not news
-      if (command !== undefined) view = { ...settle(view, command), failed: gaveUp(view, command, msg.id) };
+      if (command !== undefined) view = { ...settle(view, command), steps: notSaid(view, command), failed: gaveUp(view, command, msg.id) };
       if (msg.payload.code === "guest_present" || (msg.payload.code === "guest" && view.inviteAsked !== null)) {
         // the invite sheet says why, instead of a toast each time it would ask again
         return { ...view, inviteAsked: null, invite: null, inviteBlocked: msg.payload.message };

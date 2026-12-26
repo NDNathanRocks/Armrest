@@ -137,11 +137,14 @@ export class SleepTimers {
     return this.list;
   }
 
-  /** Stop one timer (or all of them) before it ends; false when there is none. */
-  async cancel(id?: string): Promise<boolean> {
+  /**
+   * Stop these timers (or all of them) before they end; false when there is none. Several are one
+   * piece of news: the phones offer to bring back what went with it, all of it.
+   */
+  async cancel(...ids: string[]): Promise<boolean> {
     let found = false;
     await this.change(async () => {
-      const gone = this.list.filter((t) => !id || t.timer_id === id);
+      const gone = this.list.filter((t) => !ids.length || ids.includes(t.timer_id));
       if (!gone.length) return;
       found = true;
       await this.save(this.list.filter((t) => !gone.includes(t)));

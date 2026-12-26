@@ -1370,10 +1370,16 @@ class CommandService:
         if listed is None:
             return None
         now = {t["id"]: t["url"] for t in listed}
+        adverts: set[str] = getattr(self._browser, "turned_away", set())
         for tab_id, url in self._listed_tabs.items():
             # "close the tab" said, or its cross on the PC: that can be undone too
-            if tab_id not in now and url.startswith(("https://", "http://")):
+            if (
+                tab_id not in now
+                and tab_id not in adverts
+                and url.startswith(("https://", "http://"))
+            ):
                 self._keep_closed(tab_id, url)
+        adverts.intersection_update({*self._listed_tabs, *now})  # the others are long gone
         self._listed_tabs = now
         tabs = []
         for i, t in enumerate(listed[:MAX_TABS]):

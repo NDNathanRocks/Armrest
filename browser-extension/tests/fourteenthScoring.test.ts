@@ -84,7 +84,7 @@ it("stops the bell, or rings again later", async () => {
   expect((await run("stop")).message).toBe("Pasta timer stopped");
   expect(env.timerSeen).toHaveBeenCalledWith("a");
   expect((await run("snooze")).message).toBe("Pasta timer set for 5 minutes");
-  expect(env.timer).toHaveBeenCalledWith(5, "Pasta", "notify");
+  expect(env.timer).toHaveBeenCalledWith(5, "Pasta", "notify", false);
 });
 
 it("does what people simply say", async () => {

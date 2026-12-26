@@ -28,7 +28,7 @@ async function tv(ringing: string[], running: string[], page: Record<string, unk
     timers: () => timers.running(),
     ringing: () => timers.ringing(),
     timerSeen: (id: string) => timers.seen(id),
-    cancelTimer: (id?: string) => timers.cancel(id),
+    cancelTimer: (...ids: string[]) => timers.cancel(...ids),
     extendTimer: (id: string, m: number) => timers.extend(id, m),
     setTimer: (id: string, m: number, l: string) => timers.setLeft(id, m, l),
   };

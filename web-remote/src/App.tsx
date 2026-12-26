@@ -198,15 +198,6 @@ export default function App() {
   const me = view.hasSnapshot ? view.room.devices.find((d) => d.device_id === self?.deviceId) : undefined;
   const guest = me ? me.role === "guest" : recallGuest(roomId);
   const roleKnown = me !== undefined;
-  // an owner changed what this phone may do: say what that means here
-  const wasGuest = useRef<boolean | null>(null);
-  const { notify } = actions;
-  useEffect(() => {
-    const before = wasGuest.current;
-    wasGuest.current = roleKnown ? guest : null;
-    if (!roleKnown || before === null || before === guest) return;
-    notify(guest ? "You're a guest now: playback, volume, tabs and voice." : "You're an owner now. The touchpad, the keyboard and this TV's settings are yours too.", true, false, { topic: "role" });
-  }, [roleKnown, guest, notify]);
   useEffect(() => {
     if (roleKnown && roomId) rememberGuest(roomId, guest);
   }, [roleKnown, roomId, guest]);
@@ -533,6 +524,18 @@ export default function App() {
   const [welcomedRoom, setWelcomedRoom] = useState<string | null>(null);
   // (a TV this phone did not know gets its card with the page, not a moment after it)
   const welcome = live && (newTv === roomId || (guest && view.hasSnapshot)) && !!roomId && !welcomedBefore && welcomedRoom !== roomId;
+  // an owner changed what this phone may do: say what that means here
+  const wasGuest = useRef<boolean | null>(null);
+  const { notify } = actions;
+  useEffect(() => {
+    const before = wasGuest.current;
+    wasGuest.current = roleKnown ? guest : null;
+    if (!roleKnown || before === null || before === guest) return;
+    notify(guest ? "You're a guest now: playback, volume, tabs and voice." : "You're an owner now. The touchpad, the keyboard and this TV's settings are yours too.", true, false, { topic: "role" });
+    if (!roomId) return;
+    markWelcomed(roomId); // ...and the welcome says what it was
+    setTimeout(() => setWelcomedRoom(roomId), 0);
+  }, [roleKnown, guest, notify, roomId]);
   // a phone with no TV reads what is wrong with its code in the form, not twice
   const remoteFavorites = guest && !ownFavorites ? GUEST_FAVORITES : favorites;
   // House lights (index.css .lamp): waiting low before pairing, off while the TV is out of reach,
@@ -591,6 +594,7 @@ export default function App() {
         actions.sendButton("timer_cancel", { timer_id: id }, again ? { say: again } : undefined);
       }
     : undefined;
+  const [opened] = useState(() => ({ at: Date.now(), knew: [roomId, ...loadTvs().map((t) => t.pairing.roomId)] })); // (at the start of this visit)
   const [jump, setJump] = useState({ by: 0, n: 0 });
   /** A button that shows what it does at once, and lets the TV catch up. */
   const press = (action: QuickAction, boxed = false): boolean => {
@@ -606,9 +610,15 @@ export default function App() {
     actions.notify(timeIsUp(t), "bell", true, { more: fiveMore(t) });
   });
   useBells(view.room.ringing, (t) => {
+    if (!opened.knew.includes(roomId) && t.ends_at * 1000 + clockAheadMs < opened.at) return; // it rang before this phone was here
     tap(80);
     actions.notify(timeIsUp(t), "bell", true, { timer: t.timer_id, more: fiveMore(t) });
   });
+  // said on the bar and still there when that goes: it is not said again somewhere else
+  const barId = inBar?.id;
+  useEffect(() => {
+    if (barId !== undefined) return () => dismiss(barId);
+  }, [barId, dismiss]);
   const answerBell = ({ timer }: Toast) => {
     if (timer && view.room.ringing.some((r) => r.timer_id === timer)) actions.sendButton("timer_seen", { timer_id: timer });
   };
@@ -625,7 +635,8 @@ export default function App() {
   const waking = !woke && view.connection === "idle" && pairParams === null && tvs.length > 0;
   const [headRef, headSeen] = useInView(); // scrolled away: the tabs hold on to the top edge
   const outOfReach = live && view.connection === "unreachable";
-  const toasts = (live ? view.toasts : view.toasts.filter((t) => !t.code)).filter((t) => typing || (t !== answer && t !== trouble && t !== inBar && !(free && t.mine && undoes(t)))).map((t) => (t.offline && outOfReach ? { ...t, quiet: true } : guest && t.by && t.undoSay ? { ...t, undoSay: undefined } : t));
+  // (a bell cannot be answered without the TV, and what to do about that is under it)
+  const toasts = view.toasts.filter((t) => (live ? !(t.bell && outOfReach) : !t.code && !t.bell)).filter((t) => typing || (t !== answer && t !== trouble && t !== inBar && !(free && t.mine && undoes(t)))).map((t) => (t.offline && outOfReach ? { ...t, quiet: true } : guest && t.by && t.undoSay ? { ...t, undoSay: undefined } : t));
   // A passing word ("Paused") takes the app's name's place in the header, while that is in sight
   const [headerSpot, setHeaderSpot] = useState<HTMLElement | null>(null);
   // What was said before a sheet opens is not laid over its buttons (a timer's bell still rings)
@@ -880,6 +891,7 @@ export default function App() {
                 {/* A question takes the place of the picture: the keys, and the box it was asked in, stay put */}
                 {view.ask ? (
                   <QuestionCard
+                    key={view.ask.id}
                     ask={view.ask}
                     disabled={!connected}
                     listening={voice.active}

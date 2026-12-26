@@ -341,6 +341,8 @@ const ASK_TIMER = "How long should it run?";
 export const SCREEN_OFF = "Turn off the screen";
 const AT_NIGHT = [SCREEN_OFF, "Sleep timer 30 minutes", "Pause"];
 const HOW_LOUD = ["Volume 20", "Volume 40", "Volume 60", "Volume 80", "Mute"];
+/** To whoever asked for more than there is. */
+const FULL_BLAST = ["Volume 60", "Volume 80", "Volume 100"];
 
 /** Half a command ("set a timer", "volume") gets the question back instead of a refusal. */
 function planQuestion(t: string): Plan | null {
@@ -786,7 +788,7 @@ function planTimerBack(utterance: string): Plan | null {
     const action = { sleep: "pause", screen: "sleep_display" }[(m[1] ?? "").toLowerCase()] ?? "notify";
     steps.push(step("timer_start", { minutes: Number(m[3]) / 60, label: m[4]!, action, back: true, ...(m[2]!.toLowerCase() === "alarm" ? { alarm: true } : {}) }));
   }
-  return plan("timer", steps);
+  return steps.length <= 8 ? plan("timer", steps) : null; // (no plan is longer)
 }
 
 const LEFT = "(?:left|remaining|to go)";
@@ -1163,6 +1165,7 @@ const VERBS =
 const AND_ALL =
   String.raw`(?:(?:the|my|a|an|some) )?(?!(?:${OFF}|the|new|another|sleep|me|us|now|it|this|that)\b)` +
   String.raw`(?!.*\b(?:then|timer)\b)([a-z]+(?: [a-z]+){0,2} and (?!${VERBS}\b)([a-z]+(?: [a-z]+)?))`;
+const ABOUT = "(?:to|about|of)";
 /** What to be reminded of, in any words. */
 const THING = String.raw`(?!.*\btimer\b)(.{2,60}?)`;
 /** After "at": a number alone will do. */
@@ -1174,9 +1177,9 @@ function planAlarm(t: string): Plan | null {
   let k =
     full(String.raw`${SET_UP}?(?:a |an |my |the )?(?:new |another )?alarm (?:(?:at|for|by) )?${TIME}${named}`, t) ??
     full(String.raw`${SET_UP}?(?:a |an )?(?:new |another )?timer (?:for|until|till|to) (${CLOCK})${named}`, t) ??
-    full(String.raw`(?:remind|wake|tell) (?:me|us)(?: up)? (?:at|for|by) ${TIME}(?: to ${THING})?`, t);
+    full(String.raw`(?:remind|wake|tell) (?:me|us)(?: up)? (?:at|for|by) ${TIME}(?: ${ABOUT} ${THING})?`, t);
   if (k) return alarm(g(k, 1)!, "notify", g(k, 2));
-  k = full(String.raw`remind (?:me|us) to ${THING} at ${TIME}`, t);
+  k = full(String.raw`remind (?:me|us) ${ABOUT} ${THING} at ${TIME}`, t);
   if (k) return alarm(g(k, 2)!, "notify", g(k, 1));
   k = full(String.raw`(?:pause|stop)(?: playing)?${MEDIA_NOUN} at ${TIME}`, t);
   if (k) return alarm(g(k, 1)!, "pause");
@@ -1221,7 +1224,7 @@ function planSingle(utterance: string): Plan | null {
     );
   if (m) {
     const level = Number.parseInt(g(m, 1)!, 10);
-    if (level > 100) return ask("The volume goes from 0 to 100. How loud?", ...HOW_LOUD); // "volume 400": 40 misheard, more often than a wish for full blast
+    if (level > 100) return ask("The volume goes from 0 to 100. How loud?", ...FULL_BLAST); // "volume 400": 40 misheard, more often than a wish for full blast
     return plan("volume", [step("volume_set", { level }, "volume_set")], { level });
   }
   if (
@@ -1368,9 +1371,9 @@ function planSingle(utterance: string): Plan | null {
   k =
     full(String.raw`${SET_UP}?(?:a |an |my )?(?:new |another )?timer (?:called|named) ${CALLED} for (${LENGTH})`, t) ??
     full(String.raw`${SET_UP}?(?:a |an |my )?timer (?:for )?${CALLED}(?<! for)(?<! in) (?:for |in )?(${LENGTH})`, t) ??
-    full(String.raw`remind (?:me|us) to ${THING} in (${LENGTH})`, t);
+    full(String.raw`remind (?:me|us) ${ABOUT} ${THING} in (${LENGTH})`, t);
   if (k) return timer(g(k, 2)!, "notify", g(k, 1)); // "set a timer called pasta for 10 minutes", "set timer for tea 3 min"
-  k = full(String.raw`(?:remind|wake|tell) (?:me|us)(?: up)? in (${LENGTH})(?: to ${THING})?`, t);
+  k = full(String.raw`(?:remind|wake|tell) (?:me|us)(?: up)? in (${LENGTH})(?: ${ABOUT} ${THING})?`, t);
   if (k) return timer(g(k, 1)!, "notify", g(k, 2));
   // "timer 10 minutes tea"
   k = full(String.raw`${SET_UP}?(?:a |an )?timer (?:for )?(${LENGTH}) (?!(?:more|left|from|longer|later|please)\b)([a-z]+(?: [a-z]+)?)`, t);

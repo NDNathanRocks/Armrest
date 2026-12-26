@@ -4013,7 +4013,7 @@
       "op": "ask",
       "args": {
        "question": "The volume goes from 0 to 100. How loud?",
-       "choices": "Volume 20|Volume 40|Volume 60|Volume 80|Mute"
+       "choices": "Volume 60|Volume 80|Volume 100"
       }
      }
     ]
@@ -4640,7 +4640,7 @@
       "op": "ask",
       "args": {
        "question": "The volume goes from 0 to 100. How loud?",
-       "choices": "Volume 20|Volume 40|Volume 60|Volume 80|Mute"
+       "choices": "Volume 60|Volume 80|Volume 100"
       }
      }
     ]
@@ -4656,7 +4656,7 @@
       "op": "ask",
       "args": {
        "question": "The volume goes from 0 to 100. How loud?",
-       "choices": "Volume 20|Volume 40|Volume 60|Volume 80|Mute"
+       "choices": "Volume 60|Volume 80|Volume 100"
       }
      }
     ]
@@ -4898,7 +4898,7 @@
       "op": "ask",
       "args": {
        "question": "The volume goes from 0 to 100. How loud?",
-       "choices": "Volume 20|Volume 40|Volume 60|Volume 80|Mute"
+       "choices": "Volume 60|Volume 80|Volume 100"
       }
      }
     ]
@@ -4914,7 +4914,7 @@
       "op": "ask",
       "args": {
        "question": "The volume goes from 0 to 100. How loud?",
-       "choices": "Volume 20|Volume 40|Volume 60|Volume 80|Mute"
+       "choices": "Volume 60|Volume 80|Volume 100"
       }
      }
     ]
@@ -10260,6 +10260,117 @@
        "label": "30 minutes",
        "action": "pause",
        "back": true
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "remind me about pasta in 12 minutes",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 12.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 12.0,
+       "label": "Pasta",
+       "action": "notify"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "remind me in 12 minutes about pasta",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 12.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 12.0,
+       "label": "Pasta",
+       "action": "notify"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "remind me about the oven at 7 pm",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "at": "7 pm"
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "at": "7 pm",
+       "label": "The oven",
+       "action": "notify"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "remind me at 18:30 about the match",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "at": "18:30"
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "at": "18:30",
+       "label": "The match",
+       "action": "notify"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "remind me of the match in 1 hour",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 60.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 60.0,
+       "label": "The match",
+       "action": "notify"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "volume 120",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "ask",
+      "args": {
+       "question": "The volume goes from 0 to 100. How loud?",
+       "choices": "Volume 60|Volume 80|Volume 100"
       }
      }
     ]

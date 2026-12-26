@@ -391,7 +391,7 @@ const env: Env = {
   timers: () => timers.running(),
   extendTimer: (id, minutes) => timers.extend(id, minutes),
   setTimer: (id, minutes, label) => timers.setLeft(id, minutes, label),
-  cancelTimer: (id) => timers.cancel(id),
+  cancelTimer: (...ids) => timers.cancel(...ids),
   ringing: () => timers.ringing(),
   timerSeen: (id) => timers.seen(id),
   qr,

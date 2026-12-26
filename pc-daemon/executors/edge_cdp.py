@@ -746,6 +746,7 @@ class EdgeCDP:
         self._hooked: dict[int, Any] = {}  # tabs that already report their popups to us
         self._judging: set[int] = set()  # popups not yet allowed or closed
         self._popup_tasks: set[asyncio.Future[None]] = set()
+        self.turned_away: set[str] = set()  # ids of the adverts closed here: nobody misses those
         self._target_ids: dict[int, tuple[Any, str]] = {}  # id(page) -> (page, CDP target id)
         self._lookups: dict[int, _Lookup] = {}  # id(page) -> its lookup while it has not answered
         self._listed_urls: dict[str, str] = {}  # target id -> address, from the last /json/list
@@ -1683,6 +1684,9 @@ class EdgeCDP:
                 return
         except Exception:
             pass  # the tab vanished while we looked at it
+        with contextlib.suppress(Exception):
+            if (tab_id := await self._target_id(popup)) is not None:
+                self.turned_away.add(tab_id)
         await _close_quietly(popup)
         self._judging.discard(id(popup))
 
