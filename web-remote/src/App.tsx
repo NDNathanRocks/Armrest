@@ -559,7 +559,8 @@ export default function App() {
   const atBox = tab === "remote" && boxSeen && !sheetOpen;
   const [boxBusy, setBoxBusy] = useState(false); // words are in it
   const undoes = (t: Toast) => !!(t.undoTab || t.undoSay);
-  const reply = atBox ? view.toasts.findLast((t) => (t.typed || (t.mine && undoes(t) && !boxBusy && !twoColumn)) && t.kind !== "error" && !t.suggest && !t.getApp) : undefined;
+  const free = atBox && !boxBusy && !twoColumn; // the last thing this phone did, by words or by a button
+  const reply = atBox ? view.toasts.findLast((t) => (t.typed || (free && ((t.mine && undoes(t)) || (t === passer && !friendly(t))))) && t.kind !== "error" && !t.suggest && !t.getApp) : undefined;
   const longReply = reply && !isGlance(reply) && !undoes(reply) ? reply : undefined; // to be read, under the field
   const answer = longReply ? undefined : (reply ?? (atBox && !boxBusy ? passer : undefined));
   const inBar = miniShown && !answer ? passer : undefined;
@@ -610,7 +611,7 @@ export default function App() {
   const waking = !woke && view.connection === "idle" && pairParams === null && tvs.length > 0;
   const [headRef, headSeen] = useInView(); // scrolled away: the tabs hold on to the top edge
   const outOfReach = live && view.connection === "unreachable";
-  const toasts = (live ? view.toasts : view.toasts.filter((t) => !t.code)).filter((t) => typing || (t !== answer && t !== trouble && t !== inBar)).map((t) => (t.offline && outOfReach ? { ...t, quiet: true } : guest && t.by && t.undoSay ? { ...t, undoSay: undefined } : t));
+  const toasts = (live ? view.toasts : view.toasts.filter((t) => !t.code)).filter((t) => typing || (t !== answer && t !== trouble && t !== inBar && !(free && t.mine && undoes(t)))).map((t) => (t.offline && outOfReach ? { ...t, quiet: true } : guest && t.by && t.undoSay ? { ...t, undoSay: undefined } : t));
   // A passing word ("Paused") takes the app's name's place in the header, while that is in sight
   const [headerSpot, setHeaderSpot] = useState<HTMLElement | null>(null);
   // What was said before a sheet opens is not laid over its buttons (a timer's bell still rings)

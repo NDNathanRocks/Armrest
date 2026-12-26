@@ -88,7 +88,7 @@ export function TimerList({ timers, now = Date.now, disabled = false, onCancel, 
               {t.action === "sleep_display" && t.label !== "Screen off" && <span className="ml-2 text-xs text-muted">then screen off</span>}
             </span>
             {isAlarm(t) ? (
-              <span className="flex-none pl-3 text-sm tabular-nums text-muted">in {remainingLabel(t.ends_at, tick)}</span>
+              <span className="flex-none pl-3 text-sm tabular-nums text-muted">in {t.ends_at - tick / 1000 < 3600 ? `${Math.max(1, Math.ceil((t.ends_at - tick / 1000) / 60))} min` : remainingLabel(t.ends_at, tick)}</span>
             ) : (
               <span className="flex-none pl-3 text-lg font-semibold tabular-nums text-accent">{remainingLabel(t.ends_at, tick)}</span>
             )}

@@ -211,13 +211,14 @@ export class Executor {
     if (meant.length < 2) return null;
     const asleep = meant.filter((t) => t.action !== "notify").length;
     const name = (t: (typeof meant)[number]) => (t.action === "notify" ? t.label : asleep === 1 ? "sleep" : `${t.label} sleep`);
+    const which = meant.some((t) => name(t) && t.action === "notify" && ringsByTheClock(t.label)) ? "Which one?" : "Which timer?";
     const called = (t: (typeof meant)[number]) => `${name(t)} ${t.action === "notify" && ringsByTheClock(t.label) ? "alarm" : "timer"}`;
     if (vague!.op === "timer_add") {
       const more = howLong(Number(vague!.args["minutes"]));
-      return ask("Which timer?", [...new Set(meant.slice(0, 6).map((t) => `Add ${more} to the ${called(t)}`))]);
+      return ask(which, [...new Set(meant.slice(0, 6).map((t) => `Add ${more} to the ${called(t)}`))]);
     }
     const choices = new Set(meant.slice(0, 5).map((t) => `Cancel the ${called(t)}`));
-    return ask("Which timer?", [...choices, "Cancel all timers"]);
+    return ask(which, [...choices, "Cancel all timers"]);
   }
 
   /** ``opened``: the step before opened a page, which may still be drawing itself. */

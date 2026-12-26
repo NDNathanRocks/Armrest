@@ -476,7 +476,7 @@ export function roomReducer(view: RoomView, action: RoomAction): RoomView {
       // what went wrong before is not about this one
       // ...and to new words belongs a new answer: the last one must not look like it
       const words = !!action.text || !!action.boxed;
-      const toasts = action.commandId ? view.toasts.filter((t) => t.kind !== "error" && !(words && (t.typed || (t.mine && passing(t))))) : view.toasts;
+      const toasts = action.commandId ? view.toasts.filter((t) => t.kind !== "error" && !(words && (t.typed || (t.mine && (passing(t) || t.undoTab || t.undoSay))))) : view.toasts;
       const boxed = view.boxed.filter((id) => id in pending);
       if (action.commandId && action.boxed) boxed.push(action.commandId);
       return { ...view, steps: view.steps + 1, boxed, toasts, sent, commandOf, textOf, undoOf, buttonOf, pending, pendingAt };

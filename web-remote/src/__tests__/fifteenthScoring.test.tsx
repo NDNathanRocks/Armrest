@@ -42,6 +42,8 @@ it("an alarm looks like one, and nobody counts the seconds of an hour", () => {
   expect(screen.getByRole("button", { name: "Cancel the alarm: 6:45 pm" })).toBeEnabled();
   rerender(<TimerList timers={[at("notify", "6:45 pm", 47_100)]} now={() => 1_000_000} />);
   expect(screen.getByRole("heading")).toHaveTextContent(/^Alarms$/);
+  rerender(<TimerList timers={[at("notify", "6:45 pm", 2_190)]} now={() => 1_000_000} />);
+  expect(screen.getByRole("listitem")).toHaveTextContent("in 37 min");
   expect(shortChoice("Cancel the 7 am alarm")).toBe("7 am alarm");
 });
 
@@ -74,6 +76,21 @@ it("what this phone did is said in the command box, an answer without a tick", a
   await answer("Hello! What will it be?", { detail: "answer" });
   expect(box()).toHaveTextContent("Hello! What will it be?");
   expect(box().querySelector(".text-good")).toBeNull();
+});
+
+it("the newest thing this phone did has the box, and an undo is not left over from before it", async () => {
+  await arriving({ timers: [{ timer_id: "t", action: "notify", label: "Pasta", ends_at: 601 }] });
+  fireEvent.click(screen.getByRole("button", { name: "Cancel the timer: Pasta" }));
+  await answer("Timer cancelled");
+  expect(box()).toHaveTextContent("Undo");
+  fireEvent.click(screen.getByRole("button", { name: "Fullscreen" }));
+  await answer("Full screen");
+  expect(box()).toHaveTextContent("Full screen");
+  expect(screen.queryByRole("button", { name: "Undo" })).toBeNull(); // (not somewhere else either)
+  fireEvent.change(screen.getByLabelText("Type a command"), { target: { value: "play lofi" } });
+  fireEvent.submit(box());
+  await answer("Playing lofi");
+  expect(screen.queryByText("Pasta timer cancelled")).toBeNull();
 });
 
 it("a friend's new name is told, and only that", async () => {

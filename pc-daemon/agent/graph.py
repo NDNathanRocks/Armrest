@@ -480,7 +480,8 @@ def which_timer(plan: IntentPlan, timers: TimerService | None) -> IntentPlan:
     else:
         choices = [*dict.fromkeys(f"Cancel the {called(t)}" for t in meant[:5])]
         choices.append("Cancel all timers")
-    ask = {"question": "Which timer?", "choices": "|".join(choices)}
+    which = "Which one?" if any(c.endswith(" alarm") for c in choices) else "Which timer?"
+    ask = {"question": which, "choices": "|".join(choices)}
     return plan.model_copy(update={"steps": [ActionStep(op="ask", args={**ask})]})
 
 
