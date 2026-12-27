@@ -118,13 +118,14 @@ def test_a_link_goes_with_the_library_it_points_to(tmp_path: Path) -> None:
     (modules / "legacy.dylib").write_bytes(THIN_X86)
     links = intel / "Contents" / "Resources"
     try:
-        os.symlink("../Frameworks/ossl-modules", links / "ossl-modules", target_is_directory=True)
+        target = Path("../Frameworks/ossl-modules")  # Windows follows only its own slashes
+        os.symlink(target, links / "ossl-modules", target_is_directory=True)
     except OSError:
         pytest.skip("Windows makes links only with developer mode on")
     out = tmp_path / "u" / "Armrest.app"
     merge_app.merge(arm, intel, out, lipo=_joined)
     assert (out / "Contents" / "Resources" / "ossl-modules").is_symlink()
-    os.symlink("../Info.plist", links / "stray")
+    os.symlink(Path("../Info.plist"), links / "stray")
     with pytest.raises(SystemExit, match="stray"):
         merge_app.merge(arm, intel, out, lipo=_joined)
 
