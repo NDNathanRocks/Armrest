@@ -68,8 +68,11 @@ UninstalledAll={#AppName} was removed from your computer.
 Type: files; Name: "{autoprograms}\{#OldAppName}.lnk"
 Type: files; Name: "{autoprograms}\{#OldAppName} settings.lnk"
 Type: files; Name: "{autodesktop}\{#OldAppName}.lnk"
-; the exe before 0.5.0 (the folder next to it is shared and replaced)
+; the exe before 0.5.0
 Type: files; Name: "{app}\{#OldExe}"
+; the older version's libraries: one left behind can be loaded instead of the new one, and then nothing works.
+; Only the program is in this folder; settings and paired phones are in the user's AppData.
+Type: filesandordirs; Name: "{app}\_internal"
 
 [Tasks]
 Name: "startup"; Description: "Start {#AppName} when I sign in, so the phone always finds the TV"

@@ -33,6 +33,9 @@ Time needed: about 10 minutes, plus a few more the first time voice is used (it 
 1. Download and unzip **Armrest-portable-x.y.z.zip** anywhere (for example `C:\Armrest`).
 2. Double-click `Armrest\Armrest.exe`. Same as steps 4-6 above.
 
+To update a portable copy, quit Armrest, delete the old `Armrest` folder and unzip the new one: files of two versions
+in one folder do not work together. Your settings and paired phones are kept elsewhere and stay.
+
 To start it at login, put a shortcut to `Armrest.exe` in `shell:startup` (press Win+R and type that).
 
 ## Option C: the Mac app

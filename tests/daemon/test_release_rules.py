@@ -118,20 +118,30 @@ def test_only_the_uninstaller_can_delete_user_data_and_it_asks_first() -> None:
     )
     assert "Also delete your {#AppName} settings" in ISS and "MB_DEFBUTTON2" in ISS  # default is No
     assert "[UninstallDelete]" not in ISS
-    # An update may only remove old shortcuts (the 0.x name) and the pre-0.5.0 exe in the program
-    # folder, never files or folders of the user.
+    # An update may only remove old shortcuts (the 0.x name), the pre-0.5.0 exe and the program's own
+    # library folder, never files or folders of the user.
     assert '#define OldExe "CouchJarvis.exe"' in ISS
     if "[InstallDelete]" in ISS:
         section = ISS.split("[InstallDelete]", 1)[1].split("\n[", 1)[0]
         entries = [ln for ln in section.splitlines() if ln.strip() and not ln.startswith(";")]
         assert entries
         for entry in entries:
-            if entry.strip() == 'Type: files; Name: "{app}\\{#OldExe}"':
+            if entry.strip() in (
+                'Type: files; Name: "{app}\\{#OldExe}"',
+                'Type: filesandordirs; Name: "{app}\\_internal"',
+            ):
                 continue
             assert re.fullmatch(
                 r'Type: files; Name: "\{(autoprograms|autodesktop)\}\\[^"*?\\]+\.lnk"',
                 entry.strip(),
             ), entry
+
+
+def test_an_update_leaves_no_library_of_the_older_version() -> None:
+    """Over 0.6.0, its _uuid_utils.cp312-win_amd64.pyd stayed beside the new _uuid_utils.pyd. Python
+    took the old one, and every command failed with "Something went wrong on the PC"."""
+    section = ISS.split("[InstallDelete]", 1)[1].split("\n[", 1)[0]
+    assert 'Type: filesandordirs; Name: "{app}\\_internal"' in section
 
 
 def test_the_installer_never_writes_the_room_identity() -> None:
