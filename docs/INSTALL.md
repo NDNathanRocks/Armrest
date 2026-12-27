@@ -72,7 +72,7 @@ computer (Spotify, the computer's volume, lock and sleep, the full assistant).
    Armrest on the PC: it is under **Phones** too.)
 2. The remote opens. The badge at the top says **Connected**. You're paired. Closing the browser or locking the phone doesn't
    unpair it; reopening the app reconnects by itself.
-3. Try it: tap **Play / Pause**, or hold **Hold to talk** and say "volume to 20".
+3. Try it: tap **Play / Pause**, or tap the microphone and say "volume to 20".
 4. Friends can scan the same QR code and join as guests: playback, volume, tabs and voice. A phone can know several TVs: scan
    another PC's QR to add it, then pick the TV at the top.
 

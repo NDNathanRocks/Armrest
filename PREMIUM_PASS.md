@@ -629,6 +629,10 @@ Severity: P0 broken or unsafe, P1 core flow wrong, P2 noticeable defect, P3 poli
 - **Twenty-sixth full review (G2, a57c1c7):** every shipped part was read. One P2 (called borderline) and seven P3; BK1-BK9 answer them and its notes.
 - **Twenty-seventh full review (G2, 05ee3c9):** every shipped part was read. One P2 and six P3; BL1-BL7 answer them. "Set the alarm *for* 8 am" still sets another one: that is how a second alarm is asked for.
 - **Twenty-eighth full review (G2, 274d259):** every shipped part was read; 300,000 phrases and 24,509 steps of timers and undo compared between PC and extension. One P2 and four P3; BM1-BM5 answer them. Accepted: a PC clock set forward by more than five minutes drops the timers that ended in between.
+- **Final check (8ef1ab4, clean copy):** 1,896 Python, 657 phone and 1,017 extension tests pass, and 110 real-browser tests (3 skipped: they
+  only draw store pictures). The packaged app (portable zip) ran with an owner and a guest through a kill and a restart. `npm run lint`, as CI
+  runs it, failed on `web-remote/public/page.js`; fixed in the lint settings, nothing shipped changed. The twenty-ninth full review was cut
+  off by a usage limit and not repeated; the changes of 8ef1ab4 were read instead. Setup itself was not run on this PC.
 - **Dependencies, 2026-12-26:** jsdom 31, FastAPI 0.168.5, ctranslate2 4.9.5, edge-tts 7.4.3, python-dotenv 1.2.5. json-schema-to-typescript 17 waits: it is one day old.
 - **"All timers" means timers.** A morning alarm that is lost by accident costs more than a second sentence.
 - **Publisher's details are never invented.** The pages leave blanks out and call themselves an early version until the owner has filled in and read them.
