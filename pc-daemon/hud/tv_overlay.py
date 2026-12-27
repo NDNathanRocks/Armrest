@@ -46,15 +46,20 @@ TOAST_MARKS: dict[str, tuple[tuple[tuple[float, float], ...], ...]] = {
     "error": (((0.32, 0.32), (0.68, 0.68)), ((0.68, 0.32), (0.32, 0.68))),
     "info": (((0.5, 0.46), (0.5, 0.72)), ((0.5, 0.29), (0.5, 0.291))),
 }
-# Everything stands on this: nearly solid, so it reads over a snow scene as well as a dark one
+# The pairing card is nearly solid. Notes let a little of the picture through, and still read over
+# a snow scene as well as a dark one.
 CARD_BG = QColor(design.SURFACE)
 CARD_BG.setAlpha(242)
+NOTE_BG = QColor(design.SURFACE)
+NOTE_BG.setAlpha(214)
 CARD_EDGE = QColor(design.KEY_2)
+NOTE_EDGE = QColor(design.KEY_2)
+NOTE_EDGE.setAlpha(110)
 TEXT = QColor(design.FG)
 TEXT_2 = QColor(design.FG_2)
 LAMP = QColor(design.ACCENT)
-TOAST_H = 88
-MOMENT_H = 136  # a film starts, a friend sits down: two lines, in lamplight
+TOAST_H = 60
+MOMENT_H = 98  # a film starts, a friend sits down: two lines, in lamplight
 MOMENT_S = 0.9  # how long the light takes to come up
 TOAST_IN_S = 0.22  # fade and slide in
 SEMI = QFont.Weight.DemiBold
@@ -205,26 +210,28 @@ class TvOverlay(QWidget):
             self._paint_qr(painter, frame.qr, s)
         painter.end()
 
-    def _card(self, p: QPainter, rect: QRectF, radius: float, s: float) -> None:
-        p.setBrush(CARD_BG)
-        p.setPen(QPen(CARD_EDGE, max(1.0, 1.5 * s)))
+    def _card(
+        self, p: QPainter, rect: QRectF, radius: float, s: float, *, note: bool = True
+    ) -> None:
+        p.setBrush(NOTE_BG if note else CARD_BG)
+        p.setPen(QPen(NOTE_EDGE if note else CARD_EDGE, max(1.0, (1 if note else 1.5) * s)))
         p.drawRoundedRect(rect, radius, radius)
 
     def _paint_status(self, p: QPainter, frame: HudFrame, s: float) -> None:
         """Top left: how the connection is, and under it what the app is busy with."""
-        head, body = font(design.TV_LABEL * s, SEMI), font(design.TV_LABEL * s)
-        pad, dot, gap = 22 * s, 14 * s, 14 * s
+        head, body = font(design.TV_LABEL * s), font(design.TV_LABEL * s)
+        pad, dot, gap = 16 * s, 9 * s, 10 * s
         line = QFontMetrics(head).height()
         text_w = QFontMetrics(head).horizontalAdvance(frame.status)
         if frame.progress:
             text_w = max(text_w, QFontMetrics(body).horizontalAdvance(frame.progress))
         text_w = min(text_w, int(self.width() * 0.5))
         x = y = design.TV_MARGIN * s
-        h = line * (2 if frame.progress else 1) + 2 * 12 * s
+        h = line * (2 if frame.progress else 1) + 2 * 8 * s
         self._card(p, QRectF(x, y, pad * 2 + dot + gap + text_w, h), design.RADIUS_CARD * s, s)
         p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(TONES[frame.tone])
-        p.drawEllipse(QRectF(x + pad, y + 12 * s + (line - dot) / 2, dot, dot))
+        p.drawEllipse(QRectF(x + pad, y + 8 * s + (line - dot) / 2, dot, dot))
         rows = [(head, TEXT, frame.status)]
         if frame.progress:
             rows.append((body, TEXT_2, frame.progress))
@@ -232,7 +239,7 @@ class TvOverlay(QWidget):
             p.setFont(face)
             p.setPen(color)
             fits = QFontMetrics(face).elidedText(text, Qt.TextElideMode.ElideRight, int(text_w) + 1)
-            row = QRectF(x + pad + dot + gap, y + 12 * s + i * line, text_w + 4, line)
+            row = QRectF(x + pad + dot + gap, y + 8 * s + i * line, text_w + 4, line)
             p.drawText(row, Qt.AlignmentFlag.AlignVCenter, fits)
 
     def _toast_font(self, s: float) -> QFont:
@@ -245,7 +252,7 @@ class TvOverlay(QWidget):
         """Each toast's card and badge (circle) rects at rest, and the text that fits."""
         s = self._scale()
         plain, big = QFontMetrics(self._toast_font(s)), QFontMetrics(self._moment_font(s))
-        pad, gap = 20 * s, 18 * s
+        pad, gap = 14 * s, 13 * s
         widest = self.width() * 0.6
         out: list[tuple[QRectF, QRectF, str]] = []
         y = design.TV_MARGIN * s
@@ -255,9 +262,9 @@ class TvOverlay(QWidget):
         for t in toasts:
             moment = t.moment is not None
             metrics, h, badge = (
-                (big, MOMENT_H * s, 88 * s) if moment else (plain, TOAST_H * s, 48 * s)
+                (big, MOMENT_H * s, 64 * s) if moment else (plain, TOAST_H * s, 32 * s)
             )
-            around = pad * 2 + badge + gap + 10 * s
+            around = pad * 2 + badge + gap + 8 * s
             text = metrics.elidedText(
                 t.name or t.text, Qt.TextElideMode.ElideRight, int(widest - around)
             )
@@ -267,7 +274,7 @@ class TvOverlay(QWidget):
         for text, h, badge in rows:
             card = QRectF((self.width() - w) / 2, y, w, h)
             out.append((card, QRectF(card.x() + pad, y + (h - badge) / 2, badge, badge), text))
-            y += h + 12 * s
+            y += h + 10 * s
         return out
 
     def _paint_toasts(self, p: QPainter, toasts: tuple[ToastItem, ...], s: float) -> None:
@@ -304,14 +311,14 @@ class TvOverlay(QWidget):
             p.setBrush(QColor(design.KEY))
             p.drawRoundedRect(badge, design.RADIUS_KEY * s, design.RADIUS_KEY * s)
             p.setBrush(Qt.BrushStyle.NoBrush)
-            p.setPen(QPen(color, 5 * s, Qt.PenStyle.SolidLine, *ROUND))
+            p.setPen(QPen(color, 3.5 * s, Qt.PenStyle.SolidLine, *ROUND))
             for stroke in TOAST_MARKS[toast.kind]:
                 side = badge.width()
                 p.drawPolyline([badge.topLeft() + QPointF(x * side, y * side) for x, y in stroke])
             p.setFont(face)
             p.setPen(TEXT)
             text_rect = QRectF(
-                badge.right() + 18 * s, card.y(), card.right() - badge.right(), card.height()
+                badge.right() + 13 * s, card.y(), card.right() - badge.right(), card.height()
             )
             p.drawText(text_rect, Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft, text)
             p.restore()
@@ -343,7 +350,7 @@ class TvOverlay(QWidget):
             p.drawRoundedRect(badge, design.RADIUS_KEY * s, design.RADIUS_KEY * s)
             side = badge.width()
             corners = ((0.38, 0.28), (0.74, 0.5), (0.38, 0.72))
-            p.setPen(QPen(DARK_INK, 5 * s, Qt.PenStyle.SolidLine, *ROUND))
+            p.setPen(QPen(DARK_INK, 4 * s, Qt.PenStyle.SolidLine, *ROUND))
             p.setBrush(DARK_INK)
             p.drawPolygon([badge.topLeft() + QPointF(x * side, y * side) for x, y in corners])
         else:
@@ -352,10 +359,10 @@ class TvOverlay(QWidget):
             p.setFont(font(design.TV_TEXT * s, QFont.Weight.Bold))
             p.setPen(WHITE)
             p.drawText(badge, Qt.AlignmentFlag.AlignCenter, initials(toast.name))
-        left, wide = badge.right() + 18 * s, card.right() - badge.right()
+        left, wide = badge.right() + 13 * s, card.right() - badge.right()
         first, second = (
-            QRectF(left, card.y() + 18 * s, wide, 40 * s),
-            QRectF(left, card.y() + 58 * s, wide, 58 * s),
+            QRectF(left, card.y() + 13 * s, wide, 28 * s),
+            QRectF(left, card.y() + 41 * s, wide, 43 * s),
         )
         beside = Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft
         p.setFont(font(design.TV_CAPTION * s))
@@ -369,7 +376,7 @@ class TvOverlay(QWidget):
         """Top right: each timer's name, and its time in the lamp's colour."""
         name_font, time_font = font(design.TV_LABEL * s), font(design.TV_TEXT * s, SEMI)
         margin = design.TV_MARGIN * s
-        y, h, pad, gap = margin, 72 * s, 24 * s, 18 * s
+        y, h, pad, gap = margin, 50 * s, 17 * s, 13 * s
         for row in frame.timers:
             time_w = QFontMetrics(time_font).horizontalAdvance(row.remaining) + 4
             name_w = QFontMetrics(name_font).horizontalAdvance(row.label) + 4
@@ -388,7 +395,7 @@ class TvOverlay(QWidget):
                 Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight,
                 row.remaining,
             )
-            y += h + 12 * s
+            y += h + 10 * s
 
     def _paint_qr(self, p: QPainter, card: QrCard, s: float) -> None:
         layout = self.qr_layout()
@@ -398,7 +405,7 @@ class TvOverlay(QWidget):
         card_rect = self._qr_card_rect()
         x, w, y = card_rect.x(), card_rect.width(), card_rect.y()
         round_ = design.RADIUS_SHEET * s
-        self._card(p, card_rect, round_, s)
+        self._card(p, card_rect, round_, s, note=False)
         p.setPen(Qt.PenStyle.NoPen)
         lamp = QRadialGradient(QPointF(x + w / 2, y), w * 0.75)  # lamplight from above
         for at, alpha in ((0.0, 70), (1.0, 0)):
@@ -422,7 +429,7 @@ class TvOverlay(QWidget):
             p.setPen(ink)
             p.drawText(QRectF(x, top, w, height), mid, text)
 
-        name = font(design.TV_TEXT * s, QFont.Weight.Bold)
+        name = font(design.TV_QR_TEXT * s, QFont.Weight.Bold)
         mark, gap = 46 * s, 14 * s
         name_w = QFontMetrics(name).horizontalAdvance(APP_NAME) + 4
         left = x + (w - mark - gap - name_w) / 2
@@ -431,13 +438,13 @@ class TvOverlay(QWidget):
         p.setPen(TEXT)
         beside = QRectF(left + mark + gap, y + 24 * s, name_w, mark)
         p.drawText(beside, Qt.AlignmentFlag.AlignVCenter, APP_NAME)
-        line(y + 80 * s, 40 * s, font(design.TV_LABEL * s), "Your phone is the remote", TEXT_2)
+        line(y + 80 * s, 40 * s, font(design.TV_QR_LABEL * s), "Your phone is the remote", TEXT_2)
         y += (QR_HEAD + QR_TILE + 12) * s
-        line(y, 48 * s, font(design.TV_TEXT * s, QFont.Weight.Bold), card.caption)
+        line(y, 48 * s, font(design.TV_QR_TEXT * s, QFont.Weight.Bold), card.caption)
         if card.code:  # no camera: the address and the code, both read from the sofa
             how = "No camera? Type this code at"
-            line(y + 54 * s, 40 * s, font(design.TV_CAPTION * s), how, TEXT_2)
-            line(y + 96 * s, 46 * s, font(design.TV_TEXT * s, SEMI), site_of(card.url))
+            line(y + 54 * s, 40 * s, font(design.TV_QR_CAPTION * s), how, TEXT_2)
+            line(y + 96 * s, 46 * s, font(design.TV_QR_TEXT * s, SEMI), site_of(card.url))
             spaced = font(60 * s, QFont.Weight.Bold)
             spaced.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, 3 * s)
             line(y + 146 * s, 78 * s, spaced, card.code, LAMP)

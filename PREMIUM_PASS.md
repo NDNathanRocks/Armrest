@@ -636,6 +636,10 @@ Severity: P0 broken or unsafe, P1 core flow wrong, P2 noticeable defect, P3 poli
 - **BN1, P0 (2026-12-27, found by the owner):** Setup over 0.6.0 left 2,164 old files in `_internal`. Python loaded the old `_uuid_utils.cp312-win_amd64.pyd`
   instead of the new `_uuid_utils.pyd`, and every queued command failed with "Something went wrong on the PC". Setup now clears `_internal` first; test. Proven
   on a copy of the broken install: the fixed Setup leaves exactly the clean build's files, and commands work. Every release: try Setup over the last released version.
+- **BO1, P1 (2026-12-27, found by the owner):** the touchpad dragged by itself and could not be stopped. Slow aiming (under 10 px in 0.45 s) counted as a hold,
+  and a lost or refused `drag_end` (the relay takes 20 messages a second, a finger sends 25) left the button down, kept alive by every move after it. Now: hold 0.6 s
+  within 3 px, any lift ends it, `drag_end` is said three times and never refused, a lost touch is noticed, and it can be switched off. Tests.
+- **BO2:** notes on the TV about 30 % smaller and lighter, at the owner's wish (this replaces the 30 px rule of AW). The pairing card keeps its size.
 - **Dependencies, 2026-12-26:** jsdom 31, FastAPI 0.168.5, ctranslate2 4.9.5, edge-tts 7.4.3, python-dotenv 1.2.5. json-schema-to-typescript 17 waits: it is one day old.
 - **"All timers" means timers.** A morning alarm that is lost by accident costs more than a second sentence.
 - **Publisher's details are never invented.** The pages leave blanks out and call themselves an early version until the owner has filled in and read them.

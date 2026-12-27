@@ -208,6 +208,54 @@ describe("KeyPad", () => {
 });
 
 describe("TouchPad", () => {
+  const actions = (onPointer: ReturnType<typeof vi.fn>) => onPointer.mock.calls.map(([e]) => (e as { action?: string }).action).filter(Boolean);
+
+  it("says while it drags, and lets go when the finger lifts or the page is left", () => {
+    vi.useFakeTimers();
+    try {
+      const onPointer = vi.fn();
+      render(<TouchPad onPointer={onPointer} disabled={false} />);
+      const pad = screen.getByTestId("touchpad");
+      const hold = () => {
+        fireEvent.pointerDown(pad, { pointerId: 1, clientX: 10, clientY: 10 });
+        act(() => void vi.advanceTimersByTime(700));
+      };
+      hold();
+      expect(screen.getByText(/Dragging/)).toBeInTheDocument();
+      fireEvent.pointerUp(pad, { pointerId: 1, clientX: 10, clientY: 10 });
+      expect(screen.queryByText(/Dragging/)).toBeNull();
+      act(() => void vi.advanceTimersByTime(3000));
+      for (const leave of [() => fireEvent.blur(window), () => fireEvent.lostPointerCapture(pad, { pointerId: 1 })]) {
+        onPointer.mockClear();
+        hold();
+        act(() => void leave());
+        expect(actions(onPointer)).toEqual(["drag_start", "drag_end"]);
+        expect(screen.queryByText(/Dragging/)).toBeNull();
+        act(() => void vi.advanceTimersByTime(3000));
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("press and hold to drag can be switched off, and stays off", () => {
+    vi.useFakeTimers();
+    try {
+      const onPointer = vi.fn();
+      const { unmount } = render(<TouchPad onPointer={onPointer} disabled={false} />);
+      fireEvent.click(screen.getByRole("switch", { name: "Press and hold to drag" }));
+      unmount();
+      render(<TouchPad onPointer={onPointer} disabled={false} />);
+      expect(screen.getByRole("switch", { name: "Press and hold to drag" })).not.toBeChecked();
+      fireEvent.pointerDown(screen.getByTestId("touchpad"), { pointerId: 1, clientX: 10, clientY: 10 });
+      act(() => void vi.advanceTimersByTime(3000));
+      expect(actions(onPointer)).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+      localStorage.clear();
+    }
+  });
+
   it("tapping the pad clicks; the buttons send a right click and scroll notches", () => {
     const onPointer = vi.fn();
     render(<TouchPad onPointer={onPointer} disabled={false} />);

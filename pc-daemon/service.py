@@ -931,7 +931,9 @@ class CommandService:
             return [self._error("input_disabled", "Remote input is turned off on this PC")]
         if self.is_guest(device_id):
             return [self._error("guest", "Guests can't use the touchpad or keyboard.")]
-        if not self._input_limiter.allow(device_id):
+        # letting go of the mouse button always gets through: refused, everything would be dragged
+        lets_go = isinstance(msg, InputPointer) and msg.payload.action == "drag_end"
+        if not self._input_limiter.allow(device_id) and not lets_go:
             return [self._error("rate_limited", "Slow down", retryable=True)]
         os_ctl = self._os
         async with self._input_lock:  # keep one phone's gesture in order, never interleaved

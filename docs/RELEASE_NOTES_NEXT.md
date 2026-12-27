@@ -51,6 +51,9 @@ the trial and licences.
 - When a friend changes their name, your phone says so. A page you saved already shows a full heart.
 - "Add 5 minutes" and "make it 20 minutes" work without naming the timer. "Good night" asks what the TV should do.
 - When one film follows another, its picture fades over the last one.
+- **The touchpad no longer starts dragging by accident.** Slow aiming only moves the pointer, lifting your finger always lets go,
+  and the phone says so while it drags. *Press and hold to drag* can be switched off under the pad.
+- **Notes on the TV are smaller and quieter**, so they do not pull your eyes from the film.
 - Favourites come before the touchpad, so your thumb can scroll the page, and stay in one place while films and
   timers come and go. The next timer to ring is shown beside them.
 - The website's privacy, terms, support and download pages have the app's look, in the colours you chose.

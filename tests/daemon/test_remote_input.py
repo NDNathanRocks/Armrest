@@ -273,6 +273,18 @@ async def test_a_drag_that_goes_silent_is_let_go(
     assert _actions(env) == ["drag_start", "drag_end"]
 
 
+async def test_letting_go_gets_through_when_the_phone_has_sent_too_much(
+    svc: CommandService, env: AgentEnv
+) -> None:
+    """Refused, the button stayed down, and every move after it kept the drag alive."""
+    await svc.handle_envelope(pointer(action="drag_start"), "d1")
+    for _ in range(400):
+        await svc.handle_envelope(pointer(dx=1), "d1")
+    assert await svc.handle_envelope(pointer(dx=1), "d1")  # refused: too much
+    assert not await svc.handle_envelope(pointer(action="drag_end"), "d1")
+    assert _actions(env) == ["drag_start", "drag_end"]
+
+
 # ---------------------------------------------------------------- one phone, two sockets
 
 

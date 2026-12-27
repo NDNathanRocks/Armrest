@@ -12,7 +12,7 @@ extension, the PC window, the TV overlay and the legal pages, and refuses colour
 
 ## Type
 Familjen Grotesk everywhere (OFL, shipped with the app). Sizes `xs` 12 to `4xl` 48. Clocks and percentages use tabular figures.
-On the TV: 28 px labels, 34 px text, 30 px captions at 1080p.
+On the TV, notes over the picture are quiet: 22 px labels, 26 px text, 21 px captions at 1080p. The pairing card keeps 32, 36 and 30 px: it is read from the sofa.
 
 ## Space, shape, depth
 - 4 px steps. Radii grow with the object: `sm` 8, `key` 14, `bed` 18, `card` 22, `sheet` 28.

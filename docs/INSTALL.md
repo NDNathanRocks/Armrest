@@ -105,8 +105,10 @@ else the app needs an AI model ("the brain"). Without one you will hear *"That n
 
 ## On the phone
 
-- **Keys tab.** The touchpad, typing, the special keys and *My buttons* live here, so the Remote tab is a short
-  page you can scroll without hitting the pad. The phone reopens on the tab you used last.
+- **Touchpad.** On the Remote tab, below your favourites. Drag to move, tap to click, two fingers to scroll or
+  right-click. To drag something or select text, hold still for a moment and then move; lifting your finger always lets
+  go. Never need that? Switch off **Press and hold to drag** under the pad.
+- **Keys tab.** Typing, the special keys and *My buttons* live here. The phone reopens on the tab you used last.
 - **Type mode.** Tap the keyboard button above the touchpad (or *Tap here to type on the TV*). The phone keyboard opens
   with a strip of touchpad right above it, so you can move the pointer between words without the keyboard closing.
   The row above the pad has Esc, Tab, the arrows, Backspace (hold to repeat) and Ctrl / Alt / Shift: tap one, then a

@@ -4,6 +4,7 @@ import { arrowKeys } from "../utils/arrowKeys";
 import { TouchpadGesture, type PointerEmit } from "../utils/gestures";
 import { tap } from "../utils/haptics";
 import { Icon } from "./Icon";
+import { Switch } from "./Switch";
 
 interface Props {
   onPointer: (e: PointerEmit) => void;
@@ -26,6 +27,23 @@ export const PAD_SPEEDS = { slow: 1.1, normal: 1.6, fast: 2.4 } as const;
 export type PadSpeed = keyof typeof PAD_SPEEDS;
 const SPEED_KEY = "cj.touchpad.speed";
 const HINT_KEY = "cj.touchpad.hinted";
+const HOLD_KEY = "cj.touchpad.hold";
+
+function loadHoldToDrag(): boolean {
+  try {
+    return localStorage.getItem(HOLD_KEY) !== "0";
+  } catch {
+    return true;
+  }
+}
+
+function saveHoldToDrag(on: boolean): void {
+  try {
+    localStorage.setItem(HOLD_KEY, on ? "1" : "0");
+  } catch {
+    /* private mode: lasts until the page closes */
+  }
+}
 
 function hintDone(): boolean {
   try {
@@ -72,6 +90,8 @@ export function TouchPad({ onPointer, disabled, variant = "full", keepFocus, onT
   const pad = useRef<HTMLDivElement | null>(null);
   const glowSpot = useRef<HTMLElement | null>(null);
   const [speed, setSpeed] = useState<PadSpeed>(loadPadSpeed);
+  const [holdToDrag, setHoldToDrag] = useState(loadHoldToDrag);
+  const [dragging, setDragging] = useState(false);
   // the how-to line goes once the cursor has moved: they know how it works now
   const [hinted, setHinted] = useState(hintDone);
   const hintedRef = useRef(hinted);
@@ -82,7 +102,9 @@ export function TouchPad({ onPointer, disabled, variant = "full", keepFocus, onT
     gesture.current = new TouchpadGesture({
       speed: PAD_SPEEDS[speed],
       accel: 1,
+      holdToDrag,
       emit: (e) => {
+        if (e.action === "drag_start" || e.action === "drag_end") setDragging(e.action === "drag_start");
         if (e.action === "click" || e.action === "right_click" || e.action === "drag_start") tap(8);
         if (!hintedRef.current && (e.dx || e.dy)) {
           hintedRef.current = true;
@@ -93,7 +115,25 @@ export function TouchPad({ onPointer, disabled, variant = "full", keepFocus, onT
       },
     });
     return () => gesture.current?.cancel();
-  }, [speed]);
+  }, [speed, holdToDrag]);
+
+  // A lift nobody told us about (the phone locked, a call, another app) must not leave the TV's
+  // mouse button down.
+  useEffect(() => {
+    const letGo = () => {
+      gesture.current?.cancel();
+      if (pad.current) pad.current.dataset.touching = "";
+    };
+    if (disabled) letGo();
+    window.addEventListener("blur", letGo);
+    window.addEventListener("pagehide", letGo);
+    document.addEventListener("visibilitychange", letGo);
+    return () => {
+      window.removeEventListener("blur", letGo);
+      window.removeEventListener("pagehide", letGo);
+      document.removeEventListener("visibilitychange", letGo);
+    };
+  }, [disabled]);
 
   // iOS moves focus (and drops the keyboard) on touchstart, before any pointer handler can stop
   // it. A native, non-passive listener can: preventDefault there cancels the focus change and the
@@ -175,6 +215,8 @@ export function TouchPad({ onPointer, disabled, variant = "full", keepFocus, onT
           if (disabled) return;
           e.currentTarget.setPointerCapture?.(e.pointerId);
           glow(e, true);
+          // the first finger on the screen: any other we still count has lifted unseen
+          if (e.isPrimary && gesture.current?.busy) gesture.current.cancel();
           gesture.current?.down(e.pointerId, e.clientX, e.clientY);
         }}
         onPointerMove={(e) => {
@@ -189,18 +231,24 @@ export function TouchPad({ onPointer, disabled, variant = "full", keepFocus, onT
           glow(e, false);
           gesture.current?.cancel();
         }}
+        onLostPointerCapture={(e) => gesture.current?.up(e.pointerId)}
         onContextMenu={(e) => e.preventDefault()}
       >
         <i ref={glowSpot} className="pad-glow" aria-hidden />
         {!hinted && (
           <p className="pointer-events-none absolute inset-0 flex items-center justify-center px-6 text-center text-sm leading-relaxed">
             <span className="flex max-w-md flex-wrap justify-center gap-x-4 rounded-key bg-key px-4 py-2">
-              {["Drag to move", "Tap to click", "Two fingers to scroll or right-click", "Hold, then drag to select"].map((how) => (
+              {["Drag to move", "Tap to click", "Two fingers to scroll or right-click", ...(holdToDrag ? ["Hold, then drag to select"] : [])].map((how) => (
                 <span key={how} className="whitespace-nowrap text-fg-2">
                   {how}
                 </span>
               ))}
             </span>
+          </p>
+        )}
+        {dragging && (
+          <p className="pointer-events-none absolute inset-x-0 top-3 text-center text-xs font-semibold text-fg-2" role="status">
+            Dragging. Lift your finger to let go.
           </p>
         )}
         {linkNote && (
@@ -217,6 +265,22 @@ export function TouchPad({ onPointer, disabled, variant = "full", keepFocus, onT
           <Icon name="rightClick" size={16} /> Right click
         </button>
       </div>
+      )}
+      {variant === "full" && (
+        <div className="flex items-center justify-between gap-3">
+          <span className="text-sm text-fg-2" aria-hidden>
+            Press and hold to drag
+          </span>
+          <Switch
+            label="Press and hold to drag"
+            checked={holdToDrag}
+            disabled={false}
+            onChange={(on) => {
+              setHoldToDrag(on);
+              saveHoldToDrag(on);
+            }}
+          />
+        </div>
       )}
     </section>
   );

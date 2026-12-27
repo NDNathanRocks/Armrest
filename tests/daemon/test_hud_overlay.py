@@ -235,7 +235,7 @@ def test_the_address_to_type_fits_on_the_pairing_card(qapp: QApplication) -> Non
     from hud.tv_overlay import QR_CARD, site_of
     from look import font
 
-    face = font(design.TV_CAPTION, QFont.Weight.DemiBold)
+    face = font(design.TV_QR_CAPTION, QFont.Weight.DemiBold)
     for url in ("https://armrest-app.pages.dev/?r=x", "http://192.168.100.200:18765/?r=x"):
         assert QFontMetrics(face).horizontalAdvance(site_of(url)) < QR_CARD - 24
 

@@ -383,7 +383,9 @@ export class AgentService {
     if (!(await this.deps.input.enabled())) {
       return [this.error("input_disabled", 'Turn on "Typing and clicks" in Armrest on the TV to use the touchpad there.', msg.id)];
     }
-    if (!this.pointer.allow(from)) return [this.error("rate_limited", "Slow down", msg.id, true)];
+    // letting go of the mouse button always gets through: refused, everything would be dragged
+    const letsGo = msg.type === "input.pointer" && p["action"] === "drag_end";
+    if (!this.pointer.allow(from) && !letsGo) return [this.error("rate_limited", "Slow down", msg.id, true)];
     try {
       if (msg.type === "input.pointer") {
         await this.deps.input.pointer({
