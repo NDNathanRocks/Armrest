@@ -158,9 +158,13 @@ async def test_the_press_that_opens_an_ad_is_followed_by_one_that_counts(
     ad = site.replace("127.0.0.1", "localhost") + "slow-ad"
     page = await go(site + f"player?popup={ad}")
     assert (await fullscreener.dom_js_tiers("fullscreen")).ok
-    await asyncio.sleep(1)
-    assert (await cdp.snapshot()).is_fullscreen
-    assert len(page.context.pages) == 1  # the ad's tab is closed
+    # the browser tells of the ad's tab only once its slow site answers (3 s): then it is closed
+    async with asyncio.timeout(10):
+        while len(page.context.pages) > 1:  # noqa: ASYNC110
+            await asyncio.sleep(0.1)
+    await asyncio.sleep(0.5)
+    assert (await cdp.snapshot()).is_fullscreen  # and the film is still on the whole screen
+    assert await page.evaluate("document.visibilityState") == "visible"
 
 
 async def test_a_player_that_cannot_go_fullscreen_is_left_alone(tv: Any, site: str) -> None:
