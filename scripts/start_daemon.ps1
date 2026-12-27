@@ -59,7 +59,7 @@ $daemonArgs = @("`"$entry`"")
 if ($DryRun) { $daemonArgs += '--dry-run' }
 if ($Hud) { $daemonArgs += '--hud' }
 
-function Write-Log {
+function Write-DaemonLog {
     param([string]$Message)
     $line = '{0:yyyy-MM-dd HH:mm:ss} {1}' -f (Get-Date), $Message
     Add-Content -LiteralPath (Join-Path $LogDir ('daemon-{0:yyyyMMdd}.log' -f (Get-Date))) -Value $line
@@ -75,7 +75,7 @@ try {
         $stamp = '{0:yyyyMMdd-HHmmss}' -f (Get-Date)
         $out = Join-Path $LogDir "daemon-$stamp.out.log"
         $err = Join-Path $LogDir "daemon-$stamp.err.log"
-        Write-Log "starting daemon (restart #$restarts): $python $($daemonArgs -join ' ')"
+        Write-DaemonLog "starting daemon (restart #$restarts): $python $($daemonArgs -join ' ')"
         $started = Get-Date
         # Not -Wait: that also waits for the TV browser the daemon opened.
         $process = Start-Process -FilePath $python -ArgumentList $daemonArgs -WorkingDirectory $repo `
@@ -83,15 +83,15 @@ try {
         $null = $process.Handle  # or its exit code cannot be read afterwards
         $process.WaitForExit()
         $ranSeconds = ((Get-Date) - $started).TotalSeconds
-        Write-Log ("daemon exited with code {0} after {1:N0}s" -f $process.ExitCode, $ranSeconds)
+        Write-DaemonLog ("daemon exited with code {0} after {1:N0}s" -f $process.ExitCode, $ranSeconds)
 
         $restarts++
         if ($MaxRestarts -gt 0 -and $restarts -ge $MaxRestarts) {
-            Write-Log "reached MaxRestarts=$MaxRestarts, stopping"
+            Write-DaemonLog "reached MaxRestarts=$MaxRestarts, stopping"
             break
         }
         if ($ranSeconds -ge 60) { $delay = 2 }  # it was healthy for a while: start the ladder over
-        Write-Log "restarting in ${delay}s"
+        Write-DaemonLog "restarting in ${delay}s"
         Start-Sleep -Seconds $delay
         $delay = [Math]::Min($delay * 2, 60)    # a quick crash next time waits twice as long
     }
