@@ -16,6 +16,19 @@ this update by themselves: they looked for it at an old address. From 0.10.0 on,
 
 **Portable:** unzip into a new folder, never over an older copy.
 
+## Coming from 0.6.0
+
+These came with versions 0.7.0 to 0.9.0, which were not published here:
+
+- **Lock-screen controls** on the phone, a list of the TV's open tabs, and *Watch on this phone*.
+- **Friends' phones join as guests**, and *New QR code · remove guests* clears them out.
+- **A new PC window** with a remote, recent activity and phones.
+- **Anonymous usage totals are on.** Armrest counts how many commands are sent, how they end, which kind of app is in front
+  and which version is used. It never counts names, addresses, titles or what you say, type or watch. Switch it off in the PC's
+  settings: Privacy > *Share anonymous usage totals*.
+
+The whole story: [0.7.0](https://github.com/NDNathanRocks/Armrest/blob/v0.10.0/docs/RELEASE_NOTES_0.7.0.md) · [0.8.0](https://github.com/NDNathanRocks/Armrest/blob/v0.10.0/docs/RELEASE_NOTES_0.8.0.md) · [0.9.0](https://github.com/NDNathanRocks/Armrest/blob/v0.10.0/docs/RELEASE_NOTES_0.9.0.md)
+
 ## One look, everywhere
 
 - The phone, the PC window, the setup, the TV and the browser extension share one design: a dark room lit by one warm
@@ -138,6 +151,7 @@ this update by themselves: they looked for it at an old address. From 0.10.0 on,
 
 ## Good to know
 
+- **The phone app updates by itself**, separately from the PC. What is new on the phone shows once its new version is online.
 - Typed text, the touchpad, *Invite* and the PC's settings are for owners. The first phone you pair is the owner.
 - Some protections of the online relay take effect when its new version is online; everything on your own Wi-Fi works
   without it.
@@ -146,3 +160,10 @@ this update by themselves: they looked for it at an old address. From 0.10.0 on,
 
 Install over your current version: settings, paired phones and the TV's browser profile are kept. Phones you already
 use stay owners. Older phones and PCs keep working together; new buttons show only where the PC knows them.
+
+## Files
+
+| File | SHA-256 |
+|---|---|
+| `Armrest-Setup.exe` (recommended) | `8f87e3cb58c4cc362a99bb33bdbe08b350d4fd7a2923beabb444bfb5f5b7dd18` |
+| `Armrest-portable-0.10.0.zip` | `dfda4d6f85e1f8f1e156445e823df4817e569a316f5fda6172cec809704f1383` |
