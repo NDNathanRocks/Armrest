@@ -46,9 +46,9 @@ def test_the_publisher_is_named_everywhere_once_known() -> None:
     def text(page: str) -> str:
         return legal_pages.fill(legal_pages.PAGES[page].read_text(encoding="utf-8"), FULL)
 
-    assert "published by Example Ltd, Toronto, Canada. Contact: help@example.com" in text(
-        "privacy.html"
-    )
+    said = text("privacy.html")
+    assert "published by Example Ltd. Contact: help@example.com." in said
+    assert "Based in Toronto, Canada." in said
     assert "Example Ltd grants you" in text("terms.html")
     assert "Last updated: 1 January 2027" in text("terms.html")
     assert "early" not in text("terms.html")
@@ -56,6 +56,13 @@ def test_the_publisher_is_named_everywhere_once_known() -> None:
     assert "https://example.com/buy" in text("get.html")
     assert "https://example.com/Armrest-Setup.exe" in text("get.html")
     assert "not in the stores yet" not in text("get.html")
+
+
+def test_the_privacy_page_names_the_publisher_before_the_place_is_known() -> None:
+    have = {"name": "Example Ltd", "email": "help@example.com"}
+    said = legal_pages.fill(legal_pages.PAGES["privacy.html"].read_text(encoding="utf-8"), have)
+    assert "published by Example Ltd. Contact: help@example.com." in said
+    assert "Based in" not in said and "added here before" not in said
 
 
 def test_the_release_check_names_what_is_missing(

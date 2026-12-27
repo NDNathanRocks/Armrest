@@ -13,10 +13,13 @@ accounts, no advertising and no selling or sharing of personal data.
 
 ## Who we are
 
-<!-- if name place email -->
-Armrest is published by {{name}}, {{place}}. Contact: {{email}}.
+<!-- if name email -->
+Armrest is published by {{name}}. Contact: {{email}}.
 <!-- else -->
 The publisher's name and address for questions are added here before Armrest is released.
+<!-- end -->
+<!-- if name email place -->
+Based in {{place}}.
 <!-- end -->
 
 ## What stays on your computer (the Windows and Mac app)
