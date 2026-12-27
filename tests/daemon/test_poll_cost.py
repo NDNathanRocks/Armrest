@@ -8,7 +8,7 @@ import pytest
 
 from contracts import DevicePresence
 from event_bus import EventBus
-from service import CommandService
+from service import CommandService, _picture_url
 from support import AgentEnv
 from timers import TimerService
 
@@ -172,3 +172,48 @@ def test_the_shared_tab_address_never_carries_secrets() -> None:
     assert shareable_url("https://app.example/#access_token=abc") == "https://app.example/"
     assert shareable_url("edge://settings") is None
     assert shareable_url("javascript:alert(1)") is None
+
+
+async def test_one_failed_look_at_the_tv_does_not_end_the_state_poll(
+    env: AgentEnv, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    service = CommandService(
+        room_id="room1",
+        bus=EventBus(),
+        runner=env.runner(),
+        browser=env.browser,
+        os_ctl=env.os,
+        telemetry=env.telemetry,
+        timers=TimerService(lambda info: asyncio.sleep(0)),
+        mode="lan",
+        idle_poll_s=0.02,
+    )
+    calls = 0
+
+    async def fails_once() -> None:
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            raise OSError("disk full")
+
+    monkeypatch.setattr(service, "refresh_state", fails_once)
+    await service.start()
+    async with asyncio.timeout(3):
+        while calls < 3:
+            await asyncio.sleep(0.01)
+    await service.stop()
+
+
+@pytest.mark.parametrize(
+    ("page_says", "sent"),
+    [
+        ("https://i.ytimg.com/vi/x/hq.jpg", "https://i.ytimg.com/vi/x/hq.jpg"),
+        ("data:image/png;base64," + "A" * 60_000, None),
+        ("https://x/" + "a" * 3000, None),
+        (None, None),
+    ],
+)
+def test_only_a_real_picture_address_goes_to_the_phones(
+    page_says: str | None, sent: str | None
+) -> None:
+    assert _picture_url(page_says) == sent

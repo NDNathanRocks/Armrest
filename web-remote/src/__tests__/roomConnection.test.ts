@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { RoomConnection, type PairParams } from "../connection/roomConnection";
+import { CONNECT_TIMEOUT_MS, HEARD_WITHIN_MS, LAN_PONG_WITHIN_MS, PONG_WITHIN_MS, RoomConnection, type PairParams } from "../connection/roomConnection";
 import { initialView, roomReducer, type RoomAction } from "../state/roomReducer";
-import { resolveEndpoint } from "../utils/config";
+import { resolveEndpoint, type Endpoint } from "../utils/config";
 import type { Pairing, PairingStorage } from "../utils/storage";
 import { FakeSocket, flush, incoming } from "./helpers";
 
@@ -14,6 +14,7 @@ const saved: Pairing = {
   deviceName: "Pixel",
 };
 const params: PairParams = { roomId: "room-abcdef123", secret: "qr-secret-value-123456" };
+const elsewhere: PairParams = { ...params, roomId: "room-other4567" };
 
 interface Rig {
   conn: RoomConnection;
@@ -24,7 +25,7 @@ interface Rig {
   advance(ms: number): void;
 }
 
-function setup(initial: Pairing | null = saved, rng: () => number = () => 1): Rig {
+function setup(initial: Pairing | null = saved, rng: () => number = () => 1, transport: Endpoint["transport"] = endpoint.transport, tvs: Pairing[] = []): Rig {
   FakeSocket.reset();
   let clock = 1_000_000;
   const storage = {
@@ -41,11 +42,12 @@ function setup(initial: Pairing | null = saved, rng: () => number = () => 1): Ri
   const paired: Pairing[] = [];
   const unpaired: number[] = [];
   const conn = new RoomConnection({
-    endpoint,
+    endpoint: { ...endpoint, transport },
     storage,
     dispatch: (a) => actions.push(a),
     createSocket: (url) => new FakeSocket(url),
     deviceName: "Pixel",
+    known: (roomId) => tvs.find((p) => p.roomId === roomId) ?? null,
     onPaired: (p) => paired.push(p),
     onUnpaired: () => unpaired.push(1),
     rng,
@@ -97,6 +99,16 @@ describe("connecting", () => {
 });
 
 describe("pairing", () => {
+  it("another TV clears the first one's screen; pairing the same TV again does not", async () => {
+    const r = setup();
+    await r.conn.start(null);
+    const resets = () => r.actions.filter((a) => a.type === "reset").length;
+    await r.conn.start({ ...params, roomId: "room-abcdef123" });
+    expect(resets()).toBe(0);
+    await r.conn.start({ ...params, roomId: "room-other4567" });
+    expect(resets()).toBe(1);
+  });
+
   it("scanning the QR pairs, stores the token, then connects with the token afterwards", async () => {
     const r = setup(null);
     await r.conn.start(params);
@@ -139,10 +151,118 @@ describe("pairing", () => {
     expect(r.storage.save).not.toHaveBeenCalled();
   });
 
-  it("scanning a QR re-pairs even if a (possibly stale) pairing exists", async () => {
+  const query = (name: string) => new URL(FakeSocket.last.url).searchParams.get(name);
+  const said = (r: Rig) => r.actions.flatMap((a) => (a.type === "toast" ? [a.toast.text] : []));
+
+  it("scanning the QR of a TV it is paired with keeps the phone who it is (an owner stays the owner)", async () => {
     const r = setup(saved);
     await r.conn.start(params);
-    expect(new URL(FakeSocket.last.url).searchParams.get("pair")).toBe("1");
+    expect(query("token")).toBe("tok.en.1");
+    expect(r.paired).toEqual([saved]); // done with the link: the secret leaves the address bar
+    FakeSocket.last.open();
+    FakeSocket.last.receive(incoming("state.snapshot", { rev: 1 } as never));
+    await flush();
+    expect(said(r)).toEqual(["Already paired with this TV"]);
+    expect(FakeSocket.last.types()).toEqual(["state.sync"]);
+  });
+
+  it("the same for a TV it knows but is not using now", async () => {
+    const other = { ...saved, roomId: "room-other4567", deviceToken: "tok.other" };
+    const r = setup(saved, undefined, undefined, [other]);
+    await r.conn.start({ ...params, roomId: "room-other4567" });
+    expect(query("token")).toBe("tok.other");
+    expect(r.storage.saved).toEqual(other);
+  });
+
+  it("but pairs anew when that TV says it does not know the phone, or does not let it in", async () => {
+    const told = setup(saved);
+    await told.conn.start(params);
+    FakeSocket.last.open();
+    FakeSocket.last.receive(incoming("pair.denied", { reason: "revoked" }));
+    await flush();
+    expect(query("pair")).toBe("1");
+    const shut = setup(saved);
+    await shut.conn.start(params);
+    for (let i = 0; i < 2; i++) {
+      FakeSocket.last.drop();
+      shut.advance(5_000);
+    }
+    expect(query("pair")).toBe("1");
+    expect(told.unpaired.concat(shut.unpaired)).toEqual([]);
+  });
+
+  it("when only the network was down, the phone it was gets another chance before it pairs anew", async () => {
+    const r = setup(saved);
+    await r.conn.start(params);
+    for (let i = 0; i < 2; i++) {
+      FakeSocket.last.drop();
+      r.advance(5_000);
+    }
+    expect(query("pair")).toBe("1");
+    FakeSocket.last.open(); // the network is back
+    await flush();
+    expect(FakeSocket.instances.flatMap((s) => s.types())).not.toContain("pair.request");
+    expect(query("token")).toBe("tok.en.1");
+    // refused now: that is a refusal, so the link is used after all
+    FakeSocket.last.drop();
+    r.advance(5_000);
+    expect(query("pair")).toBe("1");
+    FakeSocket.last.open();
+    await flush();
+    expect(FakeSocket.last.types()).toEqual(["pair.request"]);
+  });
+
+  it("an older PC's answer to another phone that was removed is not about this one", async () => {
+    const r = setup(saved);
+    await r.conn.start(null);
+    FakeSocket.last.open();
+    FakeSocket.last.receive(incoming("error", { code: "revoked", message: "This phone was removed", retryable: false }, { from: "pc", reply_to: "someone-elses" }));
+    await flush();
+    expect(r.storage.saved).not.toBeNull();
+    expect(r.unpaired).toHaveLength(0);
+  });
+
+  it.each([
+    ["on the Wi-Fi", () => FakeSocket.last.drop(4403)],
+    ["over the relay", () => FakeSocket.last.receive(incoming("error", { code: "revoked", message: "This phone was removed", retryable: false }, { from: "relay" }))],
+  ])("a phone an owner removed %s says so at once, instead of trying for ever", async (_, remove) => {
+    const r = setup(saved);
+    await r.conn.start(null);
+    FakeSocket.last.open();
+    FakeSocket.last.receive(incoming("state.snapshot", { rev: 1 } as never));
+    remove();
+    await flush();
+    expect(connections(r).at(-1)).toBe("rejected");
+    expect(r.storage.saved).toBeNull();
+    const sockets = FakeSocket.instances.length;
+    r.advance(60_000);
+    expect(FakeSocket.instances).toHaveLength(sockets);
+    expect(r.unpaired).toHaveLength(1);
+  });
+
+  it("a code for a TV it is paired with does not make it a second phone", async () => {
+    const r = setup(saved, undefined, undefined, [saved]);
+    r.conn.startWithCode("AAAA2222");
+    FakeSocket.last.open();
+    FakeSocket.last.receive(incoming("pair.granted", { device_id: "dev-2", device_token: "tok.new", expires_at: 2_000_000_000, room_id: saved.roomId }));
+    await flush();
+    expect(query("token")).toBe("tok.en.1");
+    FakeSocket.last.open();
+    const d = (device_id: string, role: string) => ({ device_id, name: "iPhone", online: true, last_seen: 1, role });
+    FakeSocket.last.receive(incoming("state.snapshot", { rev: 1, devices: [d("dev-1", "owner"), d("dev-2", "guest")] } as never));
+    await flush();
+    expect(FakeSocket.last.sent.at(-1)).toMatchObject({ type: "cmd.button", payload: { action: "phone_remove", args: { device_id: "dev-2" } } });
+    // and should the TV refuse the old one, the new one is the way in
+    const gone = setup(saved, undefined, undefined, [saved]);
+    gone.conn.startWithCode("AAAA2222");
+    FakeSocket.last.open();
+    FakeSocket.last.receive(incoming("pair.granted", { device_id: "dev-2", device_token: "tok.new", expires_at: 2_000_000_000, room_id: saved.roomId }));
+    await flush();
+    FakeSocket.last.open();
+    FakeSocket.last.receive(incoming("pair.denied", { reason: "revoked" }));
+    await flush();
+    expect(query("token")).toBe("tok.new");
+    expect(gone.storage.saved?.deviceId).toBe("dev-2");
   });
 
   it("refreshed tokens pushed by the relay replace the stored one", async () => {
@@ -213,6 +333,22 @@ describe("reconnecting", () => {
     expect(FakeSocket.instances).toHaveLength(count);
     r.advance(1);
     expect(FakeSocket.instances).toHaveLength(count + 1); // still tries every 15 s
+  });
+
+  it("a new QR code gets its own three tries, whatever the saved TV did before", async () => {
+    const r = setup();
+    await r.conn.start(null);
+    for (let i = 0; i < 3; i++) {
+      FakeSocket.last.drop(1006);
+      r.advance(30_000);
+    }
+    await r.conn.start({ roomId: "newRoom12345", secret: "s".repeat(32) });
+    const count = FakeSocket.instances.length;
+    FakeSocket.last.drop(1006); // one hiccup
+    await Promise.resolve(); // (giving up would read the saved pairing first)
+    r.advance(1000);
+    expect(FakeSocket.instances).toHaveLength(count + 1); // tried again
+    expect(FakeSocket.last.url).toContain("newRoom12345");
   });
 
   it("onVisible reconnects immediately when the socket died while the phone slept", async () => {
@@ -287,9 +423,10 @@ describe("liveness", () => {
     await r.conn.start(null);
     const dead = FakeSocket.last;
     dead.open();
-    r.advance(75_000);
+    for (let i = 0; i < 3; i++) r.advance(25_000);
     expect(dead.closedWith).toBe(4000);
     expect(FakeSocket.instances).toHaveLength(2);
+    FakeSocket.last.open(); // one that never opens is given up after CONNECT_TIMEOUT_MS
     dead.drop(); // a late close event from the dead socket must not disturb the new one
     r.advance(60_000);
     expect(FakeSocket.instances).toHaveLength(2);
@@ -423,6 +560,18 @@ describe("pairing with the TV's short code", () => {
     expect(FakeSocket.instances.filter((s) => s.url.includes("code="))).toHaveLength(1);
   });
 
+  it("an old QR code does not cost the phone the TV it has", async () => {
+    const r = setup(saved);
+    await r.conn.start(elsewhere);
+    FakeSocket.last.open();
+    FakeSocket.last.receive(incoming("pair.denied", { reason: "invalid_secret" }));
+    await flush();
+    const toast = r.actions.find((a) => a.type === "toast") as { toast: { text: string } } | undefined;
+    expect(toast?.toast.text).toMatch(/no longer works/);
+    expect(new URL(FakeSocket.last.url).searchParams.get("token")).toBe("tok.en.1");
+    expect(r.unpaired).toHaveLength(0);
+  });
+
   it("without a saved TV, a refused code leaves the pairing page up", async () => {
     const r = setup(null);
     r.conn.startWithCode("AAAA2222");
@@ -448,5 +597,237 @@ describe("normalizeCode", () => {
     expect(normalizeCode(" k7qm-4xpa ")).toBe("K7QM4XPA");
     expect(normalizeCode("K7QM4XP")).toBeNull(); // too short
     expect(normalizeCode("K7QM4XP0")).toBeNull(); // 0 is never used (it looks like O)
+  });
+});
+
+describe("a network that changes under the phone", () => {
+  it("gives up on a socket that never opens and tries again", async () => {
+    // Wi-Fi to mobile data mid-connect: the browser may say nothing for minutes
+    const r = setup();
+    await r.conn.start(null);
+    expect(FakeSocket.instances).toHaveLength(1);
+    r.advance(CONNECT_TIMEOUT_MS);
+    expect(FakeSocket.instances[0]?.closedWith).not.toBeNull();
+    expect(connections(r)).toEqual(["connecting", "offline"]);
+    r.advance(1000);
+    expect(FakeSocket.instances).toHaveLength(2);
+    FakeSocket.last.open();
+    r.advance(CONNECT_TIMEOUT_MS * 2);
+    expect(FakeSocket.instances).toHaveLength(2); // open in time: left alone
+  });
+
+  it("reconnects at once when the network comes back while a socket is still connecting", async () => {
+    const r = setup();
+    await r.conn.start(null);
+    r.conn.onOnline();
+    expect(FakeSocket.instances).toHaveLength(2);
+  });
+
+  it("does not restart a connect that has only just begun when the app is opened", async () => {
+    const r = setup();
+    await r.conn.start(null);
+    r.conn.onVisible();
+    expect(FakeSocket.instances).toHaveLength(1);
+    r.advance(4000);
+    r.conn.onVisible();
+    expect(FakeSocket.instances).toHaveLength(2);
+  });
+
+  it("scanning another TV closes the first TV's socket", async () => {
+    const r = setup();
+    await r.conn.start(null);
+    const first = FakeSocket.last;
+    first.open();
+    await r.conn.start({ roomId: "room-other", secret: "qr-secret-value-654321" });
+    expect(first.closedWith).not.toBeNull();
+  });
+
+  it("unpairing while a new token is being saved stays unpaired", async () => {
+    const r = setup();
+    await r.conn.start(elsewhere);
+    const sock = FakeSocket.last;
+    sock.open();
+    let finish: () => void = () => undefined;
+    r.storage.save.mockImplementationOnce(() => new Promise<void>((done) => (finish = done)));
+    sock.receive(incoming("pair.granted", { device_id: "dev-9", device_token: "t", expires_at: 2_000_000_000 }));
+    await flush();
+    await r.conn.unpair();
+    finish();
+    await flush();
+    expect(r.paired).toHaveLength(0);
+    r.conn.onVisible();
+    expect(FakeSocket.last).toBe(sock); // no reconnect to the TV just removed
+  });
+});
+
+describe("typing", () => {
+  const tv = (capabilities?: string[]) =>
+    incoming("state.snapshot", { rev: 1, ...(capabilities ? { agent: { kind: "windows", name: "PC", capabilities } } : {}) } as never);
+  const typed = (sock: FakeSocket) => sock.sent.filter((m) => String(m["type"]).startsWith("input.")).map((m) => m["payload"] as Record<string, unknown>);
+
+  async function online(capabilities?: string[]) {
+    const r = setup();
+    await r.conn.start(null);
+    FakeSocket.last.open();
+    FakeSocket.last.receive(tv(capabilities));
+    await flush();
+    return r;
+  }
+
+  it("numbers keys and text for a TV that puts them in order, from 0 on each connection", async () => {
+    const r = await online(["keyboard", "ordered_typing"]);
+    r.conn.sendTyped("wp");
+    r.conn.sendKey("backspace");
+    r.conn.sendTyped("ord");
+    const first = typed(FakeSocket.last);
+    expect(first.map((p) => p["seq"])).toEqual([0, 1, 2]);
+    expect(new Set(first.map((p) => p["run"])).size).toBe(1);
+    FakeSocket.last.drop();
+    r.advance(5000);
+    FakeSocket.last.open();
+    r.conn.sendKey("enter");
+    const [again] = typed(FakeSocket.last);
+    expect(again?.["seq"]).toBe(0);
+    expect(again?.["run"]).not.toBe(first[0]?.["run"]);
+  });
+
+  it("sends an older TV exactly what it knows (it refuses unknown fields)", async () => {
+    const r = await online();
+    r.conn.sendKey("enter");
+    r.conn.sendTyped("a");
+    expect(typed(FakeSocket.last)).toEqual([{ key: "enter", mods: [] }, { text: "a" }]);
+  });
+
+  it("types a long paste in parts without cutting a character, and says where it stops", async () => {
+    const r = await online(["ordered_typing"]);
+    const text = "a".repeat(199) + "😀".repeat(30);
+    r.conn.sendTyped(text);
+    const parts = typed(FakeSocket.last).map((p) => String(p["text"]));
+    expect(parts.join("")).toBe(text);
+    expect(parts.every((p) => Array.from(p).length <= 200)).toBe(true);
+    r.conn.sendTyped("b".repeat(5000));
+    expect(typed(FakeSocket.last)).toHaveLength(12);
+    expect(r.actions.at(-1)).toMatchObject({ type: "toast", toast: { text: "Only the first 2000 characters were typed" } });
+  });
+});
+
+describe("a QR whose TV never answers (its room was deleted)", () => {
+  const fail = async (r: Rig) => {
+    for (let i = 0; i < 3; i++) {
+      FakeSocket.last.drop();
+      await flush();
+      r.advance(9000);
+      await flush();
+    }
+  };
+
+  it("goes back to the TV this phone already has", async () => {
+    const r = setup();
+    await r.conn.start(elsewhere);
+    await fail(r);
+    expect(new URL(FakeSocket.last.url).searchParams.get("token")).toBe("tok.en.1");
+    expect(r.actions.some((a) => a.type === "toast" && /QR code/.test(a.toast.text))).toBe(true);
+  });
+
+  it("keeps trying, gently, when it has none", async () => {
+    const r = setup(null);
+    await r.conn.start(params);
+    await fail(r);
+    const tries = FakeSocket.instances.length;
+    r.advance(15_000);
+    expect(FakeSocket.instances.length).toBeGreaterThan(tries);
+    expect(r.unpaired).toEqual([]);
+  });
+});
+
+describe("a phone that loses its network", () => {
+  const online = async () => {
+    const r = setup();
+    await r.conn.start(null);
+    FakeSocket.last.open();
+    FakeSocket.last.receive(incoming("state.snapshot", { rev: 1 }));
+    return r;
+  };
+  const lost = (r: Rig) => r.actions.filter((a) => a.type === "lost");
+
+  it("says so the moment the phone notices, and comes back by itself", async () => {
+    const r = await online();
+    r.conn.onOffline();
+    expect(connections(r).at(-1)).toBe("offline");
+    expect(FakeSocket.last.closedWith).toBe(4000);
+    r.conn.onOnline();
+    FakeSocket.last.open();
+    expect(connections(r).at(-1)).toBe("online");
+    expect(lost(r)).toHaveLength(0); // nothing was on its way
+  });
+
+  it("a press nobody answers is given up after five seconds, not forty-five", async () => {
+    const r = await online();
+    r.advance(10);
+    const sock = FakeSocket.last;
+    r.conn.sendButton("play_pause");
+    r.advance(HEARD_WITHIN_MS);
+    expect(sock.types().at(-1)).toBe("ping"); // perhaps only the TV is slow
+    r.advance(PONG_WITHIN_MS);
+    expect(lost(r)).toHaveLength(1);
+    expect(FakeSocket.last).not.toBe(sock); // and a new connection is begun at once
+    const view = r.actions.reduce(roomReducer, initialView);
+    expect(view.pending).toEqual({});
+    expect(view.toasts.at(-1)?.text).toMatch(/lost its connection/);
+  });
+
+  it("on the direct Wi-Fi link a PC that is busy closing a tab is not taken for gone", async () => {
+    const r = setup(saved, () => 1, "lan");
+    await r.conn.start(null);
+    const sock = FakeSocket.last;
+    sock.open();
+    sock.receive(incoming("state.snapshot", { rev: 1 }));
+    r.advance(10);
+    r.conn.sendButton("tab_close", { tab_id: "t1" });
+    r.advance(HEARD_WITHIN_MS + 5_000); // the browser hangs, and the PC says so only now
+    sock.receive(incoming("cmd.result", { command_id: "x", ok: false, message: "The browser isn't answering." }));
+    r.advance(20_000);
+    expect(FakeSocket.last).toBe(sock);
+    r.conn.sendButton("play_pause");
+    r.advance(HEARD_WITHIN_MS + LAN_PONG_WITHIN_MS); // but silence for this long is a dead link
+    expect(FakeSocket.last).not.toBe(sock);
+  });
+
+  it("a TV that is only slow is waited for", async () => {
+    const r = await online();
+    r.advance(10);
+    const sock = FakeSocket.last;
+    r.conn.sendText("play something hard to find");
+    r.advance(HEARD_WITHIN_MS);
+    sock.receive(incoming("pong", {}, { reply_to: String(sock.sent.at(-1)!["id"]) }));
+    r.advance(20_000);
+    expect(FakeSocket.last).toBe(sock);
+    expect(lost(r)).toHaveLength(0);
+  });
+
+  it("what went into a connection that is replaced is given up, not left on Sending", async () => {
+    const r = await online();
+    r.advance(9_000);
+    r.conn.sendButton("play_pause");
+    r.advance(1_500);
+    r.conn.onVisible(); // back in the app after ten quiet seconds: it connects afresh
+    expect(lost(r)).toHaveLength(1);
+  });
+
+  it("another TV is measured against its own clock", async () => {
+    const r = await online();
+    FakeSocket.last.receive({ ...incoming("state.patch", { rev: 2 }), ts: 1_000_000 / 1000 + 3600 }); // that PC runs an hour fast
+    r.storage.saved = { ...saved, roomId: "room-other4567" };
+    await r.conn.restart();
+    FakeSocket.last.open();
+    FakeSocket.last.receive({ ...incoming("state.snapshot", { rev: 1 }), ts: 1_000_000 / 1000 - 90 });
+    expect(r.actions.filter((a) => a.type === "clock").at(-1)).toMatchObject({ aheadMs: 90_000 });
+  });
+
+  it("learns how far its own clock is ahead of the TV's", async () => {
+    const r = await online();
+    const at = (ts: number) => ({ ...incoming("state.patch", { rev: 2 }), ts });
+    FakeSocket.last.receive(at(1_000_000 / 1000 - 90)); // the phone runs 90 s fast
+    expect(r.actions.filter((a) => a.type === "clock").at(-1)).toMatchObject({ aheadMs: 90_000 });
   });
 });

@@ -80,6 +80,9 @@ $params["StatsToken"] = (Get-Content $tokenFile -Raw).Trim()
 foreach ($kv in $Set) {
     $k, $v = $kv -split "=", 2
     if (-not $v -and $kv -notmatch "=$") { throw "-Set takes Key=Value, got '$kv'" }
+    if (-not $v -and $exists -and $params[$k]) {
+        throw "SAM keeps the old value of $k when it is given an empty one. Clear it in the CloudFormation console (Update stack, Use existing template)."
+    }
     $params[$k] = $v
 }
 foreach ($k in @($params.Keys)) {

@@ -31,6 +31,7 @@ class HudController:
             while True:
                 event = await queue.get()
                 if self._service.bus.consume_lag(queue):
+                    self._vm.forget_progress()  # its last event may be among those lost
                     self._vm.handle_event("state.snapshot", self._service.state.state.model_dump())
                 try:
                     payload = json.loads(event.data)["payload"]

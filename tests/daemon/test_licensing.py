@@ -305,3 +305,22 @@ async def test_the_store_build_ignores_the_preview_flag(tmp_path: Path) -> None:
 
 async def _store_trial() -> Licence:
     return Licence("trial", "store", 5)
+
+
+async def test_tapping_buy_again_opens_one_page() -> None:
+    from config import Settings
+    from main import build_runtime
+
+    opened: list[int] = []
+
+    class Shop:
+        def buy(self) -> str:
+            opened.append(1)
+            return "open"
+
+    service = build_runtime(Settings(_env_file=None), dry_run=True).service  # type: ignore[call-arg]
+    service.licence = Shop()  # type: ignore[assignment]
+    for n in range(20):
+        press = CmdButtonPayload(command_id=f"b{n}", idempotency_key=f"b{n}", action="buy")
+        await service._dispatch(envelope(CmdButton, "r1", press), "guest")
+    assert opened == [1]

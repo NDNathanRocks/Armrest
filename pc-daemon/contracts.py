@@ -11,12 +11,14 @@ import os
 import re
 import time
 from typing import Annotated, Any, Literal, get_args
+from unicodedata import category
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, model_validator
 
 PROTOCOL_VERSION = 1  # keep in sync with _EnvelopeBase.v
 MAX_AUDIO_CHUNK_B64 = 24 * 1024
 MAX_URL_LEN = 2000
+NOT_WRITTEN = {"Cc", "Cf", "Cs", "Co", "Zl", "Zp"}  # Unicode: control, direction, line breaks
 
 QuickAction = Literal[
     "play_pause",
@@ -65,6 +67,22 @@ QuickAction = Literal[
     # button_unshare args: button_id. Applied at once, never queued.
     "buttons_share",
     "button_unshare",
+    # PC 1.0.0+ (capability "tab_reopen"): the page of a tab a phone closed a moment ago, in a new
+    # tab; args: tab_id. The PC kept its full address: phones only see a shortened one.
+    "tab_reopen",
+    # PC 1.0.0+ (capability "timer_cancel"), args: timer_id (RoomState.timers).
+    "timer_cancel",
+    # PC 1.0.0+ (capability "timer_seen"), args: timer_id (RoomState.ringing): stop its bell.
+    "timer_seen",
+    # PC 1.0.0+ (capability "phone_roles"), owners only: make another phone an owner or a guest.
+    # args: device_id (RoomState.devices), role. Applied at once, never queued.
+    "set_role",
+    # PC 1.0.0+ (capability "phone_remove"), args: device_id. A phone that forgets this TV takes
+    # itself off its list; an owner's phone can take any other off. Applied at once.
+    "phone_remove",
+    # PC 1.0.0+ (capability "phone_names"), args: name. What this phone is called on this TV
+    # ("Nick" instead of "iPhone 2"); "" is the phone's own name again. Applied at once.
+    "set_name",
 ]
 
 PointerAction = Literal[
@@ -117,6 +135,7 @@ class TabInfo(_Model):
 
     url: str = Field(max_length=2048)
     title: str = Field(default="", max_length=300)
+    saved: bool = False  # it is among the saved pages (the phones see its address shortened)
 
 
 class TimerInfo(_Model):
@@ -124,6 +143,7 @@ class TimerInfo(_Model):
     label: str
     ends_at: float
     action: str = "notify"
+    alarm: bool = False  # set for a time of the day, also when it has a name of its own
 
 
 class DevicePresence(_Model):
@@ -132,6 +152,7 @@ class DevicePresence(_Model):
     online: bool
     last_seen: float
     role: Literal["owner", "guest"] = "owner"  # PC 1.0.0+; guests have no touchpad/keys/settings
+    hue: int | None = Field(default=None, ge=0, lt=360)  # its colour on every phone and the TV
 
 
 ReplyStyle = Literal["jarvis", "friendly", "brief"]
@@ -240,15 +261,23 @@ Capability = Literal[
     "keyboard",  # the whole computer's keyboard
     "page_pointer",  # a pointer inside the browser tab only
     "page_keyboard",  # typing into the browser tab only
+    "ordered_typing",  # input.key and input.text may carry run + seq, and are typed in that order
     "power",  # lock, sleep, shut down
     "display_sleep",
     "tv_qr",  # show/hide the QR code on the TV
     "invite",  # hand the remote to a friend
     "remove_guests",  # a new QR code also cuts off guest phones; "remove every other phone"
     "tab_list",  # RoomState.tabs and the tab_activate / tab_close buttons
+    "tab_reopen",  # the tab_reopen button: undo closing a tab
     "shared_buttons",  # RoomState.shared_buttons and the buttons_share / button_unshare buttons
+    "phone_remove",  # the phone_remove button: a phone leaves, or an owner takes one off the list
+    "phone_names",  # the set_name button: a phone says whose it is
+    "phone_roles",  # the set_role button: an owner's phone makes another an owner or a guest
     "bookmarks",
     "timers",
+    "timer_cancel",  # the timer_cancel button: stop a timer before it ends
+    "timer_back",  # "bring back the timer with 299 seconds: Pasta" undoes cancelling one
+    "timer_seen",  # RoomState.ringing and the timer_seen button: one answer stops every bell
     "adblock",
     "panic",
 ]
@@ -271,11 +300,13 @@ class RoomState(_Model):
     volume: int = Field(default=50, ge=0, le=100)
     muted: bool = False
     timers: list[TimerInfo] = Field(default_factory=list)
+    ringing: list[TimerInfo] = Field(default_factory=list)  # ran out, and nobody has answered yet
     queue_depth: int = 0
     driver: str | None = None
     devices: list[DevicePresence] = Field(default_factory=list)
     daemon_version: str = ""  # the PC app version: the phone hides controls an older PC lacks
     update_available: str | None = None  # newer released version, if the daily check found one
+    screen_off: bool = False  # turned off from a phone, and nobody has touched the PC since
     remote_input: bool = True  # touchpad/keyboard allowed (ARMREST_REMOTE_INPUT on the PC)
     voice: VoiceState = Field(default_factory=VoiceState)
     browser: BrowserState = Field(default_factory=BrowserState)
@@ -362,7 +393,43 @@ class CmdButtonPayload(_Model):
             ):
                 raise ValueError("button_unshare needs only button_id")
             return self
-        if self.action in ("tab_activate", "tab_close"):
+        if self.action == "set_role":
+            device_id = self.args.get("device_id")
+            if (
+                set(self.args) != {"device_id", "role"}
+                or self.args["role"] not in ("owner", "guest")
+                or not isinstance(device_id, str)
+                or not 0 < len(device_id) <= 64
+            ):
+                raise ValueError("set_role needs only device_id and role (owner or guest)")
+            return self
+        if self.action == "set_name":
+            name = self.args.get("name")
+            if set(self.args) != {"name"} or not isinstance(name, str) or len(name) > 40:
+                raise ValueError("set_name needs only a name of at most 40 characters")
+            # an emoji this Python does not know yet is a name all the same; a joiner makes one
+            if any(category(c) in NOT_WRITTEN and c != "\u200d" for c in name):
+                raise ValueError("a name is plain text")
+            return self
+        if self.action == "phone_remove":
+            device_id = self.args.get("device_id")
+            if (
+                set(self.args) != {"device_id"}
+                or not isinstance(device_id, str)
+                or not 0 < len(device_id) <= 64
+            ):
+                raise ValueError("phone_remove needs only device_id")
+            return self
+        if self.action in ("timer_cancel", "timer_seen"):
+            timer_id = self.args.get("timer_id")
+            if (
+                set(self.args) != {"timer_id"}
+                or not isinstance(timer_id, str)
+                or not 0 < len(timer_id) <= 64
+            ):
+                raise ValueError(f"{self.action} needs only timer_id")
+            return self
+        if self.action in ("tab_activate", "tab_close", "tab_reopen"):
             tab_id = self.args.get("tab_id")
             if (
                 set(self.args) != {"tab_id"}
@@ -414,10 +481,15 @@ class InputPointerPayload(_Model):
 class InputKeyPayload(_Model):
     key: str = Field(pattern=REMOTE_KEY_PATTERN)
     mods: list[Modifier] = Field(default_factory=list, max_length=3)
+    # Only sent to an agent with the "ordered_typing" capability (typing_order.py)
+    run: str | None = Field(default=None, min_length=1, max_length=40)
+    seq: int | None = Field(default=None, ge=0)
 
 
 class InputTextPayload(_Model):
     text: str = Field(min_length=1, max_length=200)
+    run: str | None = Field(default=None, min_length=1, max_length=40)
+    seq: int | None = Field(default=None, ge=0)
 
 
 class AudioBeginPayload(_Model):
@@ -521,11 +593,16 @@ class CmdResultPayload(_Model):
     tier_used: Literal["dom", "js", "vision", "os", "none"] = "none"
     latency_ms: float = 0.0
     heard: str = Field(default="", max_length=500)  # the words we acted on (voice / typed)
-    detail: str = Field(default="", max_length=400)  # why it failed, for the phone's log
+    detail: str = Field(
+        default="", max_length=400
+    )  # why it failed, for the phone's log ("answer": ok, told not done)
     suggest: Suggestion | None = None  # "no search bar here: open a new tab and search?"
     ask: AskPrompt | None = None  # a question for the user: the next thing they say answers it
     invite: Invite | None = None  # the answer to an "invite" button (PC 0.8.0+)
     reason: FailReason | None = None  # why it failed (PC 0.9.0+), for the anonymous stats
+    # whose it was (PC 1.0.0+): the other phones say "Sam's iPhone: Paused", and keep quiet about
+    # what went wrong on somebody else's
+    by: str = Field(default="", max_length=64)
 
 
 class PresencePayload(_Model):

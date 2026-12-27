@@ -21,6 +21,7 @@ import time
 from typing import Any
 
 from common import auth
+from common.budget import source_of, spent
 from common.ddb import Store
 from common.models import HEX64_RE, ROOM_ID_RE
 from common.presence import broadcast_presence
@@ -58,9 +59,9 @@ def _agent_credentials(headers: dict[str, str]) -> tuple[str, str, bool]:
     return key, secret_hash, True
 
 
-def _source_ip(event: dict[str, Any]) -> str | None:
+def _source(event: dict[str, Any]) -> str | None:
     ip = (event.get("requestContext") or {}).get("identity", {}).get("sourceIp")
-    return str(ip) if ip else None
+    return source_of(str(ip)) if ip else None
 
 
 def handler(event: dict[str, Any], context: Any = None) -> dict[str, Any]:
@@ -74,9 +75,11 @@ def handler(event: dict[str, Any], context: Any = None) -> dict[str, Any]:
 
     store = get_store()
     role = query.get("role", "phone")
-    ip = _source_ip(event)
+    ip = _source(event)
     if ip is not None and store.bump_counter(f"ip#{ip}", 60) > CONNECTS_PER_MINUTE:
         return _reject(429, "too many connections")
+    if ip is not None and spent(store, ip):
+        return _reject(429, "used up today's share of the relay")
     if code is not None:
         if role != "phone" or query.get("pair") != "1":
             return _reject(400, "a code is only for pairing a phone")
@@ -108,7 +111,7 @@ def handler(event: dict[str, Any], context: Any = None) -> dict[str, Any]:
         store.usage.seen(f"home_{agent}", room_id, periods=("d",))
         if room["room_secret_hash"] != secret_hash:
             store.set_room_secret_hash(room_id, secret_hash)  # QR secret was rotated
-        store.put_connection(connection_id, room_id, "pc", "pc", authed=True)
+        store.put_connection(connection_id, room_id, "pc", "pc", authed=True, source=ip)
         previous = store.swap_pc_connection(room_id, connection_id)
         gateway = get_gateway(event)
         if previous and previous != connection_id:
@@ -134,7 +137,13 @@ def handler(event: dict[str, Any], context: Any = None) -> dict[str, Any]:
         if device is None or device.get("revoked"):
             return _reject(401, "device revoked")
         store.put_connection(
-            connection_id, room_id, "phone", claims["sub"], authed=True, token_exp=claims["exp"]
+            connection_id,
+            room_id,
+            "phone",
+            claims["sub"],
+            authed=True,
+            token_exp=claims["exp"],
+            source=ip,
         )
         store.touch_device(room_id, claims["sub"])
         store.usage.add({"phone_connects": 1})
@@ -143,7 +152,7 @@ def handler(event: dict[str, Any], context: Any = None) -> dict[str, Any]:
         return {"statusCode": 200}
 
     if query.get("pair") == "1":
-        store.put_connection(connection_id, room_id, "phone", None, authed=False)
+        store.put_connection(connection_id, room_id, "phone", None, authed=False, source=ip)
         return {"statusCode": 200}
     return _reject(401, "token or pair=1 required")
 
@@ -161,7 +170,9 @@ def _connect_with_code(
     room_id = store.pair_code_room(hashed)
     if room_id is None:
         return _reject(403, "unknown or expired code")
-    store.put_connection(connection_id, room_id, "phone", None, authed=False, pair_code_hash=hashed)
+    store.put_connection(
+        connection_id, room_id, "phone", None, authed=False, pair_code_hash=hashed, source=ip
+    )
     return {"statusCode": 200}
 
 

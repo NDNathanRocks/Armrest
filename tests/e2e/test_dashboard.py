@@ -102,6 +102,45 @@ def test_a_sign_in_link_shows_the_real_numbers_and_leaves_no_trace(
     page.wait_for_function("() => document.getElementById('t-cmds').textContent === '1,200'")
 
 
+def test_the_range_chosen_last_is_shown_and_escape_changes_nothing(
+    phone: PhoneFactory, tmp_path: Path
+) -> None:
+    build(tmp_path / "site")
+    page = phone()
+    serve(page, tmp_path / "site", [])
+    slow: list[Route] = []
+
+    def stats(route: Route) -> None:
+        days = int(route.request.url.rsplit("days=", 1)[1])
+        if days == 90:
+            slow.append(route)
+        else:
+            answer(route, days)
+
+    def answer(route: Route, days: int) -> None:
+        body = report()
+        body["days"] = [{**body["days"][0], "commands": 70, "wifi_commands": 30}] * days
+        route.fulfill(json=body, headers={"access-control-allow-origin": "*"})
+
+    page.route(STATS + "**", stats)
+    page.goto(f"{SITE}#u={STATS}&k={KEY}")
+    page.wait_for_function("() => document.getElementById('t-cmds').textContent !== ''")
+    page.locator('#range button[data-days="90"]').click()
+    page.locator('#range button[data-days="7"]').click()
+    page.wait_for_function("() => document.getElementById('t-cmds').textContent === '700'")
+    assert "+" not in page.locator("#d-cmds").inner_text()  # 100 every day: no more, no less
+    answer(slow[0], 90)
+    page.wait_for_timeout(300)
+    assert page.locator("#t-cmds").inner_text() == "700"
+
+    page.evaluate("document.getElementById('dlg').returnValue = 'forget'")  # the button used last
+    page.locator("#connect").click()
+    page.locator("#f-url").fill("https://nowhere.example/")
+    page.keyboard.press("Escape")
+    page.wait_for_timeout(200)
+    assert page.evaluate("JSON.parse(localStorage.getItem(KEY))") == {"url": STATS, "token": KEY}
+
+
 def test_a_link_cannot_send_the_key_anywhere_but_a_relay(
     phone: PhoneFactory, tmp_path: Path
 ) -> None:
@@ -114,3 +153,21 @@ def test_a_link_cannot_send_the_key_anywhere_but_a_relay(
     assert page.url == SITE
     assert "Sample data" in page.locator("#banner").inner_text()
     assert seen == []
+
+
+def test_made_up_numbers_are_gone_when_the_real_ones_cannot_be_read(
+    phone: PhoneFactory, tmp_path: Path
+) -> None:
+    build(tmp_path / "site")
+    page = phone()
+    serve(page, tmp_path / "site", [])
+    page.goto(SITE)
+    page.wait_for_function("() => document.getElementById('t-cmds').textContent !== ''")
+    page.route(f"{STATS}**", lambda route: route.fulfill(status=401))
+    page.evaluate(
+        "([url, token]) => { localStorage.setItem(KEY, JSON.stringify({ url, token })); load(); }",
+        [STATS, KEY],
+    )
+    page.wait_for_selector("#banner .banner.error")
+    assert "refused" in page.locator("#banner").inner_text()
+    assert not page.locator("#t-cmds").is_visible()

@@ -3,6 +3,8 @@ from __future__ import annotations
 import json
 import time
 
+from botocore.exceptions import ClientError
+
 from common import auth
 from infra_support import ROOM, ROOM_SECRET, World, button, msg
 
@@ -82,6 +84,14 @@ def test_commands_go_only_to_the_pc_with_a_trusted_sender(world: World) -> None:
     assert delivered["from"] == ids[0] and delivered["room_id"] == ROOM
     assert world.api.to("p2") == []  # other phones never see raw commands
     assert world.api.to("p1", "error") == []
+
+
+def test_an_action_that_is_no_word_is_counted_as_a_button_only(world: World) -> None:
+    setup_room(world, 1)
+    odd = button()
+    odd["payload"]["action"] = ["next"]
+    world.send("p1", odd)  # (the PC refuses it)
+    assert len(world.api.to("pc-1", "cmd.button")) == 1
 
 
 def test_every_command_type_is_relayed(world: World) -> None:
@@ -275,3 +285,35 @@ def test_ping_pong(world: World) -> None:
 def test_messages_from_unknown_connections_close_them(world: World) -> None:
     world.send("ghost", msg("ping", {}))
     assert "ghost" in world.api.closed
+
+
+def test_a_hiccup_on_the_way_to_the_pc_does_not_cut_it_off(world: World) -> None:
+    """Only a closed connection means the PC is gone. Until 0.9.1 one throttled message made every
+    later command "The PC is offline", for as long as the PC's healthy connection lasted."""
+    world.connect_pc()
+    world.pair_phone("p1")
+    world.api.sent.clear()
+    real, hits = world.api.post_to_connection, []
+
+    def flaky(ConnectionId: str, Data: bytes) -> None:  # noqa: N803 - boto3's names
+        if ConnectionId == "pc-1" and not hits:
+            hits.append(1)
+            error = {"Error": {"Code": "LimitExceededException"}}
+            raise ClientError(error, "PostToConnection")  # type: ignore[arg-type]
+        real(ConnectionId=ConnectionId, Data=Data)
+
+    world.api.post_to_connection = flaky
+    for i in range(3):
+        press = {"command_id": f"c{i}", "idempotency_key": f"k{i}", "action": "mute", "args": {}}
+        world.send("p1", msg("cmd.button", press, f"m{i}"))
+    assert [m["payload"]["code"] for m in world.api.to("p1", "error")] == ["not_delivered"]
+    assert len(world.api.to("pc-1", "cmd.button")) == 2
+
+
+def test_a_removed_phone_is_told_before_its_connection_closes(world: World) -> None:
+    """API Gateway cannot close with a code of ours: without a word it would try for ever."""
+    ids = setup_room(world)
+    world.send("pc-1", msg("device.revoke", {"device_id": ids[0]}))
+    (told,) = world.api.to("p1", "error")
+    assert told["payload"]["code"] == "revoked"
+    assert world.api.to("p2", "error") == []

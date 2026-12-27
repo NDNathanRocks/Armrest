@@ -4,6 +4,10 @@ import { Icon } from "./Icon";
 interface Props {
   items: Bookmark[];
   disabled: boolean;
+  /** A web page is on the TV: there is something to save. */
+  canSave?: boolean;
+  /** The page on the TV is among them. The TV says so: the address phones see is a shortened one. */
+  saved?: boolean;
   /** Send a command to the TV (the same words you could say). */
   onCommand: (text: string) => void;
 }
@@ -17,25 +21,28 @@ function host(url: string): string {
 }
 
 /** Pages saved with "Save this page": tap one and the TV opens it in the tab it is showing. */
-export function BookmarkList({ items, disabled, onCommand }: Props) {
+export function BookmarkList({ items, disabled, canSave = true, saved = false, onCommand }: Props) {
   return (
     <section aria-labelledby="saved-h" className="space-y-2">
-      <div className="flex items-center justify-between px-1">
-        <h2 id="saved-h" className="text-xs font-semibold uppercase tracking-widest text-muted">
+      <div className="flex items-center justify-between">
+        <h2 id="saved-h" className="heading">
           Saved pages
         </h2>
         <button
           type="button"
-          disabled={disabled}
-          onClick={() => onCommand("save this page")}
-          className="press flex min-h-11 items-center gap-1.5 rounded-full px-3 text-sm font-semibold text-accent disabled:opacity-40"
+          disabled={disabled || !canSave}
+          aria-disabled={saved || undefined}
+          onClick={() => !saved && onCommand("save this page")}
+          className="press -mr-3 flex min-h-11 items-center gap-1.5 rounded-key px-3 text-sm font-semibold text-accent disabled:opacity-40"
         >
-          <Icon name="heart" size={16} />
-          Save the TV&apos;s page
+          <span className={saved ? "[&_path]:fill-current" : ""}>
+            <Icon name="heart" size={16} />
+          </span>
+          {saved ? "This page is saved" : "Save the TV's page"}
         </button>
       </div>
       {items.length === 0 ? (
-        <p className="glass rounded-2xl p-4 text-sm text-muted">
+        <p className="card-surface rounded-card p-4 text-sm text-muted">
           Pages you come back to, one tap away. Save the page on the TV (or say &ldquo;save this page&rdquo;).
         </p>
       ) : (
@@ -46,10 +53,10 @@ export function BookmarkList({ items, disabled, onCommand }: Props) {
                 type="button"
                 disabled={disabled}
                 onClick={() => onCommand(`open my bookmark ${item.id}`)}
-                className="press glass-btn min-h-14 min-w-0 flex-1 !justify-start !rounded-2xl px-4 text-left"
+                className="press keycap min-h-14 min-w-0 flex-1 justify-start rounded-key px-4 text-left"
               >
                 <span className="min-w-0">
-                  <span className="block truncate text-[15px] font-medium text-zinc-100">{item.title}</span>
+                  <span className="block truncate text-base font-medium text-fg">{item.title}</span>
                   <span className="block truncate text-xs text-muted">{host(item.url)}</span>
                 </span>
               </button>
@@ -58,7 +65,7 @@ export function BookmarkList({ items, disabled, onCommand }: Props) {
                 disabled={disabled}
                 aria-label={`Remove ${item.title}`}
                 onClick={() => onCommand(`remove the bookmark ${item.id}`)}
-                className="press glass-btn min-h-14 min-w-12 flex-none !rounded-2xl text-muted"
+                className="press keycap min-h-14 min-w-12 flex-none rounded-key text-muted"
               >
                 ✕
               </button>

@@ -38,9 +38,18 @@ def test_the_build_never_bundles_an_env_file() -> None:
     assert ".env" not in re.sub(r"defaults\.env", "", SPEC)  # only installer/defaults.env
     assert "config.env" not in SPEC
     data_lines = [ln for ln in SPEC.splitlines() if "datas.append" in ln]
-    # the phone app build, the (public) defaults and build_info.json (channel + version), nothing else
-    assert len(data_lines) == 3
+    # the phone app build, the (public) defaults, build_info.json (channel + version) and the
+    # window's typeface and marks, nothing else
+    assert len(data_lines) == 4
     assert any("BUILD_INFO" in ln for ln in data_lines)
+    assert any('"pc-daemon", "assets"' in ln for ln in data_lines)
+    kinds = {p.suffix for p in (ROOT / "pc-daemon" / "assets").rglob("*") if p.is_file()}
+    assert kinds == {
+        ".ttf",
+        ".png",
+        ".txt",
+        ".svg",
+    }  # typeface, marks, its licence, the setup's picture
 
 
 def test_the_build_script_scans_the_output_for_the_builders_own_keys() -> None:

@@ -51,6 +51,8 @@ export interface Voice {
   supported: boolean;
   active: boolean;
   elapsedMs: number;
+  /** How loud the microphone is right now (0..1); null when the browser cannot tell. */
+  level(): number | null;
   /** Tap mode: start, or send if already recording. */
   toggle(): void;
   /** Throw the recording away without sending it. */
@@ -66,7 +68,9 @@ export function useVoice({ mode, disabled, onRecording, onProblem }: Options): V
   const [supported] = useState(voiceSupported);
   const recorder = useRef<HoldRecorder | null>(null);
   const startedAt = useRef(0);
-  const releasedEarly = useRef(false);
+  /** Stopped before the microphone was open (the permission question was still up). */
+  const stopEarly = useRef(false);
+  const open = useRef(false);
   const latest = useRef({ mode, onRecording, onProblem });
   useEffect(() => {
     latest.current = { mode, onRecording, onProblem };
@@ -93,20 +97,36 @@ export function useVoice({ mode, disabled, onRecording, onProblem }: Options): V
   }, []);
 
   const start = useCallback(async (): Promise<boolean> => {
-    if (disabled || !supported || recorder.current) return false;
+    if (disabled || !supported) return false;
+    if (recorder.current) {
+      stopEarly.current = false; // held again while the phone is still asking: record after all
+      return false;
+    }
     const rec = new HoldRecorder((autoStopped) => {
       recorder.current = null; // the 15 s limit sent it: a later tap must not send it twice
       void finish(autoStopped);
     });
     recorder.current = rec;
+    open.current = stopEarly.current = false;
     try {
       await rec.start();
     } catch (err) {
+      if (recorder.current !== rec) return false; // cancelled meanwhile
       recorder.current = null;
       const { mode: m, onProblem: problem } = latest.current;
       problem(err instanceof RecorderFailure ? PROBLEMS[m][err.reason] : "Could not start the microphone.");
       return false;
     }
+    if (recorder.current !== rec || stopEarly.current) {
+      // let go (or cancelled) while the phone was asking: nothing was said, so nothing is sent
+      rec.cancel();
+      if (recorder.current === rec) {
+        recorder.current = null;
+        latest.current.onProblem(PROBLEMS[latest.current.mode].too_short);
+      }
+      return false;
+    }
+    open.current = true;
     navigator.vibrate?.(15);
     startedAt.current = Date.now();
     setActive(true);
@@ -116,6 +136,10 @@ export function useVoice({ mode, disabled, onRecording, onProblem }: Options): V
   const stop = useCallback(() => {
     const rec = recorder.current;
     if (!rec) return;
+    if (!open.current) {
+      stopEarly.current = true;
+      return;
+    }
     recorder.current = null;
     navigator.vibrate?.(10);
     void finish(rec.stop());
@@ -133,19 +157,12 @@ export function useVoice({ mode, disabled, onRecording, onProblem }: Options): V
     else void start();
   }, [start, stop]);
 
-  const holdStart = useCallback(() => {
-    releasedEarly.current = false;
-    void start().then((ok) => {
-      if (ok && releasedEarly.current) stop(); // finger lifted while permission was pending
-    });
-  }, [start, stop]);
+  const holdStart = useCallback(() => void start(), [start]);
+  const holdEnd = stop;
 
-  const holdEnd = useCallback(() => {
-    releasedEarly.current = true;
-    if (recorder.current) stop();
-  }, [stop]);
+  const level = useCallback(() => recorder.current?.level() ?? null, []);
 
-  return { supported, active, elapsedMs, toggle, cancel, holdStart, holdEnd };
+  return { supported, active, elapsedMs, level, toggle, cancel, holdStart, holdEnd };
 }
 
 export function formatElapsed(ms: number): string {

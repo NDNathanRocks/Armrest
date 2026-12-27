@@ -4,7 +4,8 @@ from pathlib import Path
 
 import pytest
 
-from config import Settings, init_dpi_awareness
+from config import Settings, init_dpi_awareness, load_settings
+from control import settings_file
 
 
 def test_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -91,3 +92,46 @@ def test_test_daemons_never_reach_the_live_relay(
         if "RELAY" in key:
             monkeypatch.setenv(key, value)
     assert not Settings(_env_file=config).relay_ws_url  # type: ignore[call-arg]
+
+
+def test_a_wrong_value_in_the_settings_file_falls_back_instead_of_stopping_the_app(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    for key in ("CJ_LAN_PORT", "ARMREST_LAN_PORT", "CJ_STT_DEVICE", "ARMREST_STT_DEVICE"):
+        monkeypatch.delenv(key, raising=False)
+    file = tmp_path / "config.env"
+    file.write_text(
+        "ARMREST_LAN_PORT=abc\nARMREST_STT_DEVICE=tpu\nARMREST_SUBTITLE_LANG=fr\n", "utf-8"
+    )
+    settings, problems = load_settings((file,))
+    assert settings.lan_port == 8765 and settings.stt_device == "auto"
+    assert settings.subtitle_lang == "fr"  # everything else still counts
+    assert sorted(problems) == ["ARMREST_LAN_PORT", "ARMREST_STT_DEVICE"]
+    assert load_settings((tmp_path / "none.env",))[1] == []
+
+
+def test_a_mistyped_privacy_choice_takes_the_careful_side(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    names = ("REMOTE_INPUT", "SHARE_USAGE", "UPDATE_CHECK", "CRASH_REPORTS", "ROUTER_PROVIDER")
+    for name in names:
+        monkeypatch.delenv(f"CJ_{name}", raising=False)
+        monkeypatch.delenv(f"ARMREST_{name}", raising=False)
+    file = tmp_path / "config.env"
+    file.write_text("".join(f"ARMREST_{name}=flase\n" for name in names), "utf-8")
+    settings, problems = load_settings((file,))
+    assert not settings.remote_input and not settings.share_usage
+    assert not settings.update_check and not settings.crash_reports
+    assert settings.router_provider == "ollama"  # commands stay on this PC
+    assert problems == sorted(f"ARMREST_{name}" for name in names)
+
+
+@pytest.mark.parametrize("encoding", ["utf-16", "utf-8-sig", "cp1252"])
+def test_a_config_saved_in_another_encoding_is_read(tmp_path: Path, encoding: str) -> None:
+    """PowerShell and older editors write these; the app could not start."""
+    path = tmp_path / "config.env"
+    path.write_bytes("ARMREST_SUBTITLE_LANG=fr\r\n# caf\u00e9\r\n".encode(encoding))
+    assert settings_file.read_values(path)["ARMREST_SUBTITLE_LANG"] == "fr"
+    settings, problems = load_settings((path,))
+    assert settings.subtitle_lang == "fr" and problems == []
+    assert path.read_text(encoding="utf-8") == "ARMREST_SUBTITLE_LANG=fr\n# caf\u00e9\n"

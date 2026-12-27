@@ -120,8 +120,14 @@ QUICK_ACTIONS = frozenset(
         "invite",
         "tab_activate",
         "tab_close",
+        "tab_reopen",
         "buttons_share",
         "button_unshare",
+        "set_role",
+        "phone_remove",
+        "set_name",
+        "timer_cancel",
+        "timer_seen",
     }
 )
 # PC -> every phone in the room (or one phone, with "to")
@@ -146,7 +152,7 @@ def parse_envelope(raw: str) -> dict[str, Any]:
         raise EnvelopeError("too_large", "Message exceeds the 32 KB frame limit")
     try:
         msg = json.loads(raw)
-    except ValueError as exc:
+    except (ValueError, RecursionError) as exc:  # nested thousands deep
         raise EnvelopeError("bad_message", "Message is not valid JSON") from exc
     if not isinstance(msg, dict):
         raise EnvelopeError("bad_message", "Message must be a JSON object")

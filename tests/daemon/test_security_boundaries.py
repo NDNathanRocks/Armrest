@@ -15,7 +15,7 @@ import websockets
 from websockets.exceptions import InvalidStatus
 
 from config import Settings
-from contracts import CmdButton, dump_message, envelope
+from contracts import CmdButton, Message, dump_message, envelope
 from guard import host_allowed, hostname_of, origin_allowed
 from local_api import create_app
 from main import Runtime, build_runtime
@@ -141,6 +141,26 @@ async def test_same_origin_pwa_and_allowlisted_origin_still_work(live: Live) -> 
 
 async def test_non_browser_clients_without_origin_still_work(live: Live) -> None:
     async with websockets.connect(live.ws) as ws:
+        await ws.send(press())
+        async with asyncio.timeout(5):
+            while json.loads(await ws.recv())["type"] != "cmd.result":
+                pass
+
+
+async def test_one_bad_message_does_not_cost_the_phone_its_connection(
+    live: Live, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    real, calls = live.rt.service.handle_envelope, []
+
+    async def once_broken(msg: Message, device_id: str) -> list[Message]:
+        calls.append(msg)
+        if len(calls) == 1:
+            raise ValueError("a bug")
+        return await real(msg, device_id)
+
+    monkeypatch.setattr(live.rt.service, "handle_envelope", once_broken)
+    async with websockets.connect(live.ws) as ws:
+        await ws.send(press())
         await ws.send(press())
         async with asyncio.timeout(5):
             while json.loads(await ws.recv())["type"] != "cmd.result":
@@ -288,6 +308,13 @@ async def test_http_command_cannot_impersonate_another_device(live: Live) -> Non
     assert spans and spans[-1]["attributes"]["cj.device_id"] == "local"  # the field is ignored
 
 
+async def test_the_api_does_not_describe_itself_to_the_network(live: Live) -> None:
+    async with httpx.AsyncClient() as client:
+        for path in ("/openapi.json", "/docs", "/redoc"):
+            r = await client.get(f"http://127.0.0.1:{live.port}{path}")
+            assert r.status_code == 404, path
+
+
 def test_no_route_leaks_a_dependency_alias_as_a_query_parameter(live_app: object) -> None:
     """Regression: a locally defined Annotated alias is not resolvable under postponed annotations,
     so FastAPI silently turned auth dependencies into required query params (422 on every call)."""
@@ -300,3 +327,80 @@ def test_no_route_leaks_a_dependency_alias_as_a_query_parameter(live_app: object
                     # token: SSE auth; page: which Control Center page to open (a fixed list)
                     allowed = ("token", "page") if path == "/api/ui/open" else ("token",)
                     assert param["name"] in allowed, (path, method, param)
+
+
+# ------------------------------------------------------------------ the HTTP command route
+class _TrialOver:
+    def allows(self) -> bool:
+        return False
+
+    def refusal(self) -> str:
+        return "The free trial has ended."
+
+
+async def test_the_http_command_route_respects_the_licence(live: Live) -> None:
+    live.rt.service.licence = _TrialOver()  # type: ignore[assignment]
+    async with httpx.AsyncClient() as client:
+        r = await client.post(
+            f"{live.http}/api/command",
+            json={"type": "cmd.button", "action": "next", "idempotency_key": "lic"},
+        )
+    assert r.status_code == 402 and "trial" in r.json()["detail"]
+    assert live.rt.service.queue.depth == 0
+
+
+@pytest.mark.parametrize("action", ["volume_set", "open_url", "tab_close", "invite", "buy"])
+async def test_the_http_command_route_refuses_what_it_cannot_carry(live: Live, action: str) -> None:
+    async with httpx.AsyncClient() as client:
+        r = await client.post(
+            f"{live.http}/api/command",
+            json={"type": "cmd.button", "action": action, "idempotency_key": action},
+        )
+    assert r.status_code == 422
+
+
+# ------------------------------------------------------------------ sockets that never pair
+async def test_unpaired_sockets_are_closed_in_time_and_capped(
+    live: Live, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Anyone on the Wi-Fi can open /ws?pair=1: they must not be able to pile sockets up."""
+    monkeypatch.setattr("local_api.PAIR_DEADLINE_S", 0.4)
+    monkeypatch.setattr("local_api.MAX_UNPAIRED_SOCKETS", 2)
+    app = create_app(live.rt.service, live.rt.telemetry, pairing=lambda _secret, _name: None)
+    sock = socket.socket()
+    sock.bind(("127.0.0.1", 0))
+    server = uvicorn.Server(uvicorn.Config(app, log_level="warning"))
+    task = asyncio.create_task(server.serve(sockets=[sock]))
+    async with asyncio.timeout(5):
+        while not server.started:
+            await asyncio.sleep(0.01)
+    url = f"ws://127.0.0.1:{sock.getsockname()[1]}/ws?pair=1"
+    try:
+        async with websockets.connect(url) as a, websockets.connect(url) as b:
+            with pytest.raises(InvalidStatus):
+                async with websockets.connect(url):
+                    pass
+            for ws in (a, b):
+                await asyncio.wait_for(ws.wait_closed(), 3)
+                assert ws.close_code == 4408
+        async with websockets.connect(url) as again:  # their places are free again
+            assert again.close_code is None
+    finally:
+        server.should_exit = True
+        await task
+
+
+def test_a_borrowed_local_name_gets_no_trust() -> None:
+    """Anyone on the Wi-Fi can answer for evil.local and point it at 127.0.0.1 (DNS rebinding)."""
+    from starlette.testclient import TestClient
+    from starlette.websockets import WebSocketDisconnect
+
+    rt = build_runtime(Settings(_env_file=None), dry_run=True)  # type: ignore[call-arg]
+    client = TestClient(create_app(rt.service, rt.telemetry), client=("127.0.0.1", 5000))
+    evil = {"host": "evil.local:8765", "origin": "http://evil.local:8765"}
+    assert client.get("/api/devices", headers=evil).status_code == 403
+    assert client.get("/api/metrics", headers=evil).status_code == 401
+    with pytest.raises(WebSocketDisconnect), client.websocket_connect("/ws", headers=evil) as ws:
+        ws.receive_text()
+    own = {"host": "127.0.0.1:8765"}
+    assert client.get("/api/devices", headers=own).status_code == 200

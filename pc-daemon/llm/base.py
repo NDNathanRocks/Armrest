@@ -19,8 +19,8 @@ class LLMError(RuntimeError):
     """Provider unreachable, rate-limited past retries, or returned an unusable response.
 
     `kind` says why, so the person on the sofa gets a message they can act on:
-    unavailable (not installed / not running), model_missing, timeout, rate_limited,
-    bad_key, bad_reply.
+    unavailable (not installed / not running), model_missing, model_retired, timeout,
+    rate_limited, bad_key, bad_reply.
     """
 
     def __init__(self, message: str, kind: str = "unavailable") -> None:
@@ -29,13 +29,14 @@ class LLMError(RuntimeError):
 
 
 _BRAIN_MESSAGES = {
-    "unavailable": "My brain is not set up on this PC yet. "
-    "Run Set up AI brain from the Start menu.",
-    "model_missing": "My brain is missing its model. Run Set up AI brain from the Start menu.",
-    "timeout": "My brain took too long to answer. Try again, or add a Gemini key for speed.",
-    "rate_limited": "My brain is busy right now (rate limit). Try again in a minute.",
-    "bad_key": "My AI key was rejected. Check the Gemini and Groq keys in Settings.",
-    "bad_reply": "My brain gave an answer I could not read. Try again.",
+    "unavailable": "That needs the AI helper, which is not set up on this PC. "
+    "Run Set up AI brain from the Start menu, or ask “what can you do?”.",
+    "model_missing": "The AI helper is missing its model. Run Set up AI brain from the Start menu.",
+    "model_retired": "The AI model Armrest uses online was replaced. Update Armrest to fix this.",
+    "timeout": "The AI helper took too long to answer. Try again, or add a Gemini key for speed.",
+    "rate_limited": "The AI helper is busy right now (rate limit). Try again in a minute.",
+    "bad_key": "The AI helper's key was rejected. Check the Gemini and Groq keys in Settings.",
+    "bad_reply": "The AI helper gave an answer I could not read. Try again.",
 }
 
 

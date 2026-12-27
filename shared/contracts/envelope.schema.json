@@ -26,15 +26,23 @@
               "keyboard",
               "page_pointer",
               "page_keyboard",
+              "ordered_typing",
               "power",
               "display_sleep",
               "tv_qr",
               "invite",
               "remove_guests",
               "tab_list",
+              "tab_reopen",
               "shared_buttons",
+              "phone_remove",
+              "phone_names",
+              "phone_roles",
               "bookmarks",
               "timers",
+              "timer_cancel",
+              "timer_back",
+              "timer_seen",
               "adblock",
               "panic"
             ],
@@ -778,7 +786,13 @@
             "tab_activate",
             "tab_close",
             "buttons_share",
-            "button_unshare"
+            "button_unshare",
+            "tab_reopen",
+            "timer_cancel",
+            "timer_seen",
+            "set_role",
+            "phone_remove",
+            "set_name"
           ],
           "title": "Action",
           "type": "string"
@@ -903,6 +917,12 @@
             }
           ],
           "default": null
+        },
+        "by": {
+          "default": "",
+          "maxLength": 64,
+          "title": "By",
+          "type": "string"
         },
         "command_id": {
           "title": "Command Id",
@@ -1117,6 +1137,20 @@
         "device_id": {
           "title": "Device Id",
           "type": "string"
+        },
+        "hue": {
+          "anyOf": [
+            {
+              "exclusiveMaximum": 360,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Hue"
         },
         "last_seen": {
           "title": "Last Seen",
@@ -1427,6 +1461,33 @@
           "maxItems": 3,
           "title": "Mods",
           "type": "array"
+        },
+        "run": {
+          "anyOf": [
+            {
+              "maxLength": 40,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Run"
+        },
+        "seq": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Seq"
         }
       },
       "required": [
@@ -1627,6 +1688,33 @@
     "InputTextPayload": {
       "additionalProperties": false,
       "properties": {
+        "run": {
+          "anyOf": [
+            {
+              "maxLength": 40,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Run"
+        },
+        "seq": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Seq"
+        },
         "text": {
           "maxLength": 200,
           "minLength": 1,
@@ -2890,6 +2978,18 @@
           "title": "Rev",
           "type": "integer"
         },
+        "ringing": {
+          "items": {
+            "$ref": "#/$defs/TimerInfo"
+          },
+          "title": "Ringing",
+          "type": "array"
+        },
+        "screen_off": {
+          "default": false,
+          "title": "Screen Off",
+          "type": "boolean"
+        },
         "shared_buttons": {
           "items": {
             "$ref": "#/$defs/SharedButton"
@@ -3316,6 +3416,11 @@
       "additionalProperties": false,
       "description": "The web page the TV shows, so a phone can open it too (\"Watch on this phone\").",
       "properties": {
+        "saved": {
+          "default": false,
+          "title": "Saved",
+          "type": "boolean"
+        },
         "title": {
           "default": "",
           "maxLength": 300,
@@ -3341,6 +3446,11 @@
           "default": "notify",
           "title": "Action",
           "type": "string"
+        },
+        "alarm": {
+          "default": false,
+          "title": "Alarm",
+          "type": "boolean"
         },
         "ends_at": {
           "title": "Ends At",

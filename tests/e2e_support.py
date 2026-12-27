@@ -84,13 +84,15 @@ class Daemon:
             stderr=subprocess.STDOUT,
             cwd=ROOT,
         )
-        deadline = time.time() + 20
+        # A busy PC, or the first start after an update (every file scanned), needs up to 30 s
+        deadline = time.time() + 60
         while time.time() < deadline:
             try:
                 if httpx.get(f"{self.url}/healthz", timeout=1).status_code == 200:
                     return
             except httpx.HTTPError:
                 time.sleep(0.2)
+        self.stop()  # else it would run on for ever, taking the next test's time
         raise RuntimeError("daemon did not start")
 
     def stop(self) -> None:
@@ -138,6 +140,7 @@ PHONES = {
     "390x844 (iPhone 14)": {"width": 390, "height": 844},
     "430x932 (iPhone Pro Max)": {"width": 430, "height": 932},
     "844x390 (landscape)": {"width": 844, "height": 390},
+    "568x320 (small, landscape)": {"width": 568, "height": 320},
 }
 
 
@@ -219,6 +222,14 @@ class StubServer:
                 async for raw in ws:
                     msg = json.loads(raw)
                     self.messages.append(msg)
+                    if msg["type"] == "ping":  # as every PC does, however busy
+                        pong = snapshot | {
+                            "type": "pong",
+                            "id": f"p{len(self.messages)}",
+                            "reply_to": msg["id"],
+                            "payload": {},
+                        }
+                        await ws.send(json.dumps(pong))
                     if msg["type"] == "cmd.button" and self.reject_commands:
                         ack = {
                             "v": 1,

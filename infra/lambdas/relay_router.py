@@ -11,6 +11,7 @@ from typing import Any
 
 from common import auth
 from common.apigw import Gateway
+from common.budget import spend
 from common.ddb import Store
 from common.models import (
     APP_KEYS,
@@ -61,6 +62,12 @@ def handler(event: dict[str, Any], context: Any = None) -> dict[str, Any]:
         gw.close(conn_id)
         return OK
     room_id = str(conn["room_id"])
+    source = conn.get("source")  # (connections made before this was kept have none)
+    if source is not None and not spend(store, str(source), 2):  # this one, and what it causes
+        text = "Too much was sent from here today. It works again tomorrow."
+        _error(gw, conn_id, room_id, "rate_limited", text)
+        gw.close(conn_id)
+        return OK
     try:
         msg = parse_envelope(event.get("body") or "")
     except EnvelopeError as exc:
@@ -93,6 +100,8 @@ def _from_pc(
             and c.get("authed")
             and (to is None or c.get("device_id") == to)
         ]
+        if len(phones) > 1 and conn.get("source") is not None:
+            spend(store, str(conn["source"]), len(phones) - 1)  # a copy each
         gw.broadcast(phones, stamp_sender(msg, room_id, "pc"))
         if kind == "cmd.result" and not conn.get("reports_results"):
             _count_result(store, msg["payload"])  # a PC sharing usage counts its own
@@ -141,6 +150,8 @@ def _revoke(store: Store, gw: Gateway, conn_id: str, room_id: str, msg: dict[str
         return
     for conn in store.list_connections(room_id):
         if conn.get("device_id") == device_id:
+            # API Gateway closes without a code of ours: say why first, or the phone tries for ever
+            _error(gw, str(conn["connection_id"]), room_id, "revoked", "This phone was removed")
             gw.close(str(conn["connection_id"]))
     broadcast_presence(store, gw, room_id)
 
@@ -160,7 +171,9 @@ def _register_code(
     ):
         _error(gw, conn_id, room_id, "bad_message", "code_hash and expires_s", reply_to=msg["id"])
         return
-    if not store.put_pair_code(code_hash, room_id, expires_s):
+    ts = msg.get("ts")
+    sent_at = float(ts) if isinstance(ts, (int, float)) and 0 <= ts < 1e11 else 0.0
+    if not store.put_pair_code(code_hash, room_id, expires_s, sent_at):
         _error(gw, conn_id, room_id, "code_taken", "Pick another code", reply_to=msg["id"])
         return
     gw.send(conn_id, build("pair.code.ok", room_id, {"code_hash": code_hash}, msg["id"]))
@@ -246,6 +259,7 @@ def _pair(
             and isinstance(code, str)
             and isinstance(expected, str)
             and auth.equals(expected, auth.sha256_hex(_normal_code(code)))
+            and store.get_room(room_id) is not None  # deleted since the code was shown
             and store.consume_pair_code(expected, room_id)
         )
         reason = "invalid_code"
@@ -309,9 +323,14 @@ def _forward_to_pc(
 ) -> bool:
     room = store.get_room(room_id) or {}
     pc_conn = room.get("pc_connection_id")
-    if pc_conn and gw.send(str(pc_conn), stamp_sender(msg, room_id, device_id)):
-        return True
     if pc_conn:
+        delivery = gw.deliver(str(pc_conn), stamp_sender(msg, room_id, device_id))
+        if delivery == "ok":
+            return True
+        if delivery == "failed":  # a hiccup on the way: the PC is still there, so keep its line
+            text = "That didn't get through. Try it again."
+            _error(gw, conn_id, room_id, "not_delivered", text, True, msg["id"])
+            return False
         store.clear_pc_connection(room_id, str(pc_conn))
     _error(gw, conn_id, room_id, "pc_offline", "The PC is not connected", True, msg["id"])
     return False
@@ -371,7 +390,7 @@ def _count_command(
         return
     counts = {"commands": 1, counter: 1}
     action = payload.get("action")
-    if kind == "cmd.button" and action in QUICK_ACTIONS:
+    if kind == "cmd.button" and isinstance(action, str) and action in QUICK_ACTIONS:
         counts[f"b_{action}"] = 1  # which buttons people use
     store.usage.add(counts)
     store.usage.seen("home_using", room_id)
@@ -394,7 +413,8 @@ def _count_result(store: Store, payload: dict[str, Any]) -> None:
         counts[f"tier_{tier}"] = 1
     if not ok:
         reason = payload.get("reason")
-        counts[f"fail_{reason if reason in FAIL_REASONS else 'other'}"] = 1
+        known = isinstance(reason, str) and reason in FAIL_REASONS
+        counts[f"fail_{reason if known else 'other'}"] = 1
     store.usage.add(counts)
 
 

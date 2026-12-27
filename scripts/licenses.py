@@ -22,7 +22,9 @@ ROOT = Path(__file__).resolve().parent.parent
 # licensed for a product), and the GPLv3 helpers pyautogui imports only if present.
 NOT_SHIPPED = {"edge-tts", "pymsgbox", "mouseinfo"}
 # Licences a closed-source paid app cannot include (LGPL is fine: see the module docstring).
-FORBIDDEN = re.compile(r"(?<!L)GPL|AGPL|SSPL|non-?commercial|CC-BY-NC|research licen", re.I)
+FORBIDDEN = re.compile(
+    r"(?<!L)GPL|AGPL|GNU General Public|Affero|SSPL|non-?commercial|CC-BY-NC|research licen", re.I
+)
 
 
 def _name(requirement: str) -> str | None:
@@ -129,7 +131,7 @@ def render(py: dict[str, tuple[str, str]], web: dict[str, tuple[str, str]]) -> s
         "of its authors and is used under the licence named here; the full licence texts ship",
         "inside each package's folder in the installed app (_internal) or at its homepage.",
         "",
-        "PySide6 / Qt are used under the GNU LGPL v3: they are separate DLLs in the app folder",
+        "PySide6 / Qt are used under the GNU LGPL v3: they are separate libraries in the app",
         "that you may replace with your own build. Their source is at https://code.qt.io.",
         "",
         "== PC app (Python) ==",
@@ -137,6 +139,14 @@ def render(py: dict[str, tuple[str, str]], web: dict[str, tuple[str, str]]) -> s
     lines += [f"{n} {v} - {lic}" for n, (v, lic) in py.items()]
     lines += ["", "== Phone app (web) =="]
     lines += [f"{n} {v} - {lic}" for n, (v, lic) in web.items()]
+    ofl = (ROOT / "shared" / "design" / "fonts" / "OFL.txt").read_text(encoding="utf-8")
+    lines += [
+        "",
+        "== Typeface ==",
+        "Familjen Grotesk, in every part of the product",
+        "",
+        ofl.strip(),
+    ]
     lines += [
         "",
         "AI models are not part of this product: they are downloaded on request from their",

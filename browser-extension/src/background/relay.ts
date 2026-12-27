@@ -11,9 +11,35 @@
  *   relay gets a ping instead.
  */
 import { type Envelope, envelope, parseEnvelope } from "../protocol";
+import { byteLength } from "./savedPages";
 
 export type RelayStatus = "connecting" | "up" | "down";
 export const KEEPALIVE_MS = 25_000;
+const MAX_FRAME_BYTES = 30 * 1024; // API Gateway's frame limit is 32 KB
+/** The lists a phone can do without the end of, and the end it misses least (as on the desktop
+ * app): the oldest saved pages, the tabs furthest from the one on screen, the last buttons. */
+const TRIMMABLE = { bookmarks: "shift", tabs: "pop", shared_buttons: "pop" } as const;
+
+/** The message as text for one frame; room state too long for it loses the ends of its lists. */
+export function fitFrame(msg: Envelope): string | null {
+  const data = JSON.stringify(msg);
+  if (byteLength(data) <= MAX_FRAME_BYTES) return data;
+  if (msg.type !== "state.snapshot" && msg.type !== "state.patch") return null;
+  const payload = { ...(msg.payload as Record<string, unknown>) };
+  const lists = Object.keys(TRIMMABLE).filter((k) => Array.isArray(payload[k])) as (keyof typeof TRIMMABLE)[];
+  for (const k of lists) payload[k] = [...(payload[k] as unknown[])];
+  const size = new Map(lists.map((k) => [k, byteLength(payload[k])]));
+  let over = byteLength(data) - MAX_FRAME_BYTES;
+  while (over > 0) {
+    const longest = lists.filter((k) => (payload[k] as unknown[]).length).sort((a, b) => size.get(b)! - size.get(a)!)[0];
+    if (!longest) return null;
+    const gone = byteLength((payload[longest] as unknown[])[TRIMMABLE[longest]]()) + 1;
+    size.set(longest, size.get(longest)! - gone);
+    over -= gone;
+  }
+  return JSON.stringify({ ...msg, payload });
+}
+
 export const STABLE_AFTER_MS = 30_000;
 
 /** Full-jitter exponential backoff, as the desktop app (at least 0.5 s, at most 60 s). */
@@ -92,8 +118,8 @@ export class RelayConnection {
 
   send(msg: Envelope): boolean {
     if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return false;
-    const data = JSON.stringify(msg);
-    if (data.length > 30 * 1024) return false; // API Gateway's frame limit is 32 KB
+    const data = fitFrame(msg);
+    if (data === null) return false;
     this.ws.send(data);
     return true;
   }
@@ -166,7 +192,7 @@ export class RelayConnection {
       if (this.keepalive) clearInterval(this.keepalive);
       this.keepalive = null;
       // a connection that lasted a while was fine: start the backoff over
-      if ((this.opts.now ?? Date.now)() - this.openedAt >= STABLE_AFTER_MS) this.attempt = 0;
+      if (this.openedAt > 0 && (this.opts.now ?? Date.now)() - this.openedAt >= STABLE_AFTER_MS) this.attempt = 0;
       this.openedAt = 0;
       this.setStatus("down");
       this.scheduleRetry();

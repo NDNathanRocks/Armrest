@@ -10,10 +10,11 @@ import asyncio
 import contextlib
 import logging
 import re
+import time
 from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any
-from urllib.parse import quote_plus, urlparse
+from urllib.parse import quote, quote_plus, urlparse, urlsplit
 
 import httpx
 
@@ -22,6 +23,7 @@ from browser_prefs import BrowserPrefs
 from executors.base import ActionResult, BrowserSnapshot, MediaCommand, Tier
 from executors.page_items import (
     ITEM_NOT_FOUND,
+    NO_MEDIA,
     NO_SEARCH_BAR,
     REDIRECT_BLOCKED,
     Candidate,
@@ -93,6 +95,19 @@ PREV_BUTTONS = ", ".join(
     ]
 )
 
+# Netflix stops playback with an error when the <video> time is changed: use its own player API.
+JS_NETFLIX_SEEK = """(a) => {
+  try {
+    const vp = window.netflix.appContext.state.playerApp.getAPI().videoPlayer;
+    const ids = vp.getAllPlayerSessionIds();
+    const p = vp.getVideoPlayerBySessionId(ids.find((s) => s.startsWith('watch')) || ids[0]);
+    if (!p) return false;
+    const ms = a.to !== undefined ? a.to * 1000 : p.getCurrentTime() + a.by * 1000;
+    p.seek(Math.max(0, Math.min(ms, p.getDuration() || ms)));
+    return true;
+  } catch (e) { return false; }
+}"""
+
 # Next / previous track. The site's media-key handler first (when the hook above recorded it),
 # then its visible button, then any
 # visible button named "Next" / "Previous". "Previous" goes to the previous track, not back to
@@ -110,7 +125,12 @@ JS_TRACK = (
     const s = getComputedStyle(e);
     return s.visibility !== 'hidden' && s.display !== 'none' && Number(s.opacity) > 0.05;
   };
-  if (!next) {
+  // (Netflix has no previous: back to the start, its own way)
+  const netflix = /(^|\\.)netflix\\.com$/.test(location.hostname);
+  if (!next && netflix && ("""
+    + JS_NETFLIX_SEEK
+    + """)({ to: 0 })) return true;
+  if (!next && !netflix) {
     const m = pickMedia();
     if (m && isFinite(m.duration) && m.currentTime > 3) { try { m.currentTime = 0; } catch (e) {} }
   }
@@ -424,19 +444,6 @@ JS_SEEK = (
 }"""
 )
 
-# Netflix stops playback with an error when the <video> time is changed: use its own player API.
-JS_NETFLIX_SEEK = """(a) => {
-  try {
-    const vp = window.netflix.appContext.state.playerApp.getAPI().videoPlayer;
-    const ids = vp.getAllPlayerSessionIds();
-    const p = vp.getVideoPlayerBySessionId(ids.find((s) => s.startsWith('watch')) || ids[0]);
-    if (!p) return false;
-    const ms = a.to !== undefined ? a.to * 1000 : p.getCurrentTime() + a.by * 1000;
-    p.seek(Math.max(0, Math.min(ms, p.getDuration() || ms)));
-    return true;
-  } catch (e) { return false; }
-}"""
-
 # {rate} sets the speed, {by} changes it; returns the speed now playing (0.25x - 4x).
 JS_SPEED = (
     "(a) => {"
@@ -455,6 +462,27 @@ JS_EXIT_FULLSCREEN = """() => {
   document.exitFullscreen();
   return true;
 }"""
+
+
+# Why an address did not open. For good: trying again would only disturb what is on.
+_NOT_OPENED = [
+    (r"ERR_INTERNET_DISCONNECTED", "The PC is not online right now."),
+    (
+        r"ERR_(?:NAME_NOT_RESOLVED|CONNECTION_REFUSED|ADDRESS_UNREACHABLE)",
+        "I can't find {}. Check the address, and that the PC is online.",
+    ),
+    (r"ERR_(?:CERT_|SSL_)", "{} did not open: its security certificate is not in order."),
+    (r"ERR_ABORTED|Download is starting", "There is no page to show there. It may be a download."),
+    (r"Timeout .*exceeded", "{} takes too long to answer."),
+    (r"net::ERR_", "{} did not open. Check the address, and that the PC is online."),
+]
+
+
+def _why_not_opened(url: str, exc: BaseException) -> str | None:
+    """What to tell the phone, or None when it was not the address (the browser went away)."""
+    host = (urlsplit(url).hostname or url).removeprefix("www.")
+    said = (text for pattern, text in _NOT_OPENED if re.search(pattern, str(exc)))
+    return next((text.format(host) for text in said), None)
 
 
 def classify_error(exc: BaseException) -> str:
@@ -477,6 +505,15 @@ async def _show(page: Any) -> None:
         await asyncio.wait_for(page.bring_to_front(), 3.0)
 
 
+def _same_site(one: str, other: str) -> bool:
+    hosts = [(urlsplit(url).hostname or "").removeprefix("www.") for url in (one, other)]
+    return hosts[0] == hosts[1] != ""
+
+
+def _is_front_page(url: str) -> bool:
+    return urlsplit(url).path.rstrip("/") in ("", "/browse", "/home")
+
+
 def _is_new_tab(url: str) -> bool:
     return url.startswith(("edge://newtab", "chrome://newtab", "about:blank")) or url == ""
 
@@ -484,6 +521,34 @@ def _is_new_tab(url: str) -> bool:
 async def _close_quietly(page: Any) -> None:
     with contextlib.suppress(Exception):  # already gone
         await page.close()
+
+
+HISTORY_TIMEOUT_S = 4.0
+SEARCH_DRAWN_S = 6.0
+
+
+async def step_history(page: Any, by: int) -> bool:
+    """Go ``by`` pages through the tab's own history; False when there is none that way.
+
+    Not Playwright's go_back(): it waits for a load that never comes when Edge brings the page
+    back whole from memory, so a Back that worked took 8 s and was reported as failed."""
+    async with asyncio.timeout(HISTORY_TIMEOUT_S):  # a frozen page never answers
+        session = await page.context.new_cdp_session(page)
+        try:
+            history = await session.send("Page.getNavigationHistory")
+            at = history["currentIndex"] + by
+            if not 0 <= at < len(history["entries"]):
+                return False
+            entry = history["entries"][at]
+            if at == 0 and _is_new_tab(entry["url"]):
+                return False  # the empty page a new tab was opened with: nobody was there
+            await session.send("Page.navigateToHistoryEntry", {"entryId": entry["id"]})
+        finally:
+            with contextlib.suppress(Exception):
+                await session.detach()
+    with contextlib.suppress(Exception):  # it may redirect: wherever it lands, it has moved
+        await page.wait_for_url(entry["url"], wait_until="commit", timeout=5000)
+    return True
 
 
 def blocks_navigation(start_url: str, target_url: str) -> bool:
@@ -601,7 +666,7 @@ def _source_for(url: str) -> str:
 # the smallest exact match, climbing to the nearest clickable parent. An option inside a <select>
 # comes back as {select, option} so the caller can choose it instead of clicking.
 JS_FIND_TEXT = r"""(want) => {
-  const norm = (s) => (s || '').replace(/\s+/g, ' ').trim().toLowerCase();
+  const norm = (s) => (s || '').replace(/[\u2018\u2019\u02bc]/g, "'").replace(/\s+/g, ' ').trim().toLowerCase();
   const target = norm(want);
   if (!target) return null;
   const visible = (el) => {
@@ -685,6 +750,8 @@ class EdgeCDP:
         # tab's object for a new one, and a stale entry must never be read as the new tab's.
         self._hooked: dict[int, Any] = {}  # tabs that already report their popups to us
         self._judging: set[int] = set()  # popups not yet allowed or closed
+        self._popup_tasks: set[asyncio.Future[None]] = set()
+        self.turned_away: set[str] = set()  # ids of the adverts closed here: nobody misses those
         self._target_ids: dict[int, tuple[Any, str]] = {}  # id(page) -> (page, CDP target id)
         self._lookups: dict[int, _Lookup] = {}  # id(page) -> its lookup while it has not answered
         self._listed_urls: dict[str, str] = {}  # target id -> address, from the last /json/list
@@ -696,6 +763,7 @@ class EdgeCDP:
         self._pw: Any = None
         self._browser: Any = None
         self._page_ref: Any = None
+        self._opened_at = -SEARCH_DRAWN_S  # when navigate() last loaded a page (monotonic)
         self._lock = asyncio.Lock()
         self._window_fs: int | None = None  # Edge window we made fullscreen: undo when video exits
 
@@ -817,8 +885,34 @@ class EdgeCDP:
         """Put one of Edge's tabs on screen (the phone's tab list) and drive it from now on."""
         return await self._tab_endpoint("activate", tab_id)
 
+    async def _keep_a_tab(self) -> None:
+        """Before closing one: Edge ends with its last tab, and the TV would go dark until the
+        watchdog has started it again."""
+        if len(await self._recent_tabs()) == 1:
+            with contextlib.suppress(Exception):
+                async with httpx.AsyncClient(timeout=2.0) as client:
+                    await client.put(f"{self._cdp_url}/json/new?{quote('edge://newtab/', safe='')}")
+
     async def close_tab_by_id(self, tab_id: str) -> ActionResult:
+        # (two phones may close the same one: the second must not open a stray tab)
+        if any(t["id"] == tab_id for t in await self._listed_tabs() or []):
+            await self._keep_a_tab()
         return await self._tab_endpoint("close", tab_id)
+
+    async def open_tab(self, url: str) -> ActionResult:
+        """A page in a tab of its own, on screen (undo closing one)."""
+        listed = await self._listed_tabs()
+        if listed is None and self._ensure_edge is not None:
+            await self._ensure_edge()  # somebody closed Edge: it starts again for this
+            listed = await self._listed_tabs()
+        if listed is None or self._http is None:
+            return ActionResult(False, "dom", "The browser isn't answering.", "no_browser")
+        try:
+            resp = await self._http.put(f"{self._cdp_url}/json/new?{quote(url, safe='')}")
+            made = str(resp.json()["id"])
+        except Exception:
+            return ActionResult(False, "dom", "The browser isn't answering.", "no_browser")
+        return await self._tab_endpoint("activate", made)
 
     async def _tab_endpoint(self, what: str, tab_id: str) -> ActionResult:
         tabs = await self._listed_tabs()
@@ -959,8 +1053,10 @@ class EdgeCDP:
             if hijacks or blocks_navigation(start, page.url):
                 hijacks.append(page.url)
                 try:
-                    await page.go_back(wait_until="domcontentloaded", timeout=8000)
+                    undone = await step_history(page, -1)
                 except Exception:
+                    undone = False
+                if not undone:
                     await page.goto(start, wait_until="domcontentloaded", timeout=8000)
 
     async def _guard(
@@ -976,16 +1072,40 @@ class EdgeCDP:
 
     # ------------------------------------------------------------------ actions
 
-    async def navigate(self, url: str) -> ActionResult:
+    async def navigate(self, url: str, *, to_search: bool = False) -> ActionResult:
         if not url_allowed(url):  # defense in depth: the agent already checks this
-            return ActionResult(False, "dom", "url is not on the media allowlist", "blocked")
+            return ActionResult(False, "dom", "I can't open that address.", "blocked")
 
         async def go(page: Any) -> ActionResult:
+            if urlsplit(url).path in ("", "/") and not _is_new_tab(page.url):
+                page, as_it_is = await self._tab_for_site(page, url, reuse=not to_search)
+                if as_it_is:
+                    self._adopt(page)
+                    await _show(page)
+                    return ActionResult(True, "dom")
+                self._adopt(page)
             await page.goto(url, wait_until="domcontentloaded", timeout=15000)
+            self._opened_at = time.monotonic()
             await _show(page)
             return ActionResult(True, "dom")
 
         return await self._guard(go)
+
+    async def _tab_for_site(self, page: Any, url: str, *, reuse: bool) -> tuple[Any, bool]:
+        """ "Open Netflix" must not cost anyone the film they are in: the tab that has Netflix open
+        already comes on screen, and a film that is on is paused and keeps its tab. Returns the
+        tab, and True when it shows the site already and nothing is to be loaded."""
+        film = await self.snapshot()
+        in_film, here = bool(film.is_playing or film.duration_s), _same_site(page.url, url)
+        if in_film and here and _is_front_page(page.url):  # a preview, or music that plays on
+            return page, True
+        if film.is_playing:
+            await _first_in_frames(page, ALLOWLISTED_JS["pause"])
+        if reuse and (in_film or not here):
+            others = [p for p in page.context.pages if p is not page and _same_site(p.url, url)]
+            if others:
+                return others[-1], True
+        return (await page.context.new_page() if in_film else page), False
 
     async def search_and_play(self, query: str, source: str, *, play: bool = True) -> ActionResult:
         """Search; with play=False stop on the results page so the user can choose what to open."""
@@ -1074,11 +1194,29 @@ class EdgeCDP:
     async def open_saved(self, url: str) -> ActionResult:
         """Open a page the user saved, in the tab being shown (not limited to media sites)."""
         if urlparse(url).scheme not in ("http", "https"):
-            return ActionResult(False, "dom", "only web pages can be opened", "blocked")
+            return ActionResult(False, "dom", "I can only open web pages.", "blocked")
 
         async def go(page: Any) -> ActionResult:
-            await page.goto(url, wait_until="domcontentloaded", timeout=20000)
-            await _show(page)
+            film = None if _is_new_tab(page.url) else await self.snapshot()
+            in_film = film is not None and bool(film.is_playing or film.duration_s)
+            # a film keeps its tab, as with "open Netflix"; a page of its own site is the next pick
+            shown = (
+                await page.context.new_page() if in_film and not _same_site(page.url, url) else page
+            )
+            try:
+                await shown.goto(url, wait_until="domcontentloaded", timeout=20000)
+            except BaseException as exc:  # (or the command ran out of time)
+                if shown is not page:  # nothing opened: back to the film, which never stopped
+                    await _close_quietly(shown)
+                    await _show(page)
+                if isinstance(exc, Exception) and (why := _why_not_opened(url, exc)):
+                    return ActionResult(False, "dom", why, "item_not_found")
+                raise
+            if shown is not page:
+                if film is not None and film.is_playing:
+                    await _first_in_frames(page, ALLOWLISTED_JS["pause"])
+                self._adopt(shown)
+            await _show(shown)
             return ActionResult(True, "dom")
 
         return await self._guard(go)
@@ -1094,9 +1232,9 @@ class EdgeCDP:
         async def run(page: Any) -> ActionResult:
             for frame in page.frames:
                 try:
-                    kind = await frame.evaluate(script, text)
+                    kind = await asyncio.wait_for(frame.evaluate(script, text), 2.0)
                 except Exception:
-                    continue  # a frame that navigated away while we looked
+                    continue  # it navigated away while we looked, or never answers
                 if not kind:
                     continue
                 if kind == "option":
@@ -1147,7 +1285,15 @@ class EdgeCDP:
         """Type the query into the page's own search bar and submit it."""
 
         async def go(page: Any) -> ActionResult:
-            box = await self._visible_in_frames(page, SEARCH_INPUTS)
+            # just opened: many sites draw their search a moment after the page has loaded
+            until = self._opened_at + SEARCH_DRAWN_S
+            while (box := await self._visible_in_frames(page, SEARCH_INPUTS)) is None:
+                if (
+                    time.monotonic() >= until
+                    or await self._visible_in_frames(page, SEARCH_OPENERS) is not None
+                ):
+                    break
+                await asyncio.sleep(0.3)
             if box is None:  # a magnifier icon that reveals the field
                 opener = await self._visible_in_frames(page, SEARCH_OPENERS)
                 if opener is not None:
@@ -1397,8 +1543,8 @@ class EdgeCDP:
             return ActionResult(
                 bool(ok),
                 "dom",
-                None if ok else "no media element",
-                None if ok else "selector_timeout",
+                None if ok else NO_MEDIA,
+                None if ok else "no_media",
             )
 
         return await self._guard(run)
@@ -1407,9 +1553,10 @@ class EdgeCDP:
         async def run(page: Any) -> ActionResult:
             ok = False
             if (urlparse(page.url).hostname or "").endswith("netflix.com"):
-                ok = bool(await page.evaluate(JS_NETFLIX_SEEK, how))
+                # a page that hangs must not hold up every later seek
+                ok = bool(await asyncio.wait_for(page.evaluate(JS_NETFLIX_SEEK, how), 2.0))
             ok = ok or bool(await _first_in_frames(page, JS_SEEK, how))
-            return ActionResult(ok, "dom", None if ok else "no media element")
+            return ActionResult(ok, "dom", None if ok else NO_MEDIA, None if ok else "no_media")
 
         return await self._guard(run)
 
@@ -1429,13 +1576,14 @@ class EdgeCDP:
         async def run(page: Any) -> ActionResult:
             now = await _first_in_frames(page, JS_SPEED, how)
             if not now:
-                return ActionResult(False, "dom", "There is no video playing here.", "no_media")
+                return ActionResult(False, "dom", NO_MEDIA, "no_media")
             return ActionResult(True, "dom", observed={"rate": float(now)})
 
         return await self._guard(run)
 
     async def close_tab(self) -> ActionResult:
         async def run(page: Any) -> ActionResult:
+            await self._keep_a_tab()
             await page.close()
             self._page_ref = None
             return ActionResult(True, "dom")
@@ -1447,10 +1595,14 @@ class EdgeCDP:
 
         async def run(page: Any) -> ActionResult:
             if action in ("back", "forward"):
-                async with self._hold_origin(page) as hijacked:
-                    go = page.go_back if action == "back" else page.go_forward
-                    moved = await go(wait_until="domcontentloaded", timeout=8000)
-                if moved is None and not hijacked:
+                # not held to the site it starts on: the last page is often on another one
+                try:
+                    moved = await step_history(page, -1 if action == "back" else 1)
+                except TimeoutError:
+                    return ActionResult(
+                        False, "dom", "The page on the TV isn't answering.", "timeout"
+                    )
+                if not moved:
                     return ActionResult(
                         False, "dom", f"There is no page to go {action} to.", "no_history"
                     )
@@ -1493,7 +1645,7 @@ class EdgeCDP:
                 await target.bring_to_front()
                 self._adopt(target)
                 return ActionResult(True, "dom")
-            return ActionResult(False, "dom", f"unknown browser action: {action}", "unsupported")
+            return ActionResult(False, "dom", "I can't do that.", "unsupported")
 
         return await self._guard(run)
 
@@ -1511,7 +1663,9 @@ class EdgeCDP:
 
     def _judge(self, opener: Any, popup: Any) -> None:
         self._judging.add(id(popup))  # at once, so _page never picks it up in the meantime
-        asyncio.ensure_future(self._on_popup(opener, popup))
+        task = asyncio.ensure_future(self._on_popup(opener, popup))
+        self._popup_tasks.add(task)  # asyncio itself keeps only a weak reference
+        task.add_done_callback(self._popup_tasks.discard)
 
     def _adblock(self) -> bool:
         return self._prefs.adblock if self._prefs is not None else True
@@ -1535,6 +1689,9 @@ class EdgeCDP:
                 return
         except Exception:
             pass  # the tab vanished while we looked at it
+        with contextlib.suppress(Exception):
+            if (tab_id := await self._target_id(popup)) is not None:
+                self.turned_away.add(tab_id)
         await _close_quietly(popup)
         self._judging.discard(id(popup))
 

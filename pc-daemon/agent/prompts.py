@@ -26,9 +26,11 @@ Ops and their args:
 - media_key: {"key": "play"|"pause"|"play_pause"|"next"|"prev"|"vol_up"|"vol_down"|"mute",
   "repeat": int?, "state": "on"|"off"|"toggle"? (mute only)}
 - volume_set: {"level": 0..100}
-- seek: {"delta_s": int}   (negative = rewind)
+- seek: {"delta_s": int}   (negative = rewind) or {"to_s": int}   ("go to 10:00" = 600)
 - speed: {"rate": 0.25..4} or {"delta": 0.25 or -0.25}   (playback speed; "normal speed" = rate 1)
 - fullscreen: {}   close_ad: {}   close_tab: {}   sleep_display: {}   show_qr: {} (show the pairing QR on the TV)
+- timer_cancel: {}   (stops every running timer)
+- timer_add: {"minutes": number}   (more time for the timer that runs)
 - timer_start: {"minutes": number, "label": string, "action": "pause"|"sleep_display"|"notify"}
 - click_text: {"text": "<the words on screen>"} click whatever says that, or choose it in a
   dropdown ("click on Season 1", "press Next", "tap the Subscribe button"). Use the exact words.

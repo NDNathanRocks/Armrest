@@ -57,6 +57,8 @@ def guest_refusal(ops_and_args: list[tuple[str, dict[str, object]]]) -> str | No
             return GUEST_REFUSAL
         if op == "bookmark" and args.get("action") == "remove":
             return GUEST_REFUSAL
+        if op == "timer_cancel" and args.get("timer_id") == "shutdown":
+            return GUEST_REFUSAL  # power is the owner's, stopping it too
         if op == "open_url" and not url_allowed(str(args.get("url", ""))):
             return "Guests can share links from streaming sites only."
     return None

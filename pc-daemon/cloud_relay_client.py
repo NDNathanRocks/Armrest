@@ -7,6 +7,8 @@ receives the room key, and pushes a fresh state snapshot so phones resync instan
 from __future__ import annotations
 
 import asyncio
+import contextlib
+import json
 import logging
 import random
 import time
@@ -16,7 +18,7 @@ from urllib.parse import urlencode
 
 from pydantic import ValidationError
 from websockets.asyncio.client import ClientConnection, connect
-from websockets.exceptions import InvalidStatus, WebSocketException
+from websockets.exceptions import ConnectionClosed, InvalidStatus, WebSocketException
 
 from contracts import (
     AudioBegin,
@@ -24,10 +26,12 @@ from contracts import (
     AudioEnd,
     CmdButton,
     CmdText,
+    DeviceRevoke,
     ErrorMsg,
     InputKey,
     InputPointer,
     InputText,
+    Message,
     PairCode,
     PairCodeOk,
     Ping,
@@ -69,6 +73,41 @@ PHONE_MESSAGES = (
 )
 # PC -> relay messages the relay itself acts on: sent even when no phone is online.
 RELAY_CONTROL_TYPES = frozenset({"device.revoke", "room.delete"})
+# A phone's message is at most 32 KB, but the relay writes "\u00e9" for "é": six bytes for two, or
+# for one of an emoji's halves. One that grew must not end the connection for everyone.
+MAX_INCOMING = 256 * 1024
+# Buttons answered only once the browser did
+SLOW_BUTTONS = frozenset({"seek_to", "tab_activate", "tab_close", "tab_reopen"})
+# The lists a phone can do without the end of, and the end it misses least: the oldest saved
+# pages, the tabs furthest from the one on screen, the last shared buttons.
+TRIMMABLE = {"bookmarks": 0, "tabs": -1, "shared_buttons": -1}
+
+
+def fit_frame(data: str) -> str:
+    """Room state small enough for one relay frame. An oversize frame makes the relay drop the
+    whole connection, so many long saved pages would cut off every phone away from home."""
+    if len(data.encode("utf-8")) <= MAX_FRAME_BYTES:
+        return data
+    msg = json.loads(data)
+    if msg["type"] not in ("state.snapshot", "state.patch"):
+        return data
+
+    def size(value: object) -> int:
+        return len(json.dumps(value, ensure_ascii=False).encode("utf-8"))
+
+    lists = {k: v for k in TRIMMABLE if isinstance(v := msg["payload"].get(k), list) and v}
+    sizes = {k: size(v) for k, v in lists.items()}
+    over = size(msg) - MAX_FRAME_BYTES
+    while over > 0 and any(lists.values()):
+        longest = max(sizes, key=lambda k: sizes[k])
+        gone = size(lists[longest].pop(TRIMMABLE[longest])) + 1
+        sizes[longest] -= gone
+        over -= gone
+    playing = msg["payload"].get("now_playing")
+    if over > 0 and isinstance(playing, dict):  # a picture is the next least missed
+        msg["payload"]["now_playing"] = {**playing, "thumbnail_url": None}
+    log.warning("room state trimmed to fit the relay")
+    return json.dumps(msg, ensure_ascii=False, separators=(",", ":"))
 
 
 def backoff_delay(
@@ -110,6 +149,7 @@ class CloudRelayClient:
         # Set when this connection's relay says it takes usage reports (relay.info)
         self._takes_usage = asyncio.Event()
         self._codes = pair_codes
+        self._revoke_said: dict[str, float] = {}  # phone id -> when its removal was repeated
         self._known_devices: set[str] | None = None  # phone ids at the last presence
         self._store = store
         self._service = service
@@ -121,11 +161,12 @@ class CloudRelayClient:
         self._rng = rng
         self._sleep = sleep
         self._clock = clock
-        self.status: Status = "down"
+        self.status: Status | None = None  # not known yet: a first try that fails is news
         self._ws: ClientConnection | None = None
         # From the relay's presence. None = not told yet (forward everything, to be safe).
         self.phones_online: bool | None = None
         self._deleted: asyncio.Future[None] | None = None  # waiting for room.deleted
+        self._slow: set[asyncio.Task[None]] = set()
 
     def _set_status(self, status: Status) -> None:
         if status != self.status:
@@ -140,7 +181,7 @@ class CloudRelayClient:
         attempt = 0
         while True:
             started = self._clock()
-            reason = "closed"
+            reason, rejected = "closed", False
             try:
                 await self._session()
             except asyncio.CancelledError:
@@ -150,11 +191,16 @@ class CloudRelayClient:
                 code = exc.response.status_code
                 reason = f"handshake rejected ({code})"
                 if code in (401, 403):
+                    rejected = True
                     self._set_status("rejected")  # wrong pc_key / room owned by another PC
                     attempt = max(attempt, 6)  # no point hammering: go straight to the slow cadence
             except (OSError, WebSocketException, TimeoutError) as exc:
                 reason = f"{type(exc).__name__}"
-            if self.status != "rejected":
+            except Exception as exc:
+                # Nothing else restarts this task: whatever went wrong, phones need the link back.
+                reason = f"{type(exc).__name__}"
+                log.exception("cloud relay session failed; reconnecting")
+            if not rejected:
                 self._set_status("down")
             if self._clock() - started >= self._stable_after_s:
                 attempt = 0
@@ -201,9 +247,10 @@ class CloudRelayClient:
         }
         room_id = ident.room_id
         async with connect(
-            self._endpoint(), additional_headers=headers, open_timeout=10, max_size=64 * 1024
+            self._endpoint(), additional_headers=headers, open_timeout=10, max_size=MAX_INCOMING
         ) as ws:
             self._ws = ws
+            self._revoke_said.clear()
             self.phones_online = None  # a new connection: wait for the relay's presence
             self._service.relay_unicast = False  # until this relay says otherwise (relay.info)
             self._takes_usage = asyncio.Event()
@@ -252,7 +299,16 @@ class CloudRelayClient:
         task.add_done_callback(lambda t: t.exception() if not t.cancelled() else None)
 
     async def _send_snapshot(self, ws: ClientConnection) -> None:
-        await ws.send(dump_message(self._service.state.snapshot_message()))
+        await self._send(ws, dump_message(self._service.state.snapshot_message()))
+
+    async def _send(self, ws: ClientConnection, data: str) -> None:
+        """Send, unless it is too big even when trimmed: that would cost every phone the link."""
+        data = fit_frame(data)
+        size = len(data.encode("utf-8"))
+        if size > MAX_FRAME_BYTES:
+            log.warning("dropping an oversize message (%d bytes)", size)
+            return
+        await ws.send(data)
 
     async def _heartbeat(self, ws: ClientConnection, room_id: str) -> None:
         while True:  # API Gateway drops connections idle for 10 minutes
@@ -282,12 +338,20 @@ class CloudRelayClient:
                     # Nobody would receive it, and the relay is paid per message. A phone that
                     # connects asks for the full state (state.sync) anyway.
                     continue
-                if len(event.data.encode("utf-8")) > MAX_FRAME_BYTES:
-                    log.warning(
-                        "dropping oversize %s event (%d bytes)", event.type, len(event.data)
-                    )
-                    continue
-                await ws.send(event.data)
+                await self._send(ws, event.data)
+
+    async def _answer(self, ws: ClientConnection, msg: Message, device_id: str) -> None:
+        try:
+            replies = await self._service.handle_envelope(msg, device_id)
+        except Exception:  # one bad message must not cost every phone its connection
+            log.exception("handling %s from a phone failed", msg.type)
+            return
+        for reply in replies:
+            await self._send(ws, dump_message(reply))
+
+    async def _answer_slow(self, ws: ClientConnection, msg: CmdButton) -> None:
+        with contextlib.suppress(ConnectionClosed):  # the link went meanwhile: _receive sees it
+            await self._answer(ws, msg, msg.from_)
 
     async def _receive(self, ws: ClientConnection) -> None:
         async for raw in ws:
@@ -319,11 +383,25 @@ class CloudRelayClient:
                     self._store.add_revoked(msg.payload.revoked)  # keep LAN auth in step
                     for device_id in msg.payload.revoked:
                         self._service.revoked.add(device_id)
+                for device_id in sorted(ids & self._service.revoked):
+                    if time.monotonic() - self._revoke_said.get(device_id, -60.0) < 5.0:
+                        continue  # said on this connection a moment ago: its answer is on the way
+                    self._revoke_said[device_id] = time.monotonic()
+                    # removed while the link was down (or just before it dropped): the relay never
+                    # heard, and would keep the phone connected. Until its list agrees, say it again
+                    gone = envelope(
+                        DeviceRevoke, self._store.identity.room_id, {"device_id": device_id}
+                    )
+                    await ws.send(dump_message(gone))
                 self._service.set_cloud_devices(msg.payload.devices)
             elif isinstance(msg, PHONE_MESSAGES):
                 self.phones_online = True  # a phone is clearly there, even if presence lags
-                replies = await self._service.handle_envelope(msg, msg.from_)
-                for reply in replies:
-                    await ws.send(dump_message(reply))
+                if isinstance(msg, CmdButton) and msg.payload.action in SLOW_BUTTONS:
+                    # up to 5 s with a page that does not answer: nobody else's keys wait for it
+                    task = asyncio.create_task(self._answer_slow(ws, msg))
+                    self._slow.add(task)
+                    task.add_done_callback(self._slow.discard)
+                else:
+                    await self._answer(ws, msg, msg.from_)
             elif isinstance(msg, ErrorMsg):
                 log.warning("relay error: %s %s", msg.payload.code, msg.payload.message)

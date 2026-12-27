@@ -7,6 +7,8 @@ export default tseslint.config(
   { ignores: ["dist", "dev-dist", "node_modules", "src/contracts.gen.ts"] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
+  // the website's own small script, served as it is
+  { files: ["public/**/*.js"], languageOptions: { globals: globals.browser } },
   {
     files: ["**/*.{ts,tsx}"],
     languageOptions: { globals: { ...globals.browser, ...globals.node } },

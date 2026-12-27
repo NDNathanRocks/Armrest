@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "../App";
+import { browserPairingStorage } from "../utils/storage";
 import { FakeSocket, incoming } from "./helpers";
 
 const SECRET = "qr-secret-value-123456";
@@ -22,6 +23,8 @@ afterEach(() => {
 });
 
 describe("first-time pairing from a QR link", () => {
+  beforeEach(() => browserPairingStorage.clear()); // first time: no TV saved by the test before
+
   it("pairs, removes the secret from the URL, stores the token and shows the remote", async () => {
     openQrLink();
     render(<App />);
@@ -110,13 +113,15 @@ describe("returning phone", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Settings" }));
     fireEvent.click(screen.getByRole("button", { name: "Forget this phone" }));
-    expect(await screen.findByText(/Scan the code/)).toBeInTheDocument();
+    expect(localStorage.getItem("cj.pairing")).not.toBeNull(); // it asks first
+    fireEvent.click(screen.getByRole("button", { name: "Forget" }));
+    expect(await screen.findByRole("button", { name: "Scan the code on the TV" })).toBeInTheDocument();
     expect(localStorage.getItem("cj.pairing")).toBeNull();
   });
 
   it("with no saved pairing and no QR it explains how to pair", async () => {
     render(<App />);
-    expect(await screen.findByText(/Scan the code/)).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Scan the code on the TV" })).toBeInTheDocument();
     expect(FakeSocket.instances).toHaveLength(0);
   });
 

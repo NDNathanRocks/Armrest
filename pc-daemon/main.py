@@ -18,12 +18,13 @@ import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import uvicorn
 
 import crash_reports
 import datafiles
+import lan_port
 import lifecycle
 from agent.graph import AgentDeps, AgentRunner
 from agent.memory import ConversationMemory
@@ -41,12 +42,19 @@ from build_info import (
 from capabilities import desktop_agent
 from cloud_relay_client import CloudRelayClient
 from command_queue import CommandRequest
-from config import Settings, env_value, get_settings, init_dpi_awareness, resource_root
+from config import (
+    Settings,
+    env_value,
+    get_settings,
+    init_dpi_awareness,
+    resource_root,
+    settings_problems,
+)
 from contracts import Bookmark, BrowserState, TimerInfo, VoiceState, new_id
 from control.health import Health
 from event_bus import EventBus
 from executors.base import ActionResult, Browser, OSController, Screen
-from executors.fakes import FakeBrowser, FakeOS, FakeScreen
+from executors.fakes import FakeMediaApps, FakeOS, FakeScreen, PracticeBrowser
 from executors.subtitles import SubtitleController
 from executors.video_fullscreener import VideoFullscreener
 from executors.vision_grounding import VisionGrounder
@@ -61,7 +69,7 @@ from pair_codes import PairCodes
 from platform_layer import platform_media_apps, platform_os
 from roles import RoleStore
 from room import RoomStore
-from service import CommandService
+from service import AT_THE_PC, SLEEP_TIMER, CommandService
 from shared_buttons import SharedButtonStore
 from stt_engine import STTEngine, build_stt_engine
 from telemetry import Telemetry
@@ -98,6 +106,12 @@ class Runtime:
     health: Health = field(default_factory=Health)  # what the Control Center's Status page shows
     control: object | None = None  # the Control Center (keeps its windows alive)
     pair_codes: PairCodes = field(default_factory=PairCodes)  # the short code under the QR
+
+    async def woke(self) -> None:
+        if self.deps is not None and self.deps.timers is not None:
+            self.deps.timers.woke()
+        if self.cloud is not None:
+            await self.cloud.reconnect()
 
 
 def build_llms(settings: Settings) -> tuple[TextLLM, VisionLLM]:
@@ -224,7 +238,7 @@ def build_runtime(settings: Settings, *, dry_run: bool) -> Runtime:
     os_ctl: OSController
     screen: Screen
     if dry_run:
-        fake_browser = FakeBrowser()
+        fake_browser = PracticeBrowser()
         browser, os_ctl, screen = fake_browser, FakeOS(fake_browser), FakeScreen()
         router: TextLLM = DryRunRouter()
         vlm: VisionLLM = DryRunRouter()
@@ -245,7 +259,7 @@ def build_runtime(settings: Settings, *, dry_run: bool) -> Runtime:
             telemetry=telemetry,
         )
         browser = EdgeCDP(settings.cdp_url, ensure_edge=watchdog.ensure_edge, prefs=prefs)
-        os_ctl, screen = platform_os(), MssScreen()
+        os_ctl, screen = platform_os(), MssScreen(settings.hud_screen_index)
         router, vlm = build_llms(settings)
         stt = build_stt_engine(settings, telemetry)
         room_store = RoomStore(settings.room_file)
@@ -260,8 +274,8 @@ def build_runtime(settings: Settings, *, dry_run: bool) -> Runtime:
     deps.memory = ConversationMemory(None if dry_run else settings.memory_file)
     deps.subtitles = SubtitleController(browser, grounder, os_ctl)
     deps.subtitle_lang = settings.subtitle_lang.strip().lower() or "en"
-    if not dry_run:
-        deps.media_apps = platform_media_apps()  # Spotify, VLC... (None: media keys only)
+    # Spotify, VLC... (None: media keys only)
+    deps.media_apps = FakeMediaApps() if dry_run else platform_media_apps()
     service_ref: list[CommandService] = []
 
     async def on_timer(info: TimerInfo) -> None:
@@ -273,14 +287,14 @@ def build_runtime(settings: Settings, *, dry_run: bool) -> Runtime:
                 CommandRequest(
                     command_id=new_id(),
                     idempotency_key=f"timer-{info.timer_id}",
-                    device_id="timer",
+                    device_id=SLEEP_TIMER,
                     kind="button",
                     action=action,  # type: ignore[arg-type]
                 )
             )
 
     def on_timers_changed() -> None:
-        service_ref[0].state.update(timers=timers.list())
+        service_ref[0].state.update(timers=timers.list(), ringing=timers.ringing())
 
     timers = TimerService(on_timer, on_change=on_timers_changed)
     deps.timers = timers
@@ -307,8 +321,12 @@ def build_runtime(settings: Settings, *, dry_run: bool) -> Runtime:
         media_apps=deps.media_apps,
     )
     service_ref.append(service)
-    if not dry_run:
+    if dry_run:
+        service.roles.start_over()  # nothing saved, but the same rule: the first phone owns it
+    else:
         service.roles = RoleStore(settings.room_file.parent / "roles.json")
+        if room_store is not None and room_store.created:
+            service.roles.start_over()  # nothing was paired to this room before
         service.use_shared_buttons(
             SharedButtonStore(settings.room_file.parent / "shared_buttons.json")
         )
@@ -317,8 +335,11 @@ def build_runtime(settings: Settings, *, dry_run: bool) -> Runtime:
             enabled=settings.share_usage,
             version=__version__,
         )
-    deps.is_guest = lambda device_id: service.roles.role(device_id) == "guest"
-    service.state.update(voice=deps.voice.state, browser=prefs.state, bookmarks=bookmarks.items())
+    deps.is_guest = service.is_guest
+    deps.owner_name = lambda: service.roles.owner_name
+    deps.reopen_tab = service.reopen_last_tab
+    service.is_saved = bookmarks.has
+    service.state.update(voice=deps.voice.state, browser=prefs.state, bookmarks=bookmarks.shown())
     return Runtime(service, telemetry, watchdog, room_id, room_store, bus, deps, stt)
 
 
@@ -331,8 +352,12 @@ def start_licensing(rt: Runtime, settings: Settings) -> asyncio.Task[None]:
         preview=is_preview(__version__),
     )
     key = settings.license_key.get_secret_value() if settings.license_key else None
-    if key and not manager.uses_store and manager.enter_key(key) is None:
-        log.warning("ARMREST_LICENSE_KEY is not a valid %s licence key", APP_NAME)
+    if key and not manager.uses_store:
+        try:
+            if manager.enter_key(key) is None:
+                log.warning("ARMREST_LICENSE_KEY is not a valid %s licence key", APP_NAME)
+        except OSError:  # it is read again at the next start
+            log.warning("the licence key could not be saved", exc_info=True)
     rt.service.licence = manager
     service = rt.service
 
@@ -375,12 +400,28 @@ async def amain(args: argparse.Namespace) -> None:
 
     host = "127.0.0.1" if args.dry_run else settings.lan_host
     port = args.port or settings.lan_port
+    if not args.port and not args.dry_run:
+        port = lan_port.pick(host, port)
+        lan_port.remember(port)
+        if port != settings.lan_port:
+            log.warning("port %d is taken; using %d", settings.lan_port, port)
+            rt.health.notes.append(
+                f"Another program uses port {settings.lan_port}, so phones on this Wi-Fi use "
+                f"port {port} for now."
+            )
+    if not args.dry_run and settings_problems():
+        names = ", ".join(settings_problems())
+        rt.health.notes.append(
+            f"config.env: {names} has a value that can't be used. Please fix it."
+        )
+    if rt.room_store is not None and rt.room_store.started_over:
+        rt.health.notes.append("Your saved pairing couldn't be read. Pair your phones again.")
     lan_auth = LanAuth(rt.room_store, rt.pair_codes) if rt.room_store is not None else None
     stopping = asyncio.Event()  # Quit: phones' event streams end, so the server stops at once
     if lan_auth is not None:
         rt.service.on_revoke = lan_auth.revoke
         rt.service.on_access_lost = rt.pair_codes.rotate
-        rt.service.revoked |= set(rt.room_store.identity.revoked)  # type: ignore[union-attr]
+        rt.service.revoked |= rt.room_store.identity.revoked - AT_THE_PC  # type: ignore[union-attr]
     app = create_app(
         rt.service,
         rt.telemetry,
@@ -417,12 +458,15 @@ async def amain(args: argparse.Namespace) -> None:
 
         def on_update(found: str | None) -> None:
             service.state.update(update_available=found)
+            notify_update(rt, found)
 
         from update_check import run_update_check
 
         background.append(asyncio.create_task(run_update_check(on_update), name="update-check"))
     if rt.stt is not None:  # load the speech model now, not during your first voice command
         background.append(asyncio.create_task(warm_speech(rt.stt, rt.health), name="stt-warm-up"))
+    else:
+        rt.health.speech = "off"
     if args.hud and rt.room_store is not None:
         background.append(start_hud(rt, settings, host, port))
     if rt.watchdog is not None and not args.no_watchdog:
@@ -431,9 +475,11 @@ async def amain(args: argparse.Namespace) -> None:
         # LAN only: the PC checks a friend's code itself (lan_auth), no relay to wait for
         rt.service.invite_code = lambda: rt.pair_codes.invite(need_relay=False)
     if rt.room_store is not None and rt.bus is not None and settings.relay_ws_url:
-        service = rt.service
+        service, room_store = rt.service, rt.room_store
 
         def on_cloud_status(status: str) -> None:
+            if status != "up":
+                room_store.ensure_local_key()
             service.state.update(mode="cloud" if status == "up" else "lan")
 
         cloud = CloudRelayClient(
@@ -450,15 +496,20 @@ async def amain(args: argparse.Namespace) -> None:
         # a friend's code goes through the relay, so it is offered only once the relay knows it
         rt.service.invite_code = lambda: rt.pair_codes.invite(need_relay=True)
         background.append(asyncio.create_task(cloud.run(), name="cloud-relay"))
-        # after sleep the old connection only looks alive: replace it at once
-        background.append(asyncio.create_task(watch_for_wake(cloud.reconnect), name="wake-watch"))
     elif not args.dry_run:
         log.warning("ARMREST_RELAY_WS_URL is not set: running in LAN-only mode")
+        rt.service.state.update(mode="lan")
+        if rt.room_store is not None:
+            rt.room_store.ensure_local_key()
+    # after sleep timers are behind, and the old connection only looks alive: replace it at once
+    background.append(asyncio.create_task(watch_for_wake(rt.woke), name="wake-watch"))
     if rt.room_store is not None and sys.stdout is not None and sys.stdout.isatty():
         # The URL embeds the room secret: show it on the console, never write it to log files.
         print(
             "Pair a phone:", rt.room_store.identity.pairing_url(qr_base_url(settings.pwa_base_url))
         )
+    for task in background:
+        task.add_done_callback(report_dead_task)
     log.info(
         "daemon up on http://%s:%d (room %s, dry_run=%s)", host, port, rt.room_id, args.dry_run
     )
@@ -466,7 +517,16 @@ async def amain(args: argparse.Namespace) -> None:
         await server.serve()
     finally:
         await shutdown_runtime(rt, background)
+        if not args.dry_run:
+            lan_port.forget()
         log.info("daemon stopped (exit code %d)", lifecycle.exit_code())
+
+
+def report_dead_task(task: asyncio.Task[None]) -> None:
+    """A background job that ended by itself with an error: say so in the log (asyncio would only
+    mention it when the task is thrown away, which for these is never)."""
+    if not task.cancelled() and (exc := task.exception()) is not None:
+        log.error("background task %r stopped", task.get_name(), exc_info=exc)
 
 
 def make_server(app: object, *, host: str, port: int, settings: Settings) -> uvicorn.Server:
@@ -519,18 +579,35 @@ async def delete_cloud_data(rt: Runtime) -> str | None:
         if not await rt.cloud.delete_room():
             return "The cloud did not confirm. Nothing was deleted; try again later."
     rt.room_store.start_over()
+    rt.service.roles.start_over()  # a new room: the first phone to pair is its owner
+    rt.service.roles.close()
     log.warning("cloud data deleted; restarting with a new room (phones must pair again)")
     # answer the request first, then restart with the new identity
-    asyncio.get_running_loop().call_later(0.5, lifecycle.request_exit, lifecycle.EXIT_RESTART)
+    _restart_once_saved(rt.room_store, rt.service.roles)
     return None
+
+
+def _restart_once_saved(store: RoomStore, roles: RoleStore) -> None:
+    """Restart with the new room, but not while another program keeps it, or its empty list of
+    owners, out of its file: the first phone to pair must be the owner."""
+
+    def restart() -> None:
+        if store.unsaved or not roles.written():
+            _restart_once_saved(store, roles)
+        else:
+            lifecycle.request_exit(lifecycle.EXIT_RESTART)
+
+    asyncio.get_running_loop().call_later(0.5, restart)
 
 
 async def warm_speech(stt: STTEngine, health: Health) -> None:
     """Load the speech model now (not during the first voice command); the Status page shows it."""
     health.speech = "loading"
-    await stt.warm_up()  # never raises: a failed load is retried by the first command
-    health.speech = "ready"
-    health.speech_detail = "Ready."
+    if await stt.warm_up():  # never raises: a failed load is retried by the first command
+        health.speech, health.speech_detail = "ready", "Ready."
+    else:
+        health.speech = "failed"
+        health.speech_detail = "Voice commands can't load their speech model. Typing still works."
 
 
 def start_control_center(
@@ -604,18 +681,22 @@ def start_hud(rt: Runtime, settings: Settings, host: str, port: int) -> asyncio.
         overlay.refresh()
         return shown
 
-    async def reset_qr(keep: str | None = None) -> ActionResult:
+    async def reset_qr(keep: str | None = None, *, answering: bool = False) -> ActionResult:
         """New secret and pairing code: old QR codes and codes stop pairing, and the guests'
         phones are cut off (after friends leave). Owners' phones keep working. With ``keep``
-        (the owner's phone asking), every other phone is cut off too."""
+        (the owner's phone asking), every other phone is cut off too. ``answering``: a command
+        asked, and its result must reach the phone before the relay link is dropped."""
         store.rotate_secret()
         codes.rotate()
         if keep:
             rt.service.remove_other_phones(keep)
         else:
             rt.service.remove_guests()
-        if rt.cloud is not None:
-            await rt.cloud.reconnect()  # tell the relay the new secret
+        if rt.cloud is not None:  # the relay learns the new secret when the PC connects again
+            if answering:
+                rt.service.after_answer(rt.cloud.reconnect)
+            else:
+                await rt.cloud.reconnect()
         vm.show_qr()
         overlay.refresh()
         return ActionResult(True, "os")
@@ -626,15 +707,21 @@ def start_hud(rt: Runtime, settings: Settings, host: str, port: int) -> asyncio.
             overlay.refresh()
             return ActionResult(True, "os")
         if action == "reset":
-            return await reset_qr()
+            return await reset_qr(answering=True)
         if action == "clear" and device_id:
-            return await reset_qr(keep=device_id)
+            return await reset_qr(keep=device_id, answering=True)
         toggle_qr()
         return ActionResult(True, "os")
 
     rt.service.on_qr_toggle = toggle_qr
     rt.service.state.update(agent=desktop_agent(tv_overlay=True))
     rt.service.on_activity = vm.touch
+
+    def on_level(text: str) -> None:
+        vm.level(text)
+        overlay.refresh()
+
+    rt.service.on_level = on_level
     if rt.deps is not None:
         rt.deps.qr_action = qr_action
 
@@ -643,7 +730,7 @@ def start_hud(rt: Runtime, settings: Settings, host: str, port: int) -> asyncio.
             overlay.refresh()
 
         rt.deps.show_qr = show_qr
-    center = start_control_center(rt, settings, cloud_url)
+    center = start_control_center(rt, settings, vm.pairing_url)
     attach = getattr(center.backend, "attach_qr", None)
     if attach is not None:
         attach(toggle_qr, reset_qr)
@@ -661,6 +748,33 @@ def start_hud(rt: Runtime, settings: Settings, host: str, port: int) -> asyncio.
         media=lambda action: spawn(center.backend.press(action)),
     )
     rt.tray = tray  # keep the tray icon alive for the life of the app
+    from PySide6.QtCore import QTimer
+
+    def tray_status() -> None:
+        tray.set_status(vm.status_line()[0])
+
+    tray_timer = QTimer(overlay)  # lives and dies with the overlay
+    tray_timer.setInterval(3000)
+    tray_timer.timeout.connect(tray_status)
+    tray_timer.start()
+    tray_status()
+
+    def new_phone(name: str, role: str) -> None:
+        vm.new_phone(name)
+        # Windows notifications are kept to the few things worth it: a phone that can now
+        # control this PC is one (it may not be yours)
+        detail = (
+            " as a guest: playback, volume, tabs and voice. Make it an owner on the Phones page."
+            if role == "guest"
+            else "."
+        )
+        tray.notify(
+            "New phone paired",
+            f"{name} can now control this PC{detail}",
+            lambda: center.open("Phones"),
+        )
+
+    rt.service.on_new_phone = new_phone
 
     def put_away() -> None:
         """Quit: the icon, the windows and the TV overlay go at once, before the clean-up."""
@@ -671,6 +785,24 @@ def start_hud(rt: Runtime, settings: Settings, host: str, port: int) -> asyncio.
     lifecycle.add_closer(put_away)
     controller = HudController(rt.service, vm, on_change=overlay.refresh)
     return asyncio.create_task(controller.run(), name="hud")
+
+
+def notify_update(rt: Runtime, version: str | None) -> None:
+    """One Windows notification per new version (ui.json remembers it), not one a day."""
+    import update_check
+
+    tray: Any = rt.tray  # hud.tray.QrTray and control.center.ControlCenter, made in start_hud
+    center: Any = rt.control
+    if not version or tray is None or center is None:
+        return
+    if center.ui_state.update_notified == version:
+        return
+    center.ui_state.mark_update_notified(version)
+    tray.notify(
+        f"{APP_NAME} {version} is out",
+        "Click to download it. Your settings and phones stay as they are.",
+        lambda: center.backend.open_url(update_check.RELEASES_PAGE),
+    )
 
 
 def run_with_qt(args: argparse.Namespace) -> None:

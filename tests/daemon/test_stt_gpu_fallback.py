@@ -10,7 +10,9 @@ from typing import Any
 
 import pytest
 
-from stt_engine import FasterWhisperTranscriber, cuda_dll_dirs
+from control.health import Health
+from main import warm_speech
+from stt_engine import FasterWhisperTranscriber, STTEngine, cuda_dll_dirs
 
 CUBLAS_ERROR = "Library cublas64_12.dll is not found or cannot be loaded"
 
@@ -112,8 +114,6 @@ def test_cuda_dll_dirs_are_found_in_the_nvidia_wheels(tmp_path: Path) -> None:
 async def test_warm_up_loads_the_model_once_before_the_first_command(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from stt_engine import STTEngine
-
     fake = FakeFasterWhisper()
     install(monkeypatch, fake)
     t = FasterWhisperTranscriber("m", "cuda")
@@ -125,8 +125,6 @@ async def test_warm_up_loads_the_model_once_before_the_first_command(
 
 
 async def test_a_failing_warm_up_never_raises(monkeypatch: pytest.MonkeyPatch) -> None:
-    from stt_engine import STTEngine
-
     fake = FakeFasterWhisper(fail_load_on="cuda")
     install(monkeypatch, fake)
     fake.fail_load_on = "cuda"
@@ -150,3 +148,24 @@ async def test_the_first_start_downloads_the_model(monkeypatch: pytest.MonkeyPat
     install(monkeypatch, fake)
     await FasterWhisperTranscriber("small", "cpu").warm_up()
     assert fake.built == ["cpu"] and fake.online_loads == 1
+
+
+async def test_the_status_page_does_not_call_a_failed_speech_model_ready() -> None:
+    class Broken:
+        name = "whisper"
+
+        async def warm_up(self) -> None:
+            raise RuntimeError("model file is damaged")
+
+        async def transcribe(self, audio: bytes, mime: str) -> str:
+            return ""
+
+    class Fine(Broken):
+        async def warm_up(self) -> None:
+            return None
+
+    health = Health()
+    await warm_speech(STTEngine(Broken(), None), health)
+    assert health.speech == "failed" and "Voice commands" in health.speech_detail
+    await warm_speech(STTEngine(Broken(), Fine()), health)  # the fallback works
+    assert health.speech == "ready"

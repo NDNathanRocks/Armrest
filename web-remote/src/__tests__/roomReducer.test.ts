@@ -70,6 +70,18 @@ describe("presence", () => {
     expect(selectPcOnline(v)).toBe(false);
   });
 
+  it("who is a guest comes from the PC: the relay does not know", () => {
+    let v = run(initialView, snapshot(1, { devices: [{ device_id: "d1", name: "Ann", online: false, last_seen: 1, role: "guest" }] }));
+    v = run(v, msg("presence", { devices: friends, pc_online: true }));
+    expect(selectDevices(v)).toEqual([{ ...friends[0], role: "guest" }]);
+  });
+
+  it("a pointer that cannot move is explained, though moves are not tracked", () => {
+    const failed = (code: string) => msg("error", { code, message: "Allow Accessibility.", retryable: false }, { reply_to: "a-move" });
+    expect(run(initialView, failed("input_failed")).toasts.at(-1)?.text).toBe("Allow Accessibility.");
+    expect(run(initialView, failed("other")).toasts).toHaveLength(0);
+  });
+
   it("without a relay, PC online comes from the snapshot", () => {
     expect(selectPcOnline(initialView)).toBe(false);
     expect(selectPcOnline(run(initialView, snapshot(1)))).toBe(true);
@@ -116,11 +128,38 @@ describe("commands, progress and toasts", () => {
     expect(v.toasts.map((t) => t.text)).toEqual(["mine", "The PC is offline"]);
   });
 
-  it("keeps only the newest four toasts and supports dismiss", () => {
+  it("keeps only the newest three problems and supports dismiss", () => {
     let v = initialView;
-    for (let i = 0; i < 6; i++) v = run(v, { type: "toast", toast: { id: `t${i}`, kind: "info", text: `${i}`, mine: true } });
-    expect(v.toasts.map((t) => t.id)).toEqual(["t2", "t3", "t4", "t5"]);
-    expect(run(v, { type: "dismiss", id: "t3" }).toasts.map((t) => t.id)).toEqual(["t2", "t4", "t5"]);
+    for (let i = 0; i < 6; i++) v = run(v, { type: "toast", toast: { id: `t${i}`, kind: "error", text: `${i}`, mine: true } });
+    expect(v.toasts.map((t) => t.id)).toEqual(["t3", "t4", "t5"]);
+    expect(run(v, { type: "dismiss", id: "t4" }).toasts.map((t) => t.id)).toEqual(["t3", "t5"]);
+  });
+
+  it("a plain confirmation makes way for the next one, a problem and a question stay", () => {
+    const toast = (id: string, over: object = {}) => ({ type: "toast" as const, toast: { id, kind: "ok" as const, text: id, mine: true, ...over } });
+    let v = run(initialView, toast("Paused"));
+    v = run(v, toast("broken", { kind: "error" }));
+    v = run(v, toast("ask", { suggest: { label: "Search", text: "search" } }));
+    v = run(v, toast("Playing"));
+    expect(v.toasts.map((t) => t.id)).toEqual(["broken", "ask", "Playing"]);
+  });
+
+  it("never shows an empty message", () => {
+    let v = run(initialView, { type: "sent", messageId: "m1", commandId: "c1", label: "Sending..." });
+    v = run(v, msg("cmd.result", { command_id: "c1", ok: true, message: "", tier_used: "dom", latency_ms: 1 }));
+    expect(v.toasts.every((t) => t.text !== "")).toBe(true);
+    v = run(v, { type: "toast", toast: { id: "x", kind: "ok", text: " ", mine: true } });
+    v = run(v, { type: "toast", toast: { id: "y", kind: "error", text: "", mine: true } });
+    expect(v.toasts.slice(-2).map((t) => t.text)).toEqual(["Done", "That didn't work"]);
+  });
+
+  it("keeps the words of a typed command that failed, so they can be changed", () => {
+    let v = run(initialView, { type: "sent", messageId: "m1", commandId: "c1", label: "Sending...", text: "paly lofi" });
+    v = run(v, { type: "sent", messageId: "m2", commandId: "c2", label: "Sending..." });
+    v = run(v, msg("cmd.result", { command_id: "c2", ok: false, message: "No", tier_used: "dom", latency_ms: 1 }));
+    expect(v.failed).toBeNull(); // a button has no words
+    v = run(v, msg("cmd.result", { command_id: "c1", ok: false, message: "Sorry", tier_used: "dom", latency_ms: 1 }));
+    expect(v.failed).toMatchObject({ text: "paly lofi" });
   });
 
   it("bounds the remembered sent ids", () => {
@@ -136,8 +175,8 @@ describe("commands, progress and toasts", () => {
     expect(v.toasts[0]?.kind).toBe("error");
   });
 
-  it("reset returns to the initial view", () => {
-    expect(run(run(initialView, snapshot(3)), { type: "reset" })).toStrictEqual(initialView);
+  it("reset returns to the initial view (what was said before it cannot be undone after it)", () => {
+    expect(run(run(initialView, snapshot(3)), { type: "reset" })).toStrictEqual({ ...initialView, steps: initialView.steps + 1 });
   });
 
   it("progress text is friendly and includes what was heard", () => {
@@ -213,5 +252,54 @@ describe("suggestions from the PC", () => {
   it("is not offered to a friend's phone", () => {
     const v = run(initialView, result("someone-elses"));
     expect(v.toasts.at(-1)?.suggest).toBeUndefined();
+  });
+});
+
+describe("an error answers the command it is about", () => {
+  const asked = run(initialView, { type: "sent", messageId: "m1", commandId: "c1", label: "Sending...", at: 1 });
+  const refusal = (code: string, to = "m1") => msg("error", { code, message: "Trial ended", retryable: false } as never, { reply_to: to } as never);
+
+  it("ends it at once, so no false 'No answer from the PC' follows", () => {
+    const v = run(asked, refusal("trial_ended"));
+    expect(v.pending).toEqual({});
+    expect(v.toasts.map((t) => t.text)).toEqual(["Trial ended"]);
+    const later = run(v, { type: "expire", now: 99_000_000, maxAgeMs: 45_000 });
+    expect(later.toasts.map((t) => t.text)).toEqual(["Trial ended"]);
+  });
+
+  it("is said once when both ends of a recording are refused", () => {
+    let v = run(asked, { type: "sent", messageId: "m2", commandId: "c1", label: "Sending...", at: 1 });
+    v = run(v, refusal("pc_offline"), refusal("pc_offline", "m2"));
+    expect(v.toasts.map((t) => t.text)).toEqual(["The PC is offline"]);
+  });
+
+  it("a button pressed too fast says so; a touchpad burst stays quiet", () => {
+    expect(run(asked, refusal("rate_limited")).toasts[0]?.text).toMatch(/too many taps/);
+    const key = run(initialView, { type: "sent", messageId: "m1" });
+    expect(run(key, refusal("rate_limited")).toasts).toEqual([]);
+  });
+});
+
+describe("asking for a pairing code while the TV is slow", () => {
+  const ask = (id: string): RoomAction[] => [
+    { type: "sent", messageId: `m-${id}`, commandId: id, label: "Getting a code...", at: 1 },
+    { type: "invite_asked", commandId: id },
+  ];
+  const answer = (id: string) => msg("cmd.result", { command_id: id, ok: true, message: "", invite: { code: "K7QM4XPA", expires_s: 500 } } as never);
+  const notYet = (id: string) => msg("cmd.result", { command_id: id, ok: false, message: "Getting a code, one moment..." } as never);
+
+  it("takes the answer to an earlier try, and leaves nothing pending to time out", () => {
+    const v = run(initialView, ...ask("c1"), ...ask("c2"), answer("c1"));
+    expect(v.invite?.code).toBe("K7QM4XPA");
+    const done = run(v, notYet("c2"));
+    expect(done.invite?.code).toBe("K7QM4XPA");
+    expect(done.pending).toEqual({});
+    expect(done.toasts).toEqual([]);
+  });
+
+  it("closing the sheet forgets the question", () => {
+    const v = run(initialView, ...ask("c1"), { type: "invite_closed" });
+    expect(v.pending).toEqual({});
+    expect(run(v, answer("c1"))).toMatchObject({ invite: null, toasts: [] });
   });
 });

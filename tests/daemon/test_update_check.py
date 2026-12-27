@@ -49,6 +49,18 @@ async def test_reads_the_tag_and_sends_nothing_about_this_pc() -> None:
     assert set(request.headers) <= {"accept", "user-agent", "host", "accept-encoding", "connection"}
 
 
+async def test_a_renamed_repository_still_answers() -> None:
+    """GitHub redirects the old name: refused, no installed app ever heard of a new version."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if str(request.url) == RELEASES_API:
+            return httpx.Response(301, headers={"location": "https://api.github.com/r/1/latest"})
+        return httpx.Response(200, json={"tag_name": "0.10.0"})
+
+    async with client_returning(handler) as client:
+        assert await fetch_latest(client) == "0.10.0"
+
+
 @pytest.mark.parametrize(
     "response",
     [httpx.Response(404), httpx.Response(500), httpx.Response(200, text="not json"),

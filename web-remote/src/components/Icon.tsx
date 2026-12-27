@@ -1,13 +1,28 @@
 import type { ReactNode } from "react";
 
 /** Line icons for the remote, drawn to match the design (one stroke weight, no emoji). */
-const PATHS: Record<string, ReactNode> = {
+const PATHS = {
+  lamp: (
+    <>
+      <path d="M8.5 3h7l3.5 8H5z" fill="currentColor" fillOpacity="0.25" />
+      <path d="M12 11v9M8.5 20.5h7M15.5 11v3" />
+    </>
+  ),
+  note: (
+    <>
+      <path d="M9 17.5V5.5l10-2v12" />
+      <circle cx="6.5" cy="17.5" r="2.5" fill="currentColor" />
+      <circle cx="16.5" cy="15.5" r="2.5" fill="currentColor" />
+    </>
+  ),
   mic: (
     <>
       <rect x="9" y="3" width="6" height="11" rx="3" />
       <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
     </>
   ),
+  alert: <path d="M12 7.5v5.500M12 16.300h.01M20.500 12a8.500 8.500 0 1 1-17 0 8.500 8.500 0 0 1 17 0z" />,
+  undo: <path d="M4 9h10a5 5 0 0 1 0 10h-3M8 5 4 9l4 4" />,
   send: <path d="M5 12h14M13 6l6 6-6 6" />,
   play: <polygon points="7,5 19,12 7,19" fill="currentColor" />,
   pause: (
@@ -30,27 +45,21 @@ const PATHS: Record<string, ReactNode> = {
   ),
   back10: (
     <>
-      <path d="M4 12a8 8 0 1 0 2.6-5.9M4 4v5h5" />
-      <text x="12" y="15.5" textAnchor="middle" fontSize="7" fontWeight="700" fill="currentColor" stroke="none">
-        10
-      </text>
+      <path d="M4 12.6a8 8 0 1 0 2.6-5.9M4 4v4.2h4.2" />
+      <path strokeWidth="1.4" d="M9.6 11.6l1.2-1v5.2M14.2 10.6c1 0 1.6 1 1.6 2.6s-.6 2.6-1.6 2.6-1.6-1-1.6-2.6.6-2.6 1.6-2.6z" />
     </>
   ),
   fwd10: (
     <>
-      <path d="M20 12a8 8 0 1 1-2.6-5.9M20 4v5h-5" />
-      <text x="12" y="15.5" textAnchor="middle" fontSize="7" fontWeight="700" fill="currentColor" stroke="none">
-        10
-      </text>
+      <path d="M20 12.6a8 8 0 1 1-2.6-5.9M20 4v4.2h-4.2" />
+      <path strokeWidth="1.4" d="M8.6 11.6l1.2-1v5.2M13.2 10.6c1 0 1.6 1 1.6 2.6s-.6 2.6-1.6 2.6-1.6-1-1.6-2.6.6-2.6 1.6-2.6z" />
     </>
   ),
   fullscreen: <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />,
   cc: (
     <>
       <rect x="3" y="5" width="18" height="14" rx="3" />
-      <text x="12" y="15" textAnchor="middle" fontSize="8" fontWeight="700" fill="currentColor" stroke="none">
-        CC
-      </text>
+      <path d="M10.6 10.5a2 2 0 1 0 0 3M16.6 10.5a2 2 0 1 0 0 3" />
     </>
   ),
   volDown: (
@@ -100,6 +109,7 @@ const PATHS: Record<string, ReactNode> = {
       <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
     </>
   ),
+  drop: <path d="M12 3.2c3.4 3.8 6 7 6 10.4a6 6 0 0 1-12 0c0-3.4 2.6-6.6 6-10.4zM9 14a3 3 0 0 0 3 3" />,
   heart: <path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.2a4.3 4.3 0 0 1 7.5 2.6C19.5 15.4 12 20 12 20z" />,
   phone: (
     <>
@@ -137,7 +147,7 @@ const PATHS: Record<string, ReactNode> = {
     <>
       <circle cx="11" cy="11" r="6.5" />
       <path d="M16 16l4.5 4.5" />
-      <text x="11" y="13.6" textAnchor="middle" fontSize="7" fill="currentColor" stroke="none" fontWeight="700">1:1</text>
+      <path strokeWidth="1.5" d="M8.6 9v4M13.4 9v4M11 9.8v.01M11 12.3v.01" />
     </>
   ),
   windows: (
@@ -206,6 +216,8 @@ const PATHS: Record<string, ReactNode> = {
       <path d="M8 11V8a4 4 0 0 1 8 0v3" />
     </>
   ),
+  bell: <path d="M6 16.500V11a6 6 0 0 1 12 0v5.500l1.500 2h-15zM10 21h4" />,
+  timer: <path d="M12 21a7.500 7.500 0 1 0 0-15 7.500 7.500 0 0 0 0 15zM12 9.500v4l2.500 1.500M9.500 3h5M12 3v3" />,
   link: <path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" />,
   share: <path d="M12 4v11M8 8l4-4 4 4M5 13v6h14v-6" />,
   chat: <path d="M5 5h14v10H10l-4 4v-4H5z" />,
@@ -217,7 +229,7 @@ const PATHS: Record<string, ReactNode> = {
       <path d="M12 7.5v6M9.5 11l2.5 2.5 2.5-2.5M11 17.5h2" />
     </>
   ),
-};
+} satisfies Record<string, ReactNode>;
 
 export type IconName = keyof typeof PATHS;
 

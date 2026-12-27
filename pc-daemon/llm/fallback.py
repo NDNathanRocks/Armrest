@@ -10,7 +10,15 @@ from llm.base import LLMError, LLMReply, TextLLM, VisionLLM
 log = logging.getLogger(__name__)
 
 # Which failure to tell the user about when every provider failed: the one they can act on.
-_ACTIONABLE = ("bad_key", "model_missing", "unavailable", "rate_limited", "timeout", "bad_reply")
+_ACTIONABLE = (
+    "bad_key",
+    "model_retired",
+    "model_missing",
+    "unavailable",
+    "rate_limited",
+    "timeout",
+    "bad_reply",
+)
 
 
 def _most_actionable(errors: list[LLMError]) -> LLMError:

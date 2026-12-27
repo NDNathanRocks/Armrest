@@ -82,7 +82,7 @@ settings, the IndexedDB name `couch-jarvis`, or the voice-style id `jarvis`. The
   - `docs/PRIVACY.md`, `docs/TERMS.md`, `docs/GET.md`, `docs/SUPPORT.md`, rendered by `scripts/legal_pages.py` into
     `web-remote/public/{privacy,terms,get,support,licenses}.html`. Edit the Markdown, then rerun the script.
   - Proprietary `LICENSE`.
-  - All of these contain `[BRACKETED]` placeholders for the user.
+  - The publisher's details they need are in `docs/publisher.json`, for the user to fill in.
 - **Left:**
   1. Store listing text, feature list, keywords, age-rating answers, and certification notes for reviewers (explain
      that the app drives Edge and the mouse, and how to test with a phone).
@@ -136,7 +136,7 @@ of every screen at phone and TV size.
 - Sentry: create an account (free, no card) and a Python project `armrest`. Turn on "Prevent Storing of IP
   Addresses". Put `CJ_CRASH_DSN=...` in the repo `.env`.
 - `! npx wrangler login` for Cloudflare Pages.
-- Fill in the `[BRACKETED]` items in the legal drafts, and pick a support email.
+- Fill in `docs/publisher.json` (name, support email, governing law, store links) and review the legal texts.
 
 ## Production deploys waiting for the user's OK
 - **Relay:** production still runs the pre-5D code (no `room.delete`, no API client cache, no per-IP limits). The safe

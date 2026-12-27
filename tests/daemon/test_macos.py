@@ -11,10 +11,12 @@ from pathlib import Path
 import pytest
 
 from control.health import Health, rows
+from macos import os_controller
 from macos.browsers import browser_name, find_browser
 from macos.keychain import MAGIC, KeychainBox
 from macos.keys import (
     FLAG_COMMAND,
+    FLAG_CONTROL,
     FLAG_SHIFT,
     key_code,
     mac_chord_allowed,
@@ -240,3 +242,64 @@ async def test_waking_up_replaces_the_relay_connection() -> None:
     task.cancel()
     await asyncio.gather(task, return_exceptions=True)
     assert woke == [True]
+
+
+async def test_going_to_sleep_leaves_a_pending_shutdown_cancellable(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(os_controller, "SLEEP_AFTER_S", 0.0)
+    ran: list[list[str]] = []
+    monkeypatch.setattr(os_controller.subprocess, "Popen", lambda args, **_: ran.append(args))
+    mac = MacOS(run=lambda args: done())
+    assert (await mac.power("shutdown")).ok and (await mac.power("sleep")).ok
+    await asyncio.sleep(0.05)
+    assert ran == [["pmset", "sleepnow"]]
+    assert (await mac.power("cancel_shutdown")).ok
+
+
+def test_typed_emoji_are_counted_as_macos_counts_them() -> None:
+    text = "hi \U0001f600 ok" + "\U0001f44d" * 12
+    chunks = list(os_controller.utf16_chunks(text, 20))
+    assert "".join(chunks) == text
+    assert all(os_controller.utf16_len(c) <= 20 for c in chunks)
+    assert os_controller.utf16_len("hi \U0001f600 ok") == 8
+
+
+@pytest.mark.parametrize(
+    ("key", "mods", "pressed"),
+    [
+        ("tab", ("ctrl",), (0x30, FLAG_CONTROL)),  # Next tab, not the app switcher
+        ("tab", ("ctrl", "shift"), (0x30, FLAG_CONTROL | FLAG_SHIFT)),
+        ("left", ("alt",), (0x21, FLAG_COMMAND)),  # Back
+        ("right", ("alt",), (0x1E, FLAG_COMMAND)),  # Forward
+        ("f11", (), (0x03, FLAG_CONTROL | FLAG_COMMAND)),  # full screen
+        ("r", ("ctrl",), (0x0F, FLAG_COMMAND)),
+        ("tab", ("alt",), None),
+    ],
+)
+async def test_the_phones_browser_keys_do_the_same_job_on_a_mac(
+    monkeypatch: pytest.MonkeyPatch,
+    key: str,
+    mods: tuple[str, ...],
+    pressed: tuple[int, int] | None,
+) -> None:
+    from macos import permissions
+
+    monkeypatch.setattr(permissions, "accessibility_trusted", lambda: True)
+    mac = MacOS(run=lambda args: done())
+    seen: list[tuple[int, int]] = []
+    monkeypatch.setattr(mac, "_key", lambda code, flags: seen.append((code, flags)))
+    result = await mac.press_key(key, mods)
+    assert seen == ([pressed] if pressed else []) and result.ok is bool(pressed)
+
+
+async def test_a_media_app_that_does_not_answer_costs_nothing_else() -> None:
+    """macOS asks "Armrest wants to control Spotify" and nobody clicks: osascript hangs."""
+
+    def hangs(args: Sequence[str]) -> subprocess.CompletedProcess[str]:
+        raise subprocess.TimeoutExpired(["osascript"], 5)
+
+    apps = MacMediaApps(hangs)
+    assert await apps.current() is None
+    result = await apps.seek_to(3)
+    assert not result.ok

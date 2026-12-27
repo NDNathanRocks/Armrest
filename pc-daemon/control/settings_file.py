@@ -12,14 +12,15 @@ file has both, ``ARMREST_`` wins, as it does for the app (config.py).
 
 from __future__ import annotations
 
-import contextlib
-import os
 import re
-import tempfile
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
+
+from config import CAREFUL
+from datafiles import atomic_write_text, read_user_text
+from executors.subtitles import LANGUAGES, language_name
 
 Kind = Literal["bool", "choice", "text", "secret", "number"]
 _ACTIVE = re.compile(r"^\s*((?:ARMREST|CJ)_[A-Z0-9_]+)\s*=\s*(.*?)\s*$")
@@ -46,72 +47,18 @@ class Field:
     prefix: str = ""  # expected start of a key (a hint, not enforced: providers change formats)
     minimum: float | None = None
     maximum: float | None = None
+    unit: str = ""
 
 
 FIELDS: tuple[Field, ...] = (
     Field(
-        "ARMREST_GEMINI_API_KEY",
-        "Gemini key",
-        "secret",
-        "",
-        section="AI brain",
-        prefix="AIza",
-        help="Free from aistudio.google.com/apikey. Makes free-form commands fast on any PC.",
-    ),
-    Field(
-        "ARMREST_ROUTER_PROVIDER",
-        "Understand commands with",
-        "choice",
-        "auto",
-        section="AI brain",
-        choices=(
-            ("auto", "Automatic (Gemini, then Groq, then this PC)"),
-            ("groq", "Groq first"),
-            ("ollama", "This PC only"),
-            ("gemini", "Gemini first"),
-        ),
-    ),
-    Field(
-        "ARMREST_STT_DEVICE",
-        "Speech recognition runs on",
-        "choice",
-        "auto",
-        section="Voice",
-        choices=(("auto", "Automatic"), ("cuda", "NVIDIA graphics card"), ("cpu", "Processor")),
-    ),
-    Field(
-        "ARMREST_GROQ_API_KEY",
-        "Groq key",
-        "secret",
-        "",
-        section="Voice",
-        prefix="gsk_",
-        help="Optional, free from console.groq.com/keys: a fast backup brain when Gemini is busy, "
-        "and cloud speech recognition for PCs without a graphics card.",
-    ),
-    Field(
-        "ARMREST_ELEVENLABS_API_KEY",
-        "ElevenLabs key",
-        "secret",
-        "",
-        section="Voice",
-        help="Optional: natural spoken replies (its free plan has a monthly allowance).",
-    ),
-    Field(
         "ARMREST_SUBTITLE_LANG",
         "Subtitle language",
-        "text",
+        "choice",
         "en",
-        section="Voice",
-        help='Two-letter code used by "turn on subtitles": en, fr, es...',
-    ),
-    Field(
-        "ARMREST_REMOTE_INPUT",
-        "Phones may use the touchpad and keyboard",
-        "bool",
-        "true",
-        section="Phones",
-        help="Turn off to limit phones to media and browser commands.",
+        section="TV",
+        help='What "turn on subtitles" means.',
+        choices=tuple((code, language_name(code).capitalize()) for code in LANGUAGES),
     ),
     Field(
         "ARMREST_HUD_SCREEN_INDEX",
@@ -125,13 +72,71 @@ FIELDS: tuple[Field, ...] = (
     ),
     Field(
         "ARMREST_HUD_BADGE_HIDE_S",
-        "Hide the TV status pill after (seconds)",
+        "Hide the TV status pill after",
         "number",
         "10",
         section="TV",
         help="0 keeps it on screen.",
+        unit="seconds",
         minimum=0,
         maximum=3600,
+    ),
+    Field(
+        "ARMREST_REMOTE_INPUT",
+        "Phones may use the touchpad and keyboard",
+        "bool",
+        "true",
+        section="Phones",
+        help="Turn off to limit phones to media and browser commands.",
+    ),
+    Field(
+        "ARMREST_GEMINI_API_KEY",
+        "Google AI key (free)",
+        "secret",
+        "",
+        section="In your own words",
+        prefix="AIza",
+        help="With it Armrest understands whatever you say, not only the short commands. Google "
+        "gives you one for free: sign in at aistudio.google.com/apikey, copy it, paste it here.",
+    ),
+    Field(
+        "ARMREST_ROUTER_PROVIDER",
+        "Who works out what you mean",
+        "choice",
+        "auto",
+        section="In your own words",
+        choices=(
+            ("auto", "Automatic: whichever is set up and free"),
+            ("groq", "Groq, then the others"),
+            ("ollama", "Only this PC (private)"),
+            ("gemini", "Google Gemini, then the others"),
+        ),
+    ),
+    Field(
+        "ARMREST_STT_DEVICE",
+        "Speech recognition runs on",
+        "choice",
+        "auto",
+        section="Voice",
+        choices=(("auto", "Automatic"), ("cuda", "NVIDIA graphics card"), ("cpu", "Processor")),
+    ),
+    Field(
+        "ARMREST_GROQ_API_KEY",
+        "Groq key (optional)",
+        "secret",
+        "",
+        section="Voice",
+        prefix="gsk_",
+        help="Groq is a second free service, for when Google is busy. It also turns speech into "
+        "text on a PC without a graphics card. Get a key at console.groq.com/keys.",
+    ),
+    Field(
+        "ARMREST_ELEVENLABS_API_KEY",
+        "ElevenLabs key",
+        "secret",
+        "",
+        section="Voice",
+        help="Optional: natural spoken replies (its free plan has a monthly allowance).",
     ),
     Field(
         "ARMREST_UPDATE_CHECK",
@@ -165,7 +170,7 @@ def read_values(path: Path) -> dict[str, str]:
     """Active settings in the file by their ARMREST_ name (the last line wins, and an ARMREST_
     line beats a CJ_ one, as for the app itself)."""
     try:
-        lines = path.read_text(encoding="utf-8").splitlines()
+        lines = read_user_text(path).splitlines()
     except OSError:
         return {}
     legacy: dict[str, str] = {}
@@ -181,7 +186,26 @@ def read_values(path: Path) -> dict[str, str]:
 def current(path: Path) -> dict[str, str]:
     """Every offered setting with its value, or its default when the file does not set it."""
     found = read_values(path)
-    return {f.name: found.get(f.name, f.default) for f in FIELDS}
+    return {f.name: _as_saved_here(f, found.get(f.name, f.default)) for f in FIELDS}
+
+
+_ON = ("true", "1", "yes", "on", "t", "y")
+_OFF = ("false", "0", "no", "off", "f", "n")
+
+
+def _as_saved_here(field: Field, value: str) -> str:
+    """On and off as this window writes them: by hand "1", "yes" and "On" mean the same to the app,
+    and saving another setting must not turn them off."""
+    if field.kind != "bool":
+        return value
+    word = value.strip().lower()
+    if word in _ON:
+        return "true"
+    if word in _OFF:
+        return "false"
+    # "flase": what the app makes of it (config.py)
+    careful = CAREFUL.get(field.name.removeprefix(_PREFIX).lower())
+    return field.default if careful is None else "true" if careful else "false"
 
 
 def validate(name: str, value: str) -> str | None:
@@ -190,6 +214,10 @@ def validate(name: str, value: str) -> str | None:
     value = value.strip()
     if field.kind == "bool" and value not in ("true", "false"):
         return "Choose on or off."
+    if name == "ARMREST_SUBTITLE_LANG" and re.fullmatch(
+        r"[a-z]{2,3}(?:-[a-z0-9]+)*", value, re.IGNORECASE
+    ):
+        return None  # another language, set by hand
     if field.kind == "choice" and value not in {v for v, _ in field.choices}:
         return "Choose one of the options."
     if field.kind == "number":
@@ -203,8 +231,6 @@ def validate(name: str, value: str) -> str | None:
             return f"At most {field.maximum:g}."
     if field.kind == "secret" and value and (" " in value or len(value) < 8):
         return "That does not look like a key: paste it again."
-    if name == "ARMREST_SUBTITLE_LANG" and not re.fullmatch(r"[a-z]{2}", value):
-        return "Use a two-letter language code, like en or fr."
     return None
 
 
@@ -217,11 +243,11 @@ def save(path: Path, changes: Mapping[str, str]) -> list[str]:
         if problem:
             raise ValueError(f"{name}: {problem}")
     try:
-        lines = path.read_text(encoding="utf-8").splitlines()
+        lines = read_user_text(path).splitlines()
     except FileNotFoundError:
         lines = []
-    before = read_values(path)
-    changed = [n for n, v in changes.items() if before.get(n, BY_NAME[n].default) != v.strip()]
+    before = current(path)
+    changed = [n for n, v in changes.items() if before[n] != v.strip()]
     if not changed:
         return []
     out: list[str] = []
@@ -242,7 +268,7 @@ def save(path: Path, changes: Mapping[str, str]) -> list[str]:
         value = changes[name].strip()
         if name not in written and value:
             out.append(f"{name}={_quote(value)}")
-    _write_atomic(path, "\n".join(out) + "\n")
+    atomic_write_text(path, "\n".join(out) + "\n", newline="\n")
     return changed
 
 
@@ -254,16 +280,3 @@ def _unquote(value: str) -> str:
     if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
         return value[1:-1]
     return value.split(" #", 1)[0].strip()
-
-
-def _write_atomic(path: Path, text: str) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".config-", suffix=".tmp")
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as fh:
-            fh.write(text)
-        os.replace(tmp, path)
-    except OSError:
-        with contextlib.suppress(OSError):
-            os.unlink(tmp)
-        raise

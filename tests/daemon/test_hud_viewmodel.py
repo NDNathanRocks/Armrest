@@ -170,7 +170,7 @@ class TestToasts:
             {"command_id": "t1", "node": "timer", "status": "fired", "detail": "Sleep timer"},
         )
         clock.now += 8
-        assert [t.text for t in vm.frame().toasts] == ["Timer done: Sleep timer"]
+        assert [t.text for t in vm.frame().toasts] == ["Time's up: Sleep timer"]
         clock.now += 3
         assert vm.frame().toasts == ()
 
@@ -207,7 +207,7 @@ class TestStatusTimersProgress:
         )
         assert [(t.label, t.remaining) for t in vm.frame().timers] == [
             ("Pasta", "1:05"),
-            ("Sleep", "1:01:40"),
+            ("Sleep", "1 h 1 min"),
         ]
         clock.now += 61
         assert vm.frame().timers[0].remaining == "0:04"
@@ -221,7 +221,7 @@ class TestStatusTimersProgress:
             (59.2, "1:00"),
             (60, "1:00"),
             (3599, "59:59"),
-            (3600, "1:00:00"),
+            (3600, "1 h"),
             (-5, "0:00"),
         ],
     )
@@ -337,3 +337,11 @@ class TestStatusBadgeFades:
         vm, clock = make(badge_hide_s=0)
         clock.now += 3600
         assert vm.frame().status_opacity == 1.0
+
+
+def test_a_recording_that_was_refused_does_not_keep_the_tv_listening() -> None:
+    vm, _clock = make()
+    vm.handle_event("agent.progress", {"command_id": "c1", "node": "stt", "status": "start"})
+    assert vm._progress
+    vm.handle_event("cmd.ack", {"command_id": "c1", "status": "rejected"})
+    assert not vm._progress

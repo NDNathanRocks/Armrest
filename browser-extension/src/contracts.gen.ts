@@ -104,7 +104,13 @@ export type Action =
   | "tab_activate"
   | "tab_close"
   | "buttons_share"
-  | "button_unshare";
+  | "button_unshare"
+  | "tab_reopen"
+  | "timer_cancel"
+  | "timer_seen"
+  | "set_role"
+  | "phone_remove"
+  | "set_name";
 export type CommandId = string;
 export type IdempotencyKey = string;
 export type ReplyTo3 = string | null;
@@ -147,6 +153,8 @@ export type Mods =
   | ["ctrl" | "alt" | "shift"]
   | ["ctrl" | "alt" | "shift", "ctrl" | "alt" | "shift"]
   | ["ctrl" | "alt" | "shift", "ctrl" | "alt" | "shift", "ctrl" | "alt" | "shift"];
+export type Run = string | null;
+export type Seq = number | null;
 export type ReplyTo6 = string | null;
 export type RoomId7 = string;
 export type To6 = string | null;
@@ -155,6 +163,8 @@ export type Type6 = "input.key";
 export type V6 = 1;
 export type From7 = string;
 export type Id7 = string;
+export type Run1 = string | null;
+export type Seq1 = number | null;
 export type Text1 = string;
 export type ReplyTo7 = string | null;
 export type RoomId8 = string;
@@ -178,7 +188,7 @@ export type From9 = string;
 export type Id9 = string;
 export type B64 = string;
 export type CommandId3 = string;
-export type Seq = number;
+export type Seq2 = number;
 export type ReplyTo9 = string | null;
 export type RoomId10 = string;
 export type To9 = string | null;
@@ -236,6 +246,7 @@ export type Choices =
 export type ExpiresS = number;
 export type Listen = boolean;
 export type Question = string;
+export type By = string;
 export type CommandId7 = string;
 export type Detail1 = string;
 export type Heard = string;
@@ -307,15 +318,23 @@ export type Capabilities = (
   | "keyboard"
   | "page_pointer"
   | "page_keyboard"
+  | "ordered_typing"
   | "power"
   | "display_sleep"
   | "tv_qr"
   | "invite"
   | "remove_guests"
   | "tab_list"
+  | "tab_reopen"
   | "shared_buttons"
+  | "phone_remove"
+  | "phone_names"
+  | "phone_roles"
   | "bookmarks"
   | "timers"
+  | "timer_cancel"
+  | "timer_back"
+  | "timer_seen"
   | "adblock"
   | "panic"
 )[];
@@ -331,6 +350,7 @@ export type Bookmarks = Bookmark[];
 export type Adblock = boolean;
 export type DaemonVersion = string;
 export type DeviceId1 = string;
+export type Hue = number | null;
 export type LastSeen = number;
 export type Name1 = string;
 export type Online = boolean;
@@ -352,11 +372,18 @@ export type PcOnline = boolean;
 export type QueueDepth = number;
 export type RemoteInput = boolean;
 export type Rev = number;
-export type By = string;
+export type Action2 = string;
+export type Alarm = boolean;
+export type EndsAt = number;
+export type Label1 = string;
+export type TimerId = string;
+export type Ringing = TimerInfo[];
+export type ScreenOff = boolean;
+export type By1 = string;
 export type Id16 = string;
 export type Key1 = string | null;
 export type Kind1 = "key" | "say";
-export type Label1 = string;
+export type Label2 = string;
 /**
  * @maxItems 3
  */
@@ -370,6 +397,7 @@ export type Text3 = string | null;
  * @maxItems 24
  */
 export type SharedButtons = SharedButton[];
+export type Saved = boolean;
 export type Title2 = string;
 export type Url1 = string;
 export type Active = boolean;
@@ -380,10 +408,6 @@ export type Url2 = string;
  * @maxItems 25
  */
 export type Tabs = TabEntry[];
-export type Action2 = string;
-export type EndsAt = number;
-export type Label2 = string;
-export type TimerId = string;
 export type Timers = TimerInfo[];
 export type UpdateAvailable = string | null;
 export type Buttons = boolean;
@@ -651,6 +675,8 @@ export interface InputKey {
 export interface InputKeyPayload {
   key: Key;
   mods?: Mods;
+  run?: Run;
+  seq?: Seq;
 }
 export interface InputText {
   from: From7;
@@ -664,6 +690,8 @@ export interface InputText {
   v?: V7;
 }
 export interface InputTextPayload {
+  run?: Run1;
+  seq?: Seq1;
   text: Text1;
 }
 export interface AudioBegin {
@@ -697,7 +725,7 @@ export interface AudioChunk {
 export interface AudioChunkPayload {
   b64: B64;
   command_id: CommandId3;
-  seq: Seq;
+  seq: Seq2;
 }
 export interface AudioEnd {
   from: From10;
@@ -762,6 +790,7 @@ export interface CmdResult {
 }
 export interface CmdResultPayload {
   ask?: AskPrompt | null;
+  by?: By;
   command_id: CommandId7;
   detail?: Detail1;
   heard?: Heard;
@@ -822,6 +851,8 @@ export interface RoomState {
   queue_depth?: QueueDepth;
   remote_input?: RemoteInput;
   rev?: Rev;
+  ringing?: Ringing;
+  screen_off?: ScreenOff;
   shared_buttons?: SharedButtons;
   tab?: TabInfo | null;
   tabs?: Tabs;
@@ -854,6 +885,7 @@ export interface BrowserState {
 }
 export interface DevicePresence {
   device_id: DeviceId1;
+  hue?: Hue;
   last_seen: LastSeen;
   name: Name1;
   online: Online;
@@ -875,17 +907,24 @@ export interface NowPlaying {
   thumbnail_url?: ThumbnailUrl;
   title: Title1;
 }
+export interface TimerInfo {
+  action?: Action2;
+  alarm?: Alarm;
+  ends_at: EndsAt;
+  label: Label1;
+  timer_id: TimerId;
+}
 /**
  * A button in this TV's gallery (PC 0.9.0+, "shared_buttons"): every phone of the TV sees
  * it and can copy it into its own buttons. Tapping it runs as the tapping phone, with that
  * phone's rights.
  */
 export interface SharedButton {
-  by?: By;
+  by?: By1;
   id: Id16;
   key?: Key1;
   kind: Kind1;
-  label?: Label1;
+  label?: Label2;
   mods?: Mods1;
   text?: Text3;
 }
@@ -893,6 +932,7 @@ export interface SharedButton {
  * The web page the TV shows, so a phone can open it too ("Watch on this phone").
  */
 export interface TabInfo {
+  saved?: Saved;
   title?: Title2;
   url: Url1;
 }
@@ -904,12 +944,6 @@ export interface TabEntry {
   id: Id17;
   title?: Title3;
   url?: Url2;
-}
-export interface TimerInfo {
-  action?: Action2;
-  ends_at: EndsAt;
-  label: Label2;
-  timer_id: TimerId;
 }
 /**
  * This TV's spoken-reply preferences (saved on the PC, so every phone sees the same).

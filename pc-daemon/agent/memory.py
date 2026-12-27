@@ -11,7 +11,7 @@ from pathlib import Path
 
 from agent.policy import sanitize_untrusted
 from agent.state import IntentPlan
-from datafiles import atomic_write_text
+from datafiles import atomic_write_text, read_saved
 
 MAX_TURNS = 6
 IDLE_EXPIRY_S = 30 * 60
@@ -125,11 +125,12 @@ class ConversationMemory:
         if self._path is None:
             return
         with contextlib.suppress(OSError):
-            atomic_write_text(self._path, json.dumps({"turns": [asdict(t) for t in self._turns]}))
+            data = json.dumps({"turns": [asdict(t) for t in self._turns]})
+            atomic_write_text(self._path, data, patient=False)
 
     def _load(self) -> None:
         if self._path is None:
             return
         with contextlib.suppress(OSError, ValueError, KeyError, TypeError):
-            raw = json.loads(self._path.read_text(encoding="utf-8"))
+            raw = json.loads(read_saved(self._path))
             self._turns = [Turn(**t) for t in raw["turns"]][-MAX_TURNS:]

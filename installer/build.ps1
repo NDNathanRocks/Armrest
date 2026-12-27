@@ -194,6 +194,7 @@ $app = Join-Path $dist 'Armrest'
 Assert-NoSecrets $app
 Assert-NotShipped $app
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'THIRD_PARTY_NOTICES.txt') -Destination $app -Force
+Copy-Item -LiteralPath (Join-Path $repo 'scripts\setup_brain.ps1') -Destination $app -Force  # the portable copy offers it too
 $size = (Get-ChildItem -LiteralPath $app -Recurse -File | Measure-Object Length -Sum).Sum / 1MB
 Write-Host ('==> built {0} ({1:N0} MB)' -f $app, $size)
 

@@ -84,6 +84,9 @@ describe("the rules every agent shares", () => {
     expect(keyComboAllowed("meta", [])).toBe(false);
     expect(sanitizeTypedText("hi\r\nthere\u0007")).toBe("hi\nthere");
     expect(sanitizeTypedText("x".repeat(500))).toHaveLength(200);
+    const party = "\u{1F389}".repeat(200); // counted as the phone counts: whole characters
+    expect(sanitizeTypedText(party)).toBe(party);
+    expect(sanitizeTypedText("a" + party)).toBe("a" + "\u{1F389}".repeat(199));
   });
 
   it("the extension lists browser features, and the page touchpad once allowed", () => {
@@ -126,7 +129,8 @@ describe("the licence", () => {
     const body = b64(new TextEncoder().encode(JSON.stringify({ n: "Sam", o: "A-1", i: "2026-12-08" })));
     const key = `${KEY_PREFIX}${body}.${b64(await signAsync(new TextEncoder().encode(body), priv))}`;
     expect(await verifyKey(key, b64(pub))).toEqual({ name: "Sam", order: "A-1" });
-    expect(await verifyKey(`${key.slice(0, -2)}AA`, b64(pub))).toBeNull();
+    const at = key.length - 40; // in the middle of the signature: another character, always
+    expect(await verifyKey(`${key.slice(0, at)}${key[at] === "A" ? "B" : "A"}${key.slice(at + 1)}`, b64(pub))).toBeNull();
     expect(await verifyKey(key)).toBeNull(); // not signed by Armrest's key
     const l = new LicenceManager(new MemoryStore(), "1.0.0", () => 1, b64(pub));
     expect((await l.enterKey(`  ${key.slice(0, 20)}\n${key.slice(20)} `))?.holder).toBe("Sam");

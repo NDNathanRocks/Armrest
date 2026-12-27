@@ -75,7 +75,10 @@ try {
             throw 'The downloaded Ollama installer is not signed by Ollama, so it was not run.'
         }
         Write-Host '==> installing Ollama'
-        $proc = Start-Process -FilePath $installer -ArgumentList '/SILENT' -Wait -PassThru
+        # Not -Wait: that also waits for the Ollama app its installer leaves running.
+        $proc = Start-Process -FilePath $installer -ArgumentList '/SILENT' -PassThru
+        $null = $proc.Handle  # or its exit code cannot be read afterwards
+        $proc.WaitForExit()
         if ($proc.ExitCode -ne 0) { throw "The Ollama installer failed (exit code $($proc.ExitCode))." }
         $ollama = Find-Ollama
         if (-not $ollama) { throw 'Ollama was installed but ollama.exe could not be found.' }

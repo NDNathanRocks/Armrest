@@ -6,7 +6,8 @@ export interface BadgeInfo {
   tone: "good" | "warn" | "bad";
 }
 
-export function badgeInfo(view: RoomView, transport: Transport): BadgeInfo {
+export function badgeInfo(view: RoomView, transport: Transport, phoneOffline = false): BadgeInfo {
+  if (phoneOffline && view.connection !== "online" && view.connection !== "idle") return { label: "Phone is offline", tone: "bad" };
   switch (view.connection) {
     case "idle":
       return { label: "Not paired", tone: "warn" };
@@ -19,27 +20,45 @@ export function badgeInfo(view: RoomView, transport: Transport): BadgeInfo {
     case "rejected":
       return { label: "Re-pair needed", tone: "bad" };
     case "online":
+      if (view.relayPcOnline === null && !view.hasSnapshot) return { label: "Connecting…", tone: "warn" }; // it has not said yet
       if (!selectPcOnline(view)) return { label: "PC offline", tone: "bad" };
-      return { label: transport === "lan" ? "Connected · Local" : "Connected", tone: "good" };
+      return { label: transport === "lan" ? "Connected · Wi-Fi" : "Connected", tone: "good" };
   }
 }
 
 const TONES = {
-  good: "bg-emerald-500/15 text-emerald-300 ring-emerald-500/40",
-  warn: "bg-amber-500/15 text-amber-300 ring-amber-500/40",
-  bad: "bg-rose-500/15 text-rose-300 ring-rose-500/40",
+  good: "text-fg-2",
+  warn: "text-warn",
+  bad: "text-bad",
 } as const;
 
-export function ConnectionBadge({ view, transport }: { view: RoomView; transport: Transport }) {
-  const { label, tone } = badgeInfo(view, transport);
+/** `brief`: a small phone on its side has room for the light only (its words are still read out). */
+export function ConnectionBadge({
+  view,
+  transport,
+  brief = false,
+  phoneOffline = false,
+  nudge = 0,
+}: {
+  view: RoomView;
+  transport: Transport;
+  brief?: boolean;
+  /** The phone itself says it has no network. */
+  phoneOffline?: boolean;
+  /** Counts presses on keys that cannot work now: each one points here, to why. */
+  nudge?: number;
+}) {
+  const { label, tone } = badgeInfo(view, transport, phoneOffline);
   return (
     <span
       role="status"
       aria-label={`Connection: ${label}`}
-      className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium ring-1 ${TONES[tone]}`}
+      className={`inline-flex items-center gap-1.5 whitespace-nowrap text-sm font-medium ${TONES[tone]}`}
     >
-      <span className={`h-2 w-2 rounded-full ${tone === "good" ? "bg-emerald-400" : tone === "warn" ? "bg-amber-400 animate-pulse" : "bg-rose-400"}`} />
-      {label}
+      <span key={nudge} className={`inline-flex items-center gap-1.5 ${nudge && tone !== "good" ? "shake" : ""}`}>
+        <span className={`h-2 w-2 rounded-full ${tone === "good" ? "bg-good" : tone === "warn" ? "bg-warn breathe" : "bg-bad"}`} />
+        <span className={brief ? "short:hidden" : undefined}>{label}</span>
+      </span>
     </span>
   );
 }

@@ -19,7 +19,14 @@ CASES: list[tuple[str, Intent, str, dict[str, object]]] = [
     ("previous track", Intent.MEDIA_CONTROL, "media_key", {"key": "prev"}),
     ("volume to 30", Intent.VOLUME, "volume_set", {"level": 30}),
     ("set the volume to 45 percent", Intent.VOLUME, "volume_set", {"level": 45}),
-    ("volume at 250", Intent.VOLUME, "volume_set", {"level": 100}),
+    ("volume at 100", Intent.VOLUME, "volume_set", {"level": 100}),
+    (
+        "volume at 250",
+        Intent.SYSTEM,
+        "ask",
+        {"choices": "Volume 60|Volume 80|Volume 100"},
+    ),
+    ("volume", Intent.SYSTEM, "ask", {"question": "How loud?"}),
     ("louder", Intent.VOLUME, "media_key", {"key": "vol_up"}),
     ("turn it down", Intent.VOLUME, "media_key", {"key": "vol_down"}),
     ("mute", Intent.VOLUME, "media_key", {"key": "mute", "state": "on"}),
@@ -56,7 +63,7 @@ def test_recognized_commands_skip_the_llm(
     [
         "play the new taylor swift album",
         "",
-        "volume",
+        "volume of water in a pool",
         "pause the world",
         "pair of shoes",
     ],
@@ -94,8 +101,12 @@ SERVICE_ONLY = (
     "invite",
     "tab_activate",
     "tab_close",
+    "tab_reopen",
     "buttons_share",
     "button_unshare",
+    "set_role",
+    "phone_remove",
+    "set_name",
 )
 
 

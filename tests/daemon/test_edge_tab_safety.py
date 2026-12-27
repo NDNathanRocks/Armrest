@@ -111,6 +111,15 @@ async def test_a_stuck_child_frame_cannot_stall_the_command() -> None:
     assert asyncio.get_running_loop().time() - started < 1
 
 
+async def test_a_stuck_frame_cannot_stall_a_click_on_words() -> None:
+    page = FakePage("https://a.example/")
+    page.frames = [FakeFrame(hang=True), FakeFrame(None)]  # type: ignore[attr-defined]
+    started = asyncio.get_running_loop().time()
+    clicked = await cdp_with([page]).click_text("skip intro")
+    assert (clicked.ok, clicked.fallback_reason) == (False, "text_not_found")
+    assert asyncio.get_running_loop().time() - started < 4
+
+
 class FakeLocator:
     def __init__(self, count: int | None) -> None:
         self._count = count  # None = the frame never answers
@@ -466,7 +475,96 @@ async def test_a_page_loaded_into_the_tv_tab_is_put_on_screen() -> None:
         tv.url = url
 
     tv.goto = goto  # type: ignore[attr-defined]
+    tv.context = TabContext([tv])
     cdp = cdp_with([tv], [tv])
     assert (await cdp.open_saved("https://www.bbc.co.uk/iplayer")).ok
     assert (await cdp.navigate("https://www.netflix.com/")).ok
     assert tv.fronted == 2
+
+
+async def test_back_gives_up_on_a_frozen_page(monkeypatch: pytest.MonkeyPatch) -> None:
+    from executors import edge_cdp
+
+    monkeypatch.setattr(edge_cdp, "HISTORY_TIMEOUT_S", 0.05)
+    page = GotoPage("https://example.com/")
+
+    class Frozen(TabContext):
+        async def new_cdp_session(self, _page: Any) -> Any:
+            await asyncio.sleep(60)
+
+    page.context = Frozen([page])
+    cdp = cdp_with([], [page])
+    cdp._browser.contexts = [page.context]
+    async with asyncio.timeout(5):
+        result = await cdp.browser_action("back")
+    assert not result.ok and "isn't answering" in (result.error or "")
+
+
+async def test_opening_a_site_never_costs_anyone_the_film_they_are_in(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from executors import edge_cdp
+    from executors.base import BrowserSnapshot
+
+    ran: list[str] = []
+
+    async def first(_page: Any, js: str, **_: Any) -> bool:
+        ran.append(js)
+        return True
+
+    monkeypatch.setattr(edge_cdp, "_first_in_frames", first)
+    pause = edge_cdp.ALLOWLISTED_JS["pause"]
+
+    async def open_netflix(
+        film: BrowserSnapshot,
+        *more: GotoPage,
+        at: str = "https://www.youtube.com/watch?v=dune",
+        to_search: bool = False,
+    ) -> tuple[GotoPage, TabContext, EdgeCDP]:
+        tv = GotoPage(at)
+        ctx = TabContext([tv, *more])
+        for page in ctx.pages:
+            page.context = ctx
+        cdp = cdp_with([], [tv])
+        cdp._browser.contexts = [ctx]
+
+        async def snapshot() -> BrowserSnapshot:
+            return film
+
+        cdp.snapshot = snapshot  # type: ignore[method-assign]
+        ran.clear()
+        assert (await cdp.navigate("https://www.netflix.com/", to_search=to_search)).ok
+        return tv, ctx, cdp
+
+    playing = BrowserSnapshot(is_playing=True, duration_s=6000)
+    paused = BrowserSnapshot(is_playing=False, duration_s=6000)
+
+    tv, ctx, cdp = await open_netflix(playing)
+    assert tv.visited == [] and ran == [pause] and len(ctx.pages) == 2
+    assert ctx.pages[1].visited == ["https://www.netflix.com/"] and cdp._page_ref is ctx.pages[1]
+
+    tv, ctx, cdp = await open_netflix(paused)
+    assert tv.visited == [] and ran == [] and len(ctx.pages) == 2
+
+    there = GotoPage("https://www.netflix.com/browse")  # open already: that tab comes on screen
+    tv, ctx, cdp = await open_netflix(playing, there)
+    assert tv.visited == there.visited == [] and there.fronted == 1 and cdp._page_ref is there
+
+    tv, ctx, _ = await open_netflix(BrowserSnapshot())  # nothing to lose
+    assert tv.visited == ["https://www.netflix.com/"] and len(ctx.pages) == 1
+
+    # a search follows: its front page, not the film that is open there
+    there = GotoPage("https://www.netflix.com/watch/1")
+    tv, ctx, _ = await open_netflix(BrowserSnapshot(), there, to_search=True)
+    assert there.fronted == 0 and tv.visited == ["https://www.netflix.com/"]
+
+    # asked for twice: it stays in this tab, and does not flip to the other one
+    there = GotoPage("https://www.netflix.com/watch/1")
+    tv, ctx, _ = await open_netflix(
+        BrowserSnapshot(), there, at="https://www.netflix.com/search?q=dune"
+    )
+    assert there.fronted == 0 and tv.visited == ["https://www.netflix.com/"]
+
+    # a preview on its front page, or music that plays there, goes on
+    tv, ctx, _ = await open_netflix(playing, at="https://www.netflix.com/browse")
+    assert tv.visited == [] and ran == [] and len(ctx.pages) == 1

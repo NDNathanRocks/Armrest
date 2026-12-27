@@ -16,7 +16,9 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 
 
-@pytest.mark.parametrize("script", ["export_fastpath_cases.py", "export_site_scripts.py"])
+@pytest.mark.parametrize(
+    "script", ["export_fastpath_cases.py", "export_site_scripts.py", "export_tokens.py"]
+)
 def test_generated_files_are_current(script: str) -> None:
     proc = subprocess.run(
         [sys.executable, str(ROOT / "scripts" / script), "--check"],

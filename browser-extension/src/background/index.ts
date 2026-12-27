@@ -6,20 +6,22 @@
  */
 import { capabilities } from "../agent/capabilities";
 import { shareableUrl } from "../agent/policy";
-import type { Bookmark, DevicePresence, Envelope, RoomState, TimerInfo } from "../protocol";
+import type { Bookmark, DevicePresence, Envelope, RoomState } from "../protocol";
 import { FROM_PHONES, envelope } from "../protocol";
 import { CrashReporter } from "./crash";
-import { type Env, Executor, type NavAction, type Outcome, type QrAction, type TabInfo } from "./executor";
+import { type Env, Executor, hostOf, type NavAction, type Outcome, type QrAction, type TabInfo } from "./executor";
 import { IdentityStore, pairingUrl, sha256Hex } from "./identity";
 import { PageInput, inputAllowed, setInputAllowed } from "./input";
 import { LicenceManager } from "./licence";
 import { PairCodes } from "./pairCodes";
 import { RelayConnection } from "./relay";
-import { type Roles, meet, roleOf, toRemove } from "./roles";
+import { type Names, type Roles, meet, nameAll, roleOf, splitRemoved, toRemove } from "./roles";
+import { savePage } from "./savedPages";
 import { AgentService, type Role, describeFailure } from "./service";
 import { type Draft, type SharedButton, loadShared, share as shareButtons, shareMessage } from "./sharedButtons";
 import { StateStore } from "./state";
 import { chromeLocal } from "./store";
+import { SleepTimers } from "./timers";
 import { NoPageError, call, callAnyFrame, hasPageAccess, isNewTab, netflixSeek, registerMediaHook, restricted, track, tvTab, watchWindows, windowTabs } from "./tv";
 import type { UiRequest, UiStatus } from "./ui";
 
@@ -35,10 +37,13 @@ const crash = new CrashReporter(__CRASH_DSN__, __VERSION__);
 const input = new PageInput();
 let roomId = "";
 let devices: DevicePresence[] = [];
+let names: Names = {};
 let knownDevices: Set<string> | null = null;
 let roles: Roles = { of: {}, adopted: false };
+/** What a phone asked to be called ("Nick"), and what it calls itself ("iPhone"). */
+let called: Record<string, string> = {};
+let given: Record<string, string> = {};
 let bookmarks: Bookmark[] = [];
-let timers: TimerInfo[] = [];
 let lastTvTab: number | null = null;
 const ui = new Set<chrome.runtime.Port>();
 
@@ -55,7 +60,9 @@ const relay = new RelayConnection({
     return { roomId: id.roomId, pcKey: id.pcKey, secretHash: await sha256Hex(id.roomSecret) };
   },
   onOpen: (send) => {
+    removalSaid.clear();
     send(envelope("state.snapshot", roomId, state.snapshot()));
+    timers.connected();
     void codes.fresh().then(() => codes.announce());
   },
   onMessage: (msg) => void onRelayMessage(msg),
@@ -68,7 +75,7 @@ async function onRelayMessage(msg: Envelope): Promise<void> {
     const p = msg.payload as Record<string, unknown>;
     switch (msg.type) {
       case "presence":
-        return onPresence(p["devices"] as DevicePresence[], (p["revoked"] as string[] | undefined) ?? []);
+        return onPresence(p["devices"] as DevicePresence[], (p["revoked"] as string[] | undefined) ?? [], (await identity.load()).revoked);
       case "pair.code.ok":
         codes.confirm(String(p["code_hash"]));
         return;
@@ -97,11 +104,26 @@ async function onRelayMessage(msg: Envelope): Promise<void> {
   }
 }
 
-function onPresence(list: DevicePresence[], revoked: string[]): void {
+/** Phone id -> when its removal was last repeated on this connection. */
+const removalSaid = new Map<string, number>();
+
+function onPresence(everyone: DevicePresence[], revoked: string[], removed: string[]): void {
+  // removed while offline (or just before the connection dropped): the relay never heard, and
+  // would keep that phone connected. Until its list agrees, say it again
+  const { list, again } = splitRemoved(everyone, removed);
+  for (const id of again) {
+    if (Date.now() - (removalSaid.get(id) ?? 0) < 5000) continue; // said a moment ago: its answer is on the way
+    removalSaid.set(id, Date.now());
+    relay.send(envelope("device.revoke", roomId, { device_id: id }));
+  }
   const ids = new Set(list.map((d) => d.device_id));
   if (knownDevices && [...ids].some((i) => !knownDevices!.has(i))) void codes.rotate(); // a phone just paired: that code is used up
   knownDevices = ids;
-  devices = list;
+  given = Object.fromEntries(list.map((d) => [d.device_id, d.name]));
+  const named = nameAll(names, list.map((d) => ({ ...d, name: called[d.device_id] ?? d.name })));
+  names = named.names;
+  devices = named.list;
+  if (named.changed) void chrome.storage.local.set({ "names.v1": names });
   const met = meet(roles, ids);
   if (met) void saveRoles(met);
   if (revoked.length) void identity.addRevoked(revoked);
@@ -119,6 +141,24 @@ async function saveRoles(next: Roles): Promise<void> {
   await chrome.storage.local.set({ "roles.v1": next.of, "roles.adopted.v1": next.adopted });
 }
 
+async function setRole(id: string, role: Role): Promise<void> {
+  await saveRoles({ ...roles, of: { ...roles.of, [id]: role } });
+  if (role === "guest") await codes.rotate(); // a code it may have seen stops working
+  publishDevices();
+}
+
+/** A phone says whose it is; "" is the phone's own name again. */
+async function setName(id: string, name: string): Promise<string> {
+  called = Object.fromEntries(Object.entries({ ...called, [id]: name }).filter(([, said]) => said));
+  await chrome.storage.local.set({ "called.v1": called });
+  const named = nameAll(names, devices.map((d) => ({ ...d, name: called[d.device_id] ?? given[d.device_id] ?? d.name })));
+  names = named.names;
+  devices = named.list;
+  await chrome.storage.local.set({ "names.v1": names });
+  publishDevices();
+  return devices.find((d) => d.device_id === id)?.name ?? name;
+}
+
 /** Cut a phone off: the relay refuses it from now on, and it must scan a new QR to come back. */
 async function revokeDevice(id: string): Promise<void> {
   relay.send(envelope("device.revoke", roomId, { device_id: id }));
@@ -126,7 +166,18 @@ async function revokeDevice(id: string): Promise<void> {
   const of = { ...roles.of };
   delete of[id];
   await saveRoles({ ...roles, of });
+  if (called[id]) {
+    called = Object.fromEntries(Object.entries(called).filter(([d]) => d !== id));
+    await chrome.storage.local.set({ "called.v1": called });
+  }
   devices = devices.filter((d) => d.device_id !== id);
+}
+
+/** One phone taken off the list, from this browser or from an owner's phone. */
+async function removePhone(id: string): Promise<void> {
+  await revokeDevice(id);
+  await codes.rotate(); // a code it may have seen stops working
+  publishDevices();
 }
 
 // --------------------------------------------------------------------------- the TV page
@@ -148,6 +199,10 @@ async function waitForLoad(tabId?: number, ms = 15_000): Promise<void> {
 }
 
 async function nav(action: NavAction): Promise<boolean> {
+  if (action === "reopen_tab") {
+    const last = [...closedTabs.keys()].at(-1); // by whomever it was closed
+    return last !== undefined && (await reopenTab(last)).ok;
+  }
   const tab = await tvTab();
   if (!tab?.id) return false;
   switch (action) {
@@ -171,7 +226,7 @@ async function nav(action: NavAction): Promise<boolean> {
       await chrome.tabs.duplicate(tab.id);
       return true;
     case "close_tab":
-      await chrome.tabs.remove(tab.id);
+      await removeTab({ id: tab.id, windowId: tab.windowId });
       return true;
     case "next_tab":
     case "prev_tab": {
@@ -198,8 +253,18 @@ async function windowFullscreen(on: boolean): Promise<void> {
   }
 }
 
-async function open(url: string, opts: { newTab?: boolean } = {}): Promise<void> {
+async function open(url: string, opts: { newTab?: boolean; site?: boolean } = {}): Promise<void> {
   const tab = await tvTab();
+  const at = tab?.url || tab?.pendingUrl || "";
+  const empty = !at || /^(?:about:blank|(?:chrome|edge):\/\/new-?tab)/.test(at); // asked for: it goes in there
+  if (tab && opts.site && !empty && (opts.newTab || hostOf(at) !== hostOf(url))) {
+    const there = (await chrome.tabs.query({ windowId: tab.windowId })).findLast((t) => t.id !== tab.id && hostOf(t.url ?? "") === hostOf(url));
+    if (there?.id) {
+      await chrome.tabs.update(there.id, { active: true });
+      lastTvTab = there.id;
+      return;
+    }
+  }
   // never replace Armrest's own QR page: open beside it
   if (!tab?.id || opts.newTab || (tab.url ?? "").startsWith(TV_PAGE())) {
     const made = await chrome.tabs.create({ url, active: true, ...(tab ? { windowId: tab.windowId } : {}) });
@@ -211,13 +276,14 @@ async function open(url: string, opts: { newTab?: boolean } = {}): Promise<void>
 
 // --------------------------------------------------------------------------- saved pages, timers
 async function loadSaved(): Promise<void> {
-  const got = await chrome.storage.local.get(["bookmarks.v1", "timers.v1", "roles.v1", "roles.adopted.v1", "crash.v1", "sharedButtons.v1"]);
+  const got = await chrome.storage.local.get(["bookmarks.v1", "roles.v1", "roles.adopted.v1", "names.v1", "called.v1", "crash.v1", "sharedButtons.v1"]);
   bookmarks = Array.isArray(got["bookmarks.v1"]) ? got["bookmarks.v1"] : [];
   sharedButtons = loadShared(got["sharedButtons.v1"]);
-  timers = (Array.isArray(got["timers.v1"]) ? (got["timers.v1"] as TimerInfo[]) : []).filter((t) => t.ends_at > Date.now() / 1000);
+  names = (got["names.v1"] as Names | undefined) ?? {};
+  called = (got["called.v1"] as Record<string, string> | undefined) ?? {};
   roles = { of: (got["roles.v1"] as Record<string, Role> | undefined) ?? {}, adopted: got["roles.adopted.v1"] === true };
   crash.enabled = got["crash.v1"] === true;
-  state.update({ bookmarks, timers, shared_buttons: asState(sharedButtons) });
+  state.update({ bookmarks, shared_buttons: asState(sharedButtons) });
 }
 
 // --------------------------------------------------------------------------- the button gallery
@@ -250,11 +316,10 @@ const bookmarkStore: Env["bookmarks"] = {
   async add(b) {
     const existing = bookmarks.find((x) => x.url === b.url);
     if (existing) return existing;
-    const made: Bookmark = { id: crypto.randomUUID().slice(0, 12), title: b.title.slice(0, 120), url: b.url.slice(0, 2000) };
-    bookmarks = [...bookmarks, made].slice(-100);
+    bookmarks = savePage(bookmarks, b, crypto.randomUUID().slice(0, 12));
     await chrome.storage.local.set({ "bookmarks.v1": bookmarks });
     state.update({ bookmarks });
-    return made;
+    return bookmarks.at(-1)!;
   },
   async remove(id) {
     bookmarks = bookmarks.filter((b) => b.id !== id);
@@ -263,23 +328,20 @@ const bookmarkStore: Env["bookmarks"] = {
   },
 };
 
-async function startTimer(minutes: number, label: string, action: "pause" | "notify"): Promise<void> {
-  const timer: TimerInfo = { timer_id: crypto.randomUUID().slice(0, 12), label, ends_at: Date.now() / 1000 + minutes * 60, action };
-  timers = [...timers, timer];
-  await chrome.storage.local.set({ "timers.v1": timers });
-  await chrome.alarms.create(`timer:${timer.timer_id}`, { when: timer.ends_at * 1000 });
-  state.update({ timers });
-}
-
-async function timerDone(id: string): Promise<void> {
-  const timer = timers.find((t) => t.timer_id === id);
-  timers = timers.filter((t) => t.timer_id !== id);
-  await chrome.storage.local.set({ "timers.v1": timers });
-  state.update({ timers });
-  if (timer?.action === "pause") await call("media", "pause").catch(() => undefined);
-}
+const timers = new SleepTimers({
+  store: chromeLocal,
+  setAlarm: (name, when) => chrome.alarms.create(name, { when }),
+  clearAlarm: async (name) => void (await chrome.alarms.clear(name)),
+  onChange: (list, ringing) => state.update({ timers: list, ringing }),
+  pause: async () => (await callAnyFrame((r) => r.ok, "media", "pause")) !== null,
+  tell: (message) => {
+    const result = { command_id: crypto.randomUUID(), ok: true, message, tier_used: "none", latency_ms: 0, heard: "", detail: "" };
+    return relay.send(envelope("cmd.result", roomId, result));
+  },
+});
 
 // --------------------------------------------------------------------------- the QR page
+const ANSWER_GRACE_MS = 1000;
 const TV_PAGE = () => chrome.runtime.getURL("tv.html");
 
 async function qr(action: QrAction, asker?: string): Promise<void> {
@@ -292,13 +354,16 @@ async function qr(action: QrAction, asker?: string): Promise<void> {
     await codes.rotate();
     publishDevices();
     await identity.rotateSecret();
-    relay.restart(); // the relay learns the new secret's hash on the next login
+    // the relay learns the new secret's hash on the next login; a phone that asked hears the
+    // answer first, which would be lost with the connection
+    if (asker) setTimeout(() => relay.restart(), ANSWER_GRACE_MS);
+    else relay.restart();
     pushStatus();
     return;
   }
   const open_ = await chrome.tabs.query({ url: TV_PAGE() });
   if (action === "hide" || (action === "toggle" && open_.length)) {
-    await Promise.all(open_.map((t) => chrome.tabs.remove(t.id!)));
+    for (const t of open_) await removeTab({ id: t.id!, windowId: t.windowId });
     if (lastTvTab) await chrome.tabs.update(lastTvTab, { active: true }).catch(() => undefined);
     return;
   }
@@ -322,7 +387,13 @@ const env: Env = {
   key: (name, mods) => input.key(name, mods),
   inputAllowed,
   bookmarks: bookmarkStore,
-  timer: startTimer,
+  timer: (minutes, label, action, alarm) => timers.start(minutes, label, action, alarm),
+  timers: () => timers.running(),
+  extendTimer: (id, minutes) => timers.extend(id, minutes),
+  setTimer: (id, minutes, label) => timers.setLeft(id, minutes, label),
+  cancelTimer: (...ids) => timers.cancel(...ids),
+  ringing: () => timers.ringing(),
+  timerSeen: (id) => timers.seen(id),
   qr,
   refresh: () => setTimeout(() => void poll(), 600),
 };
@@ -331,7 +402,18 @@ const executor = new Executor(env);
 const service = new AgentService({
   roomId: () => roomId,
   executor,
+  bells: () => ({ ringing: timers.ringing(), rangAgo: timers.rangAgo(), running: timers.running().length > 0 }),
   role: (id) => roleOf(roles, id),
+  ownerName: () => {
+    const names = new Set(Object.entries(called).flatMap(([id, name]) => (roleOf(roles, id) === "owner" ? [name] : [])));
+    return names.size === 1 ? [...names][0]! : "";
+  },
+  setRole,
+  setName,
+  removePhone: async (id) => {
+    await removePhone(id);
+    pushStatus();
+  },
   licence,
   buy: async () => {
     await open(BUY_URL, { newTab: true });
@@ -385,6 +467,7 @@ const MAX_TABS = 25; // contracts.py: the whole room state fits one relay frame
 /** The TV window's tabs for the phone (trimmed addresses: no sign-in tokens). */
 async function publishTabs(): Promise<void> {
   const tabs = await windowTabs().catch(() => []);
+  for (const t of tabs) if (t.id !== undefined && t.url) listedTabs.set(t.id, t.url);
   state.update({
     tabs: tabs.slice(0, MAX_TABS).map((t, i) => {
       let url = isNewTab(t.url) ? "" : (shareableUrl(t.url ?? "") ?? "");
@@ -394,18 +477,60 @@ async function publishTabs(): Promise<void> {
   });
 }
 
-async function tabAction(action: "tab_activate" | "tab_close", id: number): Promise<Outcome> {
+/** Tabs a phone closed a moment ago, for "Undo". The address stays here: phones see a shortened one. */
+const closedTabs = new Map<number, string>();
+const CLOSED_TABS_KEPT = 10;
+/** ...and the addresses of those that are open: "close the tab" said, or its cross, can be undone too. */
+const listedTabs = new Map<number, string>();
+
+function keepClosed(id: number, url = listedTabs.get(id)): void {
+  listedTabs.delete(id);
+  if (!url || !/^https?:/.test(url)) return;
+  closedTabs.set(id, url);
+  const oldest = closedTabs.keys().next().value;
+  if (closedTabs.size > CLOSED_TABS_KEPT && oldest !== undefined) closedTabs.delete(oldest);
+}
+
+/** Closes a tab, but never the window with it: without a window the browser ends, and Armrest too. */
+async function removeTab(tab: { id: number; windowId: number }): Promise<void> {
+  const left = await chrome.tabs.query({ windowId: tab.windowId });
+  if (left.length < 2) await chrome.tabs.create({ windowId: tab.windowId, active: true });
+  await chrome.tabs.remove(tab.id);
+}
+
+async function reopenTab(id: number): Promise<Outcome> {
+  const url = closedTabs.get(id);
+  if (!url) return { ok: false, message: "That tab can't be brought back.", detail: "no_tab" };
+  closedTabs.delete(id); // at once: a second tap must not open it twice
+  const shown = await tvTab();
+  try {
+    await chrome.tabs.create({ url, active: true, ...(shown ? { windowId: shown.windowId } : {}) });
+  } catch (err) {
+    closedTabs.set(id, url);
+    throw err;
+  }
+  await publishTabs();
+  if (polling) void poll();
+  return { ok: true, message: "The tab is back" };
+}
+
+async function tabAction(action: "tab_activate" | "tab_close" | "tab_reopen", id: number): Promise<Outcome> {
+  if (action === "tab_reopen") return reopenTab(id);
   const tab = await chrome.tabs.get(id).catch(() => null);
   const shown = await tvTab();
   if (!tab || (shown && tab.windowId !== shown.windowId)) return { ok: false, message: "That tab is no longer open.", detail: "no_tab" };
-  if (action === "tab_close") await chrome.tabs.remove(id);
-  else {
+  if (action === "tab_close") {
+    await removeTab({ id, windowId: tab.windowId });
+    keepClosed(id, tab.url);
+  } else {
     await chrome.tabs.update(id, { active: true });
     await chrome.windows.update(tab.windowId, { focused: true }).catch(() => undefined);
   }
   await publishTabs();
   if (polling) void poll();
-  return { ok: true, message: "" };
+  const title = (tab.title ?? "").trim() || "the tab";
+  const name = title.length <= 40 ? title : `${title.slice(0, 39).trimEnd()}…`;
+  return { ok: true, message: `${action === "tab_close" ? "Closed" : "Showing"} ${name}` };
 }
 
 async function poll(): Promise<void> {
@@ -413,7 +538,7 @@ async function poll(): Promise<void> {
   try {
     const tab = await tvTab();
     const shared = tab?.url && !restricted(tab.url) ? shareableUrl(tab.url) : null;
-    state.update({ tab: shared ? { url: shared, title: (tab?.title ?? "").slice(0, 300) } : null });
+    state.update({ tab: shared ? { url: shared, title: (tab?.title ?? "").slice(0, 300), saved: bookmarks.some((b) => b.url === tab?.url) } : null });
     if (!tab?.id || restricted(tab.url) || !(await hasPageAccess())) {
       state.update({ now_playing: null });
       return;
@@ -449,6 +574,7 @@ async function status(): Promise<UiStatus> {
     pairingUrl: pairingUrl(APP_URL, id),
     code: relay.status === "up" ? await codes.shown() : null,
     devices: state.current.devices ?? [],
+    devicesKnown: knownDevices !== null,
     pageAccess: await hasPageAccess(),
     pageInput: await inputAllowed(),
     crashReports: crash.enabled,
@@ -465,27 +591,26 @@ function pushStatus(): void {
 }
 
 async function onUi(req: UiRequest): Promise<void> {
+  await loaded; // a page may wake a stopped worker: never save over what is not read back yet
   switch (req.do) {
     case "role":
-      await saveRoles({ ...roles, of: { ...roles.of, [req.id]: req.role } });
-      if (req.role === "guest") await codes.rotate(); // a code it may have seen stops working
-      publishDevices();
+      await setRole(req.id, req.role);
       break;
     case "revoke":
-      await revokeDevice(req.id);
-      await codes.rotate();
-      publishDevices();
+      await removePhone(req.id);
       break;
     case "reset-qr":
       await qr("reset");
       break;
     case "forget":
-      relay.send(envelope("room.delete", roomId, {})); // the relay forgets the room and its phones
+      // the relay forgets the room and its phones first; offline, it would keep them for ever
+      if (RELAY_URL && !relay.send(envelope("room.delete", roomId, {}))) break;
       await identity.reset();
       await saveRoles({ of: {}, adopted: true }); // a new room: the next phone to pair is the owner
       devices = [];
       knownDevices = null;
       relay.restart();
+      codes.forget(); // it leads to the room that is gone; the new one gets its own
       break;
     case "input":
       await setInputAllowed(req.on);
@@ -524,8 +649,10 @@ async function refreshAgent(): Promise<void> {
   state.update({ agent: capabilities(await inputAllowed()), remote_input: true });
 }
 
+const loaded = loadSaved();
+
 async function start(): Promise<void> {
-  await loadSaved();
+  await loaded;
   await licence.refresh();
   state.update({ license: licence.state() });
   await refreshAgent();
@@ -540,8 +667,14 @@ async function start(): Promise<void> {
 }
 
 chrome.alarms.onAlarm.addListener((alarm) => {
-  if (alarm.name === "keepalive") relay.ensure();
-  else if (alarm.name.startsWith("timer:")) void timerDone(alarm.name.slice(6));
+  if (alarm.name === "keepalive") {
+    relay.ensure();
+    void loaded.then(pushStatus); // a page left open shows a new code before the old one runs out
+    // a trial can run out while this worker stays alive for days
+    void loaded.then(() => licence.refresh()).then(() => state.update({ license: licence.state() }));
+  }
+  else if (alarm.name.startsWith("timer:")) void timers.done(alarm.name.slice(6), alarm.scheduledTime / 1000);
+  else if (alarm.name.startsWith("bell:")) void timers.seen(alarm.name.slice(5));
 });
 chrome.permissions.onAdded.addListener(() => {
   void registerMediaHook().catch(() => undefined);
@@ -558,7 +691,10 @@ chrome.tabs.onUpdated.addListener((_id, info) => {
   else if (info.title !== undefined || info.url !== undefined) void publishTabs(); // the tab list
 });
 chrome.tabs.onCreated.addListener(() => polling && void publishTabs());
-chrome.tabs.onRemoved.addListener(() => polling && void publishTabs());
+chrome.tabs.onRemoved.addListener((id) => {
+  keepClosed(id);
+  if (polling) void publishTabs();
+});
 chrome.tabs.onMoved.addListener(() => polling && void publishTabs());
 chrome.runtime.onInstalled.addListener((details) => {
   if (details.reason === "install") void chrome.tabs.create({ url: chrome.runtime.getURL("setup.html") });

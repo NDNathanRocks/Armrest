@@ -196,6 +196,19 @@ class RuntimeBackend:
     def restart(self) -> None:
         lifecycle.request_exit(lifecycle.EXIT_RESTART)
 
+    def autostart(self) -> bool | None:
+        """Starts at sign-in? None where the app cannot offer it (a source copy, the Store)."""
+        import autostart
+
+        if self.channel == "store" or not autostart.supported():
+            return None
+        return autostart.enabled()
+
+    def set_autostart(self, on: bool) -> bool:
+        import autostart
+
+        return autostart.set_enabled(on)
+
     async def delete_cloud(self) -> str | None:
         if self._delete_cloud is None:
             return "this PC is not connected to the cloud relay"

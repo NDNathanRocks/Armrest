@@ -337,7 +337,7 @@ describe("the app", () => {
     localStorage.setItem("cj.tab", "touchpad");
     const { sock } = await connected();
     const hint = screen.getByText(/Drag to move/);
-    expect(hint.className).toContain("text-zinc-400");
+    expect(hint.className).toContain("text-fg-2");
     const pad = screen.getByTestId("touchpad");
     fireEvent.pointerDown(pad, { pointerId: 1, clientX: 10, clientY: 10 });
     fireEvent.pointerMove(pad, { pointerId: 1, clientX: 60, clientY: 40 });
@@ -369,7 +369,7 @@ describe("the app", () => {
 
     // "Lock to portrait" keeps the upright layout
     fireEvent.click(screen.getByRole("button", { name: "Settings" }));
-    fireEvent.click(screen.getByRole("button", { name: /This phone/ }));
+    fireEvent.click(screen.getByRole("button", { name: /This computer/ }));
     fireEvent.click(screen.getByRole("switch", { name: "Lock to portrait" }));
     fireEvent.click(screen.getByRole("button", { name: "Done" }));
     expect(screen.getByRole("main")).toHaveAttribute("data-layout", "portrait");

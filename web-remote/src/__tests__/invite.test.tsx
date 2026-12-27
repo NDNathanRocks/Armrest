@@ -81,6 +81,7 @@ describe("hand the remote to a friend", () => {
       sock.receive(incoming("state.patch", { rev: 2, devices: [me, { device_id: "dev-8", name: "Sam", online: true, last_seen: 2 }] }));
     });
     expect(invites(sock).length).toBe(before + 1); // the used code is replaced
+    expect(screen.getByText("Sam joined")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Done" }));
     expect(screen.queryByRole("dialog", { name: "Invite a friend" })).not.toBeInTheDocument();
@@ -112,6 +113,15 @@ describe("hand the remote to a friend", () => {
     const before = invites(sock).length;
     await act(async () => vi.advanceTimersByTime(1600));
     expect(invites(sock).length).toBeGreaterThan(before);
+  });
+
+  it("offline, it says so instead of getting a code for ever", async () => {
+    const sock = await connected("0.8.0");
+    fireEvent.click(screen.getByRole("button", { name: /Invite a friend/ }));
+    await act(async () => sock.drop());
+    const sheet = screen.getByRole("dialog", { name: "Invite a friend" });
+    expect(sheet).toHaveTextContent("lost its connection to the TV");
+    expect(sheet).not.toHaveTextContent("Getting a code");
   });
 
   it("is not offered to a guest, or by a PC older than 0.8.0", async () => {

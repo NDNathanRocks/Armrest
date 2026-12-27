@@ -20,6 +20,7 @@ from pydantic import ValidationError
 
 from agent.state import IntentPlan
 from contracts import VoiceState
+from datafiles import atomic_write_text, read_saved
 from executors.base import ActionResult
 from voice.player import NullPlayer, Player
 from voice.replies import STYLES, Phraser
@@ -53,8 +54,8 @@ class VoicePrefsStore:
 
     def load(self) -> VoiceState:
         if self._path is not None:
-            with contextlib.suppress(OSError, ValueError, ValidationError):
-                raw = json.loads(self._path.read_text(encoding="utf-8"))
+            with contextlib.suppress(OSError, ValueError, TypeError, ValidationError):
+                raw = json.loads(read_saved(self._path))
                 return VoiceState.model_validate({**raw, "engine": "none"})
         return VoiceState()
 
@@ -62,11 +63,8 @@ class VoicePrefsStore:
         if self._path is None:
             return
         data = state.model_dump(exclude={"engine"})
-        tmp = self._path.with_suffix(".tmp")
         try:
-            self._path.parent.mkdir(parents=True, exist_ok=True)
-            tmp.write_text(json.dumps(data), encoding="utf-8")
-            tmp.replace(self._path)  # atomic: a crash never leaves half a file
+            atomic_write_text(self._path, json.dumps(data))
         except OSError:
             log.warning("could not save voice preferences", exc_info=True)
 

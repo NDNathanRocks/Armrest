@@ -2,17 +2,23 @@
 
     python scripts/legal_pages.py           # write the pages into web-remote/public/
     python scripts/legal_pages.py --check   # exit 1 if one is out of date (not licenses.html)
+    python scripts/legal_pages.py --release # exit 1 while the publisher's details are missing
 
 Pages: privacy, terms, get, support (from docs/) and licenses (from the installed web packages).
 
 docs/PRIVACY.md and docs/TERMS.md are the source; this turns the small Markdown subset they use
-(headings, paragraphs, lists, tables, quotes, bold, code, links) into self-contained pages.
+(headings, paragraphs, lists, tables, quotes, bold, code, links) into pages in the app's own look
+(page.css, and page.js for the theme chosen in the app). Who publishes Armrest is in
+docs/publisher.json: {{email}} in a text is replaced, {{name|somebody}} has something to say while
+it is blank, and <!-- if email --> ... <!-- else --> ... <!-- end --> is there only once it is not.
 """
 
 from __future__ import annotations
 
 import html
+import json
 import re
+import shutil
 import sys
 from pathlib import Path
 
@@ -25,25 +31,133 @@ PAGES = {
     "support.html": ROOT / "docs" / "SUPPORT.md",
 }
 
-STYLE = """
-:root { color-scheme: dark; --bg: #0b0d12; --text: #e8eaf0; --muted: #9aa3b5; --line: #252b38;
-        --accent: #0ea5e9; }
-@media (prefers-color-scheme: light) {
-  :root:not([data-theme="dark"]) { color-scheme: light; --bg: #ffffff; --text: #111318;
-        --muted: #4b5262; --line: #dde1ea; --accent: #0369a1; }
+NAV = {
+    "get.html": "Get it",
+    "support.html": "Support",
+    "privacy.html": "Privacy",
+    "terms.html": "Terms",
+    "licenses.html": "Licences",
 }
-body { margin: 0; background: var(--bg); color: var(--text);
-       font: 16px/1.6 Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-main { max-width: 46rem; margin: 0 auto; padding: 2rem 16px 4rem; }
-h1 { font-size: 1.8rem; line-height: 1.2; } h2 { font-size: 1.2rem; margin-top: 2rem; }
-a { color: var(--accent); } code { font-size: .9em; }
-blockquote { margin: 1rem 0; padding: .5rem 1rem; border-left: 3px solid var(--accent);
-             color: var(--muted); }
-.table { overflow-x: auto; } table { border-collapse: collapse; width: 100%; font-size: .95rem; }
-th, td { text-align: left; vertical-align: top; padding: .5rem;
+SOURCE = ROOT / "shared" / "design" / "tokens.json"
+FONT = "familjen-grotesk-latin.woff2"
+PUBLISHER = ROOT / "docs" / "publisher.json"
+STORES = ("microsoft_store", "chrome_store", "edge_store")
+LINKS = ("windows_download", *STORES, "mac_download", "checkout")
+
+NOTE = "/* Written by scripts/legal_pages.py: edit that. */\n"
+
+LAYOUT = """
+* { box-sizing: border-box; }
+body { margin: 0; background: radial-gradient(60rem 26rem at 50% -14rem, var(--lamp), transparent)
+       no-repeat var(--canvas); color: var(--fg); font-family: var(--font); font-size: 1rem;
+       line-height: 1.6; -webkit-text-size-adjust: 100%; }
+header, main { max-width: 46rem; margin: 0 auto; padding-inline: 1rem; }
+header { display: flex; flex-wrap: wrap; align-items: center; gap: 0 1.25rem; padding-top: 1rem; }
+header a { display: inline-flex; align-items: center; min-height: 2.75rem; color: var(--muted);
+           font-size: .875rem; font-weight: 600; text-decoration: none; }
+header a[aria-current] { color: var(--fg); box-shadow: inset 0 -2px var(--accent); }
+header .home { gap: .625rem; margin-right: auto; color: var(--fg); font-size: 1.125rem; }
+.home img { width: 1.75rem; height: 1.75rem; border-radius: .5rem; }
+nav { display: flex; flex-wrap: wrap; gap: 0 1.25rem; }
+main { padding-block: 1.5rem 4rem; }
+h1 { margin: 1rem 0; font-size: 1.75rem; line-height: 1.2; }
+h2 { margin: 2.25rem 0 .5rem; font-size: 1.125rem; line-height: 1.4; }
+h1, h2, strong { font-weight: 650; text-wrap: balance; }
+p { margin: .75rem 0; text-wrap: pretty; } ul { margin: .75rem 0; padding-left: 1.25rem; }
+li { margin: .5rem 0; } li::marker { color: var(--accent); }
+main a { color: var(--accent); font-weight: 600; text-underline-offset: 2px; }
+a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: .25rem; }
+code { font-size: .9em; overflow-wrap: anywhere; }
+blockquote { margin: 1rem 0; padding: .75rem 1rem; border-radius: 1rem; background: var(--surface);
+             color: var(--muted); font-size: .875rem; }
+.table { overflow-x: auto; margin: 1rem 0; }
+table { border-collapse: collapse; width: 100%; font-size: .875rem; }
+th, td { padding: .625rem .75rem .625rem 0; text-align: left; vertical-align: top;
          border-bottom: 1px solid var(--line); }
-nav { font-size: .9rem; color: var(--muted); }
+th[scope="row"] { font-weight: inherit; }
 """
+
+SCRIPT = """// The theme chosen in the app (see its utils/theme.ts), before the page is drawn.
+(() => {
+  let chosen = null;
+  try {
+    chosen = localStorage.getItem("cj.theme");
+  } catch {
+    /* blocked storage */
+  }
+  if (chosen === "system") {
+    chosen = matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+  }
+  document.documentElement.dataset.theme = chosen || "dark";
+})();
+"""
+
+
+def style() -> str:
+    """The app's own colours, in every theme, and its typeface."""
+    sys.path.insert(0, str(ROOT / "scripts"))
+    from export_tokens import themes
+
+    tokens = json.loads(SOURCE.read_text(encoding="utf-8"))
+    used = ("canvas", "surface", "fg", "muted", "line", "accent", "lamp")
+    out = [NOTE]
+    for name, colors in themes(tokens).items():
+        where = ":root" if name == "dark" else f'[data-theme="{name}"]'
+        names = " ".join(f"--{token}: {colors[token]};" for token in used)
+        out.append(f"{where} {{ color-scheme: {colors['scheme']}; {names} }}\n")
+    kind = tokens["type"]
+    names_of = (kind["family"], *kind["fallback"])
+    family = ", ".join(f'"{f}"' if " " in f else f for f in names_of)
+    out.append(
+        f'@font-face {{ font-family: "{kind["family"]}"; font-weight: 400 700; font-display: swap;'
+        ' src: url("/fonts/familjen-grotesk-latin.woff2") format("woff2"); }\n'
+        f":root {{ --font: {family}; }}\n"
+    )
+    return "".join(out) + LAYOUT.lstrip("\n")
+
+
+def details() -> dict[str, str]:
+    """What docs/publisher.json says; what is blank is not in it."""
+    raw = json.loads(PUBLISHER.read_text(encoding="utf-8"))
+    found = {k: v.strip() for k, v in raw.items() if isinstance(v, str) and k != "about"}
+    return {k: v for k, v in found.items() if v} | ({"reviewed": "yes"} if raw["reviewed"] else {})
+
+
+def missing() -> list[str]:
+    """Why these pages are not ready for customers."""
+    raw = json.loads(PUBLISHER.read_text(encoding="utf-8"))
+    have = details()
+    out = [f"{k} is blank" for k, v in raw.items() if v == ""]
+    if "email" in have and not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", have["email"]):
+        out.append("email is not an address")
+    out += [
+        f"{k} is not an https link"
+        for k in LINKS
+        if not have.get(k, "https://").startswith("https://")
+    ]
+    return out + ([] if raw["reviewed"] is True else ["reviewed is not true: read the pages first"])
+
+
+def fill(text: str, have: dict[str, str]) -> str:
+    """The text for these details: parts that need one that is blank are left out."""
+
+    def part(m: re.Match[str]) -> str:
+        names = m["names"].split()
+        wanted = not any(n in have for n in names) if m["not"] else all(n in have for n in names)
+        return m["then"] if wanted else m["other"] or ""
+
+    text = re.sub(
+        r"<!-- if (?P<not>not )?(?P<names>[a-z_ ]+?) -->\n(?P<then>.*?)"
+        r"(?:<!-- else -->\n(?P<other>.*?))?<!-- end -->\n",
+        part,
+        text,
+        flags=re.DOTALL,
+    )
+    return re.sub(
+        r"\{\{(\w+)(?:\|([^}]*))?\}\}",
+        lambda m: have[m[1]] if m[2] is None else have.get(m[1], m[2]),
+        text,
+    )
 
 
 def inline(text: str) -> str:
@@ -94,9 +208,12 @@ def to_html(markdown: str) -> tuple[str, str]:
                     rows.append(cells)
                 i += 1
             head, *rest = rows
-            table = "<tr>" + "".join(f"<th>{inline(c)}</th>" for c in head) + "</tr>"
+            table = "<tr>" + "".join(f'<th scope="col">{inline(c)}</th>' for c in head) + "</tr>"
             table += "".join(
-                "<tr>" + "".join(f"<td>{inline(c)}</td>" for c in row) + "</tr>" for row in rest
+                f'<tr><th scope="row">{inline(row[0])}</th>'
+                + "".join(f"<td>{inline(c)}</td>" for c in row[1:])
+                + "</tr>"
+                for row in rest
             )
             body.append(f'<div class="table"><table>{table}</table></div>')
         else:
@@ -112,19 +229,31 @@ def to_html(markdown: str) -> tuple[str, str]:
     return title, "\n".join(body)
 
 
-def page(title: str, body: str) -> str:
+def page(name: str, title: str, body: str) -> str:
+    here = ' aria-current="page"'
+    links = "".join(
+        f'<a href="/{file}"{here if file == name else ""}>{label}</a>'
+        for file, label in NAV.items()
+    )
     return (
         '<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n'
         '<meta name="viewport" content="width=device-width, initial-scale=1">\n'
-        f"<title>{html.escape(title)}</title>\n<style>{STYLE}</style>\n</head>\n<body>\n<main>\n"
-        '<nav><a href="/">Armrest</a> · <a href="/privacy.html">Privacy</a> · '
-        '<a href="/terms.html">Terms</a> · <a href="/licenses.html">Licences</a></nav>\n'
-        f"{body}\n</main>\n</body>\n</html>\n"
+        f'<meta name="description" content="Armrest: {html.escape(title)}">\n'
+        '<link rel="icon" type="image/png" href="/icons/icon-192.png">\n'
+        f"<title>{html.escape(title)}</title>\n"
+        '<script src="/page.js"></script>\n<link rel="stylesheet" href="/page.css">\n'
+        '</head>\n<body>\n<header><a class="home" href="/">'
+        '<img src="/icons/icon-192.png" alt="" width="28" height="28">Armrest</a>'
+        f"<nav>{links}</nav></header>\n<main>\n{body}\n</main>\n</body>\n</html>\n"
     )
 
 
 def legal_pages() -> dict[str, str]:
-    return {name: page(*to_html(src.read_text(encoding="utf-8"))) for name, src in PAGES.items()}
+    have = details()
+    return {
+        name: page(name, *to_html(fill(src.read_text(encoding="utf-8"), have)))
+        for name, src in PAGES.items()
+    } | {"page.css": style(), "page.js": SCRIPT}
 
 
 def licences_page() -> str:
@@ -139,14 +268,21 @@ def licences_page() -> str:
     body = (
         "<h1>Third-party licences</h1>\n<p>The phone app is built with these open-source packages, "
         "used under their licences. The PC app lists its own in THIRD_PARTY_NOTICES.txt, "
-        "also shown in the Armrest window under Help.</p>\n"
+        "also shown in the Armrest window under Help. The typeface is Familjen Grotesk, under the "
+        '<a href="https://openfontlicense.org">SIL Open Font License 1.1</a>.</p>\n'
         f'<div class="table"><table><tr><th>Package</th><th>Version</th><th>Licence</th></tr>{rows}'
         "</table></div>"
     )
-    return page("Third-party licences", body)
+    return page("licenses.html", "Third-party licences", body)
 
 
 def main(argv: list[str]) -> int:
+    if "--release" in argv:
+        gaps = missing()
+        print(
+            "\n".join(["not ready (docs/publisher.json):", *gaps]) if gaps else "legal pages: ready"
+        )
+        return 1 if gaps else 0
     pages = legal_pages()
     if "--check" in argv:
         stale = [
@@ -157,12 +293,17 @@ def main(argv: list[str]) -> int:
         if stale:
             print(f"out of date: {', '.join(stale)} (run python scripts/legal_pages.py)")
             return 1
+        if "reviewed" not in details():
+            print("legal pages: up to date, not ready to publish (--release says why)")
+            return 0
         print("legal pages: up to date")
         return 0
     pages["licenses.html"] = licences_page()
     for name, text in pages.items():
         (PUBLIC / name).write_text(text, encoding="utf-8", newline="\n")
         print(f"wrote web-remote/public/{name}")
+    (PUBLIC / "fonts").mkdir(exist_ok=True)
+    shutil.copyfile(SOURCE.parent / "fonts" / FONT, PUBLIC / "fonts" / FONT)
     return 0
 
 

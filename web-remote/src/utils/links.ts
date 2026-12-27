@@ -2,15 +2,25 @@
 
 const MAX_URL = 2000; // contracts.MAX_URL_LEN
 
+/** Without the sentence's own punctuation; a bracket the address opened itself stays ("Alien_(film)"). */
+function withoutPunctuation(text: string): string {
+  let url = text;
+  for (;;) {
+    const count = (ch: string) => url.split(ch).length - 1;
+    if (/[,.;!?']$/.test(url) || (url.endsWith(")") && count(")") > count("("))) url = url.slice(0, -1);
+    else return url;
+  }
+}
+
 /**
  * The web address in what was shared. Apps put it in different fields: YouTube sends it as
  * "text", a browser as "url", some apps as "Watch this! https://...". Null when there is none.
  */
 export function findLink(...parts: (string | null | undefined)[]): string | null {
   for (const part of parts) {
-    const match = part?.match(/https?:\/\/[^\s<>"']+/i);
+    const match = part?.match(/https?:\/\/[^\s<>"]+/i);
     if (!match) continue;
-    const url = match[0].replace(/[),.;!?]+$/, ""); // a sentence's own punctuation
+    const url = withoutPunctuation(match[0]);
     try {
       const parsed = new URL(url);
       if ((parsed.protocol === "https:" || parsed.protocol === "http:") && !parsed.username && url.length <= MAX_URL) {
@@ -21,6 +31,12 @@ export function findLink(...parts: (string | null | undefined)[]): string | null
     }
   }
   return null;
+}
+
+/** What someone typed into a field for links: "youtube.com" is one, without its https://. */
+export function findAddress(typed: string): string | null {
+  const bare = typed.trim();
+  return findLink(typed) ?? (/^([a-z0-9-]+\.)+[a-z]{2,}([/?#]\S*)?$/i.test(bare) ? findLink(`https://${bare}`) : null);
 }
 
 /** The link handed over by Android's share menu (/share?title=&text=&url=), else null. */

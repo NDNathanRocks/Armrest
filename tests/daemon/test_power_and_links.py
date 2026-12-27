@@ -3,18 +3,22 @@
 from __future__ import annotations
 
 import asyncio
+import time
 from pathlib import Path
+from unittest.mock import AsyncMock
 
 import pytest
 from pydantic import ValidationError
 
 from agent.fastpath import plan_button, plan_text
-from agent.graph import USER_ONLY_OPS
+from agent.graph import USER_ONLY_OPS, success_message
 from agent.policy import GUEST_REFUSAL, guest_refusal, shared_url_allowed
 from command_queue import CommandRequest
 from contracts import CmdButtonPayload
+from executors.base import ActionResult
 from roles import RoleStore
 from support import AgentEnv
+from timers import SHUTDOWN_TIMER, TimerService
 
 
 @pytest.mark.parametrize(
@@ -84,7 +88,7 @@ async def test_shutdown_waits_and_can_be_cancelled(env: AgentEnv) -> None:
             text="shut down the pc",
         )
     )
-    assert result.ok and "cancel the shutdown" in result.message and env.os.shutdown_pending
+    assert result.ok and "Say “cancel” to stop it" in result.message and env.os.shutdown_pending
     cancelled = await env.runner().run(
         CommandRequest(
             command_id="c2", idempotency_key="k2", device_id="d1", kind="button",
@@ -210,3 +214,55 @@ async def test_the_service_hands_the_link_to_the_agent(env: AgentEnv, tmp_path: 
         assert f"open_saved:{url}" in env.browser.calls
     finally:
         await service.stop()
+
+
+async def test_a_shutdown_is_counted_down_with_the_timers_and_can_be_stopped_there(
+    env: AgentEnv,
+) -> None:
+    timers = TimerService(AsyncMock())
+    env.deps.timers = timers
+    run = env.runner().run
+
+    def say(text: str) -> CommandRequest:
+        return CommandRequest(
+            command_id=text, idempotency_key=text, device_id="d1", kind="text", text=text
+        )
+
+    timers.start(5, "5 minutes")
+    assert (await run(say("shut down the pc"))).ok
+    really = env.os.power
+    env.os.power = AsyncMock(  # type: ignore[method-assign]
+        return_value=ActionResult(False, "os", "shutdown.exe failed (5)")
+    )
+    assert not (await run(say("cancel the shutdown"))).ok
+    assert SHUTDOWN_TIMER in {t.timer_id for t in timers.list()}  # it still happens: still shown
+    env.os.power = really  # type: ignore[method-assign]
+    row = next(t for t in timers.list() if t.timer_id == SHUTDOWN_TIMER)
+    assert row.action == "shutdown" and 55 < row.ends_at - time.time() <= 60
+    assert (await run(say("cancel all timers"))).ok
+    assert [t.timer_id for t in timers.list()] == [SHUTDOWN_TIMER] and env.os.shutdown_pending
+    stop = CommandRequest(
+        command_id="x", idempotency_key="x", device_id="d1", kind="button",
+        action="timer_cancel", args={"timer_id": SHUTDOWN_TIMER},
+    )  # fmt: skip
+    stopped = await run(stop)
+    assert stopped.ok and stopped.message == "Shutdown cancelled"
+    assert timers.list() == [] and not env.os.shutdown_pending
+    assert guest_refusal([("timer_cancel", {"timer_id": SHUTDOWN_TIMER})]) is not None
+    assert guest_refusal([("timer_cancel", {"timer_id": "other"})]) is None
+    await timers.shutdown()
+
+
+@pytest.mark.parametrize(
+    ("said", "answer"),
+    [
+        ("open netflix", "Opened Netflix"),
+        ("open disney plus", "Opened Disney+"),
+        ("open crunchyroll", "Opened Crunchyroll"),
+        ("go to youtube", "Opened YouTube"),
+        ("scroll down", "Scrolled down"),
+    ],
+)
+def test_the_answer_names_what_was_done(said: str, answer: str) -> None:
+    plan = plan_text(said)
+    assert plan is not None and success_message(plan) == answer

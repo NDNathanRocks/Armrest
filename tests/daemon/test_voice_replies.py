@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import random
+import sys
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -18,6 +19,7 @@ from voice.player import NullPlayer
 from voice.replies import Phraser
 from voice.service import VoicePrefsStore, VoiceService, pref_message
 from voice.tts import (
+    VOICES,
     ElevenLabsProvider,
     Speech,
     TtsEngine,
@@ -25,6 +27,7 @@ from voice.tts import (
     TtsQuotaError,
     UsageLedger,
     VoiceSpec,
+    WindowsProvider,
 )
 
 # ------------------------------------------------------------------ phrasing
@@ -256,8 +259,9 @@ async def test_off_means_silent_and_a_broken_file_means_defaults(tmp_path: Path)
     svc.apply({"enabled": False})
     svc.announce(kind="voice", plan=plan_text("pause"), ok=True, message="x")
     assert svc._task is None or svc._task.done()
-    (tmp_path / "voice.json").write_text("{not json", encoding="utf-8")
-    assert service(tmp_path)[0].state.enabled is True
+    for broken in ("{not json", "[1]", "null"):
+        (tmp_path / "voice.json").write_text(broken, encoding="utf-8")
+        assert service(tmp_path)[0].state.enabled is True
 
 
 async def test_changing_style_or_voice_previews_it_but_turning_off_does_not(
@@ -350,3 +354,21 @@ async def test_say_stop_talking_through_the_agent(tmp_path: Path) -> None:
     result = await env.runner().run(request("stop talking"))
     assert result.ok and result.message == "Voice replies off"
     assert changes[-1].enabled is False
+
+
+def test_louder_and_quieter_never_name_a_level_nobody_measured() -> None:
+    plan = plan_text("volume up")
+    assert plan is not None
+    p = phraser()
+    for style in ("jarvis", "friendly", "brief"):
+        assert not any("percent" in p.success(style, plan) for _ in range(8))
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows voices")
+def test_a_voice_that_is_too_slow_leaves_no_file_behind(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("tempfile.tempdir", str(tmp_path))
+    with pytest.raises(TtsError):
+        asyncio.run(WindowsProvider(timeout_s=0.05).synthesize("hi", VOICES["british_male"]))
+    assert list(tmp_path.glob("cj-tts-*")) == []

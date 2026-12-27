@@ -19,7 +19,8 @@ import logging
 import os
 import subprocess
 import sys
-from collections.abc import Callable, Sequence
+import time
+from collections.abc import Callable, Iterator, Sequence
 
 from agent.policy import key_allowed
 from executors.base import SHUTDOWN_DELAY_S, ActionResult, MediaKey, PowerAction
@@ -32,6 +33,7 @@ from macos.keys import (
     mac_chord_allowed,
     media_event_data,
     mod_flags,
+    same_job,
 )
 
 log = logging.getLogger(__name__)
@@ -65,6 +67,23 @@ def parse_volume(out: str) -> tuple[int, bool]:
     return level, len(parts) > 1 and parts[1] == "true"
 
 
+def utf16_len(text: str) -> int:
+    """macOS counts text in UTF-16 units, where an emoji is two; Python counts it as one."""
+    return len(text.encode("utf-16-le")) // 2
+
+
+def utf16_chunks(text: str, size: int) -> Iterator[str]:
+    """``text`` in pieces of at most ``size`` UTF-16 units, never splitting a character."""
+    chunk = ""
+    for ch in text:
+        if utf16_len(chunk) + utf16_len(ch) > size:
+            yield chunk
+            chunk = ""
+        chunk += ch
+    if chunk:
+        yield chunk
+
+
 class MacOS:
     def __init__(self, run: Runner = _run_cmd) -> None:
         if sys.platform != "darwin" and run is _run_cmd:
@@ -73,6 +92,7 @@ class MacOS:
         self._shutdown: asyncio.TimerHandle | None = None
         self._caffeinate: subprocess.Popen[bytes] | None = None
         self._dragging = False
+        self._off_since: float | None = None  # when we turned the screen off
 
     async def _run(self, fn: Callable[[], ActionResult]) -> ActionResult:
         try:
@@ -233,8 +253,20 @@ class MacOS:
         return await self.press_key(key, tuple(mods))
 
     async def press_key(self, key: str, mods: tuple[str, ...]) -> ActionResult:
-        if not mac_chord_allowed(key, mods):  # Cmd+Q, Cmd+Space, Cmd+Tab... (macos/keys.py)
-            return ActionResult(False, "os", "That shortcut can't be pressed from the phone")
+        translated = same_job(key, mods)
+        if translated is not None:
+            key, mods = translated
+        elif not mac_chord_allowed(key, mods):  # Cmd+Q, Cmd+Space, Cmd+Tab... (macos/keys.py)
+            return ActionResult(
+                False, "os", "That shortcut can't be pressed from the phone", "not_allowed"
+            )
+        elif key.lower() == "tab" and "alt" in {m.lower() for m in mods}:
+            return ActionResult(
+                False,
+                "os",
+                "Switching windows from the phone isn't possible on a Mac",
+                "not_allowed",
+            )
         code = key_code(key)
         if code is None:
             return ActionResult(False, "os", f"unknown key: {key}")
@@ -252,11 +284,10 @@ class MacOS:
             for line_no, line in enumerate(text.split("\n")):
                 if line_no:
                     self._key(0x24, 0)  # Return
-                for i in range(0, len(line), 20):  # macOS takes up to 20 UTF-16 units per event
-                    chunk = line[i : i + 20]
+                for chunk in utf16_chunks(line, 20):  # macOS takes up to 20 units per event
                     for down in (True, False):
                         event = Quartz.CGEventCreateKeyboardEvent(None, 0, down)
-                        Quartz.CGEventKeyboardSetUnicodeString(event, len(chunk), chunk)
+                        Quartz.CGEventKeyboardSetUnicodeString(event, utf16_len(chunk), chunk)
                         Quartz.CGEventPost(Quartz.kCGHIDEventTap, event)
             return ActionResult(True, "os")
 
@@ -267,9 +298,29 @@ class MacOS:
     async def sleep_display(self) -> ActionResult:
         def off() -> ActionResult:
             done = self._run_cmd(["pmset", "displaysleepnow"])
+            self._off_since = time.monotonic() if done.returncode == 0 else None
             return ActionResult(done.returncode == 0, "os")
 
         return await self._run(off)
+
+    async def wake_display(self) -> ActionResult:
+        def on() -> ActionResult:
+            self._off_since = None
+            done = self._run_cmd(["caffeinate", "-u", "-t", "1"])  # as if someone were there
+            return ActionResult(done.returncode == 0, "os")
+
+        return await self._run(on)
+
+    def display_off(self) -> bool:
+        if self._off_since is not None:
+            import Quartz
+
+            idle = Quartz.CGEventSourceSecondsSinceLastEventType(
+                Quartz.kCGEventSourceStateCombinedSessionState, Quartz.kCGAnyInputEventType
+            )
+            if idle < time.monotonic() - self._off_since - 1:
+                self._off_since = None  # a key or the mouse: it is on again
+        return self._off_since is not None
 
     async def power(self, action: PowerAction) -> ActionResult:
         if action == "lock":
@@ -281,7 +332,7 @@ class MacOS:
             return await self._run(self._input(lock))
         loop = asyncio.get_running_loop()
         if action == "sleep":
-            loop.call_later(SLEEP_AFTER_S, lambda: self._spawn(["pmset", "sleepnow"]))
+            loop.call_later(SLEEP_AFTER_S, self._spawn, ["pmset", "sleepnow"])
             return ActionResult(True, "os")
         if action == "cancel_shutdown":
             if self._shutdown is None:
@@ -292,14 +343,14 @@ class MacOS:
             self._shutdown = None
             return ActionResult(True, "os")
         if self._shutdown is None:
-            script = 'tell application "System Events" to shut down'
-            self._shutdown = loop.call_later(
-                SHUTDOWN_DELAY_S, lambda: self._spawn(["osascript", "-e", script])
-            )
+            self._shutdown = loop.call_later(SHUTDOWN_DELAY_S, self._shut_down)
         return ActionResult(True, "os")
 
+    def _shut_down(self) -> None:
+        self._shutdown = None  # from here on it cannot be cancelled
+        self._spawn(["osascript", "-e", 'tell application "System Events" to shut down'])
+
     def _spawn(self, args: list[str]) -> None:
-        self._shutdown = None
         with contextlib.suppress(OSError):
             subprocess.Popen(
                 args, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL

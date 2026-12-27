@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
+import codecs
+import contextlib
+import logging
 import os
 import sys
 from functools import lru_cache
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
-from pydantic import Field, SecretStr, model_validator
+from pydantic import Field, SecretStr, ValidationError, model_validator
 from pydantic_settings import (
     BaseSettings,
     DotEnvSettingsSource,
@@ -18,6 +21,9 @@ from pydantic_settings import (
 )
 
 from app_dirs import local_dir, remap_legacy, roaming_dir
+from datafiles import atomic_write_text, read_user_text
+
+log = logging.getLogger(__name__)
 
 ENV_PREFIX = "ARMREST_"
 # Settings from before the rename (0.5.0). Always read, so no config.env ever has to be rewritten;
@@ -133,7 +139,7 @@ class Settings(BaseSettings):
     # auto: Gemini when a key is set (fast, free tier), then Groq (same key as speech), then local
     # Ollama; groq: Groq first; ollama: commands never leave this PC
     router_provider: Literal["auto", "ollama", "gemini", "groq"] = "auto"
-    groq_text_model: str = "llama-3.3-70b-versatile"
+    groq_text_model: str = "openai/gpt-oss-120b"
     ollama_url: str = "http://127.0.0.1:11434"
     ollama_text_model: str = "auto"  # auto: qwen2.5:7b with an NVIDIA GPU, phi4-mini without
     ollama_vlm_model: str = "qwen2.5vl:7b"
@@ -186,9 +192,67 @@ class Settings(BaseSettings):
         return f"http://127.0.0.1:{self.cdp_port}"
 
 
+# A choice about privacy or control that was mistyped: take the careful side, not the default.
+# Someone who wrote "flase" meant to turn it off.
+CAREFUL: dict[str, Any] = {
+    "remote_input": False,
+    "update_check": False,
+    "share_usage": False,
+    "crash_reports": False,
+    "router_provider": "ollama",  # commands stay on this PC
+}
+
+
+def _as_utf8(path: Path) -> None:
+    """Rewrite a config.env saved in another encoding, or the app could not start."""
+    with contextlib.suppress(OSError):
+        raw = path.read_bytes()
+        try:
+            raw.decode("utf-8")
+            if not raw.startswith(codecs.BOM_UTF8):
+                return
+        except UnicodeDecodeError:
+            pass
+        atomic_write_text(path, read_user_text(path).replace("\r\n", "\n"))
+        log.warning("%s was not saved as plain UTF-8; converted", path.name)
+
+
+def load_settings(files: tuple[Path, ...]) -> tuple[Settings, list[str]]:
+    """The settings, and the names of any whose value is not usable. Those take their default
+    (or the careful side, see CAREFUL): a typing mistake in config.env must not stop the app from
+    starting."""
+    for path in files:
+        _as_utf8(path)
+    try:
+        return Settings(_env_file=files), []  # type: ignore[call-arg]
+    except ValidationError as exc:
+        wrong = {str(e["loc"][0]) for e in exc.errors() if e["loc"]}
+        fields = Settings.model_fields
+        known = {name for name in fields if name in {w.lower() for w in wrong}}
+        if not known:
+            raise
+        defaults = {
+            name: CAREFUL.get(name, fields[name].get_default(call_default_factory=True))
+            for name in known
+        }
+        problems = [f"{ENV_PREFIX}{name.upper()}" for name in sorted(known)]
+        for name in problems:
+            log.warning("%s has a value that cannot be used; using a safe one", name)
+        return Settings(_env_file=files, **defaults), problems  # type: ignore[call-arg]
+
+
 @lru_cache
+def _loaded() -> tuple[Settings, list[str]]:
+    return load_settings(_env_files())
+
+
 def get_settings() -> Settings:
-    return Settings(_env_file=_env_files())  # type: ignore[call-arg]
+    return _loaded()[0]
+
+
+def settings_problems() -> list[str]:
+    """Settings in config.env that could not be used (the Status page names them)."""
+    return _loaded()[1]
 
 
 def init_dpi_awareness() -> bool:

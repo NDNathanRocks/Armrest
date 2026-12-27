@@ -94,7 +94,7 @@ describe("QRScanner", () => {
     expect(screen.getByRole("button", { name: "Pair" })).toBeDisabled(); // not 8 characters yet
     fireEvent.change(box, { target: { value: "k7qm4xpa" } });
     fireEvent.click(screen.getByRole("button", { name: "Pair" }));
-    expect(onCode).toHaveBeenCalledWith("K7QM4XPA");
+    expect(onCode).toHaveBeenCalledWith("K7QM4XPA", false);
   });
 });
 
@@ -112,7 +112,7 @@ describe("ConnectionBadge", () => {
   it("distinguishes phone-online from PC-online, and cloud from local", () => {
     expect(badgeInfo(online({ relayPcOnline: false }), "cloud")).toEqual({ label: "PC offline", tone: "bad" });
     expect(badgeInfo(online({ relayPcOnline: true }), "cloud")).toEqual({ label: "Connected", tone: "good" });
-    expect(badgeInfo(online(), "lan").label).toBe("Connected · Local");
+    expect(badgeInfo(online(), "lan").label).toBe("Connected · Wi-Fi");
   });
 
   it("is announced to assistive tech", () => {
@@ -124,7 +124,7 @@ describe("ConnectionBadge", () => {
 describe("TimerList", () => {
   it("formats remaining time and never goes negative", () => {
     expect(remainingLabel(1000 + 65, 1000 * 1000)).toBe("1:05");
-    expect(remainingLabel(1000 + 3725, 1000 * 1000)).toBe("1:02:05");
+    expect(remainingLabel(1000 + 3725, 1000 * 1000)).toBe("1 h 2 min");
     expect(remainingLabel(900, 1000 * 1000)).toBe("0:00");
   });
 
@@ -159,12 +159,37 @@ describe("FriendsBar", () => {
     render(<FriendsBar devices={devices} selfId="a" />);
     expect(screen.getByText("Connected · 1")).toBeInTheDocument();
     expect(screen.getByText("(you)")).toBeInTheDocument();
-    expect(screen.getByText("offline", { selector: ".sr-only" })).toBeInTheDocument();
+    expect(screen.getByText("away")).toBeInTheDocument();
+  });
+
+  it("an owner taps a friend to change what that phone may do", () => {
+    const onRole = vi.fn();
+    render(<FriendsBar devices={[devices[0]!, { ...devices[1]!, role: "guest" }]} selfId="a" onRole={onRole} />);
+    expect(screen.queryByRole("button", { name: /Ann Lee/ })).toBeNull(); // never yourself
+    fireEvent.click(screen.getByRole("button", { name: /Bob/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("group", { name: "Bob" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Bob/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Make owner" }));
+    expect(onRole.mock.calls).toEqual([["b", "owner"]]);
+    expect(screen.queryByRole("group", { name: "Bob" })).toBeNull();
+  });
+
+  it("a phone the TV has not told us about yet has no choice to offer", () => {
+    render(<FriendsBar devices={devices} selfId="a" onRole={vi.fn()} />);
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  it("a guest, or a phone on an older PC, sees names only", () => {
+    render(<FriendsBar devices={devices} selfId="a" />);
+    expect(screen.queryByRole("button")).toBeNull();
   });
 
   it("initials", () => {
     expect(initials("Ann Lee")).toBe("AL");
     expect(initials("bob")).toBe("B");
+    const family = "\u{1F468}\u200D\u{1F469}\u200D\u{1F467}";
+    expect(initials(`${family} Home`)).toBe(`${family}H`); // one emoji, not half of its first code pair
     expect(initials("  ")).toBe("?");
   });
 });
@@ -191,6 +216,18 @@ describe("NowPlayingCard", () => {
     expect(screen.getByText("-1:30")).toBeInTheDocument();
     expect(screen.getByText("Checking...")).toBeInTheDocument();
     expect(screen.getByText(/YouTube Music · Paused/)).toBeInTheDocument();
+  });
+
+  it("says it is out of date, and stands still, while the TV cannot be reached", () => {
+    const playing = { title: "Lofi Girl", source: "youtube" as const, is_playing: true, position_s: 60, duration_s: 600 };
+    const { rerender } = render(<NowPlayingCard playing={playing} pending={null} />);
+    act(() => void vi.advanceTimersByTime(3000));
+    rerender(<NowPlayingCard playing={playing} pending={null} stale />);
+    act(() => void vi.advanceTimersByTime(9000));
+    expect(screen.getByText("YouTube · Last seen playing")).toBeInTheDocument();
+    expect(screen.getByText("1:03")).toBeInTheDocument();
+    rerender(<NowPlayingCard playing={playing} pending={null} />);
+    expect(screen.getByText("1:12")).toBeInTheDocument(); // the film went on: no old time, and no jump back
   });
 
   it("empty state", () => {
@@ -309,7 +346,7 @@ describe("CommandBar", () => {
     expect(input).toBeEnabled();
     fireEvent.change(input, { target: { value: "play lofi" } });
     expect(input).toHaveValue("play lofi");
-    expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Send" })).toHaveAttribute("aria-disabled", "true");
     fireEvent.submit(input.closest("form") as HTMLFormElement); // enter key while offline still routes to onSend
     expect(onSend).toHaveBeenCalledWith("play lofi");
   });
@@ -345,6 +382,27 @@ describe("CommandBar", () => {
     expect(v.holdStart).toHaveBeenCalledTimes(1);
     expect(v.holdEnd).toHaveBeenCalledTimes(1);
     expect(v.toggle).not.toHaveBeenCalled();
+  });
+
+  it("hold mode hears the release while it is listening, by finger and by keyboard", async () => {
+    const { CommandBar } = await import("../components/CommandBar");
+    const v = voice();
+    const bar = (active: boolean) => <CommandBar disabled={false} voice={{ ...v, active }} micMode="hold" onSend={vi.fn()} />;
+    const { rerender } = render(bar(false));
+    const mic = screen.getByRole("button", { name: "Hold to talk" });
+    mic.focus();
+    fireEvent.keyDown(mic, { key: " " });
+    rerender(bar(true)); // recording began: the button must still be there, and focused
+    expect(screen.getByText("Release to send")).toBeInTheDocument();
+    expect(document.activeElement).toBe(mic);
+    fireEvent.keyUp(mic, { key: " " });
+    expect(v.holdEnd).toHaveBeenCalledTimes(1);
+    rerender(bar(false));
+    fireEvent.pointerDown(mic);
+    rerender(bar(true));
+    expect(mic).toBeInTheDocument();
+    fireEvent.pointerUp(mic);
+    expect(v.holdEnd).toHaveBeenCalledTimes(2);
   });
 
   it("is inert when voice is unsupported (plain http) but typing works", async () => {

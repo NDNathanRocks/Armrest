@@ -8,6 +8,10 @@ describe("shared links", () => {
   it("finds the address wherever the app put it", () => {
     expect(findLink(null, "Watch this! https://youtu.be/dQw4w9WgXcQ?si=x.", "Rick")).toBe("https://youtu.be/dQw4w9WgXcQ?si=x");
     expect(findLink("https://www.netflix.com/title/80057281")).toBe("https://www.netflix.com/title/80057281");
+    expect(findLink("https://en.wikipedia.org/wiki/Alien_(film)")).toBe("https://en.wikipedia.org/wiki/Alien_(film)");
+    expect(findLink("(see https://en.wikipedia.org/wiki/Alien_(film)).")).toBe("https://en.wikipedia.org/wiki/Alien_(film)");
+    expect(findLink("https://example.com/it's-here")).toBe("https://example.com/it's-here");
+    expect(findLink("open 'https://example.com/a'")).toBe("https://example.com/a");
     expect(findLink("", "no link here")).toBeNull();
     expect(findLink("javascript:alert(1)")).toBeNull();
     expect(findLink("https://user:pw@example.com/")).toBeNull();

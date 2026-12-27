@@ -17,6 +17,7 @@ from pathlib import Path
 from pydantic import ValidationError
 
 from contracts import MAX_SHARED_BUTTONS, SharedButton, SharedButtonDraft
+from datafiles import atomic_write_text, read_saved
 from remote_input import key_combo_allowed
 
 log = logging.getLogger(__name__)
@@ -45,6 +46,7 @@ class SharedButtonStore:
     ) -> None:
         self._path = path
         self.on_change = on_change or (lambda _items: None)
+        self._unread = False  # the file is there but could not be read
         self._items = self._load()
 
     def items(self) -> list[SharedButton]:
@@ -106,20 +108,32 @@ class SharedButtonStore:
         self.on_change(self.items())
 
     def _load(self) -> list[SharedButton]:
+        self._unread = False
         if self._path is not None:
             with contextlib.suppress(OSError, ValueError, ValidationError, TypeError):
-                raw = json.loads(self._path.read_text(encoding="utf-8"))
+                try:
+                    raw = json.loads(read_saved(self._path))
+                except PermissionError:
+                    self._unread = True
+                    return []
                 return [SharedButton.model_validate(b) for b in raw][:MAX_SHARED_BUTTONS]
         return []
 
+    def _rejoin(self) -> bool:
+        """After a file that could not be read: read it now and add to it, never write over it."""
+        earlier = self._load()
+        if self._unread:
+            log.warning("%s still cannot be read: not saved", self._path)
+            return False
+        mine = {b.id for b in self._items}
+        self._items = [*(b for b in earlier if b.id not in mine), *self._items][:MAX_SHARED_BUTTONS]
+        return True
+
     def _save(self) -> None:
-        if self._path is None:
+        if self._path is None or (self._unread and not self._rejoin()):
             return
-        tmp = self._path.with_suffix(".tmp")
         try:
-            self._path.parent.mkdir(parents=True, exist_ok=True)
             data = [b.model_dump(exclude_none=True) for b in self._items]
-            tmp.write_text(json.dumps(data), encoding="utf-8")
-            tmp.replace(self._path)
+            atomic_write_text(self._path, json.dumps(data))
         except OSError:
             log.warning("could not save the shared buttons", exc_info=True)

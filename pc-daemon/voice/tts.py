@@ -29,7 +29,7 @@ from typing import Literal, Protocol
 
 import httpx
 
-from datafiles import atomic_write_text
+from datafiles import atomic_write_text, read_saved
 
 log = logging.getLogger(__name__)
 
@@ -99,7 +99,7 @@ class UsageLedger:
     def _load(self) -> tuple[str, int]:
         if self._path is not None:
             with contextlib.suppress(OSError, ValueError, KeyError, TypeError):
-                raw = json.loads(self._path.read_text(encoding="utf-8"))
+                raw = json.loads(read_saved(self._path))
                 if raw["month"] == self._stamp():
                     return str(raw["month"]), int(raw["chars"])
         return self._stamp(), 0
@@ -115,7 +115,8 @@ class UsageLedger:
         if self._path is None:
             return
         with contextlib.suppress(OSError):
-            atomic_write_text(self._path, json.dumps({"month": self._month, "chars": self.chars}))
+            data = json.dumps({"month": self._month, "chars": self.chars})
+            atomic_write_text(self._path, data, patient=False)
 
 
 class ElevenLabsProvider:
@@ -191,12 +192,13 @@ $s.Dispose()
 """
 
 
-def _read_and_remove(path: str) -> bytes:
-    try:
-        return Path(path).read_bytes()
-    finally:
-        with contextlib.suppress(OSError):
-            Path(path).unlink()
+async def _end(proc: asyncio.subprocess.Process | None) -> None:
+    """Stop the program if it still runs, and wait until it has let go of its files."""
+    if proc is None or proc.returncode is not None:
+        return
+    with contextlib.suppress(ProcessLookupError):
+        proc.kill()
+    await proc.wait()
 
 
 class WindowsProvider:
@@ -219,6 +221,7 @@ class WindowsProvider:
             "ARMREST_TTS_GENDER": voice.windows_gender,
             "ARMREST_TTS_CULTURE": voice.windows_culture,
         }
+        proc: asyncio.subprocess.Process | None = None
         try:
             proc = await asyncio.create_subprocess_exec(
                 "powershell.exe", "-NoProfile", "-NonInteractive", "-Command", _WINDOWS_SCRIPT,
@@ -231,11 +234,14 @@ class WindowsProvider:
                 async with asyncio.timeout(self._timeout):
                     await proc.wait()
             except TimeoutError:
-                proc.kill()
                 raise TtsError("Windows voice timed out") from None
-            data = await asyncio.to_thread(_read_and_remove, out)
+            data = await asyncio.to_thread(Path(out).read_bytes)
         except OSError as exc:
             raise TtsError(f"Windows voice failed: {exc}") from exc
+        finally:  # also when the reply was cut off by the next command
+            await _end(proc)
+            with contextlib.suppress(OSError):
+                await asyncio.to_thread(Path(out).unlink)
         if len(data) < 100:
             raise TtsError("Windows voice produced no audio")
         return Speech(data, ".wav", "windows")

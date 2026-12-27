@@ -23,8 +23,6 @@ import datetime as dt
 import json
 import logging
 import math
-import os
-import tempfile
 import time
 import webbrowser
 from collections.abc import Awaitable, Callable
@@ -34,6 +32,7 @@ from typing import Any, Literal
 
 from brand import APP_NAME, BUY_URL, STORE_PRODUCT_ID
 from build_info import Channel
+from datafiles import atomic_write_text, read_saved
 
 log = logging.getLogger(__name__)
 
@@ -61,6 +60,7 @@ class Licence:
 
 LICENSED_DEV = Licence("active", "dev")
 LICENSED_PREVIEW = Licence("active", "preview")
+LICENCE_UNREAD = Licence("trial", "trial", TRIAL_DAYS)
 
 
 def is_preview(version: str) -> bool:
@@ -127,23 +127,18 @@ class LicenceFile:
         self.path = path
 
     def load(self) -> dict[str, Any]:
+        """Raises PermissionError when another program keeps the file: it may hold a paid key,
+        so it must not be taken for an empty one (and then be written over)."""
         try:
-            data = json.loads(self.path.read_text(encoding="utf-8"))
+            data = json.loads(read_saved(self.path))
+        except PermissionError:
+            raise
         except (OSError, ValueError):
             return {}
         return data if isinstance(data, dict) else {}
 
     def save(self, data: dict[str, Any]) -> None:
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        fd, tmp = tempfile.mkstemp(dir=self.path.parent, prefix=".license-", suffix=".tmp")
-        try:
-            with os.fdopen(fd, "w", encoding="utf-8") as fh:
-                json.dump(data, fh)
-            os.replace(tmp, self.path)  # atomic: a crash never leaves half a file
-        except OSError:
-            with contextlib.suppress(OSError):
-                os.unlink(tmp)
-            raise
+        atomic_write_text(self.path, json.dumps(data))
 
 
 def trial_licence(first_run: float, now: float, days: int = TRIAL_DAYS) -> Licence:
@@ -234,7 +229,10 @@ class LicenceManager:
         return self._uses_store
 
     def _from_record(self) -> Licence:
-        data = self._record.load()
+        try:
+            data = self._record.load()
+        except PermissionError:  # asked again soon (run): until then nobody is locked out
+            return Licence("active", "store") if self._uses_store else LICENCE_UNREAD
         if self._uses_store:
             cached = data.get("store")
             if isinstance(cached, dict) and cached.get("status") in ("active", "trial", "expired"):
@@ -265,7 +263,11 @@ class LicenceManager:
         if free is not None:  # nothing recorded: the trial clock has not started
             self.current = free
             return self.current
-        data = self._touch()
+        try:
+            data = self._touch()
+        except PermissionError:
+            log.warning("the licence record is in use: the last answer stays")
+            return self.current
         if self._uses_store:
             try:
                 fresh = await self._store_query()
@@ -284,9 +286,12 @@ class LicenceManager:
         """Save a licence key if it is genuine (direct download). None when it is not."""
         if verify_key(text, self._public_key) is None:
             return None
-        data = self._touch()
+        try:
+            data = self._touch()
+        except PermissionError:
+            data = {}  # a genuine key is all that counts
         data["key"] = "".join(text.split())
-        self._record.save(data)
+        self._record.save(data)  # raises OSError: a key that is not kept is not taken
         self.current = direct_licence(data, self._clock(), self._public_key)
         return self.current
 

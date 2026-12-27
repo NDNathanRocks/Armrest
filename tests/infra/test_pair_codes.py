@@ -85,13 +85,42 @@ def test_wrong_and_expired_codes_are_refused(world: World) -> None:
 
 def test_the_code_on_the_request_must_match_the_one_connected_with(world: World) -> None:
     register(world)
+    assert connect_code(world, "ph-1", CODE) == 200
     other = auth.sha256_hex("BBBB3333")
     world.send("pc-1", msg("pair.code", {"code_hash": other, "expires_s": 600}, "c2"))
-    assert connect_code(world, "ph-1", CODE) == 200
     world.send("ph-1", msg("pair.request", {"pair_code": "BBBB3333", "device_name": "iPhone"}))
     assert world.api.to("ph-1", "pair.denied")[0]["payload"]["reason"] == "invalid_code"
     assert "ph-1" in world.api.closed  # one try per socket
     assert world.store.pair_code_room(other) == ROOM  # and the other code is still fine
+
+
+def test_a_new_code_ends_the_one_before_it(world: World) -> None:
+    """Somebody removed may still remember the old one."""
+    register(world)
+    assert connect_code(world, "ph-0", CODE) == 200  # connected, not paired yet
+    newer = auth.sha256_hex("BBBB3333")
+    world.send("pc-1", msg("pair.code", {"code_hash": newer, "expires_s": 600}, "c2"))
+    assert connect_code(world, "ph-1", CODE) == 403
+    world.send("ph-0", msg("pair.request", {"pair_code": CODE, "device_name": "iPhone"}))
+    assert world.api.to("ph-0", "pair.granted") == []
+    # announced again after a reconnect: still the same one
+    world.send("pc-1", msg("pair.code", {"code_hash": newer, "expires_s": 300}, "c3"))
+    assert connect_code(world, "ph-2", "BBBB3333") == 200
+
+
+def test_two_new_codes_that_overtake_each_other_leave_the_newer_one(world: World) -> None:
+    assert world.connect_pc()["statusCode"] == 200
+    older, newer = auth.sha256_hex("CCCC4444"), auth.sha256_hex("DDDD5555")
+    for code_hash, ts in ((newer, 1000.2), (older, 1000.1)):
+        message = msg("pair.code", {"code_hash": code_hash, "expires_s": 600})
+        world.send("pc-1", {**message, "ts": ts})
+    assert world.store.pair_code_room(newer) == ROOM
+    assert world.store.pair_code_room(older) is None
+    # a PC whose clock was set back is not "late": its new code counts
+    message = msg("pair.code", {"code_hash": older, "expires_s": 600})
+    world.send("pc-1", {**message, "ts": 5.0})
+    assert world.store.pair_code_room(older) == ROOM
+    assert world.store.pair_code_room(newer) is None
 
 
 def test_a_room_paired_phone_cannot_use_a_code_without_connecting_with_it(world: World) -> None:
@@ -124,3 +153,21 @@ def test_another_room_cannot_take_over_a_code(world: World) -> None:
     register(world)
     assert world.store.put_pair_code(CODE_HASH, "another-room-1", 600) is False
     assert world.store.pair_code_room(CODE_HASH) == ROOM
+
+
+def test_a_code_from_a_room_that_was_deleted_pairs_nothing(world: World) -> None:
+    register(world)
+    assert connect_code(world, "ph-1", CODE) == 200
+    world.send("pc-1", msg("room.delete", {}))
+    assert world.store.get_room(ROOM) is None
+    world.send("ph-1", msg("pair.request", {"pair_code": CODE, "device_name": "iPhone"}))
+    assert world.api.to("ph-1", "pair.granted") == []
+
+
+def test_a_code_typed_after_the_room_was_deleted_is_refused(world: World) -> None:
+    register(world)
+    world.send("pc-1", msg("room.delete", {}))
+    if connect_code(world, "ph-1", CODE) == 200:
+        world.send("ph-1", msg("pair.request", {"pair_code": CODE, "device_name": "iPhone"}))
+        assert world.api.to("ph-1", "pair.denied") != []
+    assert world.api.to("ph-1", "pair.granted") == []

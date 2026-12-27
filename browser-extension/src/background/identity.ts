@@ -49,10 +49,17 @@ const valid = (x: unknown): x is Identity => {
 
 export class IdentityStore {
   private current: Identity | null = null;
+  private loading: Promise<Identity> | null = null;
   constructor(private readonly store: KeyValueStore = chromeLocal) {}
 
   async load(): Promise<Identity> {
     if (this.current) return this.current;
+    // asked twice at once on the first run: both must get the same new room
+    this.loading ??= this.read().finally(() => (this.loading = null));
+    return this.loading;
+  }
+
+  private async read(): Promise<Identity> {
     const saved = await this.store.get(KEY);
     if (valid(saved)) {
       this.current = { ...saved, revoked: Array.isArray(saved.revoked) ? saved.revoked : [] };

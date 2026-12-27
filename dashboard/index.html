@@ -102,6 +102,7 @@ h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.06em; color: 
 .chart svg { display: block; width: 100%; overflow: visible; }
 .chart text { fill: var(--text-secondary); font-size: 11px; font-variant-numeric: tabular-nums; }
 .chart text.end { fill: var(--text-primary); font-weight: 600; font-size: 12px; }
+.no-data section { display: none; } /* nothing real to show: only the message why */
 .loading .chart, .loading .tile .value, .loading .figure { opacity: 0.45; transition: opacity 0.2s; }
 #tip { position: fixed; pointer-events: none; z-index: 10; background: var(--surface-1); color: var(--text-primary);
   box-shadow: 0 0 0 1px var(--border), 0 8px 24px rgba(0,0,0,0.14); border-radius: 10px; padding: 8px 12px;
@@ -563,7 +564,7 @@ function render() {
   const lastMonth = months[months.length - 1] || {}, prevMonth = months[months.length - 2];
   const today = days[days.length - 1] || {};
   const half = Math.floor(days.length / 2);
-  const recent = days.slice(half), earlier = days.slice(0, half);
+  const recent = days.slice(-half), earlier = days.slice(-2 * half, -half); // (as many days in both)
 
   setText("updated", `${state.sample ? "Sample data · " : ""}Updated ${new Date(data.generated_at).toLocaleString("en", { dateStyle: "medium", timeStyle: "short" })}`);
 
@@ -760,7 +761,9 @@ const isStatsUrl = (u) => { try { const x = new URL(u); return x.protocol === "h
   if (u || k) history.replaceState(null, "", location.pathname + location.search);
 })();
 
+let loads = 0;
 async function load() {
+  const turn = ++loads; // an older range that answers late is not shown
   const cfg = config();
   document.getElementById("app").classList.add("loading");
   state.error = null;
@@ -769,19 +772,25 @@ async function load() {
       state.sample = true;
       state.data = sampleData(state.days);
     } else {
+      if (state.sample) state.data = null; // made-up numbers must not stand in for real ones
       state.sample = false;
       if (!isStatsUrl(cfg.url)) throw new Error("That isn't a relay stats address. Check it under Connect relay.");
       const url = new URL(cfg.url);
       url.searchParams.set("days", String(state.days));
       const resp = await fetch(url, { headers: { authorization: `Bearer ${cfg.token}` }, cache: "no-store" });
+      if (turn !== loads) return;
       if (resp.status === 401) throw new Error("The relay refused the stats token. Check it under Connect relay.");
       if (!resp.ok) throw new Error(`The relay answered ${resp.status}.`);
-      state.data = await resp.json();
+      const data = await resp.json();
+      if (turn !== loads) return;
+      state.data = data;
     }
   } catch (err) {
+    if (turn !== loads) return;
     state.error = err instanceof TypeError ? "Couldn't reach the stats URL. Check it under Connect relay." : String(err.message || err);
   }
   document.getElementById("app").classList.remove("loading");
+  document.getElementById("app").classList.toggle("no-data", !state.data);
   renderBanner();
   render();
 }
@@ -801,6 +810,7 @@ function openDialog() {
   const cfg = config();
   $("f-url").value = cfg && !cfg.sample ? cfg.url : "";
   $("f-token").value = cfg && !cfg.sample ? cfg.token : "";
+  $("dlg").returnValue = ""; // Escape is not the button pressed last time
   $("dlg").showModal();
 }
 $("dlg").addEventListener("close", () => {

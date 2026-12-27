@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { TouchpadGesture, type PointerEmit } from "../utils/gestures";
+import { DRAG_END_AGAIN_MS, HOLD_MS, STILL_HOLDING_MS, TouchpadGesture, type PointerEmit } from "../utils/gestures";
 
 let clock = 0;
 let events: PointerEmit[] = [];
 
-function pad(opts: { speed?: number; naturalScroll?: boolean } = {}): TouchpadGesture {
+function pad(opts: { speed?: number; naturalScroll?: boolean; holdToDrag?: boolean } = {}): TouchpadGesture {
   return new TouchpadGesture({ emit: (e) => events.push(e), now: () => clock, speed: 1, ...opts });
 }
 
@@ -42,7 +42,7 @@ describe("TouchpadGesture", () => {
   it("a slow press with no movement is not a click", () => {
     const g = pad();
     g.down(1, 5, 5);
-    advance(300); // not long enough to drag (450 ms) but too long to be a tap
+    advance(300); // not long enough to drag (600 ms) but too long to be a tap
     g.up(1);
     expect(events).toEqual([]);
   });
@@ -96,12 +96,23 @@ describe("TouchpadGesture", () => {
   it("press and hold then drag is a click-drag", () => {
     const g = pad();
     g.down(1, 0, 0);
-    advance(500);
+    advance(HOLD_MS);
     expect(events).toEqual([{ action: "drag_start" }]);
     g.move(1, 30, 0);
     advance(50);
     g.up(1);
     expect(events.map((e) => e.action ?? "move")).toEqual(["drag_start", "move", "drag_end"]);
+  });
+
+  it("keeps a drag alive while the finger rests, and stops once it lifts", () => {
+    const g = pad();
+    g.down(1, 0, 0);
+    advance(HOLD_MS);
+    advance(STILL_HOLDING_MS * 2);
+    expect(events).toEqual([{ action: "drag_start" }, { dx: 0, dy: 0 }, { dx: 0, dy: 0 }]);
+    g.up(1);
+    advance(STILL_HOLDING_MS * 2);
+    expect(events.at(-1)).toEqual({ action: "drag_end" });
   });
 
   it("moving before the hold time cancels the drag", () => {
@@ -116,9 +127,68 @@ describe("TouchpadGesture", () => {
   it("cancel releases a drag in progress", () => {
     const g = pad();
     g.down(1, 0, 0);
-    advance(500);
+    advance(HOLD_MS);
     g.cancel();
     expect(events.at(-1)).toEqual({ action: "drag_end" });
+  });
+
+  it("aiming slowly is moving, never a drag", () => {
+    const g = pad();
+    g.down(1, 0, 0);
+    for (let x = 1; x <= 8; x++) {
+      advance(100);
+      g.move(1, x, 0); // 8 px in 0.8 s
+    }
+    advance(HOLD_MS * 2);
+    g.up(1);
+    expect(events.some((e) => e.action)).toBe(false);
+    expect(events.reduce((n, e) => n + (e.dx ?? 0), 0)).toBe(8); // and the cursor followed
+  });
+
+  it("holding can be turned off", () => {
+    const g = pad({ holdToDrag: false });
+    g.down(1, 0, 0);
+    advance(HOLD_MS * 3);
+    g.move(1, 30, 0);
+    advance(50);
+    g.up(1);
+    expect(events).toEqual([{ dx: 30, dy: 0 }]);
+  });
+
+  it("says that the finger lifted more than once: over the internet one message can get lost", () => {
+    const g = pad();
+    g.down(1, 0, 0);
+    advance(HOLD_MS);
+    g.up(1);
+    advance(5_000);
+    expect(events.map((e) => e.action)).toEqual(["drag_start", ...Array(1 + DRAG_END_AGAIN_MS.length).fill("drag_end")]);
+  });
+
+  it("an old let-go never ends the next drag", () => {
+    const g = pad();
+    g.down(1, 0, 0);
+    advance(HOLD_MS);
+    g.up(1);
+    g.down(1, 0, 0);
+    advance(HOLD_MS);
+    events = [];
+    advance(3_000);
+    expect(events).toEqual([]);
+  });
+
+  it("lifting any finger ends the drag, also with another one resting on the pad", () => {
+    const g = pad();
+    g.down(1, 0, 0);
+    advance(HOLD_MS);
+    g.down(2, 80, 80);
+    g.up(1);
+    expect(events.at(-1)).toEqual({ action: "drag_end" });
+    advance(3_000);
+    events = [];
+    g.move(2, 120, 80);
+    advance(50);
+    g.up(2);
+    expect(events.some((e) => e.action)).toBe(false); // no click, no new drag
   });
 });
 

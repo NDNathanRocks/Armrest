@@ -58,6 +58,12 @@ export class PairCodes {
     this.onChange();
   }
 
+  /** The room is gone, and its code with it: the next one asked for is new. */
+  forget(): void {
+    this.current = null;
+    this.onChange();
+  }
+
   /** Tell the relay the current code again (after a reconnect). */
   announce(): void {
     const c = this.current;

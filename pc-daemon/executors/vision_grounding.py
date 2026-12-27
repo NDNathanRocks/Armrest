@@ -8,10 +8,12 @@ MSS both speak physical pixels).
 
 from __future__ import annotations
 
+import asyncio
 import io
 import json
 import logging
 from dataclasses import dataclass
+from typing import Any
 
 from pydantic import ValidationError
 
@@ -28,18 +30,26 @@ GRID_COLS = 12
 VLM_MAX_WIDTH = 1280
 
 
-class MssScreen:
-    """Real capture of the primary monitor (or the whole virtual desktop) via MSS."""
+def tv_monitor(monitors: list[dict[str, Any]], screen_index: int) -> dict[str, Any]:
+    """The monitor the setting means. Qt counts the main screen first, MSS may not; a TV that is
+    unplugged falls back to the main screen, as the overlay does."""
+    ordered = sorted(monitors, key=lambda m: not m.get("is_primary"))  # stable: others keep order
+    return ordered[screen_index] if 0 <= screen_index < len(ordered) else ordered[0]
 
-    def __init__(self, monitor_index: int = 1) -> None:
-        self._index = monitor_index
+
+class MssScreen:
+    """Real capture of the TV via MSS. ``screen_index`` is the "Which screen is the TV" setting
+    (hud_screen_index): 0 is the main screen, the others follow in the order Windows lists them."""
+
+    def __init__(self, screen_index: int = 0) -> None:
+        self._index = screen_index
 
     def capture(self) -> Screenshot:
         import mss
         from PIL import Image
 
-        with mss.mss() as sct:
-            mon = sct.monitors[min(self._index, len(sct.monitors) - 1)]
+        with mss.MSS() as sct:
+            mon = tv_monitor(sct.monitors[1:], self._index)
             raw = sct.grab(mon)
             img = Image.frombytes("RGB", raw.size, raw.bgra, "raw", "BGRX")
         buf = io.BytesIO()
@@ -103,8 +113,9 @@ class VisionGrounder:
     async def ground(self, description: str) -> GroundedPoint | None:
         """Find a UI element on screen. Returns None if the VLM cannot find it or errs."""
         with self._telemetry.span("vlm.ground", attributes={"cj.target": description[:80]}) as span:
-            shot = self._screen.capture()
-            marked = overlay_grid(shot.png)
+            # a 4K picture takes up to a second to pack: the touchpad must not wait for it
+            shot = await asyncio.to_thread(self._screen.capture)
+            marked = await asyncio.to_thread(overlay_grid, shot.png)
             try:
                 reply = await self._vlm.complete_with_image(
                     GROUNDING_SYSTEM,

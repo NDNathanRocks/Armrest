@@ -49,6 +49,16 @@ REASONS = {
     "selector_timeout": "the page didn't respond",
     "cancelled": "it was cancelled",
     "internal_error": "the app hit an error",
+    "accessibility": "macOS hasn't given the app permission",
+    "click_failed": "the click didn't land",
+    "cross_origin_iframe": "the player doesn't allow it",
+    "no_search_bar": "no search box was found on the page",
+    "no_session": "nothing was playing",
+    "no_subtitle_control": "this player has no subtitle button",
+    "no_user_gesture": "the page wants a real click first",
+    "nothing_to_cancel": "there was nothing to stop",
+    "verify_failed": "it didn't seem to work",
+    "vision_only": "it needs the AI that reads the screen",
 }
 
 

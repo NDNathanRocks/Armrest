@@ -93,5 +93,6 @@ export function keyComboAllowed(key: string, mods: readonly string[]): boolean {
 
 export function sanitizeTypedText(text: string): string {
   // eslint-disable-next-line no-control-regex
-  return text.replace(/\r\n|\r/g, "\n").replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f]/g, "").slice(0, MAX_TYPED_CHARS);
+  const clean = text.replace(/\r\n|\r/g, "\n").replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f]/g, "");
+  return Array.from(clean).slice(0, MAX_TYPED_CHARS).join(""); // whole characters, as the phone counts them
 }

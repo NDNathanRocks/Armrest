@@ -1,8 +1,9 @@
 """Offline device authentication for the LAN fallback.
 
-Uses the per-room HS256 key the relay handed us (room.key). Tokens minted by the relay verify
-here, and phones can pair directly with the PC over the LAN using the QR room_secret, so the
-LAN mode keeps working with the internet down. LAN-minted tokens are only valid on the LAN:
+Uses the per-room HS256 key the relay handed us (room.key), or our own before it ever did.
+Tokens minted by the relay verify here, and phones can pair directly with the PC over the LAN
+using the QR room_secret, so the LAN mode keeps working with the internet down.
+LAN-minted tokens are only valid on the LAN:
 the relay does not know those device ids.
 """
 
@@ -13,6 +14,7 @@ import secrets
 import time
 from collections import deque
 from collections.abc import Callable
+from typing import Any
 
 import jwt
 
@@ -53,27 +55,19 @@ class LanAuth:
 
     @property
     def ready(self) -> bool:
-        """False until the PC has connected to the relay at least once and received the key."""
-        return self._store.identity.room_key is not None
+        """False until there is a key: the relay's, or our own when it cannot be reached."""
+        return bool(self._keys())
+
+    def _keys(self) -> list[str]:
+        """The first one signs; a phone that paired before the relay's came has the other."""
+        ident = self._store.identity
+        return [key for key in (ident.room_key, ident.local_key) if key is not None]
 
     def verify_token(self, token: str) -> str | None:
         """Device id for a valid token of this room, else None. Never raises."""
         ident = self._store.identity
-        if ident.room_key is None:
-            return None
-        try:
-            claims = jwt.decode(
-                token,
-                ident.room_key,
-                algorithms=["HS256"],
-                issuer=ACCEPTED_ISSUERS,
-                options={
-                    "require": ["exp", "sub", "rid", "iss"],
-                    "verify_exp": False,
-                    "verify_iat": False,
-                },
-            )
-        except jwt.PyJWTError:
+        claims = next((c for key in self._keys() if (c := self._claims(token, key))), None)
+        if claims is None:
             return None
         sub = claims.get("sub")
         if claims.get("rid") != ident.room_id or not isinstance(sub, str):
@@ -84,10 +78,27 @@ class LanAuth:
             return None
         return sub
 
+    @staticmethod
+    def _claims(token: str, key: str) -> dict[str, Any] | None:
+        try:
+            return jwt.decode(
+                token,
+                key,
+                algorithms=["HS256"],
+                issuer=ACCEPTED_ISSUERS,
+                options={
+                    "require": ["exp", "sub", "rid", "iss"],
+                    "verify_exp": False,
+                    "verify_iat": False,
+                },
+            )
+        except jwt.PyJWTError:
+            return None
+
     def pair(self, room_secret: str, device_name: str) -> PairGrantedPayload | None:
         """Mint a token if the QR secret is right (constant-time compare). None otherwise."""
         ident = self._store.identity
-        if ident.room_key is None or not 0 < len(device_name) <= 64:
+        if not self.ready or not 0 < len(device_name) <= 64:
             return None
         if self._locked_out():  # reconnecting does not reset this: it is global, not per socket
             return None
@@ -99,7 +110,7 @@ class LanAuth:
     def pair_with_code(self, code: str, device_name: str) -> PairGrantedPayload | None:
         """The short code shown under the QR (pair_codes.py): it works once."""
         ident = self._store.identity
-        if self._codes is None or ident.room_key is None or not 0 < len(device_name) <= 64:
+        if self._codes is None or not self.ready or not 0 < len(device_name) <= 64:
             return None
         if self._locked_out():  # the same budget as wrong QR secrets: guessing stays slow
             return None
@@ -111,7 +122,6 @@ class LanAuth:
 
     def _grant(self) -> PairGrantedPayload:
         ident = self._store.identity
-        assert ident.room_key is not None
         now = self._clock()
         device_id = f"lan-{secrets.token_hex(6)}"
         claims = {
@@ -121,7 +131,7 @@ class LanAuth:
             "iat": int(now),
             "exp": int(now + TOKEN_TTL_S),
         }
-        token = jwt.encode(claims, ident.room_key, algorithm="HS256")
+        token = jwt.encode(claims, self._keys()[0], algorithm="HS256")
         return PairGrantedPayload(
             device_id=device_id, device_token=token, expires_at=now + TOKEN_TTL_S
         )

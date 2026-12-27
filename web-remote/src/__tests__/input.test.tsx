@@ -20,7 +20,7 @@ describe("debug log (reducer)", () => {
       { type: "connection", connection: "connecting", at: 2000 },
       { type: "connection", connection: "online", at: 3000 },
     );
-    expect(v.log.map((e) => e.text)).toEqual(["Connecting to the relay...", "Connected"]);
+    expect(v.log.map((e) => e.text)).toEqual(["Connecting…", "Connected"]);
   });
 
   it("a failed command logs what was heard and why it failed", () => {
@@ -38,9 +38,9 @@ describe("debug log (reducer)", () => {
     );
     const entry = v.log.at(-1);
     expect(entry).toMatchObject({ level: "error", text: "Sorry, that did not work. Try again." });
-    expect(entry?.detail).toContain('heard: "play episode five"');
-    expect(entry?.detail).toContain("url is not on the media allowlist");
-    expect(entry?.detail).toContain("812 ms");
+    expect(entry?.detail).toBe("You said “play episode five”");
+    expect(entry?.tech).toContain("url is not on the media allowlist");
+    expect(entry?.tech).toContain("812 ms");
   });
 
   it("a friend's command result is not logged here", () => {
@@ -55,7 +55,7 @@ describe("debug log (reducer)", () => {
       { ...initialView, sent: ["orig"] },
       msg("error", { code: "key_not_allowed", message: "ctrl+esc is blocked", retryable: false } as never, { reply_to: "orig" } as never),
     );
-    expect(v.log.at(-1)).toMatchObject({ level: "error", text: "ctrl+esc is blocked", detail: "code: key_not_allowed" });
+    expect(v.log.at(-1)).toMatchObject({ level: "error", text: "ctrl+esc is blocked", tech: "code: key_not_allowed" });
     const quiet = run(
       { ...initialView, sent: ["orig"] },
       msg("error", { code: "rate_limited", message: "Slow down", retryable: true } as never, { reply_to: "orig" } as never),
@@ -120,7 +120,7 @@ describe("KeyPad", () => {
     }
     fireEvent.click(screen.getByRole("button", { name: "Key f11" }));
     fireEvent.click(screen.getByRole("button", { name: "Browser" }));
-    fireEvent.click(screen.getByRole("button", { name: "Full screen (F11)" }));
+    fireEvent.click(screen.getByRole("button", { name: "Fullscreen (F11)" }));
     expect(onKey.mock.calls).toEqual([
       ["f11", []],
       ["f11", []],
@@ -208,6 +208,54 @@ describe("KeyPad", () => {
 });
 
 describe("TouchPad", () => {
+  const actions = (onPointer: ReturnType<typeof vi.fn>) => onPointer.mock.calls.map(([e]) => (e as { action?: string }).action).filter(Boolean);
+
+  it("says while it drags, and lets go when the finger lifts or the page is left", () => {
+    vi.useFakeTimers();
+    try {
+      const onPointer = vi.fn();
+      render(<TouchPad onPointer={onPointer} disabled={false} />);
+      const pad = screen.getByTestId("touchpad");
+      const hold = () => {
+        fireEvent.pointerDown(pad, { pointerId: 1, clientX: 10, clientY: 10 });
+        act(() => void vi.advanceTimersByTime(700));
+      };
+      hold();
+      expect(screen.getByText(/Dragging/)).toBeInTheDocument();
+      fireEvent.pointerUp(pad, { pointerId: 1, clientX: 10, clientY: 10 });
+      expect(screen.queryByText(/Dragging/)).toBeNull();
+      act(() => void vi.advanceTimersByTime(3000));
+      for (const leave of [() => fireEvent.blur(window), () => fireEvent.lostPointerCapture(pad, { pointerId: 1 })]) {
+        onPointer.mockClear();
+        hold();
+        act(() => void leave());
+        expect(actions(onPointer)).toEqual(["drag_start", "drag_end"]);
+        expect(screen.queryByText(/Dragging/)).toBeNull();
+        act(() => void vi.advanceTimersByTime(3000));
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("press and hold to drag can be switched off, and stays off", () => {
+    vi.useFakeTimers();
+    try {
+      const onPointer = vi.fn();
+      const { unmount } = render(<TouchPad onPointer={onPointer} disabled={false} />);
+      fireEvent.click(screen.getByRole("switch", { name: "Press and hold to drag" }));
+      unmount();
+      render(<TouchPad onPointer={onPointer} disabled={false} />);
+      expect(screen.getByRole("switch", { name: "Press and hold to drag" })).not.toBeChecked();
+      fireEvent.pointerDown(screen.getByTestId("touchpad"), { pointerId: 1, clientX: 10, clientY: 10 });
+      act(() => void vi.advanceTimersByTime(3000));
+      expect(actions(onPointer)).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+      localStorage.clear();
+    }
+  });
+
   it("tapping the pad clicks; the buttons send a right click and scroll notches", () => {
     const onPointer = vi.fn();
     render(<TouchPad onPointer={onPointer} disabled={false} />);

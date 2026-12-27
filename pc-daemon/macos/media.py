@@ -104,6 +104,10 @@ def _osascript(args: Sequence[str]) -> subprocess.CompletedProcess[str]:
     )  # noqa: S603, S607
 
 
+def _failed(why: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.CompletedProcess([], 1, "", why)
+
+
 def pick(sessions: list[AppMedia]) -> AppMedia | None:
     """The one the phone shows: what is playing, else the most recently paused."""
     return next((s for s in sessions if s.is_playing), sessions[0] if sessions else None)
@@ -114,10 +118,19 @@ class MacMediaApps:
         self._run = run
         self._last: ScriptableApp | None = None
 
+    async def _script(self, script: str) -> subprocess.CompletedProcess[str]:
+        """Run one script. An app that does not answer in time (macOS may be asking "Armrest wants
+        to control Spotify" on the TV) counts as an app that failed, no more."""
+        try:
+            return await asyncio.to_thread(self._run, ["-e", script])
+        except (subprocess.SubprocessError, OSError) as exc:
+            log.warning("a media app did not answer: %s", type(exc).__name__)
+            return _failed("The app did not answer. Is the Mac asking for permission?")
+
     async def _all(self) -> list[tuple[ScriptableApp, AppMedia]]:
         found = []
         for app in APPS:
-            done = await asyncio.to_thread(self._run, ["-e", read_script(app)])
+            done = await self._script(read_script(app))
             media = parse(app, done.stdout) if done.returncode == 0 else None
             if media is not None:
                 found.append((app, media))
@@ -134,7 +147,7 @@ class MacMediaApps:
             await self.current()
         if self._last is None:
             return ActionResult(False, "os", "No media app is playing", "no_session")
-        done = await asyncio.to_thread(self._run, ["-e", command_script(self._last, cmd)])
+        done = await self._script(command_script(self._last, cmd))
         return ActionResult(done.returncode == 0, "os", done.stderr.strip()[:200] or None)
 
     async def seek_to(self, position_s: float) -> ActionResult:
@@ -142,5 +155,5 @@ class MacMediaApps:
             await self.current()
         if self._last is None:
             return ActionResult(False, "os", "No media app is playing", "no_session")
-        done = await asyncio.to_thread(self._run, ["-e", seek_script(self._last, position_s)])
+        done = await self._script(seek_script(self._last, position_s))
         return ActionResult(done.returncode == 0, "os")

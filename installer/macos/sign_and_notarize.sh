@@ -9,6 +9,7 @@
 #   MAC_NOTARY_PROFILE  a notarytool keychain profile, made once with:
 #                       xcrun notarytool store-credentials armrest-notary \
 #                         --apple-id you@example.com --team-id TEAMID --password <app-specific>
+#   MAC_NOTARY_KEYCHAIN optional: the keychain that profile is in, when it is not the login one
 #   SPARKLE_PRIVATE_KEY_FILE  optional: signs the DMG for the Sparkle appcast (sign_update)
 set -euo pipefail
 
@@ -17,6 +18,8 @@ here="$(cd "$(dirname "$0")" && pwd)"
 repo="$(cd "$here/../.." && pwd)"
 identity="${MAC_SIGN_IDENTITY:?set MAC_SIGN_IDENTITY to your Developer ID Application identity}"
 profile="${MAC_NOTARY_PROFILE:?set MAC_NOTARY_PROFILE to a notarytool keychain profile}"
+notary=(--keychain-profile "$profile")
+if [[ -n "${MAC_NOTARY_KEYCHAIN:-}" ]]; then notary+=(--keychain "$MAC_NOTARY_KEYCHAIN"); fi
 entitlements="$here/entitlements.plist"
 version="$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$app/Contents/Info.plist")"
 dmg="$repo/installer/dist/Armrest-$version.dmg"
@@ -27,10 +30,19 @@ sign() {  # sign <path> [extra codesign args]: hardened runtime and a secure tim
 
 echo "== signing nested code, inside out"
 # 1. every loose Mach-O (Python extensions, Qt plugins, dylibs) outside the frameworks
+node_signed=""
 while IFS= read -r -d '' file; do
-  if file -b "$file" | grep -q 'Mach-O'; then sign "$file"; fi
+  file -b "$file" | grep -q 'Mach-O' || continue
+  case "$file" in
+    */playwright/driver/node)
+      sign --entitlements "$here/node.entitlements.plist" "$file"
+      "$file" -e 1 || { echo "Playwright's Node does not start once signed: the TV browser would not work" >&2; exit 1; }
+      node_signed=1 ;;
+    *) sign "$file" ;;
+  esac
 done < <(find "$app/Contents" -type f \( -name '*.so' -o -name '*.dylib' -o -perm -u+x \) \
          -not -path '*/Sparkle.framework/*' -not -path '*/Contents/MacOS/Armrest' -print0)
+[[ -n "$node_signed" ]] || { echo "Playwright's Node was not found in the app" >&2; exit 1; }
 # 2. Sparkle, the way its documentation asks (XPC services and helpers first, then the framework)
 sparkle="$app/Contents/Frameworks/Sparkle.framework"
 if [[ -d "$sparkle" ]]; then
@@ -49,7 +61,7 @@ codesign --verify --deep --strict --verbose=2 "$app"
 echo "== notarizing the app"
 zip="$(mktemp -d)/Armrest.zip"
 ditto -c -k --keepParent "$app" "$zip"
-xcrun notarytool submit "$zip" --keychain-profile "$profile" --wait
+xcrun notarytool submit "$zip" "${notary[@]}" --wait
 xcrun stapler staple "$app"
 spctl --assess --type execute --verbose "$app"
 
@@ -60,7 +72,7 @@ ln -s /Applications "$stage/Applications"
 rm -f "$dmg"
 hdiutil create -volname "Armrest" -srcfolder "$stage" -fs HFS+ -format UDZO -ov "$dmg"
 sign "$dmg"
-xcrun notarytool submit "$dmg" --keychain-profile "$profile" --wait
+xcrun notarytool submit "$dmg" "${notary[@]}" --wait
 xcrun stapler staple "$dmg"
 spctl --assess --type open --context context:primary-signature --verbose "$dmg"
 

@@ -49,7 +49,7 @@ export const SHORTCUTS: readonly Shortcut[] = [
   { label: "Zoom in", key: "=", mods: ["ctrl"], icon: "zoomIn", group: "View" },
   { label: "Zoom out", key: "-", mods: ["ctrl"], icon: "zoomOut", group: "View" },
   { label: "Reset zoom", key: "0", mods: ["ctrl"], icon: "zoomReset", group: "View" },
-  { label: "Full screen (F11)", key: "f11", mods: [], icon: "fullscreen", group: "View" },
+  { label: "Fullscreen (F11)", key: "f11", mods: [], icon: "fullscreen", group: "View" },
   { label: "Switch window", key: "tab", mods: ["alt"], icon: "windows", group: "View" },
 ];
 
@@ -101,6 +101,9 @@ function Key({
     timer.current = null;
   };
   useEffect(() => stop, []);
+  useEffect(() => {
+    if (disabled) stop(); // the connection went while it was held
+  }, [disabled]);
   return (
     <button
       type="button"
@@ -155,7 +158,11 @@ export function KeyPad({ onKey, disabled, mine }: Props) {
     onKey(key, [...new Set([...mods, ...extra])]);
     setMods([]);
   };
+  // the page must not get shorter under the finger that switches: a low view keeps the height
+  const box = useRef<HTMLDivElement | null>(null);
+  const [room, setRoom] = useState(0);
   const choose = (next: Drawer) => {
+    setRoom(box.current?.offsetHeight ?? 0);
     setDrawer(next);
     try {
       localStorage.setItem(DRAWER_KEY, next);
@@ -164,10 +171,10 @@ export function KeyPad({ onKey, disabled, mine }: Props) {
     }
   };
 
-  const arrow = "press-soft absolute flex items-center justify-center text-zinc-200 disabled:opacity-40 active:text-accent";
-  const corner = "press glass-btn absolute flex h-12 w-12 flex-col !rounded-2xl text-[11px] font-semibold";
-  const cap = "press glass-btn min-h-11 !rounded-xl text-[13px] font-medium";
-  const tile = "glass-btn press flex aspect-square flex-col items-center justify-center gap-1 rounded-[18px] px-0.5 text-center text-[10.5px] font-medium leading-tight";
+  const arrow = "press-soft absolute inset-0 flex text-fg disabled:opacity-40 active:text-accent";
+  const corner = "press keycap absolute flex h-12 w-12 flex-col rounded-key text-xs font-semibold";
+  const cap = "press keycap min-h-11 rounded-key text-sm font-medium";
+  const tile = "keycap press flex aspect-square flex-col items-center justify-center gap-1 rounded-bed px-0.5 text-center text-xs font-medium leading-tight";
   const latched = mods.length > 0;
 
   const views: readonly (readonly [Drawer, string])[] = [
@@ -177,22 +184,24 @@ export function KeyPad({ onKey, disabled, mine }: Props) {
   ];
 
   return (
-    <section aria-label="Keyboard" className="space-y-4">
-      <div className="glass rise relative rounded-[32px] px-4 pb-4 pt-5">
-        <div className="relative mx-auto aspect-square w-[min(15.5rem,64vw)]">
+    <section aria-label="Keyboard" className="@container">
+      {/* side by side only where this column has the room (not next to the touchpad on a phone) */}
+      <div className="grid grid-cols-1 gap-4 @xl:grid-cols-2 @xl:items-start">
+      <div className="card-surface rise relative rounded-card px-4 pb-4 pt-5">
+        <div className="relative mx-auto aspect-square w-[min(15.5rem,76%)]">
           {/* the ring: four arrow wedges round a big Enter */}
-          <div className="absolute inset-0 rounded-full bg-surface ring-1 ring-line" aria-hidden />
+          <div className="absolute inset-0 rounded-full bg-key shadow-key" aria-hidden />
           <div role="group" aria-label="Arrow keys" className="absolute inset-0 overflow-hidden rounded-full">
-            <Key label="Key up" repeat disabled={disabled} onPress={() => press("up")} className={`${arrow} inset-x-[30%] top-0 h-[30%] rounded-t-full`}>
+            <Key label="Key up" repeat disabled={disabled} onPress={() => press("up")} className={`${arrow} wedge wedge-up items-start justify-center pt-[8%]`}>
               <Icon name="up" size={26} />
             </Key>
-            <Key label="Key down" repeat disabled={disabled} onPress={() => press("down")} className={`${arrow} inset-x-[30%] bottom-0 h-[30%] rounded-b-full`}>
+            <Key label="Key down" repeat disabled={disabled} onPress={() => press("down")} className={`${arrow} wedge wedge-down items-end justify-center pb-[8%]`}>
               <Icon name="down" size={26} />
             </Key>
-            <Key label="Key left" repeat disabled={disabled} onPress={() => press("left")} className={`${arrow} inset-y-[30%] left-0 w-[30%] rounded-l-full`}>
+            <Key label="Key left" repeat disabled={disabled} onPress={() => press("left")} className={`${arrow} wedge wedge-left items-center justify-start pl-[8%]`}>
               <Icon name="back" size={26} />
             </Key>
-            <Key label="Key right" repeat disabled={disabled} onPress={() => press("right")} className={`${arrow} inset-y-[30%] right-0 w-[30%] rounded-r-full`}>
+            <Key label="Key right" repeat disabled={disabled} onPress={() => press("right")} className={`${arrow} wedge wedge-right items-center justify-end pr-[8%]`}>
               <Icon name="forward" size={26} />
             </Key>
           </div>
@@ -200,10 +209,10 @@ export function KeyPad({ onKey, disabled, mine }: Props) {
             label="Key enter"
             disabled={disabled}
             onPress={() => press("enter")}
-            className="press play-glow absolute inset-[30%] flex flex-col items-center justify-center gap-0.5 rounded-full bg-accent text-ink disabled:opacity-40"
+            className="press keycap keycap-lit absolute inset-[30%] flex-col gap-0.5 rounded-full"
           >
             <Icon name="enter" size={22} />
-            <span className="text-[11px] font-bold tracking-wide">Enter</span>
+            <span className="text-xs font-bold tracking-wide">Enter</span>
           </Key>
         </div>
 
@@ -219,19 +228,20 @@ export function KeyPad({ onKey, disabled, mine }: Props) {
           Tab
         </Key>
         <Key label="Key space" disabled={disabled} onPress={() => press("space")} className={`${corner} bottom-[4.25rem] right-3`}>
-          <span className="mt-1 block h-1 w-6 rounded-full border-x-2 border-b-2 border-current" aria-hidden />
+          <span className="mb-1 mt-1 block h-1 w-6 rounded-full border-x-2 border-b-2 border-current" aria-hidden />
           Space
         </Key>
 
         <div role="group" aria-label="Page keys" className="mt-4 grid grid-cols-5 gap-1.5">
           {STRIP.map((k) => (
-            <Key key={k.key} label={`Key ${k.key}`} disabled={disabled} onPress={() => press(k.key)} className={`${cap} !min-h-10 text-xs`}>
+            <Key key={k.key} label={`${k.label}, key ${k.key}`} disabled={disabled} onPress={() => press(k.key)} className={`${cap} text-xs`}>
               {k.label}
             </Key>
           ))}
         </div>
       </div>
 
+      <div className="min-w-0 space-y-4">
       <div className="space-y-2">
         <div role="group" aria-label="Modifiers" className="flex items-center gap-2">
           {MODS.map(({ mod, label }) => (
@@ -241,9 +251,7 @@ export function KeyPad({ onKey, disabled, mine }: Props) {
               disabled={disabled}
               aria-pressed={mods.includes(mod)}
               onClick={() => toggle(mod)}
-              className={`press min-h-11 flex-1 rounded-full text-sm font-semibold ring-1 transition-colors ${
-                mods.includes(mod) ? "bg-accent text-ink ring-accent" : "glass-btn ring-transparent"
-              }`}
+              className={`press keycap min-h-11 flex-1 text-sm font-semibold ${mods.includes(mod) ? "keycap-lit" : ""}`}
             >
               {label}
             </button>
@@ -261,20 +269,21 @@ export function KeyPad({ onKey, disabled, mine }: Props) {
       </div>
 
       <div className="space-y-3">
-        <div role="group" aria-label="Show" className={`glass grid rounded-full p-1 ${views.length === 3 ? "grid-cols-3" : "grid-cols-2"}`}>
+        <div role="group" aria-label="Show" className={`well grid gap-1 rounded-bed p-1 ${views.length === 3 ? "grid-cols-3" : "grid-cols-2"}`}>
           {views.map(([id, label]) => (
             <button
               key={id}
               type="button"
               aria-pressed={view === id}
               onClick={() => choose(id)}
-              className={`min-h-11 rounded-full text-[13px] font-semibold transition-colors ${view === id ? "bg-white/15 text-white" : "text-muted"}`}
+              className={`min-h-11 rounded-key text-sm font-semibold transition-colors ${view === id ? "bg-key text-fg shadow-key" : "text-muted"}`}
             >
               {label}
             </button>
           ))}
         </div>
 
+        <div ref={box} style={{ minHeight: room }}>
         <div key={view} className="fade">
           {view === "mine" && mine}
 
@@ -282,7 +291,7 @@ export function KeyPad({ onKey, disabled, mine }: Props) {
             <div role="group" aria-label="Browser shortcuts" className="space-y-3">
               {(["Page", "Tabs", "View"] as const).map((group) => (
                 <div key={group}>
-                  <h3 className="mb-1.5 px-1 text-[11px] font-semibold uppercase tracking-widest text-muted">{group}</h3>
+                  <h3 className="mb-1.5 px-1 heading">{group}</h3>
                   <div className="grid grid-cols-4 gap-2 min-[360px]:grid-cols-5">
                     {SHORTCUTS.filter((s) => s.group === group).map((s) => (
                       <Key key={s.label} label={s.label} disabled={disabled} onPress={() => press(s.key, s.mods)} className={tile}>
@@ -300,15 +309,18 @@ export function KeyPad({ onKey, disabled, mine }: Props) {
             <div className="space-y-2">
               <div role="group" aria-label="Function keys" className="grid grid-cols-6 gap-1.5">
                 {FUNCTION_KEYS.map((k) => (
-                  <Key key={k.key} label={`Key ${k.key}`} disabled={disabled} onPress={() => press(k.key)} className={`${cap} font-mono`}>
+                  <Key key={k.key} label={`Key ${k.key}`} disabled={disabled} onPress={() => press(k.key)} className={cap}>
                     {k.label}
                   </Key>
                 ))}
               </div>
-              <p className="px-1 text-center text-xs text-muted">F5 reloads the page · F11 is the browser&apos;s full screen</p>
+              <p className="px-1 text-center text-xs text-muted">F5 reloads the page · F11 fills the screen with the browser</p>
             </div>
           )}
         </div>
+        </div>
+      </div>
+      </div>
       </div>
     </section>
   );

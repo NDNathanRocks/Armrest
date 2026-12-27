@@ -18,6 +18,16 @@ devices can do. Tick each on the release candidate; note the phone/OS versions u
 | A friend's phone as a guest: media works; touchpad, keys, invite and "show QR" are refused with a message | ☐ | ☐ |
 | Browse tab: the TV's tabs are listed (on-screen one first); tapping one shows it on the TV, ✕ closes it, New tab opens one | ☐ | ☐ |
 | A second phone pairs as a guest by itself; Settings > TV screen > New QR code · remove guests cuts it off, yours keeps working | ☐ | ☐ |
+| On its side: play and volume are on the first screen; the touchpad fills the left | ☐ | ☐ |
+| Set two timers, cancel one with its cross and the other by voice: both leave the TV and every phone | ☐ | ☐ |
+| Set two timers and say "cancel the timer": it asks which, and the one you tap goes | ☐ | ☐ |
+| Tap your own name under Connected, type a name: the TV and the other phone show it, also after both restart | ☐ | ☐ |
+| Cancel a timer with its cross, then tap Undo: it runs again with the time it had left | ☐ | ☐ |
+| Pause and play a film from the phone a few times: its clock stops and goes on where it is | ☐ | ☐ |
+| Join as a guest while your phone plays its own music: the music goes on | ☐ | ☐ |
+| Close a tab with a search in it from the phone, then tap Undo: the same search is back on the TV | ☐ | ☐ |
+| Turn the phone's Wi-Fi and mobile data off, press Pause: it says so within seconds, and works again once they are on | ☐ | ☐ |
+| Scroll the page with your thumb starting on the volume bar: the volume stays as it was | ☐ | ☐ |
 
 ## Windows app
 
@@ -60,6 +70,8 @@ devices can do. Tick each on the release candidate; note the phone/OS versions u
 - ☐ Close the browser for 10 minutes, reopen: the extension reconnects without opening anything.
 - ☐ Leave it idle for an hour with a phone paired: commands still answer at once (the service worker stays awake).
 - ☐ Remove a phone in setup: it can't control the TV any more and must scan again.
+- ☐ Scan the TV's QR again with a phone that is already paired: it says "Already paired with this TV" and an owner stays the owner.
+- ☐ Say "shut down the PC": every phone counts down; Cancel on an owner's phone stops it.
 - ☐ "Forget this browser": every phone must pair again; a new QR is shown.
 
 ## Licence (each agent; build with a version >= 1.0.0 or a test key pair)

@@ -58,6 +58,7 @@ export const LIBRARY: readonly Fav[] = [
   action("seek_back_10", "Back 10s", "Playback", "back10", "seek_back_10"),
   action("seek_fwd_10", "Forward 10s", "Playback", "fwd10", "seek_fwd_10"),
   action("panic", "Stop", "Playback", "stop", "panic"),
+  { ...say("sleep_timer", "Sleep timer", "moon", "sleep timer", "timers", "0.9.0"), group: "Playback" },
   action("vol_down", "Volume down", "Volume", "speakerLow", "vol_down"),
   action("vol_up", "Volume up", "Volume", "speakerHigh", "vol_up"),
   action("mute", "Mute", "Volume", "speakerMute", "mute"),
@@ -67,17 +68,17 @@ export const LIBRARY: readonly Fav[] = [
   action("skip_ad", "Skip ad", "Display", "skipAd", "skip_ad"),
   action("sleep_display", "Screen off", "Display", "moon", "sleep_display"),
   action("show_qr", "Pair (QR)", "Display", "plus", "show_qr"),
-  action("back", "Back page", "Browser", "back", "back"),
-  action("forward", "Forward page", "Browser", "forward", "forward"),
+  action("back", "Back", "Browser", "back", "back"),
+  action("forward", "Forward", "Browser", "forward", "forward"),
   action("reload", "Reload", "Browser", "reload", "reload"),
   action("new_tab", "New tab", "Browser", "plus", "new_tab"),
   action("duplicate_tab", "Duplicate tab", "Browser", "copy", "duplicate_tab", EXTRAS_SINCE),
   action("close_tab", "Close tab", "Browser", "close", "close_tab"),
-  action("prev_tab", "Tab left", "Browser", "tabLeft", "prev_tab"),
-  action("next_tab", "Tab right", "Browser", "tabRight", "next_tab"),
+  action("prev_tab", "Prev tab", "Browser", "tabLeft", "prev_tab"),
+  action("next_tab", "Next tab", "Browser", "tabRight", "next_tab"),
   action("scroll_up", "Scroll up", "Browser", "up", "scroll_up"),
   action("scroll_down", "Scroll down", "Browser", "down", "scroll_down"),
-  key("key_f11", "Full screen (F11)", "f11", "fullscreen"),
+  key("key_f11", "Fullscreen (F11)", "f11", "fullscreen"),
   key("key_esc", "Escape", "esc"),
   key("key_space", "Space", "space"),
   key("key_enter", "Enter", "enter"),
@@ -110,14 +111,28 @@ const OLD_SLOTS = 8;
 export const DEFAULT_FAVORITES: readonly (string | null)[] = [
   "fullscreen",
   "subtitles",
-  "mute",
+  "close_tab",
   "skip_ad",
   "back",
   "new_tab",
   "panic",
   "sleep_display",
-  "seek_back_10",
-  "seek_fwd_10",
+  "reload",
+  "next_tab",
+];
+
+/** What a guest may do and a friend on the sofa wants: nothing that closes the owner's pages. */
+export const GUEST_FAVORITES: readonly (string | null)[] = [
+  "fullscreen",
+  "subtitles",
+  "skip_ad",
+  "mute",
+  "exit_fullscreen",
+  "scroll_up",
+  "scroll_down",
+  "back",
+  "say_speed_up",
+  "say_speed_normal",
 ];
 
 const byId = new Map(LIBRARY.map((f) => [f.id, f]));
@@ -295,13 +310,13 @@ export function fromShared(b: SharedButton): CustomButton | null {
 export type Grid = "remote" | "keys";
 const STORAGE_KEYS: Record<Grid, string> = { remote: "cj.favorites.v1", keys: "cj.favorites.keys.v1" };
 export const DEFAULT_KEY_FAVORITES: readonly (string | null)[] = [
-  "key_esc",
-  "key_space",
-  "key_enter",
   "key_f11",
+  "subtitles",
   "back",
   "forward",
   "reload",
+  "new_tab",
+  "duplicate_tab",
   "close_tab",
   "prev_tab",
   "next_tab",
@@ -321,6 +336,14 @@ export const gridGrows = (grid: Grid): boolean => grid === "keys";
  * topped up from the defaults it does not hold yet). A growing grid: at least SLOTS and at most
  * MAX_SLOTS, with the trailing empties dropped. Anything unreadable falls back to the defaults.
  */
+export function hasOwnFavorites(grid: Grid = "remote"): boolean {
+  try {
+    return localStorage.getItem(STORAGE_KEYS[grid]) !== null;
+  } catch {
+    return false;
+  }
+}
+
 export function loadFavorites(grid: Grid = "remote"): (string | null)[] {
   try {
     const raw = JSON.parse(localStorage.getItem(STORAGE_KEYS[grid]) ?? "null");
@@ -350,6 +373,15 @@ export function addRow(slots: readonly (string | null)[]): (string | null)[] {
 export function removeRow(slots: readonly (string | null)[]): (string | null)[] {
   if (slots.length <= SLOTS) return [...slots];
   return slots.slice(0, slots.length - ROW);
+}
+
+/** Done editing: a row nobody put anything in goes again. A gap in a row that is used stays. */
+export function withoutEmptyRows(slots: readonly (string | null)[]): (string | null)[] {
+  const next = [...slots];
+  for (let at = next.length - ROW; at >= 0 && next.length > SLOTS; at -= ROW) {
+    if (next.slice(at, at + ROW).every((s) => s === null)) next.splice(at, ROW);
+  }
+  return next;
 }
 
 export function saveFavorites(slots: readonly (string | null)[], grid: Grid = "remote"): void {

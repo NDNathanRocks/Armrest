@@ -33,6 +33,10 @@ def build(root: Path, binary: bytes, *, extra: str | None = None) -> Path:
     (app / "Contents" / "Resources" / "base_library.zip").write_bytes(
         b"PK" + binary
     )  # differs per build
+    for name in ("ctranslate2-4.9.5.dist-info/WHEEL", "_CodeSignature/CodeResources"):
+        path = app / "Contents" / name  # both name what was built: they differ per build too
+        path.parent.mkdir()
+        path.write_bytes(b"for " + binary[4:])
     # frameworks use symlinks; Windows only makes them with developer mode on
     with contextlib.suppress(OSError):
         os.symlink("Qt.framework/Qt", app / "Contents" / "Frameworks" / "QtLink")
@@ -58,6 +62,15 @@ def test_thin_binaries_are_joined_and_the_rest_copied(tmp_path: Path) -> None:
     link = arm / "Contents" / "Frameworks" / "QtLink"
     assert (out / "Contents" / "Frameworks" / "QtLink").is_symlink() == link.is_symlink()
     assert (out / "Contents" / "Info.plist").read_text() == "<plist/>"
+
+
+def test_a_text_that_differs_stops_the_merge(tmp_path: Path) -> None:
+    arm = build(tmp_path / "a", THIN_ARM, extra="notes.txt")
+    intel = build(tmp_path / "b", THIN_X86, extra="notes.txt")
+    (intel / "Contents" / "notes.txt").write_text("y")
+    out = tmp_path / "u" / "Armrest.app"
+    with pytest.raises(SystemExit, match="notes.txt differs"):
+        merge_app.merge(arm, intel, out, lipo=lambda a, b, o: o.write_bytes(FAT))
 
 
 def test_a_file_in_only_one_build_stops_the_merge(tmp_path: Path) -> None:

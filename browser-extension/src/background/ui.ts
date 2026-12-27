@@ -12,6 +12,8 @@ export interface UiStatus {
   /** "K7QM-4XPA" once the relay knows it; null before. */
   code: string | null;
   devices: DevicePresence[];
+  /** False until the relay has said which phones there are. */
+  devicesKnown: boolean;
   pageAccess: boolean;
   pageInput: boolean;
   crashReports: boolean;

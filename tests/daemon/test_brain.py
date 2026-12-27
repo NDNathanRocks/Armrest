@@ -40,6 +40,7 @@ async def test_each_failure_has_its_own_kind() -> None:
 def test_every_kind_has_a_message_that_says_what_to_do() -> None:
     assert "Set up AI brain" in brain_message(LLMError("x", "unavailable"))
     assert "Set up AI brain" in brain_message(LLMError("x", "model_missing"))
+    assert "Update Armrest" in brain_message(LLMError("x", "model_retired"))
     assert "too long" in brain_message(LLMError("x", "timeout"))
     assert "Gemini and Groq keys" in brain_message(LLMError("x", "bad_key"))
     assert brain_message(RuntimeError("unknown"))  # never empty
@@ -160,3 +161,18 @@ async def test_gives_up_when_ollama_never_comes_up() -> None:
         poll_s=0.05,
     )
     assert status.state == "not_running"
+
+
+@pytest.mark.parametrize("system", ["win32", "darwin"])
+def test_ollama_is_started_the_way_each_system_allows(
+    system: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import brain
+
+    seen: dict[str, object] = {}
+    monkeypatch.setattr(brain.sys, "platform", system)
+    monkeypatch.setattr(brain.subprocess, "Popen", lambda _args, **kw: seen.update(kw))
+    brain.start_ollama(Path("ollama"))
+    # Python refuses creationflags anywhere but on Windows
+    assert bool(seen["creationflags"]) == (system == "win32")
+    assert seen["start_new_session"] == (system != "win32")

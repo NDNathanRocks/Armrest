@@ -37,10 +37,17 @@ StepOp = Literal[
     "page_search",
     "wait_for",
     "timer_start",
+    "timer_add",  # {"minutes": 5}: more time for the one that runs, or {"label": "pasta"}
+    # {"timer_id": ...}, {"label": "pasta"}, {"every": True}, or {} for the one that runs
+    "timer_cancel",
+    "timer_seen",  # {"timer_id": ...}: its bell stops; {"minutes": 5} as well: and rings again
+    "whats_playing",
+    "time_left",  # {"label": "rice"}, {"kind": "sleep"}, {"of": "film"}, or {} for whatever runs
     # additions to the approved plan so every QuickAction maps to one explicit step
     "seek",
     "close_tab",
     "sleep_display",
+    "wake_display",
     "show_qr",
     "voice_pref",
     # the assistant talking back, and a search for questions the page cannot answer
@@ -107,6 +114,7 @@ class StepOutcome(BaseModel):
     error: str | None = None
     reason: str | None = None  # the executor's failure code (ActionResult.fallback_reason)
     latency_ms: float
+    observed: dict[str, Any] = Field(default_factory=dict)  # ActionResult.observed
 
 
 class VerifyResult(BaseModel):

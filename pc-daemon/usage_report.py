@@ -27,7 +27,7 @@ import datetime as dt
 import hashlib
 import json
 import logging
-import os
+import re
 import secrets
 import threading
 import time
@@ -47,6 +47,7 @@ from contracts import (
     NowPlaying,
     UsageReportPayload,
 )
+from datafiles import atomic_write_text, read_saved
 
 log = logging.getLogger(__name__)
 
@@ -240,7 +241,7 @@ class WifiUsage:
         if self._path is None:
             return {}, None
         try:
-            data = json.loads(self._path.read_text(encoding="utf-8"))
+            data = json.loads(read_saved(self._path))
         except (OSError, ValueError):
             return {}, None
         if not isinstance(data, dict):
@@ -249,8 +250,10 @@ class WifiUsage:
         good = {
             day: row
             for day, row in (days.items() if isinstance(days, dict) else [])
-            if isinstance(row, dict)
+            if re.fullmatch(r"\d{4}-\d{2}-\d{2}", day)
+            and isinstance(row, dict)
             and all(isinstance(row.get(k), dict) for k in ("counts", "sent", "flags"))
+            and all(type(n) is int for k in ("counts", "sent") for n in row[k].values())
             and isinstance(row.get("phones"), list)
         }
         salt = data.get("salt")
@@ -260,9 +263,7 @@ class WifiUsage:
         if self._path is None:
             return
         try:
-            self._path.parent.mkdir(parents=True, exist_ok=True)
-            tmp = self._path.with_suffix(".tmp")
-            tmp.write_text(json.dumps({"salt": self._salt, "days": self._days}), encoding="utf-8")
-            os.replace(tmp, self._path)
+            data = json.dumps({"salt": self._salt, "days": self._days})
+            atomic_write_text(self._path, data, patient=False)
         except OSError:
             log.warning("could not save the Wi-Fi usage totals", exc_info=True)

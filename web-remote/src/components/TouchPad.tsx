@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import type { PointerAction } from "../protocol";
+import { arrowKeys } from "../utils/arrowKeys";
 import { TouchpadGesture, type PointerEmit } from "../utils/gestures";
 import { tap } from "../utils/haptics";
 import { Icon } from "./Icon";
+import { Switch } from "./Switch";
 
 interface Props {
   onPointer: (e: PointerEmit) => void;
@@ -25,6 +27,23 @@ export const PAD_SPEEDS = { slow: 1.1, normal: 1.6, fast: 2.4 } as const;
 export type PadSpeed = keyof typeof PAD_SPEEDS;
 const SPEED_KEY = "cj.touchpad.speed";
 const HINT_KEY = "cj.touchpad.hinted";
+const HOLD_KEY = "cj.touchpad.hold";
+
+function loadHoldToDrag(): boolean {
+  try {
+    return localStorage.getItem(HOLD_KEY) !== "0";
+  } catch {
+    return true;
+  }
+}
+
+function saveHoldToDrag(on: boolean): void {
+  try {
+    localStorage.setItem(HOLD_KEY, on ? "1" : "0");
+  } catch {
+    /* private mode: lasts until the page closes */
+  }
+}
 
 function hintDone(): boolean {
   try {
@@ -69,7 +88,10 @@ export function TouchPad({ onPointer, disabled, variant = "full", keepFocus, onT
   const gesture = useRef<TouchpadGesture | null>(null);
   const emit = useRef(onPointer);
   const pad = useRef<HTMLDivElement | null>(null);
+  const glowSpot = useRef<HTMLElement | null>(null);
   const [speed, setSpeed] = useState<PadSpeed>(loadPadSpeed);
+  const [holdToDrag, setHoldToDrag] = useState(loadHoldToDrag);
+  const [dragging, setDragging] = useState(false);
   // the how-to line goes once the cursor has moved: they know how it works now
   const [hinted, setHinted] = useState(hintDone);
   const hintedRef = useRef(hinted);
@@ -80,7 +102,9 @@ export function TouchPad({ onPointer, disabled, variant = "full", keepFocus, onT
     gesture.current = new TouchpadGesture({
       speed: PAD_SPEEDS[speed],
       accel: 1,
+      holdToDrag,
       emit: (e) => {
+        if (e.action === "drag_start" || e.action === "drag_end") setDragging(e.action === "drag_start");
         if (e.action === "click" || e.action === "right_click" || e.action === "drag_start") tap(8);
         if (!hintedRef.current && (e.dx || e.dy)) {
           hintedRef.current = true;
@@ -91,7 +115,25 @@ export function TouchPad({ onPointer, disabled, variant = "full", keepFocus, onT
       },
     });
     return () => gesture.current?.cancel();
-  }, [speed]);
+  }, [speed, holdToDrag]);
+
+  // A lift nobody told us about (the phone locked, a call, another app) must not leave the TV's
+  // mouse button down.
+  useEffect(() => {
+    const letGo = () => {
+      gesture.current?.cancel();
+      if (pad.current) pad.current.dataset.touching = "";
+    };
+    if (disabled) letGo();
+    window.addEventListener("blur", letGo);
+    window.addEventListener("pagehide", letGo);
+    document.addEventListener("visibilitychange", letGo);
+    return () => {
+      window.removeEventListener("blur", letGo);
+      window.removeEventListener("pagehide", letGo);
+      document.removeEventListener("visibilitychange", letGo);
+    };
+  }, [disabled]);
 
   // iOS moves focus (and drops the keyboard) on touchstart, before any pointer handler can stop
   // it. A native, non-passive listener can: preventDefault there cancels the focus change and the
@@ -108,48 +150,48 @@ export function TouchPad({ onPointer, disabled, variant = "full", keepFocus, onT
     tap(8);
     onPointer({ action });
   };
-  const button = "press glass-btn min-h-11 flex-1 gap-1.5 !rounded-2xl text-[13px] font-medium";
+  const button = "press keycap min-h-11 min-w-0 flex-1 gap-1.5 rounded-key px-1 text-sm font-medium leading-tight @max-xs:text-xs @max-xs:[&_svg]:hidden";
   const strip = variant === "strip";
   const fill = variant === "fill";
-  const padSize = strip ? "" : fill ? "min-h-40 flex-1" : "h-[min(16rem,36vh)] min-h-48";
+  const padSize = strip ? "" : fill ? "min-h-40 flex-1" : "h-[min(16rem,36vh)] min-h-48 md:h-auto md:max-h-[min(40rem,64vh)] md:min-h-80 md:flex-1";
   // the soft glow under the finger: set on the element directly, so moving never re-renders
   const glow = (e: { clientX: number; clientY: number }, on?: boolean) => {
     const el = pad.current;
     if (!el) return;
     const box = el.getBoundingClientRect();
-    el.style.setProperty("--x", `${e.clientX - box.left}px`);
-    el.style.setProperty("--y", `${e.clientY - box.top}px`);
+    if (glowSpot.current) glowSpot.current.style.transform = `translate(${e.clientX - box.left}px, ${e.clientY - box.top}px)`;
     if (on !== undefined) el.dataset.touching = on ? "1" : "";
   };
 
   return (
-    <section aria-label="Touchpad" className={fill ? "flex h-full min-h-0 flex-col gap-2.5" : strip ? "" : "space-y-2.5"}>
+    <section aria-label="Touchpad" className={fill ? "@container flex h-full min-h-0 flex-col gap-2.5" : strip ? "" : "space-y-2.5 md:flex md:h-full md:flex-col md:gap-2.5 md:space-y-0"}>
       {!strip && (
-      <div className="flex flex-wrap items-center justify-end gap-2 px-1">
-        <h2 className="mr-auto text-xs font-semibold uppercase tracking-widest text-muted">Touchpad</h2>
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        <h2 className="mr-auto heading @max-sm:sr-only">Touchpad</h2>
         {onType && (
           <button
             type="button"
             disabled={disabled}
             onClick={onType}
             aria-label="Type with the keyboard"
-            className="press glass-btn ml-auto min-h-11 min-w-11"
+            className="press keycap ml-auto min-h-11 min-w-11"
           >
             <Icon name="keyboard" size={18} />
           </button>
         )}
-        <div role="radiogroup" aria-label="Cursor speed" className="glass flex rounded-full p-0.5 text-[11px]">
+        <div role="radiogroup" aria-label="Cursor speed" onKeyDown={arrowKeys} className="well flex rounded-bed p-1 text-sm">
           {(Object.keys(PAD_SPEEDS) as PadSpeed[]).map((s) => (
             <button
               key={s}
               type="button"
               role="radio"
               aria-checked={speed === s}
+              tabIndex={speed === s ? 0 : -1}
               onClick={() => {
                 setSpeed(s);
                 savePadSpeed(s);
               }}
-              className={`min-h-11 min-w-11 rounded-full px-2.5 font-semibold capitalize transition-colors ${speed === s ? "bg-white/15 text-white" : "text-muted"}`}
+              className={`min-h-11 min-w-11 rounded-key px-2.5 font-semibold capitalize transition-colors ${speed === s ? "bg-key text-fg shadow-key" : "text-muted"}`}
             >
               {s}
             </button>
@@ -162,7 +204,7 @@ export function TouchPad({ onPointer, disabled, variant = "full", keepFocus, onT
         role="application"
         aria-label="Touchpad area: drag to move the cursor, tap to click, two fingers to scroll"
         data-testid="touchpad"
-        className={`glass pad-surface relative touch-none select-none overflow-hidden rounded-[28px] ${padSize} ${disabled ? "opacity-40" : ""}`}
+        className={`pad-surface relative touch-none select-none overflow-hidden shadow-key rounded-card ${padSize} ${disabled ? "opacity-40" : ""}`}
         style={strip ? { height: "calc(var(--vvh, 100vh) * 0.35)" } : undefined}
         onPointerDown={(e) => {
           if (keepFocus) {
@@ -173,6 +215,8 @@ export function TouchPad({ onPointer, disabled, variant = "full", keepFocus, onT
           if (disabled) return;
           e.currentTarget.setPointerCapture?.(e.pointerId);
           glow(e, true);
+          // the first finger on the screen: any other we still count has lifted unseen
+          if (e.isPrimary && gesture.current?.busy) gesture.current.cancel();
           gesture.current?.down(e.pointerId, e.clientX, e.clientY);
         }}
         onPointerMove={(e) => {
@@ -187,15 +231,28 @@ export function TouchPad({ onPointer, disabled, variant = "full", keepFocus, onT
           glow(e, false);
           gesture.current?.cancel();
         }}
+        onLostPointerCapture={(e) => gesture.current?.up(e.pointerId)}
         onContextMenu={(e) => e.preventDefault()}
       >
+        <i ref={glowSpot} className="pad-glow" aria-hidden />
         {!hinted && (
-          <p className="pointer-events-none absolute inset-0 flex items-center justify-center px-6 text-center text-xs leading-relaxed text-zinc-400">
-            Drag to move · tap to click · two fingers to scroll or right-click · hold then drag to select
+          <p className="pointer-events-none absolute inset-0 flex items-center justify-center px-6 text-center text-sm leading-relaxed">
+            <span className="flex max-w-md flex-wrap justify-center gap-x-4 rounded-key bg-key px-4 py-2">
+              {["Drag to move", "Tap to click", "Two fingers to scroll or right-click", ...(holdToDrag ? ["Hold, then drag to select"] : [])].map((how) => (
+                <span key={how} className="whitespace-nowrap text-fg-2">
+                  {how}
+                </span>
+              ))}
+            </span>
+          </p>
+        )}
+        {dragging && (
+          <p className="pointer-events-none absolute inset-x-0 top-3 text-center text-xs font-semibold text-fg-2" role="status">
+            Dragging. Lift your finger to let go.
           </p>
         )}
         {linkNote && (
-          <p className="pointer-events-none absolute inset-x-0 bottom-2 px-4 text-center text-[11px] text-amber-200/90" role="status">
+          <p className="pointer-events-none absolute inset-x-0 bottom-2 px-4 text-center text-xs text-warn" role="status">
             {linkNote}
           </p>
         )}
@@ -208,6 +265,22 @@ export function TouchPad({ onPointer, disabled, variant = "full", keepFocus, onT
           <Icon name="rightClick" size={16} /> Right click
         </button>
       </div>
+      )}
+      {variant === "full" && (
+        <div className="flex items-center justify-between gap-3">
+          <span className="text-sm text-fg-2" aria-hidden>
+            Press and hold to drag
+          </span>
+          <Switch
+            label="Press and hold to drag"
+            checked={holdToDrag}
+            disabled={false}
+            onChange={(on) => {
+              setHoldToDrag(on);
+              saveHoldToDrag(on);
+            }}
+          />
+        </div>
       )}
     </section>
   );
@@ -238,6 +311,9 @@ function ScrollButton({
     timer.current = null;
   };
   useEffect(() => stop, []);
+  useEffect(() => {
+    if (disabled) stop(); // the connection went while it was held
+  }, [disabled]);
   const start = () => {
     if (disabled) return;
     stop();

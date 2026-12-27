@@ -15,22 +15,34 @@ from websockets.asyncio.server import ServerConnection, serve
 from websockets.exceptions import ConnectionClosed
 from websockets.http11 import Request, Response
 
-from cloud_relay_client import CloudRelayClient, Status, backoff_delay
+from cloud_relay_client import (
+    MAX_FRAME_BYTES,
+    CloudRelayClient,
+    Status,
+    backoff_delay,
+    fit_frame,
+)
 from contracts import (
     CmdButton,
     CmdText,
+    DevicePresence,
     ErrorMsg,
+    InputText,
     PairCodeOk,
     Presence,
+    PresencePayload,
     RelayInfo,
     RoomDeleted,
     RoomKey,
+    RoomState,
+    StateSnapshot,
     StateSync,
     dump_message,
     envelope,
     parse_message,
 )
 from event_bus import EventBus
+from executors.base import ActionResult
 from pair_codes import PairCodes, code_hash
 from room import RoomStore
 from service import CommandService
@@ -665,3 +677,139 @@ async def test_an_older_relay_gets_no_reports(
     await until(lambda: relay.types().count("state.sync") >= 2)
     await asyncio.sleep(0.2)
     assert "usage.report" not in relay.types()
+
+
+async def test_a_message_that_breaks_the_service_does_not_cut_phones_off(
+    rig: Rig, relay: FakeRelay, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """One bad message must cost that message, not the PC's link to every phone."""
+    await until(lambda: rig.statuses == ["up"])
+    real, calls = rig.service.handle_envelope, 0
+
+    async def breaks_once(msg: Any, device_id: str) -> list[Any]:
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            raise RuntimeError("disk full")
+        return await real(msg, device_id)
+
+    monkeypatch.setattr(rig.service, "handle_envelope", breaks_once)
+    for i in range(2):
+        payload = {"command_id": f"c{i}", "idempotency_key": f"k{i}", "action": "next"}
+        await relay.push(envelope(CmdButton, rig.store.identity.room_id, payload, from_="dev-9"))
+    await until(lambda: "cmd.result" in relay.types())
+    assert not rig.task.done() and rig.statuses == ["up"]  # not even a reconnect
+
+
+async def test_an_unexpected_error_in_the_session_is_retried(
+    rig: Rig, relay: FakeRelay, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await until(lambda: rig.statuses == ["up"])
+    monkeypatch.setattr(
+        rig.store, "set_room_key", lambda _key: (_ for _ in ()).throw(ValueError("no room"))
+    )
+    monkeypatch.setattr(rig.client, "_heartbeat", None)  # the next session cannot even start
+    await relay.drop_all()
+    await until(lambda: len(rig.sleeps) >= 3)
+    assert not rig.task.done()
+    monkeypatch.undo()
+    await until(lambda: rig.statuses[-1] == "up")
+
+
+async def test_a_rejection_is_not_shown_for_ever_once_the_relay_is_just_unreachable(
+    rig: Rig, relay: FakeRelay
+) -> None:
+    await until(lambda: rig.statuses == ["up"])
+    relay.reject_with = 401
+    await relay.drop_all()
+    await until(lambda: rig.client.status == "rejected")
+    relay.reject_with = 503
+    await until(lambda: rig.client.status == "down")
+
+
+async def test_a_removal_the_relay_missed_is_said_again(rig: Rig, relay: FakeRelay) -> None:
+    await until(lambda: "state.snapshot" in relay.types())
+    rig.service.revoked.add("gone")
+    relay.received.clear()
+    devices = [
+        DevicePresence(device_id=i, name=i, online=True, last_seen=1.0) for i in ("gone", "here")
+    ]
+    presence = PresencePayload(devices=devices, pc_online=True)
+    await relay.push(envelope(Presence, rig.store.identity.room_id, presence))
+    await until(lambda: "device.revoke" in relay.types())
+    sent = [m["payload"] for m in relay.received if m["type"] == "device.revoke"]
+    assert sent == [{"device_id": "gone"}]
+    await relay.push(envelope(Presence, rig.store.identity.room_id, presence))
+    await asyncio.sleep(0.2)  # the same list again, before the relay has acted: not said twice
+    assert relay.types().count("device.revoke") == 1
+    assert [d.device_id for d in rig.service.state.state.devices] == ["here"]
+
+
+def test_room_state_is_trimmed_to_one_relay_frame() -> None:
+    pages = [
+        {"id": f"p{i}", "title": "\u00e9" * 120, "url": "https://x.example/" + "a" * 1900}
+        for i in range(100)
+    ]
+    tabs = [{"id": f"t{i}", "title": "T" * 120, "url": "u" * 300} for i in range(25)]
+    state = RoomState.model_validate({"bookmarks": pages, "tabs": tabs, "volume": 33})
+    data = fit_frame(dump_message(envelope(StateSnapshot, "r1", state)))
+    assert len(data.encode()) <= MAX_FRAME_BYTES
+    left = json.loads(data)["payload"]
+    assert left["volume"] == 33
+    assert left["bookmarks"][-1]["id"] == "p99" and left["tabs"][0]["id"] == "t0"
+    parse_message(data)  # still a valid message
+    small = dump_message(envelope(StateSnapshot, "r1", RoomState()))
+    assert fit_frame(small) is small
+
+
+async def test_the_answer_to_a_qr_reset_leaves_before_the_link_is_dropped(
+    rig: Rig, relay: FakeRelay, env: AgentEnv, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("service.ANSWER_GRACE_S", 0.2)
+
+    async def reset(action: str, device_id: str) -> ActionResult:
+        rig.service.after_answer(rig.client.reconnect)  # as main.reset_qr(answering=True)
+        return ActionResult(True, "os")
+
+    env.deps.qr_action = reset
+    await until(lambda: "state.snapshot" in relay.types())
+    payload = {"command_id": "c1", "idempotency_key": "k-c1-1234", "text": "reset the qr code"}
+    await relay.push(envelope(CmdText, "r", payload, from_="dev-1"))
+    await until(lambda: relay.types().count("state.sync") == 2)
+    types = relay.types()
+    again = len(types) - 1 - types[::-1].index("state.sync")
+    assert "cmd.result" in types[:again]
+
+
+async def test_a_page_that_does_not_answer_holds_up_nobody_elses_keys(
+    rig: Rig, relay: FakeRelay, env: AgentEnv, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    asked, answer = asyncio.Event(), asyncio.Event()
+
+    async def stuck(position_s: float) -> ActionResult:
+        asked.set()
+        await answer.wait()
+        return ActionResult(True, "dom")
+
+    monkeypatch.setattr(env.browser, "seek_to", stuck)
+    await until(lambda: "state.snapshot" in relay.types())
+    seek = {
+        "command_id": "c1",
+        "idempotency_key": "k-c1-1234",
+        "action": "seek_to",
+        "args": {"position_s": 9},
+    }
+    await relay.push(envelope(CmdButton, "r", seek, from_="dev-1"))
+    async with asyncio.timeout(2):
+        await asked.wait()
+    await relay.push(envelope(InputText, "r", {"text": "hi"}, from_="dev-1"))
+    await until(lambda: env.os.typed == ["hi"], 2)
+    answer.set()
+
+
+def test_a_page_with_a_huge_picture_address_cannot_cost_the_connection() -> None:
+    playing = {"title": "t", "thumbnail_url": "https://x/" + "a" * MAX_FRAME_BYTES}
+    state = RoomState.model_validate({"now_playing": playing})
+    data = fit_frame(dump_message(envelope(StateSnapshot, "r", state)))
+    assert len(data.encode()) <= MAX_FRAME_BYTES
+    assert json.loads(data)["payload"]["now_playing"]["title"] == "t"

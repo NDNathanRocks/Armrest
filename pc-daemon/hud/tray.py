@@ -1,4 +1,5 @@
-"""The tray icon (the menu bar on a Mac): click to show or hide the pairing QR on the TV."""
+"""The tray icon (the menu bar on a Mac): click to open the app; its menu has the TV's media,
+the pairing QR, updates and Quit."""
 
 from __future__ import annotations
 
@@ -51,7 +52,9 @@ class QrTray:
         media: Callable[[str], None] | None = None,
     ) -> None:
         self._tray = QSystemTrayIcon(_icon())
-        self._tray.setToolTip(f"{APP_NAME} - click to show or hide the QR code")
+        self._tray.setToolTip(APP_NAME)
+        self._on_message_click: Callable[[], None] | None = None
+        self._tray.messageClicked.connect(self._message_clicked)
         menu = QMenu()
         self._open_action = QAction(f"Open {APP_NAME}...")
         self._open_action.triggered.connect(lambda: open_app() if open_app else None)
@@ -92,10 +95,27 @@ class QrTray:
                 menu.addSeparator()
         self._menu = menu  # keep alive
         self._tray.setContextMenu(menu)
+        # a click opens the app, as every tray icon does; the QR code is in the menu
+        click = open_app if open_app is not None else toggle
         self._tray.activated.connect(
-            lambda reason: toggle() if reason == QSystemTrayIcon.ActivationReason.Trigger else None
+            lambda reason: click() if reason == QSystemTrayIcon.ActivationReason.Trigger else None
         )
         self._tray.show()
+
+    def set_status(self, text: str) -> None:
+        """The hover text: what the app is doing, without opening it."""
+        tip = f"{APP_NAME} \u00b7 {text}" if text else APP_NAME
+        if self._tray.toolTip() != tip:
+            self._tray.setToolTip(tip[:127])  # Windows cuts tray tips at 128 characters
+
+    def notify(self, title: str, text: str, on_click: Callable[[], None] | None = None) -> None:
+        """A Windows notification. Kept for the rare things worth interrupting for."""
+        self._on_message_click = on_click
+        self._tray.showMessage(title, text, _icon(), 8000)
+
+    def _message_clicked(self) -> None:
+        if self._on_message_click is not None:
+            self._on_message_click()
 
     def hide(self) -> None:
         """Quit: the icon leaves the tray at once, while the app finishes in the background."""
@@ -103,6 +123,6 @@ class QrTray:
 
 
 def _spawn(coro: Awaitable[Any]) -> None:
-    import asyncio
+    from control.qt_common import spawn  # logs a failure and keeps the task alive
 
-    asyncio.ensure_future(coro)
+    spawn(coro)

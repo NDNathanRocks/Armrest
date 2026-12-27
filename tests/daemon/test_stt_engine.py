@@ -126,7 +126,7 @@ async def test_groq_gives_up_after_max_attempts() -> None:
     g = groq_with(httpx.MockTransport(lambda r: httpx.Response(503)), sleeps)
     with pytest.raises(STTError, match="HTTP 503"):
         await g.transcribe(b"a", "audio/webm")
-    assert len(sleeps) == 3
+    assert len(sleeps) == 2  # the last try is not followed by a wait
 
 
 async def test_groq_does_not_retry_client_errors() -> None:

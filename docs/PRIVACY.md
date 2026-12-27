@@ -1,9 +1,11 @@
 # Armrest privacy policy
 
-Last updated: [DATE OF PUBLICATION]
-
-> Draft for the publisher to review before publishing. It describes how the app works as built; it is not legal
-> advice. Replace every [BRACKETED] item.
+<!-- if reviewed published -->
+Last updated: {{published}}
+<!-- else -->
+> This is an early version of the policy, for people who try Armrest before its release. It describes how the app
+> works today.
+<!-- end -->
 
 Armrest lets your phones control the computer connected to your TV. It comes as an app for Windows and Mac, and as a
 browser extension for Chrome, Edge, Brave and Arc. It is built to keep your data on your own devices: there are no
@@ -11,12 +13,17 @@ accounts, no advertising and no selling or sharing of personal data.
 
 ## Who we are
 
-Armrest is published by [PUBLISHER NAME], [CITY, COUNTRY]. Contact: [SUPPORT EMAIL].
+<!-- if name place email -->
+Armrest is published by {{name}}, {{place}}. Contact: {{email}}.
+<!-- else -->
+The publisher's name and address for questions are added here before Armrest is released.
+<!-- end -->
 
 ## What stays on your computer (the Windows and Mac app)
 
 - Your settings (`config.env`), including any API keys you add yourself.
-- This TV's pairing identity, the list of paired phones and their roles (owner or guest).
+- This TV's pairing identity, the list of paired phones, their roles (owner or guest) and the names people gave
+  themselves on them.
 - Saved pages, spoken-reply preferences and the last few commands (so "do that again" works).
 - Buttons an owner's phone shared with this TV (what each button does, its name and the name of the phone that
   shared it), so every phone of this TV can copy them.
@@ -37,22 +44,26 @@ screen) are processed on your PC. Nothing in this list leaves your PC unless a s
 ## The browser extension
 
 The extension keeps everything it needs in the browser's own extension storage on that computer: this TV's pairing
-identity, paired phones and their roles, saved pages, shared buttons, timers, your crash-report choice and any
+identity, paired phones, their roles and names, saved pages, shared buttons, timers, your crash-report choice and any
 licence key. Removing
 the extension deletes it all.
 
 - **Page access** (asked for in setup, optional): lets Armrest play, pause, seek, change the volume and find buttons on
-  the page in the TV's tab, only when a paired phone asks. It never reads, stores or sends what is on the page, apart
-  from what the phones show: the title playing, its length and position, and its thumbnail address.
+  the page in the TV's tab, only when a paired phone asks. It also places a small script on the pages
+  you open, which remembers what a page does for the keyboard's "next" and "previous" keys, so that the phone's buttons do
+  the same. It reads nothing else. Of your browsing, your paired phones
+  are told this and no more: the title playing, its length and position and its thumbnail address, and the titles and
+  addresses of the tabs open in the TV's window. Addresses are cut down first: no logins, and on most sites nothing after
+  the "?". None of this is stored.
 - **Typing and clicks** (off until you turn it on; it uses the browser's "debugger" permission, which browsers only let
   an extension declare at install): passes taps and keys from a phone to the TV's
   tab. Armrest sends input only; it does not read the page through it. The browser shows a bar while it is in use.
-- It never runs in other tabs on its own, has no analytics, and contacts only the relay below (and Sentry, if you turn
+- It has no analytics, and contacts only the relay below (and Sentry, if you turn
   on crash reports).
 
 ## What stays on your phone
 
-The phone's pairing token for each TV, your favourite buttons, the TV names you choose and recent commands, in your
+The phone's pairing token for each TV, your favourite buttons, your name if you add one, the TV names you choose and recent commands, in your
 browser's storage. "Forget this phone" in the app's settings removes them.
 
 ## The cloud relay
@@ -60,15 +71,17 @@ browser's storage. "Forget this phone" in the app's settings removes them.
 So that a phone can reach your TV from anywhere, messages pass through a relay we run on Amazon Web Services (United
 States, Ohio region). The relay:
 
-- passes commands, the TV's status (for example the title playing) and voice audio between your phones and your PC.
+- passes commands, the TV's status (the title playing, and the titles and addresses of the tabs open on the TV, for the
+  phone's tab list) and voice audio between your phones and your PC.
   It does not store them;
 - stores this TV's random room ID and scrambled (hashed) versions of its pairing secret and PC key. These are
   deleted 400 days after the PC last connected;
-- stores each phone's random ID, the device name the phone reports (such as "iPhone") and when it was last seen.
+- stores each phone's random ID, the name the phone gives (such as "iPhone", or the name you typed on it before
+  pairing) and when it was last seen.
   These are deleted 200 days after the phone was last seen;
 - keeps the network connection records for at most 3 hours, and short-lived records used to stop a command from
   running twice for 15 minutes;
-- uses your IP address to limit abuse (too many connections or new rooms). It is kept for at most one hour;
+- uses your IP address to limit abuse (too many connections or new rooms). It is kept for at most two days;
 - writes technical logs without message contents, kept for 3 days;
 - keeps anonymous usage totals, so we can see how Armrest is used and how well it works: for each day, week and
   month, counts such as how many TVs and phones connected, how many commands of each kind (for example "play/pause"
@@ -95,7 +108,7 @@ company and handled under its own privacy policy:
 | Service | When | What is sent |
 |---|---|---|
 | Google Gemini | you add a Gemini key | the text of commands, and screenshots of the TV when the app has to find something on the screen |
-| Groq | you add a Groq key | voice recordings from a desktop browser's mic, to turn them into text (a phone's dictation never reaches the PC as audio) |
+| Groq | you add a Groq key | the text of commands when Gemini is not used or cannot answer, and voice recordings from a desktop browser's mic, to turn them into text (a phone's dictation never reaches the PC as audio) |
 | ElevenLabs | you add an ElevenLabs key | the text of spoken replies |
 | Sentry (crash reports) | you turn on crash reports (app or extension) | the error and where in the app it happened, the app version and the Windows, macOS or browser version. Names, web addresses, IP, keys and what you watch are removed first |
 | GitHub | Windows direct download only, unless you turn it off | a daily check for a newer version (no personal data) |
@@ -117,8 +130,11 @@ Armrest is not directed at children under 13 and does not knowingly collect thei
 ## Your rights
 
 You can see and delete everything stored on your PC and phone yourself (above), and remove your cloud data at any
-time. For questions or requests, including requests under privacy laws such as PIPEDA, GDPR or CCPA, contact
-[SUPPORT EMAIL].
+time.
+
+<!-- if email -->
+For questions or requests, including requests under privacy laws such as PIPEDA, GDPR or CCPA, contact {{email}}.
+<!-- end -->
 
 ## Changes
 

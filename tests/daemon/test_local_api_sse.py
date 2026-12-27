@@ -70,6 +70,8 @@ class Sse:
         async with asyncio.timeout(timeout):
             while True:
                 f = await self.frame(timeout)
+                if "comment" in f:  # a keepalive: how many arrive depends on the PC's speed
+                    continue
                 seen.append(f)
                 if f.get("event") == event:
                     return seen
@@ -96,7 +98,7 @@ async def test_command_streams_ack_progress_result(live: Live) -> None:
     async with httpx.AsyncClient() as client, client.stream("GET", f"{live.url}/events") as r:
         sse = Sse(r)
         assert (await sse.frame())["event"] == "state.snapshot"
-        resp = await post(client, live.url, type="cmd.text", text="pause", idempotency_key="k1")
+        resp = await post(client, live.url, type="cmd.text", text="play", idempotency_key="k1")
         assert resp.status_code == 202 and resp.json()["status"] == "accepted"
         frames = await sse.until("cmd.result")
     events = [f["event"] for f in frames]
@@ -254,3 +256,30 @@ async def test_loopback_trust_can_be_switched_off(live: Live) -> None:
     transport = httpx.ASGITransport(app=trusted, client=("127.0.0.1", 5555))
     async with httpx.AsyncClient(transport=transport, base_url="http://192.168.1.9:8765") as client:
         assert (await client.get("/api/metrics")).status_code == 200
+
+
+async def test_a_listener_from_before_a_restart_misses_nothing(live: Live) -> None:
+    """The app restarted and counts from 1 again: a high last-event-id must not hide new events."""
+    async with httpx.AsyncClient(base_url=live.url, timeout=5) as client:
+        headers = {"last-event-id": "999999"}
+        async with client.stream("GET", "/events", headers=headers) as response:
+            sse = Sse(response)
+            assert (await sse.frame())["event"] == "state.snapshot"
+            live.rt.service.state.update(volume=77)
+            async with asyncio.timeout(3):
+                while '"volume":77' not in (await sse.frame()).get("data", "").replace(" ", ""):
+                    pass
+
+
+async def test_an_error_for_one_phone_stays_off_the_other_phones_on_the_network(live: Live) -> None:
+    from contracts import ErrorMsg, ErrorPayload, envelope
+
+    room, bus = live.rt.service.room_id, live.rt.service.bus
+    payload = ErrorPayload(code="input_failed", message="for one phone")
+    async with httpx.AsyncClient() as client, client.stream("GET", f"{live.url}/events") as r:
+        stream = Sse(r)
+        await stream.until("state.snapshot")
+        bus.publish(envelope(ErrorMsg, room, payload).model_copy(update={"to": "someone-else"}))
+        bus.publish(envelope(ErrorMsg, room, ErrorPayload(code="x", message="for everyone")))
+        seen = await stream.until("error")
+    assert "for everyone" in seen[-1]["data"]

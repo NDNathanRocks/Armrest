@@ -5,7 +5,7 @@ from collections.abc import AsyncIterator
 
 import pytest
 
-from command_queue import CommandQueue, CommandRequest, Priority
+from command_queue import BROKE, CommandQueue, CommandRequest, Priority
 from contracts import CmdResultPayload
 
 
@@ -163,7 +163,7 @@ async def test_emergency_cancels_inflight_agent_command() -> None:
         await drain(q, 2, results)
     finally:
         await q.stop()
-    assert results[0] == "cmd-slow:cancelled"
+    assert results[0] == "cmd-slow:Stopped"
     assert results[1] == "cmd-panic:ok"
 
 
@@ -186,6 +186,33 @@ async def test_emergency_does_not_cancel_control_command() -> None:
     assert results == ["cmd-ctl:ok", "cmd-panic:ok"]
 
 
+async def test_stop_drops_what_was_waiting_its_turn() -> None:
+    rec = Recorder()
+    rec.gate = asyncio.Event()
+    results: list[str] = []
+    q = CommandQueue(
+        rec.handle, on_result=lambda _r, res: results.append(f"{res.command_id}:{res.message}")
+    )
+    await q.start()
+    try:
+        q.submit(make("a"))
+        await asyncio.sleep(0.01)
+        q.submit(make("b"))
+        q.submit(make("c", kind="button", action="play_pause"))
+        q.submit(make("panic", kind="button", action="panic"))
+        q.submit(make("d"))  # asked for after Stop: this one counts
+        rec.gate.set()
+        await asyncio.sleep(0.05)
+    finally:
+        await q.stop()
+    assert [r for r in results if r.endswith(":Stopped")] == [
+        "cmd-a:Stopped",
+        "cmd-c:Stopped",
+        "cmd-b:Stopped",
+    ]
+    assert any(r.startswith("cmd-d:") and not r.endswith("Stopped") for r in results)
+
+
 async def test_handler_exception_does_not_kill_worker() -> None:
     calls: list[str] = []
 
@@ -196,7 +223,9 @@ async def test_handler_exception_does_not_kill_worker() -> None:
         return CmdResultPayload(command_id=req.command_id, ok=True, message="ok")
 
     results: list[str] = []
-    q = CommandQueue(handler, on_result=lambda r, s: results.append(f"{r.command_id}:{s.ok}"))
+    q = CommandQueue(
+        handler, on_result=lambda r, s: results.append(f"{r.command_id}:{s.ok}:{s.message}")
+    )
     await q.start()
     try:
         q.submit(make("bad"))
@@ -204,7 +233,8 @@ async def test_handler_exception_does_not_kill_worker() -> None:
         await drain(q, 2, results)
     finally:
         await q.stop()
-    assert results == ["cmd-bad:False", "cmd-good:True"]
+    # a person reads the message: no exception text in it
+    assert results == [f"cmd-bad:False:{BROKE}", "cmd-good:True:ok"]
 
 
 async def test_depth_and_position_reporting() -> None:

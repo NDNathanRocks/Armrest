@@ -4,6 +4,7 @@
  * otherwise in Armrest's setup page. A QR code seen on the TV must not hand out what only the
  * owner should have. Phones paired before this rule existed stay owners (they all were).
  */
+import type { DevicePresence } from "../protocol";
 import type { Role } from "./service";
 
 export interface Roles {
@@ -36,4 +37,33 @@ export function meet(roles: Roles, ids: Iterable<string>): Roles | null {
 export function toRemove(roles: Roles, listed: Iterable<string>, keep?: string): string[] {
   const ids = new Set([...listed, ...Object.keys(roles.of)]);
   return [...ids].filter((id) => (keep ? id !== keep : roleOf(roles, id) === "guest")).sort();
+}
+
+/** The relay's list without the phones this browser removed; ``again``: those it still lists. */
+export function splitRemoved(everyone: DevicePresence[], removed: string[]): { list: DevicePresence[]; again: string[] } {
+  const again = everyone.map((d) => d.device_id).filter((id) => removed.includes(id));
+  return { list: everyone.filter((d) => !again.includes(d.device_id)), again };
+}
+
+/** What each phone is called here: the name it gave, and that name or "iPhone 2". */
+export type Names = Record<string, [given: string, label: string]>;
+
+/** The phones with their names here: two that say "iPhone" are told apart, and nobody who joins
+ * later renames the ones who were here first (pc-daemon/roles.py ``label``). */
+export function nameAll(names: Names, list: readonly DevicePresence[]): { names: Names; list: DevicePresence[]; changed: boolean } {
+  const next = Object.fromEntries(Object.entries(names).filter(([id]) => list.some((d) => d.device_id === id)));
+  let changed = Object.keys(next).length !== Object.keys(names).length;
+  const named = list.map((d) => {
+    const given = d.name.trim() || "Phone";
+    if (next[d.device_id]?.[0] !== given) {
+      delete next[d.device_id];
+      const taken = new Set(Object.values(next).map(([, label]) => label.toLowerCase()));
+      let label = given;
+      for (let n = 2; taken.has(label.toLowerCase()); n++) label = /\d$/.test(given) ? `${given} (${n})` : `${given} ${n}`;
+      next[d.device_id] = [given, label];
+      changed = true;
+    }
+    return { ...d, name: next[d.device_id]![1] };
+  });
+  return { names: next, list: named, changed };
 }

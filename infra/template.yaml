@@ -49,6 +49,21 @@ Parameters:
       Hard cost cap. Past this many relay messages + connects in a calendar month the relay switches itself off
       until the 1st (phones keep working on home Wi-Fi). 2M is about 4 USD even with no free tier. 0 = no cap.
 
+  DailySharePercent:
+    Type: Number
+    Default: 10
+    MinValue: 1
+    MaxValue: 100
+    Description: >
+      The most a single day may use of MonthlyMessageCap. Past it the relay rests until midnight UTC, so a flood
+      costs one evening, not the month. 100 = no daily limit (for load tests on staging).
+  MessagesPerSourcePerDay:
+    Type: Number
+    Default: 100000
+    Description: >
+      Relay messages (in and out) one source address may cause in a day; then it is refused until midnight UTC.
+      0 = no limit (for load tests on staging).
+
   StatsToken:
     Type: String
     Default: ""
@@ -79,6 +94,7 @@ Globals:
         CONFIG_TABLE: !Ref ConfigTable
         CONNECTS_PER_MINUTE: !Ref ConnectsPerMinute
         NEW_ROOMS_PER_HOUR: !Ref NewRoomsPerHour
+        MESSAGES_PER_SOURCE_PER_DAY: !Ref MessagesPerSourcePerDay
         LOG_LEVEL: INFO
 
 Resources:
@@ -374,7 +390,7 @@ Resources:
     Condition: HasSpendCap
     Properties:
       Handler: spend_guard.handler
-      Description: Hourly - switches the relay off for the rest of the month once MonthlyMessageCap is reached
+      Description: Switches the relay off for the day or the month once its share of MonthlyMessageCap is used
       Timeout: 30
       MemorySize: 128
       LoggingConfig:
@@ -384,6 +400,7 @@ Resources:
           API_ID: !Ref RelayApi
           STAGE_NAME: !Ref StageName
           MONTHLY_MESSAGE_CAP: !Ref MonthlyMessageCap
+          DAILY_SHARE_PERCENT: !Ref DailySharePercent
           NORMAL_RATE: !Ref ThrottleRatePerSecond
           NORMAL_BURST: !Ref ThrottleBurst
           RESERVED_CONCURRENCY: !Ref ReservedConcurrency
@@ -393,7 +410,7 @@ Resources:
         Hourly:
           Type: Schedule
           Properties:
-            Schedule: rate(1 hour)
+            Schedule: rate(5 minutes) # at the full throttle an hour is most of a month's cap
       Policies:
         - Statement:
             - Effect: Allow

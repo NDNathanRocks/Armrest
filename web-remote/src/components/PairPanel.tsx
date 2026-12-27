@@ -6,23 +6,37 @@ import { Icon } from "./Icon";
 
 interface Props {
   onScan: (params: PairParams) => void;
-  onCode: (code: string) => void;
+  /** ``invite``: from the QR on a friend's phone, not typed. */
+  onCode: (code: string, invite: boolean) => void;
   /** A pairing is under way: the buttons wait. */
   busy?: boolean;
+  /** The code that was just refused: it stays in the field, to be put right. */
+  refused?: string | null;
+  /** Why, when it was not the code's fault (the TV could not be reached). */
+  problem?: string | null;
+  /** The code form opened or closed: the page around it can make room. */
+  onTyping?: (typing: boolean) => void;
 }
 
 /**
  * Pair from inside the app: scan the TV's QR with the camera, or type the code under it. A
  * phone's camera app opens the QR in the browser, which an iPhone home-screen app never sees.
  */
-export function PairPanel({ onScan, onCode, busy = false }: Props) {
-  const [mode, setMode] = useState<"buttons" | "scan" | "code">("buttons");
+export function PairPanel({ onScan, onCode, busy = false, refused = null, problem = null, onTyping }: Props) {
+  const [chosen, show] = useState<"buttons" | "scan" | "code">(refused ? "code" : "buttons");
+  const [closed, setClosed] = useState<string | null>(null);
+  // a code that was refused is shown with the reason, however it got here, until that is closed
+  const mode = chosen === "buttons" && refused && !busy && refused !== closed ? "code" : chosen;
+  const setMode = (next: "buttons" | "scan" | "code") => {
+    show(next);
+    onTyping?.(next === "code");
+  };
   if (mode === "scan") {
     return (
       <Scanner
         onFound={(found) => {
           setMode("buttons");
-          if ("code" in found) onCode(found.code); // a friend's phone showed its invite QR
+          if ("code" in found) onCode(found.code, true); // a friend's phone showed its invite QR
           else onScan(found);
         }}
         onCancel={() => setMode("buttons")}
@@ -31,15 +45,18 @@ export function PairPanel({ onScan, onCode, busy = false }: Props) {
     );
   }
   if (mode === "code") {
-    return <CodeForm busy={busy} onCode={onCode} onCancel={() => setMode("buttons")} />;
+    return <CodeForm busy={busy} refused={refused} problem={problem} onCode={(code) => onCode(code, false)} onCancel={() => (setClosed(refused), setMode("buttons"))} />;
   }
+  // at a computer the code is typed: nobody holds a laptop up to the TV
+  const desk = window.matchMedia?.("(pointer: fine)").matches ?? false;
+  const first = "bg-accent shadow-key text-ink";
   return (
     <div className="mt-5 grid gap-2">
       <button
         type="button"
         disabled={busy}
         onClick={() => setMode("scan")}
-        className="press flex min-h-12 items-center justify-center gap-2 rounded-full bg-accent font-semibold text-zinc-950 disabled:opacity-50"
+        className={`press flex min-h-12 items-center justify-center gap-2 rounded-key font-semibold disabled:opacity-50 ${desk ? "keycap order-1" : first}`}
       >
         <Icon name="camera" size={20} />
         Scan the code on the TV
@@ -48,9 +65,9 @@ export function PairPanel({ onScan, onCode, busy = false }: Props) {
         type="button"
         disabled={busy}
         onClick={() => setMode("code")}
-        className="press glass-btn min-h-12 rounded-full font-semibold disabled:opacity-50"
+        className={`press min-h-12 rounded-key font-semibold disabled:opacity-50 ${desk ? first : "keycap"}`}
       >
-        Type the code instead
+        {desk ? "Enter the code from the TV" : "Type the code instead"}
       </button>
     </div>
   );
@@ -62,44 +79,65 @@ export function formatCodeInput(typed: string): string {
   return raw.length > 4 ? `${raw.slice(0, 4)}-${raw.slice(4)}` : raw;
 }
 
-function CodeForm({ busy, onCode, onCancel }: { busy: boolean; onCode: (code: string) => void; onCancel: () => void }) {
-  const [text, setText] = useState("");
+/** The TV never uses these: too easily taken for one another (pc-daemon/pair_codes.py). */
+const LOOKALIKES = /[01IO]/;
+
+function CodeForm({ busy, refused, problem, onCode, onCancel }: { busy: boolean; refused: string | null; problem: string | null; onCode: (code: string) => void; onCancel: () => void }) {
+  const [text, setText] = useState(formatCodeInput(refused ?? ""));
   const code = normalizeCode(text);
+  const wrong = !busy && refused !== null && text === formatCodeInput(refused);
+  const field = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (wrong) field.current?.focus(); // ready to be put right
+  }, [wrong]);
+  const trouble = LOOKALIKES.test(text)
+    ? "Codes never use 0, 1, I or O. Look at that letter again: it may be a Q, D, L or J."
+    : wrong
+      ? (problem ?? "The TV did not accept this code. Compare it with the one on screen.")
+      : null;
   return (
     <form
-      className="mt-5 grid gap-3"
+      className="mt-5 grid grid-cols-1 gap-3"
       onSubmit={(e) => {
         e.preventDefault();
         if (code) onCode(code);
       }}
     >
-      <label className="grid gap-1 text-sm">
-        <span className="text-zinc-300">The code under the QR on the TV</span>
+      <label className={`grid grid-cols-1 gap-2 text-sm ${wrong ? "shake" : ""}`}>
+        <span className="text-fg-2">The code under the QR on the TV</span>
         <input
           value={text}
           onChange={(e) => setText(formatCodeInput(e.target.value))}
-          placeholder="K7QM-4XPA"
+          placeholder="like K7QM-4XPA"
+          ref={field}
           aria-label="Pairing code"
           autoFocus
           autoCapitalize="characters"
           autoComplete="one-time-code"
           spellCheck={false}
           inputMode="text"
-          className="h-14 rounded-2xl bg-surface px-4 text-center font-mono text-2xl tracking-[0.2em] text-zinc-100 ring-1 ring-line placeholder:text-zinc-600 focus:outline-none focus:ring-2 focus:ring-accent"
+          aria-invalid={trouble !== null}
+          aria-describedby={trouble ? "code-refused" : undefined}
+          className="field h-16 leading-[3.75rem] w-full min-w-0 px-2 text-center indent-[0.12em] text-[clamp(1.375rem,7.2vw,1.875rem)] font-semibold tabular-nums tracking-[0.12em] placeholder:text-base placeholder:font-normal placeholder:tracking-normal"
         />
       </label>
-      <p className="text-xs text-zinc-400">
-        No code on the TV? Say <b>"pair a friend"</b> on a paired phone, or open <b>{APP_NAME}</b> on the PC and
-        choose Phones. A code works once, for 10 minutes.
+      {trouble && (
+        <p id="code-refused" role="alert" className="text-sm font-medium text-bad">
+          {trouble}
+        </p>
+      )}
+      <p className="text-xs text-muted">
+        No code on the TV? Tap <b>Invite a friend</b> on a paired phone, or open <b>{APP_NAME}</b> on the PC, choose
+        Phones, then <b>Show it on the TV</b>. A code works once, for 10 minutes.
       </p>
       <div className="flex gap-2">
-        <button type="button" onClick={onCancel} className="press glass-btn min-h-12 flex-1 rounded-full">
+        <button type="button" onClick={onCancel} className="press keycap min-h-12 flex-1 rounded-key">
           Back
         </button>
         <button
           type="submit"
           disabled={!code || busy}
-          className="press min-h-12 flex-[2] rounded-full bg-accent font-semibold text-zinc-950 disabled:opacity-40"
+          className="press min-h-12 flex-[2] rounded-key bg-accent shadow-key font-semibold text-ink disabled:opacity-40"
         >
           {busy ? "Pairing…" : "Pair"}
         </button>
@@ -226,23 +264,23 @@ function Scanner({
   return (
     <div className="mt-5 grid gap-3">
       {problem ? (
-        <p className="rounded-2xl bg-amber-500/10 p-4 text-sm text-amber-200 ring-1 ring-amber-500/30" role="alert">
+        <p className="rounded-card bg-warn/10 p-4 text-sm text-warn ring-1 ring-warn/30" role="alert">
           {problem}
         </p>
       ) : (
-        <div className="relative overflow-hidden rounded-3xl bg-black ring-1 ring-line">
+        <div className="relative overflow-hidden rounded-card bg-[#000]">
           <video ref={video} muted playsInline aria-label="Camera" className="aspect-square w-full object-cover" />
-          <div aria-hidden className="pointer-events-none absolute inset-[18%] rounded-2xl border-2 border-white/80" />
-          <p className="absolute inset-x-0 bottom-0 bg-black/60 p-2 text-center text-xs text-zinc-200" role="status">
+          <div aria-hidden className="pointer-events-none absolute inset-[18%] rounded-card border-2 border-accent" />
+          <p className="absolute inset-x-0 bottom-0 bg-[#000]/70 p-3 text-center text-sm text-[#fff]" role="status">
             {wrongQr ? "That isn't the TV's pairing code" : "Point the camera at the QR on the TV"}
           </p>
         </div>
       )}
       <div className="flex gap-2">
-        <button type="button" onClick={onCancel} className="press glass-btn min-h-12 flex-1 rounded-full">
+        <button type="button" onClick={onCancel} className="press keycap min-h-12 flex-1 rounded-key">
           Cancel
         </button>
-        <button type="button" onClick={onTypeInstead} className="press glass-btn min-h-12 flex-[2] rounded-full font-semibold">
+        <button type="button" onClick={onTypeInstead} className={`press keycap min-h-12 flex-[2] rounded-key font-semibold ${problem ? "keycap-lit" : ""}`}>
           Type the code instead
         </button>
       </div>

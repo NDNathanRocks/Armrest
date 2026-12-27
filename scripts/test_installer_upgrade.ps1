@@ -58,7 +58,7 @@ function Run($file, $arguments, $limitSeconds = 180) {
     if (-not $p.WaitForExit($limitSeconds * 1000)) { $p.Kill(); return -999 }
     return $p.ExitCode
 }
-function Stop-App { Get-Process -Name Armrest, CouchJarvis -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue }
+function Close-App { Get-Process -Name Armrest, CouchJarvis -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue }
 
 if (Test-Path -LiteralPath $key) { throw 'An install is already registered on this PC: refusing to touch it.' }
 if (Get-Process -Name _unins, unins000 -ErrorAction SilentlyContinue) {
@@ -147,7 +147,7 @@ try {
     Check 'the app holds both single-instance names' ($LASTEXITCODE -eq 0)
     $second = Start-Process -FilePath (Join-Path $app 'Armrest.exe') -PassThru -WindowStyle Hidden
     Check 'a second launch exits (single instance)' ($second.WaitForExit(20000)) "(exit $($second.ExitCode))"
-    Stop-App
+    Close-App
     Start-Sleep -Seconds 3
 
     # 3. the data moved whole, unchanged
@@ -182,7 +182,7 @@ try {
 }
 catch { $results['SCRIPT ERROR'] = "FAIL $($_.Exception.Message)" }
 finally {
-    Stop-App
+    Close-App
     Get-Process -Name _unins -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
     $env:APPDATA = $savedEnv.APPDATA
     $env:LOCALAPPDATA = $savedEnv.LOCALAPPDATA

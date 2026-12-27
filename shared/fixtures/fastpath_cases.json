@@ -104,7 +104,22 @@
   },
   {
    "text": "30 minutes",
-   "plan": null
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 30.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 30.0,
+       "label": "30 minutes",
+       "action": "notify"
+      }
+     }
+    ]
+   }
   },
   {
    "text": "A new tab",
@@ -171,7 +186,18 @@
   },
   {
    "text": "Hello there",
-   "plan": null
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "say",
+      "args": {
+       "text": "Hello! Say what you'd like to watch, or “what can you do?”"
+      }
+     }
+    ]
+   }
   },
   {
    "text": "Hey Armrest, pause",
@@ -492,7 +518,8 @@
      {
       "op": "web_search",
       "args": {
-       "query": "what's the capital of greece"
+       "query": "what's the capital of greece",
+       "aside": true
       }
      }
     ]
@@ -504,7 +531,21 @@
   },
   {
    "text": "YouTube Music",
-   "plan": null
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "site": "youtube music"
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "url": "https://music.youtube.com/"
+      },
+      "expect": "navigated"
+     }
+    ]
+   }
   },
   {
    "text": "```not json```",
@@ -1338,7 +1379,8 @@
      {
       "op": "web_search",
       "args": {
-       "query": "how many people live in canada"
+       "query": "how many people live in canada",
+       "aside": true
       }
      }
     ]
@@ -3086,13 +3128,13 @@
    "plan": {
     "intent": "timer",
     "slots": {
-     "minutes": 120
+     "minutes": 120.0
     },
     "steps": [
      {
       "op": "timer_start",
       "args": {
-       "minutes": 120,
+       "minutes": 120.0,
        "label": "2 hours",
        "action": "notify"
       }
@@ -3549,7 +3591,8 @@
      {
       "op": "web_search",
       "args": {
-       "query": "the latest news"
+       "query": "the latest news",
+       "aside": true
       }
      }
     ]
@@ -3566,7 +3609,8 @@
      {
       "op": "web_search",
       "args": {
-       "query": "the latest news"
+       "query": "the latest news",
+       "aside": true
       }
      }
     ]
@@ -3962,17 +4006,15 @@
   {
    "text": "volume at 250",
    "plan": {
-    "intent": "volume",
-    "slots": {
-     "level": 100
-    },
+    "intent": "system",
+    "slots": {},
     "steps": [
      {
-      "op": "volume_set",
+      "op": "ask",
       "args": {
-       "level": 100
-      },
-      "expect": "volume_set"
+       "question": "The volume goes from 0 to 100. How loud?",
+       "choices": "Volume 60|Volume 80|Volume 100"
+      }
      }
     ]
    }
@@ -4037,7 +4079,8 @@
      {
       "op": "web_search",
       "args": {
-       "query": "what is the weather like today"
+       "query": "what is the weather like today",
+       "aside": true
       }
      }
     ]
@@ -4054,7 +4097,8 @@
      {
       "op": "web_search",
       "args": {
-       "query": "what's the capital of greece"
+       "query": "what's the capital of greece",
+       "aside": true
       }
      }
     ]
@@ -4071,7 +4115,8 @@
      {
       "op": "web_search",
       "args": {
-       "query": "what's the weather in london tomorrow"
+       "query": "what's the weather in london tomorrow",
+       "aside": true
       }
      }
     ]
@@ -4088,7 +4133,8 @@
      {
       "op": "web_search",
       "args": {
-       "query": "who won the football last night"
+       "query": "who won the football last night",
+       "aside": true
       }
      }
     ]
@@ -4105,8 +4151,8159 @@
      {
       "op": "web_search",
       "args": {
-       "query": "who won the world cup in 2022"
+       "query": "who won the world cup in 2022",
+       "aside": true
       }
+     }
+    ]
+   }
+  },
+  {
+   "text": "google edge",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "query": "edge"
+    },
+    "steps": [
+     {
+      "op": "web_search",
+      "args": {
+       "query": "edge",
+       "engine": "google"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "search google for bing",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "query": "bing"
+    },
+    "steps": [
+     {
+      "op": "web_search",
+      "args": {
+       "query": "bing",
+       "engine": "google"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "search for google on bing",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "query": "google"
+    },
+    "steps": [
+     {
+      "op": "web_search",
+      "args": {
+       "query": "google",
+       "engine": "bing"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "cancel the timer",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "timer_cancel",
+      "args": {}
+     }
+    ]
+   }
+  },
+  {
+   "text": "stop the sleep timer",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "timer_cancel",
+      "args": {
+       "kind": "sleep"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "turn off my timer",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "timer_cancel",
+      "args": {}
+     }
+    ]
+   }
+  },
+  {
+   "text": "cancel all timers",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "timer_cancel",
+      "args": {
+       "every": true
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "no more timers",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "timer_cancel",
+      "args": {
+       "every": true
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "cancel the timer and pause",
+   "plan": {
+    "intent": "media.control",
+    "slots": {
+     "parts": 2
+    },
+    "steps": [
+     {
+      "op": "timer_cancel",
+      "args": {}
+     },
+     {
+      "op": "media_key",
+      "args": {
+       "key": "pause"
+      },
+      "expect": "paused"
+     }
+    ]
+   }
+  },
+  {
+   "text": "pause in 10 minutes",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 10.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 10.0,
+       "label": "10 minutes",
+       "action": "pause"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "stop the music in 1 hour",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 60.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 60.0,
+       "label": "1 hour",
+       "action": "pause"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "pause it in 30 mins",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 30.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 30.0,
+       "label": "30 mins",
+       "action": "pause"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "set a pasta timer for 12 minutes",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 12.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 12.0,
+       "label": "Pasta",
+       "action": "notify"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "start a tea timer for 90 seconds",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 1.5
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 1.5,
+       "label": "Tea",
+       "action": "notify"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "netflix",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "site": "netflix"
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "url": "https://www.netflix.com/"
+      },
+      "expect": "navigated"
+     }
+    ]
+   }
+  },
+  {
+   "text": "YouTube",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "site": "youtube"
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "url": "https://www.youtube.com/"
+      },
+      "expect": "navigated"
+     }
+    ]
+   }
+  },
+  {
+   "text": "youtube music",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "site": "youtube music"
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "url": "https://music.youtube.com/"
+      },
+      "expect": "navigated"
+     }
+    ]
+   }
+  },
+  {
+   "text": "spotify please",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "site": "spotify"
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "url": "https://open.spotify.com/"
+      },
+      "expect": "navigated"
+     }
+    ]
+   }
+  },
+  {
+   "text": "max",
+   "plan": null
+  },
+  {
+   "text": "what's playing",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "whats_playing",
+      "args": {}
+     }
+    ]
+   }
+  },
+  {
+   "text": "what is this playing right now",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "whats_playing",
+      "args": {}
+     }
+    ]
+   }
+  },
+  {
+   "text": "what can you do",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "ask",
+      "args": {
+       "question": "Say or type things like these:",
+       "choices": "Play lofi on YouTube|Pause|Volume 30|Open Netflix|Turn on subtitles|Set a sleep timer for 30 minutes"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "help",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "ask",
+      "args": {
+       "question": "Say or type things like these:",
+       "choices": "Play lofi on YouTube|Pause|Volume 30|Open Netflix|Turn on subtitles|Set a sleep timer for 30 minutes"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "set a timer",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "ask",
+      "args": {
+       "question": "How long should it run?",
+       "choices": "Timer 5 minutes|Timer 10 minutes|Timer 20 minutes|Timer 30 minutes|Timer 1 hour"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "timer",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "ask",
+      "args": {
+       "question": "How long should it run?",
+       "choices": "Timer 5 minutes|Timer 10 minutes|Timer 20 minutes|Timer 30 minutes|Timer 1 hour"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "start a new timer",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "ask",
+      "args": {
+       "question": "How long should it run?",
+       "choices": "Timer 5 minutes|Timer 10 minutes|Timer 20 minutes|Timer 30 minutes|Timer 1 hour"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "sleep timer",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "ask",
+      "args": {
+       "question": "Pause the TV in how long?",
+       "choices": "Sleep timer 15 minutes|Sleep timer 30 minutes|Sleep timer 45 minutes|Sleep timer 1 hour|Sleep timer 2 hours"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "volume",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "ask",
+      "args": {
+       "question": "How loud?",
+       "choices": "Volume 20|Volume 40|Volume 60|Volume 80|Mute"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "set the volume",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "ask",
+      "args": {
+       "question": "How loud?",
+       "choices": "Volume 20|Volume 40|Volume 60|Volume 80|Mute"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "volume 400",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "ask",
+      "args": {
+       "question": "The volume goes from 0 to 100. How loud?",
+       "choices": "Volume 60|Volume 80|Volume 100"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "volume 101",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "ask",
+      "args": {
+       "question": "The volume goes from 0 to 100. How loud?",
+       "choices": "Volume 60|Volume 80|Volume 100"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "turn it down a bit",
+   "plan": {
+    "intent": "volume",
+    "slots": {},
+    "steps": [
+     {
+      "op": "media_key",
+      "args": {
+       "key": "vol_down",
+       "repeat": 2
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "turn it up a little",
+   "plan": {
+    "intent": "volume",
+    "slots": {},
+    "steps": [
+     {
+      "op": "media_key",
+      "args": {
+       "key": "vol_up",
+       "repeat": 2
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "a bit louder",
+   "plan": {
+    "intent": "volume",
+    "slots": {},
+    "steps": [
+     {
+      "op": "media_key",
+      "args": {
+       "key": "vol_up",
+       "repeat": 2
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "much quieter",
+   "plan": {
+    "intent": "volume",
+    "slots": {},
+    "steps": [
+     {
+      "op": "media_key",
+      "args": {
+       "key": "vol_down",
+       "repeat": 10
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "turn the volume down slightly",
+   "plan": {
+    "intent": "volume",
+    "slots": {},
+    "steps": [
+     {
+      "op": "media_key",
+      "args": {
+       "key": "vol_down",
+       "repeat": 2
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "make it louder",
+   "plan": {
+    "intent": "volume",
+    "slots": {},
+    "steps": [
+     {
+      "op": "media_key",
+      "args": {
+       "key": "vol_up",
+       "repeat": 5
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "raise it",
+   "plan": {
+    "intent": "volume",
+    "slots": {},
+    "steps": [
+     {
+      "op": "media_key",
+      "args": {
+       "key": "vol_up",
+       "repeat": 5
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "turn up",
+   "plan": {
+    "intent": "volume",
+    "slots": {},
+    "steps": [
+     {
+      "op": "media_key",
+      "args": {
+       "key": "vol_up",
+       "repeat": 5
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "10 minutes",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 10.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 10.0,
+       "label": "10 minutes",
+       "action": "notify"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "for 2 hours",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 120.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 120.0,
+       "label": "2 hours",
+       "action": "notify"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "cancel all the timers",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "timer_cancel",
+      "args": {
+       "every": true
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "stop my timers",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "timer_cancel",
+      "args": {
+       "every": true
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "cancel the pasta timer",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "timer_cancel",
+      "args": {
+       "label": "pasta"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "cancel the 10 minutes timer",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "timer_cancel",
+      "args": {
+       "label": "10 minutes"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "volume 400 and pause",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "ask",
+      "args": {
+       "question": "The volume goes from 0 to 100. How loud?",
+       "choices": "Volume 60|Volume 80|Volume 100"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "volume 400, volume 500",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "ask",
+      "args": {
+       "question": "The volume goes from 0 to 100. How loud?",
+       "choices": "Volume 60|Volume 80|Volume 100"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "set a sleep timer for 1 hour and 30 minutes",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 90.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 90.0,
+       "label": "1 hour 30 minutes",
+       "action": "pause"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "set a timer for 1 hour and 30 minutes",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 90.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 90.0,
+       "label": "1 hour 30 minutes",
+       "action": "notify"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "timer 1 hour, 30 minutes",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 90.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 90.0,
+       "label": "1 hour 30 minutes",
+       "action": "notify"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "pause in 1 hour and 15 minutes",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 75.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 75.0,
+       "label": "1 hour 15 minutes",
+       "action": "pause"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "set a pasta timer for 1 hour and 10 minutes",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 70.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 70.0,
+       "label": "Pasta",
+       "action": "notify"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "set a timer for 5 minutes and pause",
+   "plan": {
+    "intent": "media.control",
+    "slots": {
+     "minutes": 5.0,
+     "parts": 2
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 5.0,
+       "label": "5 minutes",
+       "action": "notify"
+      }
+     },
+     {
+      "op": "media_key",
+      "args": {
+       "key": "pause"
+      },
+      "expect": "paused"
+     }
+    ]
+   }
+  },
+  {
+   "text": "timer 10 minutes and 20 minutes",
+   "plan": null
+  },
+  {
+   "text": "an hour and a half timer",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 90.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 90.0,
+       "label": "1 hour 30 minutes",
+       "action": "notify"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "set a 10 minute timer",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 10.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 10.0,
+       "label": "10 minutes",
+       "action": "notify"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "10 minute timer",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 10.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 10.0,
+       "label": "10 minutes",
+       "action": "notify"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "set a 20 minute pizza timer",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 20.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 20.0,
+       "label": "Pizza",
+       "action": "notify"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "start a 1 hour sleep timer",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 60.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 60.0,
+       "label": "1 hour",
+       "action": "pause"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "set a timer for an hour",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 60.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 60.0,
+       "label": "1 hour",
+       "action": "notify"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "set a timer for half an hour",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 30.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 30.0,
+       "label": "30 minutes",
+       "action": "notify"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "timer 5 minutes and 30 seconds",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 5.5
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 5.5,
+       "label": "5 minutes 30 seconds",
+       "action": "notify"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "1 hour 30 minutes",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 90.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 90.0,
+       "label": "1 hour 30 minutes",
+       "action": "notify"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "cancel the 1 hour and 30 minutes timer",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "timer_cancel",
+      "args": {
+       "label": "1 hour 30 minutes"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "cancel the sleep timer",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "timer_cancel",
+      "args": {
+       "kind": "sleep"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "cancel all sleep timers",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "timer_cancel",
+      "args": {
+       "every": true,
+       "kind": "sleep"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "cancel both timers",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "timer_cancel",
+      "args": {
+       "every": true
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "play bbc news",
+   "plan": null
+  },
+  {
+   "text": "play the news",
+   "plan": null
+  },
+  {
+   "text": "open bbc news",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "query": "bbc news"
+    },
+    "steps": [
+     {
+      "op": "web_search",
+      "args": {
+       "query": "bbc news",
+       "aside": true
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "close the news tab",
+   "plan": null
+  },
+  {
+   "text": "pause the news",
+   "plan": null
+  },
+  {
+   "text": "play weather report birdland",
+   "plan": null
+  },
+  {
+   "text": "show me the news",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "query": "the news"
+    },
+    "steps": [
+     {
+      "op": "web_search",
+      "args": {
+       "query": "the news",
+       "aside": true
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "weather in paris",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "query": "weather in paris"
+    },
+    "steps": [
+     {
+      "op": "web_search",
+      "args": {
+       "query": "weather in paris",
+       "aside": true
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "how long is left",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "time_left",
+      "args": {}
+     }
+    ]
+   }
+  },
+  {
+   "text": "how much time is left",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "time_left",
+      "args": {}
+     }
+    ]
+   }
+  },
+  {
+   "text": "turn up the volume",
+   "plan": {
+    "intent": "volume",
+    "slots": {},
+    "steps": [
+     {
+      "op": "media_key",
+      "args": {
+       "key": "vol_up",
+       "repeat": 5
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "turn down the volume",
+   "plan": {
+    "intent": "volume",
+    "slots": {},
+    "steps": [
+     {
+      "op": "media_key",
+      "args": {
+       "key": "vol_down",
+       "repeat": 5
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "increase volume",
+   "plan": {
+    "intent": "volume",
+    "slots": {},
+    "steps": [
+     {
+      "op": "media_key",
+      "args": {
+       "key": "vol_up",
+       "repeat": 5
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "mute the volume",
+   "plan": {
+    "intent": "volume",
+    "slots": {},
+    "steps": [
+     {
+      "op": "media_key",
+      "args": {
+       "key": "mute",
+       "state": "on"
+      },
+      "expect": "muted"
+     }
+    ]
+   }
+  },
+  {
+   "text": "mute it",
+   "plan": {
+    "intent": "volume",
+    "slots": {},
+    "steps": [
+     {
+      "op": "media_key",
+      "args": {
+       "key": "mute",
+       "state": "on"
+      },
+      "expect": "muted"
+     }
+    ]
+   }
+  },
+  {
+   "text": "unmute it",
+   "plan": {
+    "intent": "volume",
+    "slots": {},
+    "steps": [
+     {
+      "op": "media_key",
+      "args": {
+       "key": "mute",
+       "state": "off"
+      },
+      "expect": "unmuted"
+     }
+    ]
+   }
+  },
+  {
+   "text": "max volume",
+   "plan": {
+    "intent": "volume",
+    "slots": {
+     "level": 100
+    },
+    "steps": [
+     {
+      "op": "volume_set",
+      "args": {
+       "level": 100
+      },
+      "expect": "volume_set"
+     }
+    ]
+   }
+  },
+  {
+   "text": "set the volume to max",
+   "plan": {
+    "intent": "volume",
+    "slots": {
+     "level": 100
+    },
+    "steps": [
+     {
+      "op": "volume_set",
+      "args": {
+       "level": 100
+      },
+      "expect": "volume_set"
+     }
+    ]
+   }
+  },
+  {
+   "text": "turn it all the way up",
+   "plan": {
+    "intent": "volume",
+    "slots": {
+     "level": 100
+    },
+    "steps": [
+     {
+      "op": "volume_set",
+      "args": {
+       "level": 100
+      },
+      "expect": "volume_set"
+     }
+    ]
+   }
+  },
+  {
+   "text": "turn it up to 50",
+   "plan": {
+    "intent": "volume",
+    "slots": {
+     "level": 50
+    },
+    "steps": [
+     {
+      "op": "volume_set",
+      "args": {
+       "level": 50
+      },
+      "expect": "volume_set"
+     }
+    ]
+   }
+  },
+  {
+   "text": "turn the volume down to 20",
+   "plan": {
+    "intent": "volume",
+    "slots": {
+     "level": 20
+    },
+    "steps": [
+     {
+      "op": "volume_set",
+      "args": {
+       "level": 20
+      },
+      "expect": "volume_set"
+     }
+    ]
+   }
+  },
+  {
+   "text": "skip 30 seconds",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "seek",
+      "args": {
+       "delta_s": 30
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "skip 2 minutes back",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "seek",
+      "args": {
+       "delta_s": -120
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "stop playing",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "media_key",
+      "args": {
+       "key": "pause"
+      },
+      "expect": "paused"
+     }
+    ]
+   }
+  },
+  {
+   "text": "turn the tv off",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "sleep_display",
+      "args": {}
+     }
+    ]
+   }
+  },
+  {
+   "text": "search netflix for the office",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "site": "netflix",
+     "query": "the office"
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "url": "https://www.netflix.com/"
+      },
+      "expect": "navigated"
+     },
+     {
+      "op": "page_search",
+      "args": {
+       "query": "the office"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "search for the office on netflix",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "site": "netflix",
+     "query": "the office"
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "url": "https://www.netflix.com/"
+      },
+      "expect": "navigated"
+     },
+     {
+      "op": "page_search",
+      "args": {
+       "query": "the office"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "search for tom and jerry",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "query": "tom and jerry"
+    },
+    "steps": [
+     {
+      "op": "page_search",
+      "args": {
+       "query": "tom and jerry"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "go to my saved pages",
+   "plan": null
+  },
+  {
+   "text": "open my saved page bbc",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "bookmark",
+      "args": {
+       "action": "open",
+       "name": "bbc"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "pause and cancel the timer",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "parts": 2
+    },
+    "steps": [
+     {
+      "op": "media_key",
+      "args": {
+       "key": "pause"
+      },
+      "expect": "paused"
+     },
+     {
+      "op": "timer_cancel",
+      "args": {}
+     }
+    ]
+   }
+  },
+  {
+   "text": "cancel the timer and set a timer for 5 minutes",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 5.0,
+     "parts": 2
+    },
+    "steps": [
+     {
+      "op": "timer_cancel",
+      "args": {}
+     },
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 5.0,
+       "label": "5 minutes",
+       "action": "notify"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "cancel the 30 minutes sleep timer",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "timer_cancel",
+      "args": {
+       "label": "30 minutes",
+       "kind": "sleep"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "play saved by the bell on youtube",
+   "plan": {
+    "intent": "media.play",
+    "slots": {
+     "query": "saved by the bell",
+     "site": "youtube"
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "query": "saved by the bell",
+       "source": "youtube",
+       "play": true
+      },
+      "expect": "video_playing"
+     }
+    ]
+   }
+  },
+  {
+   "text": "play my favorite things",
+   "plan": null
+  },
+  {
+   "text": "play favorite crime",
+   "plan": null
+  },
+  {
+   "text": "play my saved page bbc",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "bookmark",
+      "args": {
+       "action": "open",
+       "name": "bbc"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "play the bookmark bbc",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "bookmark",
+      "args": {
+       "action": "open",
+       "name": "bbc"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "can you play the news",
+   "plan": null
+  },
+  {
+   "text": "let's watch the news",
+   "plan": null
+  },
+  {
+   "text": "i want to watch the news",
+   "plan": null
+  },
+  {
+   "text": "could you play the weather channel",
+   "plan": null
+  },
+  {
+   "text": "can you pause",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "media_key",
+      "args": {
+       "key": "pause"
+      },
+      "expect": "paused"
+     }
+    ]
+   }
+  },
+  {
+   "text": "could you please mute it",
+   "plan": {
+    "intent": "volume",
+    "slots": {},
+    "steps": [
+     {
+      "op": "media_key",
+      "args": {
+       "key": "mute",
+       "state": "on"
+      },
+      "expect": "muted"
+     }
+    ]
+   }
+  },
+  {
+   "text": "i'd like to watch netflix",
+   "plan": null
+  },
+  {
+   "text": "what's the volume",
+   "plan": null
+  },
+  {
+   "text": "what is the volume of the sun",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "query": "what is the volume of the sun"
+    },
+    "steps": [
+     {
+      "op": "web_search",
+      "args": {
+       "query": "what is the volume of the sun",
+       "aside": true
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "how do i pair a friend",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "show_qr",
+      "args": {}
+     }
+    ]
+   }
+  },
+  {
+   "text": "where is the qr code",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "show_qr",
+      "args": {}
+     }
+    ]
+   }
+  },
+  {
+   "text": "where are my bookmarks",
+   "plan": null
+  },
+  {
+   "text": "how much time is left on the timer",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "time_left",
+      "args": {}
+     }
+    ]
+   }
+  },
+  {
+   "text": "press enter and go back",
+   "plan": {
+    "intent": "browser.tab",
+    "slots": {
+     "parts": 2
+    },
+    "steps": [
+     {
+      "op": "press_key",
+      "args": {
+       "key": "enter"
+      }
+     },
+     {
+      "op": "browser_nav",
+      "args": {
+       "action": "back"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "click on search and rescue",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "text": "search and rescue"
+    },
+    "steps": [
+     {
+      "op": "click_text",
+      "args": {
+       "text": "search and rescue"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "set a timer for five minutes",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 5.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 5.0,
+       "label": "5 minutes",
+       "action": "notify"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "set a timer for twenty five minutes",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 25.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 25.0,
+       "label": "25 minutes",
+       "action": "notify"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "timer five minutes and thirty seconds",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 5.5
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 5.5,
+       "label": "5 minutes 30 seconds",
+       "action": "notify"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "pause and thirty seconds",
+   "plan": null
+  },
+  {
+   "text": "volume thirty",
+   "plan": {
+    "intent": "volume",
+    "slots": {
+     "level": 30
+    },
+    "steps": [
+     {
+      "op": "volume_set",
+      "args": {
+       "level": 30
+      },
+      "expect": "volume_set"
+     }
+    ]
+   }
+  },
+  {
+   "text": "volume a hundred",
+   "plan": {
+    "intent": "volume",
+    "slots": {
+     "level": 100
+    },
+    "steps": [
+     {
+      "op": "volume_set",
+      "args": {
+       "level": 100
+      },
+      "expect": "volume_set"
+     }
+    ]
+   }
+  },
+  {
+   "text": "volume up 10",
+   "plan": {
+    "intent": "volume",
+    "slots": {},
+    "steps": [
+     {
+      "op": "media_key",
+      "args": {
+       "key": "vol_up",
+       "repeat": 5
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "turn it down by 20",
+   "plan": {
+    "intent": "volume",
+    "slots": {},
+    "steps": [
+     {
+      "op": "media_key",
+      "args": {
+       "key": "vol_down",
+       "repeat": 10
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "1.5 hours",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 90.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 90.0,
+       "label": "1 hour 30 minutes",
+       "action": "notify"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "set a timer for 1.5 hours",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 90.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 90.0,
+       "label": "1 hour 30 minutes",
+       "action": "notify"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "set an alarm for 10 minutes",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 10.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 10.0,
+       "label": "10 minutes",
+       "action": "notify",
+       "alarm": true
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "set an alarm for 7",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "at": "7:00"
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "at": "7:00",
+       "label": "7:00",
+       "action": "notify"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "skip 10",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "seek",
+      "args": {
+       "delta_s": 10
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "skip back 30",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "seek",
+      "args": {
+       "delta_s": -30
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "skip thirty seconds",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "seek",
+      "args": {
+       "delta_s": 30
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "pasta timer for 10 minutes",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 10.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 10.0,
+       "label": "Pasta",
+       "action": "notify"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "start a new timer for 10 minutes",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 10.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 10.0,
+       "label": "10 minutes",
+       "action": "notify"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "another timer for 10 minutes",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 10.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 10.0,
+       "label": "10 minutes",
+       "action": "notify"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "cancel timer for 10 minutes",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "timer_cancel",
+      "args": {
+       "label": "10 minutes"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "put on max volume",
+   "plan": {
+    "intent": "volume",
+    "slots": {
+     "level": 100
+    },
+    "steps": [
+     {
+      "op": "volume_set",
+      "args": {
+       "level": 100
+      },
+      "expect": "volume_set"
+     }
+    ]
+   }
+  },
+  {
+   "text": "play it on youtube",
+   "plan": null
+  },
+  {
+   "text": "play two and a half men",
+   "plan": null
+  },
+  {
+   "text": "search seven samurai",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "query": "seven samurai"
+    },
+    "steps": [
+     {
+      "op": "page_search",
+      "args": {
+       "query": "seven samurai"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "cancel the ten minute timer",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "timer_cancel",
+      "args": {
+       "label": "ten minute"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "timer 5 minutes for pizza",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 5.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 5.0,
+       "label": "Pizza",
+       "action": "notify"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "set a timer for 10 minutes called pasta",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 10.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 10.0,
+       "label": "Pasta",
+       "action": "notify"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "set a timer called pasta for 10 minutes",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 10.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 10.0,
+       "label": "Pasta",
+       "action": "notify"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "set a 10 minute timer for the pizza",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 10.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 10.0,
+       "label": "Pizza",
+       "action": "notify"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "timer 5 minutes for me",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 5.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 5.0,
+       "label": "For me",
+       "action": "notify"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "timer for 20 minutes to 5",
+   "plan": null
+  },
+  {
+   "text": "remind me in 10 minutes",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 10.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 10.0,
+       "label": "10 minutes",
+       "action": "notify"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "remind me in 10 minutes to check the oven",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 10.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 10.0,
+       "label": "Check the oven",
+       "action": "notify"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "remind me to check the oven in 10 minutes",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 10.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 10.0,
+       "label": "Check the oven",
+       "action": "notify"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "remind me to call mum and dad in 10 minutes",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 10.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 10.0,
+       "label": "Call mum and dad",
+       "action": "notify"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "wake me up in half an hour",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 30.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 30.0,
+       "label": "30 minutes",
+       "action": "notify",
+       "alarm": true
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "cancel the check the oven timer",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "timer_cancel",
+      "args": {
+       "label": "check the oven"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "cancel the music and the timer",
+   "plan": null
+  },
+  {
+   "text": "open bbc.co.uk",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "address": "bbc.co.uk"
+    },
+    "steps": [
+     {
+      "op": "open_url",
+      "args": {
+       "url": "https://bbc.co.uk"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "go to bbc.co.uk",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "address": "bbc.co.uk"
+    },
+    "steps": [
+     {
+      "op": "open_url",
+      "args": {
+       "url": "https://bbc.co.uk"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "bbc.co.uk",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "address": "bbc.co.uk"
+    },
+    "steps": [
+     {
+      "op": "open_url",
+      "args": {
+       "url": "https://bbc.co.uk"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "BBC.co.uk/iPlayer",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "address": "bbc.co.uk"
+    },
+    "steps": [
+     {
+      "op": "open_url",
+      "args": {
+       "url": "https://bbc.co.uk/iPlayer"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "please open https://youtu.be/dQw4w9WgXcQ",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "address": "youtu.be"
+    },
+    "steps": [
+     {
+      "op": "open_url",
+      "args": {
+       "url": "https://youtu.be/dQw4w9WgXcQ"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "open bbc dot co dot uk",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "address": "bbc.co.uk"
+    },
+    "steps": [
+     {
+      "op": "open_url",
+      "args": {
+       "url": "https://bbc.co.uk"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "open the website bbc.com please",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "address": "bbc.com"
+    },
+    "steps": [
+     {
+      "op": "open_url",
+      "args": {
+       "url": "https://bbc.com"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "Can you go to Netflix.com?",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "site": "netflix"
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "url": "https://www.netflix.com/"
+      },
+      "expect": "navigated"
+     }
+    ]
+   }
+  },
+  {
+   "text": "www.youtube.com",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "site": "youtube"
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "url": "https://www.youtube.com/"
+      },
+      "expect": "navigated"
+     }
+    ]
+   }
+  },
+  {
+   "text": "open spotify.com",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "site": "spotify"
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "url": "https://open.spotify.com/"
+      },
+      "expect": "navigated"
+     }
+    ]
+   }
+  },
+  {
+   "text": "youtube.com/watch?v=AbC",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "address": "youtube.com"
+    },
+    "steps": [
+     {
+      "op": "open_url",
+      "args": {
+       "url": "https://youtube.com/watch?v=AbC"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "open mr.robot",
+   "plan": null
+  },
+  {
+   "text": "ok.computer",
+   "plan": null
+  },
+  {
+   "text": "vol.2",
+   "plan": null
+  },
+  {
+   "text": "polka dot dress",
+   "plan": null
+  },
+  {
+   "text": "jump to 10:00",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "seek",
+      "args": {
+       "to_s": 600
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "go to 10 minutes",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "seek",
+      "args": {
+       "to_s": 600
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "go to the 10 minute mark",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "seek",
+      "args": {
+       "to_s": 600
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "skip to 1:02:03",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "seek",
+      "args": {
+       "to_s": 3723
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "go to minute 12",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "seek",
+      "args": {
+       "to_s": 720
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "jump to ten minutes",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "seek",
+      "args": {
+       "to_s": 600
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "play from 10:00",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "seek",
+      "args": {
+       "to_s": 600
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "go back to 5:30",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "seek",
+      "args": {
+       "to_s": 330
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "start from 1 hour 20 minutes",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "seek",
+      "args": {
+       "to_s": 4800
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "go to an hour",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "seek",
+      "args": {
+       "to_s": 3600
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "skip to the next song",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "media_key",
+      "args": {
+       "key": "next"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "skip to the next one",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "media_key",
+      "args": {
+       "key": "next"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "go to the next video",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "media_key",
+      "args": {
+       "key": "next"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "next one",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "media_key",
+      "args": {
+       "key": "next"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "play the next video",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "media_key",
+      "args": {
+       "key": "next"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "go back to the previous song",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "media_key",
+      "args": {
+       "key": "prev"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "skip to the next episode",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {},
+    "steps": [
+     {
+      "op": "click_text",
+      "args": {
+       "text": "Next Episode"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "jump to the next tab",
+   "plan": null
+  },
+  {
+   "text": "add 5 minutes to the timer",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "timer_add",
+      "args": {
+       "minutes": 5.0
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "add five minutes to the timer",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "timer_add",
+      "args": {
+       "minutes": 5.0
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "add another 10 minutes to the pasta timer",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "timer_add",
+      "args": {
+       "minutes": 10.0,
+       "label": "pasta"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "extend the timer by 5 minutes",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "timer_add",
+      "args": {
+       "minutes": 5.0
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "extend my sleep timer by half an hour",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "timer_add",
+      "args": {
+       "minutes": 30.0,
+       "kind": "sleep"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "give the timer 5 more minutes",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "timer_add",
+      "args": {
+       "minutes": 5.0
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "give me 5 more minutes on the timer",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "timer_add",
+      "args": {
+       "minutes": 5.0
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "add 5 minutes to the 10 minute timer",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "timer_add",
+      "args": {
+       "minutes": 5.0,
+       "label": "10 minute"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "add 5 minutes to the 45 minutes sleep timer",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "timer_add",
+      "args": {
+       "minutes": 5.0,
+       "kind": "sleep",
+       "label": "45 minutes"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "add a 5 minute timer",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 5.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 5.0,
+       "label": "5 minutes",
+       "action": "notify"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "search on netflix for dune",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "site": "netflix",
+     "query": "dune"
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "url": "https://www.netflix.com/"
+      },
+      "expect": "navigated"
+     },
+     {
+      "op": "page_search",
+      "args": {
+       "query": "dune"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "search in youtube for cats",
+   "plan": {
+    "intent": "media.play",
+    "slots": {
+     "query": "cats"
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "query": "cats",
+       "source": "youtube",
+       "play": false
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "look on youtube for cats",
+   "plan": {
+    "intent": "media.play",
+    "slots": {
+     "query": "cats"
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "query": "cats",
+       "source": "youtube",
+       "play": false
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "search netflix for dune in a new tab",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "site": "netflix",
+     "query": "dune"
+    },
+    "steps": [
+     {
+      "op": "browser_nav",
+      "args": {
+       "action": "new_tab"
+      }
+     },
+     {
+      "op": "navigate",
+      "args": {
+       "url": "https://www.netflix.com/"
+      },
+      "expect": "navigated"
+     },
+     {
+      "op": "page_search",
+      "args": {
+       "query": "dune"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "search for dune on netflix in a new tab",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "site": "netflix",
+     "query": "dune"
+    },
+    "steps": [
+     {
+      "op": "browser_nav",
+      "args": {
+       "action": "new_tab"
+      }
+     },
+     {
+      "op": "navigate",
+      "args": {
+       "url": "https://www.netflix.com/"
+      },
+      "expect": "navigated"
+     },
+     {
+      "op": "page_search",
+      "args": {
+       "query": "dune"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "search youtube for cats in a new tab",
+   "plan": {
+    "intent": "media.play",
+    "slots": {
+     "query": "cats"
+    },
+    "steps": [
+     {
+      "op": "browser_nav",
+      "args": {
+       "action": "new_tab"
+      }
+     },
+     {
+      "op": "navigate",
+      "args": {
+       "query": "cats",
+       "source": "youtube",
+       "play": false
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "google cats in a new tab",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "query": "cats"
+    },
+    "steps": [
+     {
+      "op": "web_search",
+      "args": {
+       "query": "cats",
+       "engine": "google"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "search for cats in a new tab",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "query": "cats"
+    },
+    "steps": [
+     {
+      "op": "web_search",
+      "args": {
+       "query": "cats",
+       "engine": "bing"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "remind me to turn off the oven in 10 minutes",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 10.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 10.0,
+       "label": "Turn off the oven",
+       "action": "notify"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "remind me to stop the washing machine in 1 hour",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 60.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 60.0,
+       "label": "Stop the washing machine",
+       "action": "notify"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "remind me in 10 minutes to take the cake out of the oven",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 10.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 10.0,
+       "label": "Take the cake out of the oven",
+       "action": "notify"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "remind me to check the oven in 10 minutes and pause",
+   "plan": {
+    "intent": "media.control",
+    "slots": {
+     "minutes": 10.0,
+     "parts": 2
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 10.0,
+       "label": "Check the oven",
+       "action": "notify"
+      }
+     },
+     {
+      "op": "media_key",
+      "args": {
+       "key": "pause"
+      },
+      "expect": "paused"
+     }
+    ]
+   }
+  },
+  {
+   "text": "remind me to set a timer in 5 minutes",
+   "plan": null
+  },
+  {
+   "text": "add 5 minutes more to the timer",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "timer_add",
+      "args": {
+       "minutes": 5.0
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "search netflix in a new tab",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "query": "netflix"
+    },
+    "steps": [
+     {
+      "op": "web_search",
+      "args": {
+       "query": "netflix",
+       "engine": "bing"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "go back a bit",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "seek",
+      "args": {
+       "delta_s": -10
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "rewind a little",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "seek",
+      "args": {
+       "delta_s": -10
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "skip ahead a bit",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "seek",
+      "args": {
+       "delta_s": 10
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "turn subtitles off",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "subtitles",
+      "args": {
+       "state": "off"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "turn the captions on",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "subtitles",
+      "args": {
+       "state": "on"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "switch subtitles on",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "subtitles",
+      "args": {
+       "state": "on"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "page down",
+   "plan": {
+    "intent": "browser.tab",
+    "slots": {},
+    "steps": [
+     {
+      "op": "browser_nav",
+      "args": {
+       "action": "scroll_down"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "sound off",
+   "plan": {
+    "intent": "volume",
+    "slots": {},
+    "steps": [
+     {
+      "op": "media_key",
+      "args": {
+       "key": "mute",
+       "state": "on"
+      },
+      "expect": "muted"
+     }
+    ]
+   }
+  },
+  {
+   "text": "turn the sound on",
+   "plan": {
+    "intent": "volume",
+    "slots": {},
+    "steps": [
+     {
+      "op": "media_key",
+      "args": {
+       "key": "mute",
+       "state": "off"
+      },
+      "expect": "unmuted"
+     }
+    ]
+   }
+  },
+  {
+   "text": "turn off the tv in 30 minutes",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 30.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 30.0,
+       "label": "30 minutes",
+       "action": "sleep_display"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "switch the screen off in an hour",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 60.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 60.0,
+       "label": "1 hour",
+       "action": "sleep_display"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "turn off in 20 minutes",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 20.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 20.0,
+       "label": "20 minutes",
+       "action": "sleep_display"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "open bbc.co.uk in a new tab",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "address": "bbc.co.uk"
+    },
+    "steps": [
+     {
+      "op": "browser_nav",
+      "args": {
+       "action": "new_tab"
+      }
+     },
+     {
+      "op": "open_url",
+      "args": {
+       "url": "https://bbc.co.uk"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "open netflix.com in a new tab",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "site": "netflix"
+    },
+    "steps": [
+     {
+      "op": "browser_nav",
+      "args": {
+       "action": "new_tab"
+      }
+     },
+     {
+      "op": "navigate",
+      "args": {
+       "url": "https://www.netflix.com/"
+      },
+      "expect": "navigated"
+     }
+    ]
+   }
+  },
+  {
+   "text": "open bbc.co.uk and mute",
+   "plan": {
+    "intent": "volume",
+    "slots": {
+     "address": "bbc.co.uk",
+     "parts": 2
+    },
+    "steps": [
+     {
+      "op": "open_url",
+      "args": {
+       "url": "https://bbc.co.uk"
+      }
+     },
+     {
+      "op": "media_key",
+      "args": {
+       "key": "mute",
+       "state": "on"
+      },
+      "expect": "muted"
+     }
+    ]
+   }
+  },
+  {
+   "text": "open youtu.be/AbC123 and then fullscreen",
+   "plan": {
+    "intent": "video.fullscreen",
+    "slots": {
+     "address": "youtu.be",
+     "parts": 2
+    },
+    "steps": [
+     {
+      "op": "open_url",
+      "args": {
+       "url": "https://youtu.be/AbC123"
+      }
+     },
+     {
+      "op": "fullscreen",
+      "args": {},
+      "expect": "is_fullscreen"
+     }
+    ]
+   }
+  },
+  {
+   "text": "mute and open bbc.co.uk",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "address": "bbc.co.uk",
+     "parts": 2
+    },
+    "steps": [
+     {
+      "op": "media_key",
+      "args": {
+       "key": "mute",
+       "state": "on"
+      },
+      "expect": "muted"
+     },
+     {
+      "op": "open_url",
+      "args": {
+       "url": "https://bbc.co.uk"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "set an alarm for 7pm",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "at": "7 pm"
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "at": "7 pm",
+       "label": "7 pm",
+       "action": "notify"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "set an alarm for 7 p.m.",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "at": "7 pm"
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "at": "7 pm",
+       "label": "7 pm",
+       "action": "notify"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "alarm 7.30",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "at": "7:30"
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "at": "7:30",
+       "label": "7:30",
+       "action": "notify"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "wake me up at 7",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "at": "7:00"
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "at": "7:00",
+       "label": "7:00",
+       "action": "notify"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "remind me at 18:30 to call mom",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "at": "18:30"
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "at": "18:30",
+       "label": "Call mom",
+       "action": "notify"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "remind me to call mom at 6",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "at": "6:00"
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "at": "6:00",
+       "label": "Call mom",
+       "action": "notify"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "timer for 7 pm",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "at": "7 pm"
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "at": "7 pm",
+       "label": "7 pm",
+       "action": "notify"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "timer for 7",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 7.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 7.0,
+       "label": "7 minutes",
+       "action": "notify"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "turn off the tv at 11 pm",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "at": "11 pm"
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "at": "11 pm",
+       "label": "11 pm",
+       "action": "sleep_display"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "pause at 11",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "at": "11:00"
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "at": "11:00",
+       "label": "11:00",
+       "action": "pause"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "set an alarm for seven pm",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "at": "7 pm"
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "at": "7 pm",
+       "label": "7 pm",
+       "action": "notify"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "set an alarm for 25:00",
+   "plan": null
+  },
+  {
+   "text": "set an alarm for noon called lunch",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "at": "noon"
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "at": "noon",
+       "label": "Lunch",
+       "action": "notify"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "set an alarm",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "ask",
+      "args": {
+       "question": "When should it ring?",
+       "choices": "Set an alarm for 10 minutes|Set an alarm for 30 minutes|Set an alarm for 1 hour|Set an alarm for 7 am|Set an alarm for 8 am"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "sleep in 45 minutes",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 45.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 45.0,
+       "label": "45 minutes",
+       "action": "pause"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "timer 10 minutes tea",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 10.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 10.0,
+       "label": "Tea",
+       "action": "notify"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "timer 10 minutes more",
+   "plan": null
+  },
+  {
+   "text": "cancel the alarm",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "timer_cancel",
+      "args": {
+       "kind": "alarm"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "cancel the 7:30 pm alarm",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "timer_cancel",
+      "args": {
+       "label": "7:30 pm",
+       "alarm": true
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "play https://youtu.be/dQw4w9WgXcQ",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "address": "youtu.be"
+    },
+    "steps": [
+     {
+      "op": "open_url",
+      "args": {
+       "url": "https://youtu.be/dQw4w9WgXcQ"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "watch netflix.com",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "site": "netflix"
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "url": "https://www.netflix.com/"
+      },
+      "expect": "navigated"
+     }
+    ]
+   }
+  },
+  {
+   "text": "how long is left on the rice timer",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "time_left",
+      "args": {
+       "label": "rice"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "how long left on rice",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "time_left",
+      "args": {
+       "label": "rice"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "how long is left of the movie",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "time_left",
+      "args": {
+       "of": "film"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "how long does the 7 pm alarm have left",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "time_left",
+      "args": {
+       "label": "7 pm",
+       "alarm": true
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "when does the pasta timer go off",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "time_left",
+      "args": {
+       "label": "pasta"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "what timers are running",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "time_left",
+      "args": {}
+     }
+    ]
+   }
+  },
+  {
+   "text": "how much time is left on the sleep timer",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "time_left",
+      "args": {
+       "kind": "sleep"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "how long is the great wall of china",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "query": "how long is the great wall of china"
+    },
+    "steps": [
+     {
+      "op": "web_search",
+      "args": {
+       "query": "how long is the great wall of china",
+       "aside": true
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "thanks",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "say",
+      "args": {
+       "text": "You're welcome."
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "ok thank you so much",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "say",
+      "args": {
+       "text": "You're welcome."
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "play it slower",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "speed",
+      "args": {
+       "delta": -0.25
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "make it a bit louder",
+   "plan": {
+    "intent": "volume",
+    "slots": {},
+    "steps": [
+     {
+      "op": "media_key",
+      "args": {
+       "key": "vol_up",
+       "repeat": 5
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "turn it louder",
+   "plan": {
+    "intent": "volume",
+    "slots": {},
+    "steps": [
+     {
+      "op": "media_key",
+      "args": {
+       "key": "vol_up",
+       "repeat": 5
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "play that again",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "seek",
+      "args": {
+       "delta_s": -100000
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "play it faster",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "speed",
+      "args": {
+       "delta": 0.25
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "play it from the beginning",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "seek",
+      "args": {
+       "delta_s": -100000
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "set timer for tea 3 min",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 3.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 3.0,
+       "label": "Tea",
+       "action": "notify"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "set a timer for the pasta for 12 minutes",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 12.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 12.0,
+       "label": "Pasta",
+       "action": "notify"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "add 2 minutes to tea",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "timer_add",
+      "args": {
+       "minutes": 2.0,
+       "label": "tea"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "bring back the timer with 299 seconds: 5 minutes",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 4.983333333333333,
+       "label": "5 minutes",
+       "action": "notify",
+       "back": true
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "bring back the timer with 480 seconds: Take the pizza out",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 8.0,
+       "label": "Take the pizza out",
+       "action": "notify",
+       "back": true
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "bring back the sleep timer with 1800 seconds: 30 minutes",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 30.0,
+       "label": "30 minutes",
+       "action": "pause",
+       "back": true
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "bring back the screen timer with 60 seconds: 11 pm",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 1.0,
+       "label": "11 pm",
+       "action": "sleep_display",
+       "back": true
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "show me the timers",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "time_left",
+      "args": {}
+     }
+    ]
+   }
+  },
+  {
+   "text": "how long do I have left",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "time_left",
+      "args": {}
+     }
+    ]
+   }
+  },
+  {
+   "text": "how much time do we have left",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "time_left",
+      "args": {}
+     }
+    ]
+   }
+  },
+  {
+   "text": "how long has the rice timer got left",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "time_left",
+      "args": {
+       "label": "rice"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "how much time do I have left on the rice timer",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "time_left",
+      "args": {
+       "label": "rice"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "how many minutes are left in the game",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "time_left",
+      "args": {
+       "of": "film"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "when is my alarm",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "time_left",
+      "args": {
+       "kind": "alarm"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "what time is my alarm set for",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "time_left",
+      "args": {
+       "kind": "alarm"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "cancel the 7 p.m. alarm",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "timer_cancel",
+      "args": {
+       "label": "7 pm",
+       "alarm": true
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "cancel the alarm at 7",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "timer_cancel",
+      "args": {
+       "label": "7",
+       "alarm": true
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "cancel the alarm for 7 pm",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "timer_cancel",
+      "args": {
+       "label": "7 pm",
+       "alarm": true
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "cancel all alarms",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "timer_cancel",
+      "args": {
+       "every": true,
+       "kind": "alarm"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "cancel the timer for the pasta",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "timer_cancel",
+      "args": {
+       "label": "pasta"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "cancel the timer for 10 minutes",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "timer_cancel",
+      "args": {
+       "label": "10 minutes"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "remind me at 6.30 p.m. to call mom",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "at": "6.30 pm"
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "at": "6.30 pm",
+       "label": "Call mom",
+       "action": "notify"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "how long do cats live",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "query": "how long do cats live"
+    },
+    "steps": [
+     {
+      "op": "web_search",
+      "args": {
+       "query": "how long do cats live",
+       "aside": true
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "how much time have we got left",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "time_left",
+      "args": {}
+     }
+    ]
+   }
+  },
+  {
+   "text": "don’t shut down the pc",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "power",
+      "args": {
+       "action": "cancel_shutdown"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "set an alarm for 7 o’clock",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "at": "7:00"
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "at": "7:00",
+       "label": "7:00",
+       "action": "notify"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "what’s playing",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "whats_playing",
+      "args": {}
+     }
+    ]
+   }
+  },
+  {
+   "text": "i’m going to bed",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "ask",
+      "args": {
+       "question": "Good night! And the TV?",
+       "choices": "Turn off the screen|Sleep timer 30 minutes|Pause"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "let’s play some jazz on youtube",
+   "plan": {
+    "intent": "media.play",
+    "slots": {
+     "query": "jazz",
+     "site": "youtube"
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "query": "jazz",
+       "source": "youtube",
+       "play": true
+      },
+      "expect": "video_playing"
+     }
+    ]
+   }
+  },
+  {
+   "text": "what’s the time",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "time_left",
+      "args": {
+       "of": "clock"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "screen off",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "sleep_display",
+      "args": {}
+     }
+    ]
+   }
+  },
+  {
+   "text": "screen on",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "wake_display",
+      "args": {}
+     }
+    ]
+   }
+  },
+  {
+   "text": "tv off",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "sleep_display",
+      "args": {}
+     }
+    ]
+   }
+  },
+  {
+   "text": "turn the tv back on",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "wake_display",
+      "args": {}
+     }
+    ]
+   }
+  },
+  {
+   "text": "wake up the screen",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "wake_display",
+      "args": {}
+     }
+    ]
+   }
+  },
+  {
+   "text": "back 10s",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "seek",
+      "args": {
+       "delta_s": -10
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "forward 10s",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "seek",
+      "args": {
+       "delta_s": 10
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "hello",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "say",
+      "args": {
+       "text": "Hello! Say what you'd like to watch, or “what can you do?”"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "good evening",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "say",
+      "args": {
+       "text": "Hello! Say what you'd like to watch, or “what can you do?”"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "who is connected",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "say",
+      "args": {
+       "text": "Everyone who is connected is listed on the Remote page, at the bottom."
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "who's here right now",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "say",
+      "args": {
+       "text": "Everyone who is connected is listed on the Remote page, at the bottom."
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "restart the film",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "seek",
+      "args": {
+       "delta_s": -100000
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "start the movie over",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "seek",
+      "args": {
+       "delta_s": -100000
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "stop my alarm",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "timer_cancel",
+      "args": {
+       "kind": "alarm"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "set a timer for 20 minutes called fish and chips",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 20.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 20.0,
+       "label": "Fish and chips",
+       "action": "notify"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "start a 10 minute timer called mac and cheese",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 10.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 10.0,
+       "label": "Mac and cheese",
+       "action": "notify"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "set a timer for 10 minutes called tea and pause",
+   "plan": {
+    "intent": "media.control",
+    "slots": {
+     "minutes": 10.0,
+     "parts": 2
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 10.0,
+       "label": "Tea",
+       "action": "notify"
+      }
+     },
+     {
+      "op": "media_key",
+      "args": {
+       "key": "pause"
+      },
+      "expect": "paused"
+     }
+    ]
+   }
+  },
+  {
+   "text": "play / pause",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "media_key",
+      "args": {
+       "key": "play_pause"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "play/pause",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "media_key",
+      "args": {
+       "key": "play_pause"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "pair (qr)",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "show_qr",
+      "args": {}
+     }
+    ]
+   }
+  },
+  {
+   "text": "pair",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "show_qr",
+      "args": {}
+     }
+    ]
+   }
+  },
+  {
+   "text": "previous",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "media_key",
+      "args": {
+       "key": "prev"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "stop",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "media_key",
+      "args": {
+       "key": "pause"
+      },
+      "expect": "paused"
+     }
+    ]
+   }
+  },
+  {
+   "text": "volume down",
+   "plan": {
+    "intent": "volume",
+    "slots": {},
+    "steps": [
+     {
+      "op": "media_key",
+      "args": {
+       "key": "vol_down",
+       "repeat": 5
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "subtitles",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "subtitles",
+      "args": {
+       "state": "toggle"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "skip ad",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "close_ad",
+      "args": {},
+      "expect": "no_ad"
+     }
+    ]
+   }
+  },
+  {
+   "text": "back",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "seek",
+      "args": {
+       "delta_s": -10
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "forward",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "seek",
+      "args": {
+       "delta_s": 10
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "close tab",
+   "plan": {
+    "intent": "browser.tab",
+    "slots": {},
+    "steps": [
+     {
+      "op": "close_tab",
+      "args": {}
+     }
+    ]
+   }
+  },
+  {
+   "text": "prev tab",
+   "plan": {
+    "intent": "browser.tab",
+    "slots": {},
+    "steps": [
+     {
+      "op": "browser_nav",
+      "args": {
+       "action": "prev_tab"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "scroll up",
+   "plan": {
+    "intent": "browser.tab",
+    "slots": {},
+    "steps": [
+     {
+      "op": "browser_nav",
+      "args": {
+       "action": "scroll_up"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "go fullscreen",
+   "plan": {
+    "intent": "video.fullscreen",
+    "slots": {},
+    "steps": [
+     {
+      "op": "fullscreen",
+      "args": {},
+      "expect": "is_fullscreen"
+     }
+    ]
+   }
+  },
+  {
+   "text": "faster",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "speed",
+      "args": {
+       "delta": 0.25
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "slower",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "speed",
+      "args": {
+       "delta": -0.25
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "speed 1.25×",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "speed",
+      "args": {
+       "rate": 1.25
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "stop everything",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "media_key",
+      "args": {
+       "key": "pause"
+      },
+      "expect": "paused"
+     }
+    ]
+   }
+  },
+  {
+   "text": "pause everything",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "media_key",
+      "args": {
+       "key": "pause"
+      },
+      "expect": "paused"
+     }
+    ]
+   }
+  },
+  {
+   "text": "cancel everything",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "timer_cancel",
+      "args": {
+       "every": true,
+       "kind": "any"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "start the film again",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "seek",
+      "args": {
+       "delta_s": -100000
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "set a timer for 10 minutes for pasta and play dune",
+   "plan": null
+  },
+  {
+   "text": "timer 5 minutes for tea and pause",
+   "plan": {
+    "intent": "media.control",
+    "slots": {
+     "minutes": 5.0,
+     "parts": 2
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 5.0,
+       "label": "Tea",
+       "action": "notify"
+      }
+     },
+     {
+      "op": "media_key",
+      "args": {
+       "key": "pause"
+      },
+      "expect": "paused"
+     }
+    ]
+   }
+  },
+  {
+   "text": "timer 10 minutes called rock and roll",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 10.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 10.0,
+       "label": "Rock and roll",
+       "action": "notify"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "add 5 minutes to the alarm",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "timer_add",
+      "args": {
+       "minutes": 5.0,
+       "kind": "alarm"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "add 5 minutes to the 7 am alarm",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "timer_add",
+      "args": {
+       "minutes": 5.0,
+       "label": "7 am",
+       "alarm": true
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "extend the alarm by 10 minutes",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "timer_add",
+      "args": {
+       "minutes": 10.0,
+       "kind": "alarm"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "make the alarm 20 minutes",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "timer_add",
+      "args": {
+       "minutes": 20.0,
+       "total": true,
+       "kind": "alarm"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "how long is left on the alarm",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "time_left",
+      "args": {
+       "kind": "alarm"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "what alarms are set",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "time_left",
+      "args": {
+       "kind": "alarm"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "when is my alarm",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "time_left",
+      "args": {
+       "kind": "alarm"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "which timers are running",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "time_left",
+      "args": {}
+     }
+    ]
+   }
+  },
+  {
+   "text": "stop the alarm",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "timer_cancel",
+      "args": {
+       "kind": "alarm"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "cancel all timers",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "timer_cancel",
+      "args": {
+       "every": true
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "cancel all timers and alarms",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "timer_cancel",
+      "args": {
+       "every": true,
+       "kind": "any"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "stop the timers and the alarms",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "timer_cancel",
+      "args": {
+       "every": true,
+       "kind": "any"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "cancel everything",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "timer_cancel",
+      "args": {
+       "every": true,
+       "kind": "any"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "pasta timer 12 minutes",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 12.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 12.0,
+       "label": "Pasta",
+       "action": "notify"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "egg timer 3 minutes",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 3.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 3.0,
+       "label": "Egg",
+       "action": "notify"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "set egg timer 3 minutes",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 3.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 3.0,
+       "label": "Egg",
+       "action": "notify"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "sleep timer in half an hour",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 30.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 30.0,
+       "label": "30 minutes",
+       "action": "pause"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "timer in 10 minutes",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 10.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 10.0,
+       "label": "10 minutes",
+       "action": "notify"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "extend timer 5 minutes",
+   "plan": null
+  },
+  {
+   "text": "reset timer 5 minutes",
+   "plan": null
+  },
+  {
+   "text": "play timer 5 minutes",
+   "plan": null
+  },
+  {
+   "text": "reopen tab",
+   "plan": {
+    "intent": "browser.tab",
+    "slots": {},
+    "steps": [
+     {
+      "op": "browser_nav",
+      "args": {
+       "action": "reopen_tab"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "reopen the last tab",
+   "plan": {
+    "intent": "browser.tab",
+    "slots": {},
+    "steps": [
+     {
+      "op": "browser_nav",
+      "args": {
+       "action": "reopen_tab"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "re-open the tab i closed",
+   "plan": {
+    "intent": "browser.tab",
+    "slots": {},
+    "steps": [
+     {
+      "op": "browser_nav",
+      "args": {
+       "action": "reopen_tab"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "bring back the tab",
+   "plan": {
+    "intent": "browser.tab",
+    "slots": {},
+    "steps": [
+     {
+      "op": "browser_nav",
+      "args": {
+       "action": "reopen_tab"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "undo close tab",
+   "plan": {
+    "intent": "browser.tab",
+    "slots": {},
+    "steps": [
+     {
+      "op": "browser_nav",
+      "args": {
+       "action": "reopen_tab"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "open the closed tab again",
+   "plan": {
+    "intent": "browser.tab",
+    "slots": {},
+    "steps": [
+     {
+      "op": "browser_nav",
+      "args": {
+       "action": "reopen_tab"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "vol 45",
+   "plan": {
+    "intent": "volume",
+    "slots": {
+     "level": 45
+    },
+    "steps": [
+     {
+      "op": "volume_set",
+      "args": {
+       "level": 45
+      },
+      "expect": "volume_set"
+     }
+    ]
+   }
+  },
+  {
+   "text": "vol up",
+   "plan": {
+    "intent": "volume",
+    "slots": {},
+    "steps": [
+     {
+      "op": "media_key",
+      "args": {
+       "key": "vol_up",
+       "repeat": 5
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "vol down",
+   "plan": {
+    "intent": "volume",
+    "slots": {},
+    "steps": [
+     {
+      "op": "media_key",
+      "args": {
+       "key": "vol_down",
+       "repeat": 5
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "vol",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "ask",
+      "args": {
+       "question": "How loud?",
+       "choices": "Volume 20|Volume 40|Volume 60|Volume 80|Mute"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "play vol 2 on youtube",
+   "plan": {
+    "intent": "media.play",
+    "slots": {
+     "query": "vol 2",
+     "site": "youtube"
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "query": "vol 2",
+       "source": "youtube",
+       "play": true
+      },
+      "expect": "video_playing"
+     }
+    ]
+   }
+  },
+  {
+   "text": "when does it finish",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "time_left",
+      "args": {
+       "of": "film"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "when does this movie end",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "time_left",
+      "args": {
+       "of": "film"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "what time will the film be over",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "time_left",
+      "args": {
+       "of": "film"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "when is it over",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "time_left",
+      "args": {
+       "of": "film"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "how much is left",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "time_left",
+      "args": {
+       "of": "film"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "how much is left of the film",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "time_left",
+      "args": {
+       "of": "film"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "how much of the movie is left",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "time_left",
+      "args": {
+       "of": "film"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "how much more of this is left",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "time_left",
+      "args": {
+       "of": "film"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "how much time is left",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "time_left",
+      "args": {}
+     }
+    ]
+   }
+  },
+  {
+   "text": "when does the match end",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "query": "when does the match end"
+    },
+    "steps": [
+     {
+      "op": "web_search",
+      "args": {
+       "query": "when does the match end",
+       "aside": true
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "when does the world cup final end",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "query": "when does the world cup final end"
+    },
+    "steps": [
+     {
+      "op": "web_search",
+      "args": {
+       "query": "when does the world cup final end",
+       "aside": true
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "bring back the alarm with 3600 seconds: Medicine",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 60.0,
+       "label": "Medicine",
+       "action": "notify",
+       "back": true,
+       "alarm": true
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "bring back the timer with 240 seconds: Pasta",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 4.0,
+       "label": "Pasta",
+       "action": "notify",
+       "back": true
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "bring back the sleep timer with 600 seconds: 30 minutes",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 10.0,
+       "label": "30 minutes",
+       "action": "pause",
+       "back": true
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "remind me about pasta in 12 minutes",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 12.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 12.0,
+       "label": "Pasta",
+       "action": "notify"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "remind me in 12 minutes about pasta",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 12.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 12.0,
+       "label": "Pasta",
+       "action": "notify"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "remind me about the oven at 7 pm",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "at": "7 pm"
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "at": "7 pm",
+       "label": "Oven",
+       "action": "notify"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "remind me at 18:30 about the match",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "at": "18:30"
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "at": "18:30",
+       "label": "Match",
+       "action": "notify"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "remind me of the match in 1 hour",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 60.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 60.0,
+       "label": "Match",
+       "action": "notify"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "volume 120",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "ask",
+      "args": {
+       "question": "The volume goes from 0 to 100. How loud?",
+       "choices": "Volume 60|Volume 80|Volume 100"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "remind me about my pills at 8 pm",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "at": "8 pm"
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "at": "8 pm",
+       "label": "Pills",
+       "action": "notify"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "remind me of a match in 1 hour",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 60.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 60.0,
+       "label": "Match",
+       "action": "notify"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "wake me in 20 minutes",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 20.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 20.0,
+       "label": "20 minutes",
+       "action": "notify",
+       "alarm": true
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "set an alarm for 20 minutes",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 20.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 20.0,
+       "label": "20 minutes",
+       "action": "notify",
+       "alarm": true
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "set the sleep timer to 60 minutes",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 60.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 60.0,
+       "label": "60 minutes",
+       "action": "pause",
+       "instead": ""
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "set the sleep timer for an hour",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 60.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 60.0,
+       "label": "1 hour",
+       "action": "pause",
+       "instead": ""
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "make the sleep timer 20 minutes",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 20.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 20.0,
+       "label": "20 minutes",
+       "action": "pause",
+       "instead": ""
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "make the timer 20 minutes",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 20.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 20.0,
+       "label": "20 minutes",
+       "action": "notify",
+       "instead": ""
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "set the timer to 20 minutes",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 20.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 20.0,
+       "label": "20 minutes",
+       "action": "notify",
+       "instead": ""
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "set the timer for 20 minutes",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 20.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 20.0,
+       "label": "20 minutes",
+       "action": "notify"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "make the alarm 8 am",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "at": "8 am"
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "at": "8 am",
+       "label": "8 am",
+       "action": "notify",
+       "instead": ""
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "set the alarm to 8 am",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "at": "8 am"
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "at": "8 am",
+       "label": "8 am",
+       "action": "notify",
+       "instead": ""
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "set the alarm for 8 am",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "at": "8 am"
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "at": "8 am",
+       "label": "8 am",
+       "action": "notify"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "change the alarm to 8 am",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "at": "8 am"
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "at": "8 am",
+       "label": "8 am",
+       "action": "notify",
+       "instead": "",
+       "must": true
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "move my alarm to 7:30",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "at": "7:30"
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "at": "7:30",
+       "label": "7:30",
+       "action": "notify",
+       "instead": "",
+       "must": true
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "change the 7 am alarm to 8 am",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "at": "8 am"
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "at": "8 am",
+       "label": "8 am",
+       "action": "notify",
+       "instead": "7 am",
+       "must": true
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "make the medicine alarm 9 pm",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "at": "9 pm"
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "at": "9 pm",
+       "label": "9 pm",
+       "action": "notify",
+       "instead": "medicine",
+       "must": true
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "change the pasta timer to 20 minutes",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "timer_add",
+      "args": {
+       "minutes": 20.0,
+       "total": true,
+       "label": "pasta"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "when does the go to sleep alarm ring",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "time_left",
+      "args": {
+       "label": "go to sleep",
+       "alarm": true
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "when does the call my mom alarm ring",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "time_left",
+      "args": {
+       "label": "call my mom",
+       "alarm": true
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "when does the take out the trash timer ring",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "time_left",
+      "args": {
+       "label": "take out the trash"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "when does the next alarm ring",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "time_left",
+      "args": {
+       "kind": "alarm"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "set the pasta timer to 20 minutes",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 20.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 20.0,
+       "label": "Pasta",
+       "action": "notify",
+       "instead": "pasta"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "set my pasta timer for 20 minutes",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 20.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 20.0,
+       "label": "Pasta",
+       "action": "notify",
+       "instead": "pasta"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "set the take out the trash timer to 5 minutes",
+   "plan": {
+    "intent": "timer",
+    "slots": {
+     "minutes": 5.0
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 5.0,
+       "label": "Take out the trash",
+       "action": "notify",
+       "instead": "take out the trash"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "set the pasta timer to 20 minutes and pause",
+   "plan": {
+    "intent": "media.control",
+    "slots": {
+     "minutes": 20.0,
+     "parts": 2
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 20.0,
+       "label": "Pasta",
+       "action": "notify",
+       "instead": "pasta"
+      }
+     },
+     {
+      "op": "media_key",
+      "args": {
+       "key": "pause"
+      },
+      "expect": "paused"
+     }
+    ]
+   }
+  }
+ ],
+ "without_ai": [
+  {
+   "text": "play lofi",
+   "plan": {
+    "intent": "media.play",
+    "slots": {
+     "query": "lofi",
+     "site": "youtube"
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "query": "lofi",
+       "source": "youtube",
+       "play": true
+      },
+      "expect": "video_playing"
+     }
+    ]
+   }
+  },
+  {
+   "text": "Play some jazz, please",
+   "plan": {
+    "intent": "media.play",
+    "slots": {
+     "query": "jazz",
+     "site": "youtube"
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "query": "jazz",
+       "source": "youtube",
+       "play": true
+      },
+      "expect": "video_playing"
+     }
+    ]
+   }
+  },
+  {
+   "text": "put on relaxing rain sounds",
+   "plan": {
+    "intent": "media.play",
+    "slots": {
+     "query": "relaxing rain sounds",
+     "site": "youtube"
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "query": "relaxing rain sounds",
+       "source": "youtube",
+       "play": true
+      },
+      "expect": "video_playing"
+     }
+    ]
+   }
+  },
+  {
+   "text": "watch the big bang theory",
+   "plan": {
+    "intent": "media.play",
+    "slots": {
+     "query": "the big bang theory",
+     "site": "youtube"
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "query": "the big bang theory",
+       "source": "youtube",
+       "play": true
+      },
+      "expect": "video_playing"
+     }
+    ]
+   }
+  },
+  {
+   "text": "listen to bruno mars",
+   "plan": {
+    "intent": "media.play",
+    "slots": {
+     "query": "bruno mars",
+     "site": "youtube"
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "query": "bruno mars",
+       "source": "youtube",
+       "play": true
+      },
+      "expect": "video_playing"
+     }
+    ]
+   }
+  },
+  {
+   "text": "play let it go",
+   "plan": {
+    "intent": "media.play",
+    "slots": {
+     "query": "let it go",
+     "site": "youtube"
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "query": "let it go",
+       "source": "youtube",
+       "play": true
+      },
+      "expect": "video_playing"
+     }
+    ]
+   }
+  },
+  {
+   "text": "play us and them",
+   "plan": {
+    "intent": "media.play",
+    "slots": {
+     "query": "us and them",
+     "site": "youtube"
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "query": "us and them",
+       "source": "youtube",
+       "play": true
+      },
+      "expect": "video_playing"
+     }
+    ]
+   }
+  },
+  {
+   "text": "play cooking videos for me",
+   "plan": {
+    "intent": "media.play",
+    "slots": {
+     "query": "cooking videos",
+     "site": "youtube"
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "query": "cooking videos",
+       "source": "youtube",
+       "play": true
+      },
+      "expect": "video_playing"
+     }
+    ]
+   }
+  },
+  {
+   "text": "play lofi on the tv",
+   "plan": {
+    "intent": "media.play",
+    "slots": {
+     "query": "lofi",
+     "site": "youtube"
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "query": "lofi",
+       "source": "youtube",
+       "play": true
+      },
+      "expect": "video_playing"
+     }
+    ]
+   }
+  },
+  {
+   "text": "play it",
+   "plan": null
+  },
+  {
+   "text": "play this one",
+   "plan": null
+  },
+  {
+   "text": "play the second one",
+   "plan": null
+  },
+  {
+   "text": "play the one with the cat",
+   "plan": null
+  },
+  {
+   "text": "play the pilot",
+   "plan": null
+  },
+  {
+   "text": "play something funny",
+   "plan": {
+    "intent": "media.play",
+    "slots": {
+     "query": "something funny",
+     "site": "youtube"
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "query": "something funny",
+       "source": "youtube",
+       "play": true
+      },
+      "expect": "video_playing"
+     }
+    ]
+   }
+  },
+  {
+   "text": "play something",
+   "plan": null
+  },
+  {
+   "text": "play this is america",
+   "plan": {
+    "intent": "media.play",
+    "slots": {
+     "query": "this is america",
+     "site": "youtube"
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "query": "this is america",
+       "source": "youtube",
+       "play": true
+      },
+      "expect": "video_playing"
+     }
+    ]
+   }
+  },
+  {
+   "text": "play one more time by daft punk",
+   "plan": {
+    "intent": "media.play",
+    "slots": {
+     "query": "one more time by daft punk",
+     "site": "youtube"
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "query": "one more time by daft punk",
+       "source": "youtube",
+       "play": true
+      },
+      "expect": "video_playing"
+     }
+    ]
+   }
+  },
+  {
+   "text": "play episode 5",
+   "plan": null
+  },
+  {
+   "text": "play a movie",
+   "plan": null
+  },
+  {
+   "text": "play the next episode",
+   "plan": null
+  },
+  {
+   "text": "play stranger things on netflix",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "site": "netflix",
+     "query": "stranger things"
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "url": "https://www.netflix.com/"
+      },
+      "expect": "navigated"
+     },
+     {
+      "op": "page_search",
+      "args": {
+       "query": "stranger things"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "play lofi and then fullscreen",
+   "plan": {
+    "intent": "video.fullscreen",
+    "slots": {
+     "query": "lofi",
+     "site": "youtube",
+     "parts": 2
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "query": "lofi",
+       "source": "youtube",
+       "play": true
+      },
+      "expect": "video_playing"
+     },
+     {
+      "op": "fullscreen",
+      "args": {},
+      "expect": "is_fullscreen"
+     }
+    ]
+   }
+  },
+  {
+   "text": "put on the tv",
+   "plan": null
+  },
+  {
+   "text": "play",
+   "plan": null
+  },
+  {
+   "text": "pause",
+   "plan": null
+  },
+  {
+   "text": "make me a sandwich",
+   "plan": null
+  },
+  {
+   "text": "paly somthing funny on yotube",
+   "plan": {
+    "intent": "media.play",
+    "slots": {
+     "query": "somthing funny",
+     "site": "youtube"
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "query": "somthing funny",
+       "source": "youtube",
+       "play": true
+      },
+      "expect": "video_playing"
+     }
+    ]
+   }
+  },
+  {
+   "text": "puase",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "media_key",
+      "args": {
+       "key": "pause"
+      },
+      "expect": "paused"
+     }
+    ]
+   }
+  },
+  {
+   "text": "open netflx",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "site": "netflix"
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "url": "https://www.netflix.com/"
+      },
+      "expect": "navigated"
+     }
+    ]
+   }
+  },
+  {
+   "text": "volme 30",
+   "plan": {
+    "intent": "volume",
+    "slots": {
+     "level": 30
+    },
+    "steps": [
+     {
+      "op": "volume_set",
+      "args": {
+       "level": 30
+      },
+      "expect": "volume_set"
+     }
+    ]
+   }
+  },
+  {
+   "text": "plan a party",
+   "plan": null
+  },
+  {
+   "text": "netfilx",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "site": "netflix"
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "url": "https://www.netflix.com/"
+      },
+      "expect": "navigated"
+     }
+    ]
+   }
+  },
+  {
+   "text": "subtitels on",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "subtitles",
+      "args": {
+       "state": "on"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "stop time",
+   "plan": null
+  },
+  {
+   "text": "play time",
+   "plan": {
+    "intent": "media.play",
+    "slots": {
+     "query": "time",
+     "site": "youtube"
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "query": "time",
+       "source": "youtube",
+       "play": true
+      },
+      "expect": "video_playing"
+     }
+    ]
+   }
+  },
+  {
+   "text": "play netflix",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "site": "netflix"
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "url": "https://www.netflix.com/"
+      },
+      "expect": "navigated"
+     }
+    ]
+   }
+  },
+  {
+   "text": "watch the netflix",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "site": "netflix"
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "url": "https://www.netflix.com/"
+      },
+      "expect": "navigated"
+     }
+    ]
+   }
+  },
+  {
+   "text": "play youtube music",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "site": "youtube music"
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "url": "https://music.youtube.com/"
+      },
+      "expect": "navigated"
+     }
+    ]
+   }
+  },
+  {
+   "text": "paly lofi on yuotube",
+   "plan": {
+    "intent": "media.play",
+    "slots": {
+     "query": "lofi",
+     "site": "youtube"
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "query": "lofi",
+       "source": "youtube",
+       "play": true
+      },
+      "expect": "video_playing"
+     }
+    ]
+   }
+  },
+  {
+   "text": "canecl the timer",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "timer_cancel",
+      "args": {}
+     }
+    ]
+   }
+  },
+  {
+   "text": "play bbc news",
+   "plan": {
+    "intent": "media.play",
+    "slots": {
+     "query": "bbc news",
+     "site": "youtube"
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "query": "bbc news",
+       "source": "youtube",
+       "play": true
+      },
+      "expect": "video_playing"
+     }
+    ]
+   }
+  },
+  {
+   "text": "play skips",
+   "plan": {
+    "intent": "media.play",
+    "slots": {
+     "query": "skips",
+     "site": "youtube"
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "query": "skips",
+       "source": "youtube",
+       "play": true
+      },
+      "expect": "video_playing"
+     }
+    ]
+   }
+  },
+  {
+   "text": "play bohemian rhapsody on spotify",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "site": "spotify",
+     "query": "bohemian rhapsody"
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "url": "https://open.spotify.com/"
+      },
+      "expect": "navigated"
+     },
+     {
+      "op": "page_search",
+      "args": {
+       "query": "bohemian rhapsody"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "watch dune on netflix",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "site": "netflix",
+     "query": "dune"
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "url": "https://www.netflix.com/"
+      },
+      "expect": "navigated"
+     },
+     {
+      "op": "page_search",
+      "args": {
+       "query": "dune"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "play the office on prime video",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "site": "prime video",
+     "query": "the office"
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "url": "https://www.primevideo.com/"
+      },
+      "expect": "navigated"
+     },
+     {
+      "op": "page_search",
+      "args": {
+       "query": "the office"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "play something on netflix",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "site": "netflix"
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "url": "https://www.netflix.com/"
+      },
+      "expect": "navigated"
+     }
+    ]
+   }
+  },
+  {
+   "text": "watch the crown on netflix in a new tab",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "site": "netflix",
+     "query": "the crown"
+    },
+    "steps": [
+     {
+      "op": "browser_nav",
+      "args": {
+       "action": "new_tab"
+      }
+     },
+     {
+      "op": "navigate",
+      "args": {
+       "url": "https://www.netflix.com/"
+      },
+      "expect": "navigated"
+     },
+     {
+      "op": "page_search",
+      "args": {
+       "query": "the crown"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "play lofi in a new tab",
+   "plan": {
+    "intent": "media.play",
+    "slots": {
+     "query": "lofi",
+     "site": "youtube"
+    },
+    "steps": [
+     {
+      "op": "browser_nav",
+      "args": {
+       "action": "new_tab"
+      }
+     },
+     {
+      "op": "navigate",
+      "args": {
+       "query": "lofi",
+       "source": "youtube",
+       "play": true
+      },
+      "expect": "video_playing"
+     }
+    ]
+   }
+  },
+  {
+   "text": "open netflix in a new tab",
+   "plan": null
+  },
+  {
+   "text": "play dune on netflix and volume 30",
+   "plan": {
+    "intent": "volume",
+    "slots": {
+     "site": "netflix",
+     "query": "dune",
+     "level": 30,
+     "parts": 2
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "url": "https://www.netflix.com/"
+      },
+      "expect": "navigated"
+     },
+     {
+      "op": "page_search",
+      "args": {
+       "query": "dune"
+      }
+     },
+     {
+      "op": "volume_set",
+      "args": {
+       "level": 30
+      },
+      "expect": "volume_set"
+     }
+    ]
+   }
+  },
+  {
+   "text": "play lofi then fullscreen",
+   "plan": {
+    "intent": "video.fullscreen",
+    "slots": {
+     "query": "lofi",
+     "site": "youtube",
+     "parts": 2
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "query": "lofi",
+       "source": "youtube",
+       "play": true
+      },
+      "expect": "video_playing"
+     },
+     {
+      "op": "fullscreen",
+      "args": {},
+      "expect": "is_fullscreen"
+     }
+    ]
+   }
+  },
+  {
+   "text": "play pride and prejudice on netflix",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "site": "netflix",
+     "query": "pride and prejudice"
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "url": "https://www.netflix.com/"
+      },
+      "expect": "navigated"
+     },
+     {
+      "op": "page_search",
+      "args": {
+       "query": "pride and prejudice"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "play it and volume 30",
+   "plan": null
+  },
+  {
+   "text": "play lofi and set the volume",
+   "plan": null
+  },
+  {
+   "text": "go to netflix and play dune",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "site": "netflix",
+     "query": "dune"
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "url": "https://www.netflix.com/"
+      },
+      "expect": "navigated"
+     },
+     {
+      "op": "page_search",
+      "args": {
+       "query": "dune"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "open youtube and play lofi",
+   "plan": {
+    "intent": "media.play",
+    "slots": {
+     "query": "lofi",
+     "site": "youtube"
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "query": "lofi",
+       "source": "youtube",
+       "play": true
+      },
+      "expect": "video_playing"
+     }
+    ]
+   }
+  },
+  {
+   "text": "put dune on",
+   "plan": {
+    "intent": "media.play",
+    "slots": {
+     "query": "dune",
+     "site": "youtube"
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "query": "dune",
+       "source": "youtube",
+       "play": true
+      },
+      "expect": "video_playing"
+     }
+    ]
+   }
+  },
+  {
+   "text": "put it on",
+   "plan": null
+  },
+  {
+   "text": "show me cat videos",
+   "plan": {
+    "intent": "media.play",
+    "slots": {
+     "query": "cat videos"
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "query": "cat videos",
+       "source": "youtube",
+       "play": false
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "show me",
+   "plan": null
+  },
+  {
+   "text": "show me more",
+   "plan": null
+  },
+  {
+   "text": "play this on my phone",
+   "plan": null
+  },
+  {
+   "text": "play this is us",
+   "plan": {
+    "intent": "media.play",
+    "slots": {
+     "query": "this is us",
+     "site": "youtube"
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "query": "this is us",
+       "source": "youtube",
+       "play": true
+      },
+      "expect": "video_playing"
+     }
+    ]
+   }
+  },
+  {
+   "text": "put the subtitles on",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "subtitles",
+      "args": {
+       "state": "on"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "put captions on",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "subtitles",
+      "args": {
+       "state": "on"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "put on the subtitles",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "subtitles",
+      "args": {
+       "state": "on"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "put french subtitles on",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "subtitles",
+      "args": {
+       "state": "on",
+       "lang": "fr"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "put the sound back on",
+   "plan": {
+    "intent": "volume",
+    "slots": {},
+    "steps": [
+     {
+      "op": "media_key",
+      "args": {
+       "key": "mute",
+       "state": "off"
+      },
+      "expect": "unmuted"
+     }
+    ]
+   }
+  },
+  {
+   "text": "put the sound on",
+   "plan": {
+    "intent": "volume",
+    "slots": {},
+    "steps": [
+     {
+      "op": "media_key",
+      "args": {
+       "key": "mute",
+       "state": "off"
+      },
+      "expect": "unmuted"
+     }
+    ]
+   }
+  },
+  {
+   "text": "put the volume on",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "ask",
+      "args": {
+       "question": "How loud?",
+       "choices": "Volume 20|Volume 40|Volume 60|Volume 80|Mute"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "put mute on",
+   "plan": {
+    "intent": "volume",
+    "slots": {},
+    "steps": [
+     {
+      "op": "media_key",
+      "args": {
+       "key": "mute",
+       "state": "on"
+      },
+      "expect": "muted"
+     }
+    ]
+   }
+  },
+  {
+   "text": "put fullscreen on",
+   "plan": {
+    "intent": "video.fullscreen",
+    "slots": {},
+    "steps": [
+     {
+      "op": "fullscreen",
+      "args": {},
+      "expect": "is_fullscreen"
+     }
+    ]
+   }
+  },
+  {
+   "text": "put a timer on",
+   "plan": {
+    "intent": "system",
+    "slots": {},
+    "steps": [
+     {
+      "op": "ask",
+      "args": {
+       "question": "How long should it run?",
+       "choices": "Timer 5 minutes|Timer 10 minutes|Timer 20 minutes|Timer 30 minutes|Timer 1 hour"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "put the lights on",
+   "plan": null
+  },
+  {
+   "text": "put blinding lights on",
+   "plan": {
+    "intent": "media.play",
+    "slots": {
+     "query": "blinding lights",
+     "site": "youtube"
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "query": "blinding lights",
+       "source": "youtube",
+       "play": true
+      },
+      "expect": "video_playing"
+     }
+    ]
+   }
+  },
+  {
+   "text": "put on city lights",
+   "plan": {
+    "intent": "media.play",
+    "slots": {
+     "query": "city lights",
+     "site": "youtube"
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "query": "city lights",
+       "source": "youtube",
+       "play": true
+      },
+      "expect": "video_playing"
+     }
+    ]
+   }
+  },
+  {
+   "text": "show me the subtitles",
+   "plan": {
+    "intent": "media.control",
+    "slots": {},
+    "steps": [
+     {
+      "op": "subtitles",
+      "args": {
+       "state": "on"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "show me my bookmarks",
+   "plan": null
+  },
+  {
+   "text": "show me the tabs",
+   "plan": null
+  },
+  {
+   "text": "show me the timers",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "time_left",
+      "args": {}
+     }
+    ]
+   }
+  },
+  {
+   "text": "show me the time",
+   "plan": null
+  },
+  {
+   "text": "show me netflix",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "site": "netflix"
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "url": "https://www.netflix.com/"
+      },
+      "expect": "navigated"
+     }
+    ]
+   }
+  },
+  {
+   "text": "show me the netflix",
+   "plan": {
+    "intent": "browser.navigate",
+    "slots": {
+     "site": "netflix"
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "url": "https://www.netflix.com/"
+      },
+      "expect": "navigated"
+     }
+    ]
+   }
+  },
+  {
+   "text": "watch the menu",
+   "plan": {
+    "intent": "media.play",
+    "slots": {
+     "query": "the menu",
+     "site": "youtube"
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "query": "the menu",
+       "source": "youtube",
+       "play": true
+      },
+      "expect": "video_playing"
+     }
+    ]
+   }
+  },
+  {
+   "text": "show me funny cats",
+   "plan": {
+    "intent": "media.play",
+    "slots": {
+     "query": "funny cats"
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "query": "funny cats",
+       "source": "youtube",
+       "play": false
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "find me some jazz",
+   "plan": {
+    "intent": "media.play",
+    "slots": {
+     "query": "jazz"
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "query": "jazz",
+       "source": "youtube",
+       "play": false
+      }
+     }
+    ]
+   }
+  },
+  {
+   "text": "play will.i.am",
+   "plan": {
+    "intent": "media.play",
+    "slots": {
+     "query": "will.i.am",
+     "site": "youtube"
+    },
+    "steps": [
+     {
+      "op": "navigate",
+      "args": {
+       "query": "will.i.am",
+       "source": "youtube",
+       "play": true
+      },
+      "expect": "video_playing"
+     }
+    ]
+   }
+  },
+  {
+   "text": "set a timer for 10 minutes for pasta and play dune",
+   "plan": {
+    "intent": "media.play",
+    "slots": {
+     "minutes": 10.0,
+     "query": "dune",
+     "site": "youtube",
+     "parts": 2
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 10.0,
+       "label": "Pasta",
+       "action": "notify"
+      }
+     },
+     {
+      "op": "navigate",
+      "args": {
+       "query": "dune",
+       "source": "youtube",
+       "play": true
+      },
+      "expect": "video_playing"
+     }
+    ]
+   }
+  },
+  {
+   "text": "timer 5 minutes and put on lofi",
+   "plan": {
+    "intent": "media.play",
+    "slots": {
+     "minutes": 5.0,
+     "query": "lofi",
+     "site": "youtube",
+     "parts": 2
+    },
+    "steps": [
+     {
+      "op": "timer_start",
+      "args": {
+       "minutes": 5.0,
+       "label": "5 minutes",
+       "action": "notify"
+      }
+     },
+     {
+      "op": "navigate",
+      "args": {
+       "query": "lofi",
+       "source": "youtube",
+       "play": true
+      },
+      "expect": "video_playing"
      }
     ]
    }
@@ -4554,6 +12751,36 @@
       "op": "open_url",
       "args": {
        "url": "https://example.com/"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "action": "timer_cancel",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "timer_cancel",
+      "args": {
+       "timer_id": ""
+      }
+     }
+    ]
+   }
+  },
+  {
+   "action": "timer_seen",
+   "plan": {
+    "intent": "timer",
+    "slots": {},
+    "steps": [
+     {
+      "op": "timer_seen",
+      "args": {
+       "timer_id": ""
       }
      }
     ]

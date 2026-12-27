@@ -197,22 +197,39 @@ async def test_audio_cannot_be_hijacked_by_another_device(svc: CommandService) -
 
 async def test_oversized_and_corrupt_audio_are_refused(svc: CommandService) -> None:
     base = {"command_id": "v1"}
-    await svc.handle_envelope(
-        msg(AudioBegin, {**base, "idempotency_key": "kv", "mime": "audio/webm"}), "d1"
-    )
-    bad = await svc.handle_envelope(
-        msg(AudioChunk, {**base, "seq": 0, "b64": "!!not base64!!"}), "d1"
-    )
+
+    def begin(key: str) -> AudioBegin:
+        return msg(AudioBegin, {**base, "idempotency_key": key, "mime": "audio/webm"})
+
+    def part(seq: int, b64: str) -> AudioChunk:
+        return msg(AudioChunk, {**base, "seq": seq, "b64": b64})
+
+    begun = begin("kv")
+    await svc.handle_envelope(begun, "d1")
+    bad = await svc.handle_envelope(part(0, "!!not base64!!"), "d1")
     assert bad[0].payload.code == "bad_audio"  # type: ignore[union-attr]
-    await svc.handle_envelope(
-        msg(AudioBegin, {**base, "idempotency_key": "kv2", "mime": "audio/webm"}), "d1"
-    )
+    assert bad[0].reply_to == begun.id and bad[0].to == "d1"  # the phone knows that id
+    assert await svc.handle_envelope(part(1, "!!nor this!!"), "d1") == []  # said once
+    begun = begin("kv2")
+    await svc.handle_envelope(begun, "d1")
     chunk = base64.b64encode(b"x" * 18000).decode()
-    codes: list[str] = []
+    errors: list[ErrorMsg] = []
     for seq in range(MAX_AUDIO_BYTES // 18000 + 2):
-        out = await svc.handle_envelope(msg(AudioChunk, {**base, "seq": seq, "b64": chunk}), "d1")
-        codes += [m.payload.code for m in out if isinstance(m, ErrorMsg)]
-    assert "too_large" in codes
+        out = await svc.handle_envelope(part(seq, chunk), "d1")
+        errors += [m for m in out if isinstance(m, ErrorMsg)]
+    assert [(m.payload.code, m.reply_to) for m in errors] == [("too_large", begun.id)]
+
+
+async def test_a_bad_part_that_overtakes_its_begin_is_answered_once_that_arrives(
+    svc: CommandService,
+) -> None:
+    base = {"command_id": "v1"}
+    early = msg(AudioChunk, {**base, "seq": 0, "b64": "!!not base64!!"})
+    (error,) = await svc.handle_envelope(early, "d1")
+    assert error.reply_to == early.id
+    begun = msg(AudioBegin, {**base, "idempotency_key": "kv", "mime": "audio/webm"})
+    (error,) = await svc.handle_envelope(begun, "d1")
+    assert isinstance(error, ErrorMsg) and error.reply_to == begun.id
 
 
 async def test_stt_failure_reports_to_phones(svc: CommandService) -> None:
@@ -365,3 +382,17 @@ async def test_room_state_advertises_the_daemon_version(svc: CommandService) -> 
     from version import __version__
 
     assert svc.state.state.daemon_version == __version__
+
+
+async def test_a_made_up_chunk_count_cannot_freeze_the_app(
+    svc: CommandService, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Any paired phone, a guest too, says how many parts its recording has."""
+    monkeypatch.setattr("service.AUDIO_GRACE_S", 0.05)
+    base = {"command_id": "v1"}
+    begin = {**base, "idempotency_key": "kv", "mime": "audio/webm"}
+    await svc.handle_envelope(msg(AudioBegin, begin), "d1")
+    async with asyncio.timeout(1):
+        end = {**base, "total_chunks": 10**12, "duration_ms": 10}
+        await svc.handle_envelope(msg(AudioEnd, end), "d1")
+        await settle(svc, "cmd.result")

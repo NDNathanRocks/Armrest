@@ -18,7 +18,7 @@ from collections.abc import Iterator
 import pytest
 
 from edge_support import free_port
-from executors.edge_cdp import ALLOWLISTED_JS, EdgeCDP
+from executors.edge_cdp import ALLOWLISTED_JS, EdgeCDP, blocks_navigation
 
 pytestmark = pytest.mark.edge
 
@@ -228,6 +228,37 @@ async def test_eval_allowlist_rejects_unknown_scripts_without_executing(cdp: Edg
     assert set(ALLOWLISTED_JS) >= {"play", "pause", "skip_ad", "request_fullscreen", "next", "prev"}
 
 
+async def test_back_and_forward_cross_sites_one_page_at_a_time(cdp: EdgeCDP, site: str) -> None:
+    """The guard against pages that redirect the TV must not undo the user's own Back."""
+    first, second = site + "music", site.replace("127.0.0.1", "localhost") + "session"
+    third = site + "buttons"
+    assert blocks_navigation(third, second)  # two sites, as far as the guard is concerned
+    page = await cdp._page()  # noqa: SLF001
+    for url in (first, second, third):  # in one tab, as links on a page do
+        await page.goto(url)
+    for action, lands_on in (("back", second), ("back", first), ("forward", second)):
+        assert (await cdp.browser_action(action)).ok
+        assert (await cdp.snapshot()).url == lands_on
+    assert (await cdp.browser_action("forward")).ok
+    nowhere = await cdp.browser_action("forward")
+    assert not nowhere.ok and nowhere.fallback_reason == "no_history"
+
+
+async def test_an_address_opens_beside_the_film_and_back_is_no_blank_page(
+    cdp: EdgeCDP, site: str
+) -> None:
+    page = await cdp._page()  # noqa: SLF001
+    await page.goto(site + "music")  # has a video of its own
+    beside = site.replace("127.0.0.1", "localhost") + "buttons"
+    before = (await cdp.snapshot()).tab_count
+    assert (await cdp.open_saved(beside)).ok
+    now = await cdp.snapshot()
+    assert now.url == beside and now.tab_count == before + 1 and page.url == site + "music"
+    back = await cdp.browser_action("back")
+    assert not back.ok and back.fallback_reason == "no_history"
+    assert (await cdp.snapshot()).url == beside
+
+
 async def test_navigation_policy_is_enforced_by_the_real_executor(cdp: EdgeCDP) -> None:
     for url in ("https://evil.example/", "javascript:alert(1)", "file:///C:/Windows/win.ini"):
         res = await cdp.navigate(url)
@@ -320,3 +351,23 @@ async def test_the_phones_tab_list_shows_and_closes_real_tabs(cdp: EdgeCDP, site
     assert second.is_closed() and await cdp._page() is first  # noqa: SLF001
     gone = await cdp.activate_tab(music_id)
     assert not gone.ok and gone.fallback_reason == "no_tab"
+    whole = site + "music?q=red+shoes&x=%C3%A9#top"  # undo: the page is back, on screen, and driven
+    assert (await cdp.open_tab(whole)).ok
+    await asyncio_sleep(0.5)
+    back = await cdp.tab_list()
+    assert back is not None and back[0]["url"] == whole
+    assert (await cdp._page()).url == whole  # noqa: SLF001
+    for t in back[1:]:
+        assert (await cdp.close_tab_by_id(t["id"])).ok
+    only = await cdp.tab_list()
+    assert only is not None and len(only) == 1
+    twice = await cdp.close_tab_by_id(back[1]["id"])  # two phones closed the same one
+    assert not twice.ok and twice.fallback_reason == "no_tab"
+    assert await cdp.tab_list() == only  # and no stray tab came of it
+    assert (await cdp.close_tab_by_id(only[0]["id"])).ok  # the last one: Edge itself stays
+    await asyncio_sleep(0.5)
+    left = await cdp.tab_list()
+    assert left is not None and len(left) == 1 and left[0]["id"] != only[0]["id"]
+    assert (await cdp.open_tab(whole)).ok
+    assert (await cdp.close_tab()).ok
+    assert await cdp.tab_list()

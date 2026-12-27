@@ -10,6 +10,7 @@ import asyncio
 import logging
 import os
 import subprocess
+import sys
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -50,13 +51,15 @@ def find_ollama() -> Path | None:
 
 def start_ollama(exe: Path) -> None:
     """`ollama serve` with no window, detached so it outlives this call."""
-    flags = 0x08000000 | 0x00000008  # CREATE_NO_WINDOW | DETACHED_PROCESS
+    windows = sys.platform == "win32"
+    flags = 0x08000000 | 0x00000008 if windows else 0  # CREATE_NO_WINDOW | DETACHED_PROCESS
     subprocess.Popen(  # noqa: S603
         [str(exe), "serve"],
         stdin=subprocess.DEVNULL,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
         creationflags=flags,
+        start_new_session=not windows,
     )
 
 

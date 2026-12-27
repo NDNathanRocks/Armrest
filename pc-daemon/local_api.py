@@ -10,6 +10,8 @@ import contextlib
 import json
 import logging
 import re
+import time
+from collections import Counter
 from collections.abc import AsyncIterator, Awaitable, Callable
 from pathlib import Path
 from typing import Annotated, Literal
@@ -19,9 +21,11 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, ValidationError
+from starlette.requests import HTTPConnection
 
 from command_queue import CommandRequest
 from contracts import (
+    CmdButtonPayload,
     ErrorMsg,
     ErrorPayload,
     PairDenied,
@@ -36,7 +40,7 @@ from contracts import (
     parse_message,
 )
 from event_bus import BusEvent
-from guard import GuardMiddleware
+from guard import GuardMiddleware, names_this_pc
 from service import CommandService
 from telemetry import Telemetry
 
@@ -56,6 +60,12 @@ PairingFn = Callable[[str, str], PairGrantedPayload | None]
 # "Delete my cloud data": None when done, else the reason it could not be.
 DeleteCloudFn = Callable[[], Awaitable[str | None]]
 MAX_PAIR_FAILURES = 5
+# Anyone on the Wi-Fi can open a socket to pair. A phone sends its code at once, so one that has
+# not paired in this time is closed, and one address may only have a few waiting.
+PAIR_DEADLINE_S = 60.0
+MAX_UNPAIRED_SOCKETS = 8
+# Buttons whose answer needs the phone's own socket: not offered over plain HTTP.
+SOCKET_ONLY_ACTIONS = frozenset({"invite", "buy"})
 
 
 class ApiCommandBody(BaseModel):
@@ -73,16 +83,24 @@ def _bearer(request: Request, token: str | None = Query(None)) -> str:
     header = request.headers.get("authorization", "")
     supplied = header[7:] if header.lower().startswith("bearer ") else token
     authenticate: Callable[[str | None, str | None], str] = request.app.state.authenticate
-    return authenticate(request.client.host if request.client else None, supplied)
+    return authenticate(caller(request), supplied)
 
 
 DeviceId = Annotated[str, Depends(_bearer)]
 
 
+def caller(conn: HTTPConnection) -> str | None:
+    """The caller's address, or None for a page on this PC that came in under a borrowed name
+    (guard.names_this_pc): it gets no more trust than a phone without a token."""
+    host = conn.client.host if conn.client else None
+    if host in LOOPBACK_HOSTS and not names_this_pc(conn.headers.get("host", "")):
+        return None
+    return host
+
+
 def _require_local(request: Request) -> None:
     """Owner-only actions: the request must really come from this PC (tokens are not enough)."""
-    host = request.client.host if request.client else None
-    if host not in LOOPBACK_HOSTS:
+    if caller(request) not in LOOPBACK_HOSTS:
         raise HTTPException(status_code=403, detail="only available on the PC itself")
 
 
@@ -99,7 +117,15 @@ def _revokes(event: BusEvent, device_id: str) -> bool:
         return False
 
 
-UI_PAGES = frozenset({"Status", "Phones", "Settings", "Licence", "Help"})
+def _for_another(event: BusEvent, device_id: str | None) -> bool:
+    """True if this event is addressed to one phone ("to"), and it is not this one."""
+    if '"to"' not in event.data:  # nearly every event: no need to read it
+        return False
+    to = json.loads(event.data).get("to")
+    return to is not None and to != device_id
+
+
+UI_PAGES = frozenset({"Remote", "Status", "Activity", "Phones", "Settings", "Licence", "Help"})
 
 
 async def _next_event(
@@ -141,7 +167,7 @@ def create_app(
     delete_cloud: DeleteCloudFn | None = None,
     stopping: asyncio.Event | None = None,  # set when the app quits: event streams end at once
 ) -> FastAPI:
-    app = FastAPI(title="Armrest daemon", docs_url=None, redoc_url=None)
+    app = FastAPI(title="Armrest daemon", docs_url=None, redoc_url=None, openapi_url=None)
     if allowed_origins:
         app.add_middleware(
             CORSMiddleware,
@@ -217,6 +243,8 @@ def create_app(
 
     @app.post("/api/command", status_code=202)
     async def command(body: ApiCommandBody, device: DeviceId) -> dict[str, object]:
+        if service.licence is not None and not service.licence.allows():
+            raise HTTPException(402, service.licence.refusal())
         command_id = body.command_id or new_id()
         if body.type == "cmd.text":
             if not body.text:
@@ -231,6 +259,14 @@ def create_app(
         else:
             if body.action is None:
                 raise HTTPException(422, "action is required for cmd.button")
+            try:  # the sliders, tabs and links carry a value, which this flat body cannot
+                CmdButtonPayload(
+                    command_id=command_id, idempotency_key=body.idempotency_key, action=body.action
+                )
+            except ValidationError:
+                raise HTTPException(422, f"{body.action} needs the WebSocket") from None
+            if body.action in SOCKET_ONLY_ACTIONS:
+                raise HTTPException(422, f"{body.action} needs the WebSocket")
             req = CommandRequest(
                 command_id=command_id,
                 idempotency_key=body.idempotency_key,
@@ -251,11 +287,14 @@ def create_app(
                 snapshot = service.state.snapshot_message()
                 seen = bus.last_seq  # the snapshot already reflects everything up to here
                 yield BusEvent(seen, "state.snapshot", dump_message(snapshot)).to_sse()
-                if resume_from is not None:  # only a reconnecting client wants history
+                # only a reconnecting client wants history (a number from before the app restarted
+                # is ahead of ours: following it would skip every event up to there)
+                if resume_from is not None and resume_from <= seen:
                     seen = resume_from
                     for old in bus.replay_since(resume_from):
                         seen = old.seq
-                        yield old.to_sse()
+                        if not _for_another(old, device):
+                            yield old.to_sse()
                 while True:
                     try:
                         event = await _next_event(queue, keepalive_s, stopping)
@@ -271,9 +310,13 @@ def create_app(
                         yield BusEvent(bus.last_seq, "state.snapshot", dump_message(fresh)).to_sse()
                     if event.seq > seen:
                         seen = event.seq
+                        if _for_another(event, device):
+                            continue
                         yield event.to_sse()
 
         return StreamingResponse(stream(), media_type="text/event-stream", headers=SSE_HEADERS)
+
+    unpaired: Counter[str] = Counter()  # address -> sockets still waiting to pair
 
     @app.websocket("/ws")
     async def lan_ws(ws: WebSocket) -> None:
@@ -285,11 +328,24 @@ def create_app(
             pass
         else:
             try:
-                device_id = authenticate(host, ws.query_params.get("token"))
+                device_id = authenticate(caller(ws), ws.query_params.get("token"))
             except HTTPException:
                 await ws.close(code=4401)
                 return
-        await ws.accept()
+        waiting = device_id is None  # counts against its address until it pairs or closes
+        address = host or "?"
+        if waiting:
+            if unpaired[address] >= MAX_UNPAIRED_SOCKETS:
+                await ws.close(code=4429)
+                return
+            unpaired[address] += 1
+        try:
+            await ws.accept()
+        except BaseException:
+            if waiting:
+                unpaired[address] -= 1
+            raise
+        deadline = time.monotonic() + PAIR_DEADLINE_S
         name = ws.query_params.get("name", "LAN phone")[:64]
         pump_task: asyncio.Task[None] | None = None
         failures = 0
@@ -304,7 +360,8 @@ def create_app(
                         return
                     if bus.consume_lag(queue):  # missed events: resend full state first
                         await ws.send_text(dump_message(service.state.snapshot_message()))
-                    await ws.send_text(event.data)
+                    if not _for_another(event, device_id):
+                        await ws.send_text(event.data)
 
         def start_session(did: str) -> None:
             nonlocal pump_task
@@ -320,7 +377,16 @@ def create_app(
             start_session(device_id)
         try:
             while True:
-                raw = await ws.receive_text()
+                if device_id is None:
+                    try:
+                        raw = await asyncio.wait_for(
+                            ws.receive_text(), max(0.0, deadline - time.monotonic())
+                        )
+                    except TimeoutError:
+                        await ws.close(code=4408)
+                        return
+                else:
+                    raw = await ws.receive_text()
                 try:
                     msg = parse_message(raw)
                 except ValidationError:
@@ -349,6 +415,8 @@ def create_app(
                             return
                         continue
                     device_id, name = granted.device_id, msg.payload.device_name
+                    waiting = False
+                    unpaired[address] -= 1
                     ok = envelope(PairGranted, service.room_id, granted, reply_to=msg.id)
                     await ws.send_text(dump_message(ok))
                     start_session(device_id)
@@ -358,11 +426,18 @@ def create_app(
                     return
                 if service.wifi_usage is not None:
                     service.wifi_usage.record(msg, device_id)  # the relay never sees Wi-Fi use
-                for reply in await service.handle_envelope(msg, device_id):
+                try:
+                    replies = await service.handle_envelope(msg, device_id)
+                except Exception:  # one bad message must not cost the phone its connection
+                    log.exception("handling %s from a phone failed", msg.type)
+                    continue
+                for reply in replies:
                     await ws.send_text(dump_message(reply))
         except WebSocketDisconnect:
             pass
         finally:
+            if waiting:
+                unpaired[address] -= 1
             if pump_task is not None:
                 pump_task.cancel()
                 with contextlib.suppress(asyncio.CancelledError, Exception):

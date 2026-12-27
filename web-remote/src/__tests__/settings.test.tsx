@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "../App";
 import type { AgentInfo } from "../contracts.gen";
@@ -105,6 +105,9 @@ describe("suggestions", () => {
 
     fireEvent.change(screen.getByLabelText("Type a command"), { target: { value: "go fullscreen" } });
     fireEvent.submit(screen.getByLabelText("Type a command").closest("form")!);
+    expect(localStorage.getItem("cj.recentCommands")).toBeNull(); // not before the TV has done it
+    const id = (FakeSocket.last.sent.findLast((m) => m["type"] === "cmd.text")!["payload"] as { command_id: string }).command_id;
+    await act(async () => FakeSocket.last.receive(incoming("cmd.result", { command_id: id, ok: true, message: "Fullscreen on", tier_used: "dom", latency_ms: 9 })));
     expect(JSON.parse(localStorage.getItem("cj.recentCommands") ?? "[]")).toEqual(["go fullscreen"]);
   });
 });
@@ -130,12 +133,17 @@ describe("QR code settings", () => {
     openGroup(/TV screen/);
     fireEvent.click(screen.getByRole("button", { name: "Show QR" }));
     fireEvent.click(screen.getByRole("button", { name: "Hide QR" }));
-    const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
+    // it asks on the page, with the safe answer under the keyboard's focus
     fireEvent.click(screen.getByRole("button", { name: "Reset QR code" }));
+    const question = screen.getByRole("alertdialog", { name: "Reset QR code" });
+    expect(question).toHaveTextContent(/Old QR codes stop working/);
+    expect(within(question).getByRole("button", { name: "Cancel" })).toHaveFocus();
+    fireEvent.click(within(question).getByRole("button", { name: "Cancel" }));
     expect(texts(sock)).toEqual(["show the qr code", "hide the qr code"]); // declined: nothing sent
+    expect(screen.getByRole("button", { name: "Reset QR code" })).toHaveFocus();
     fireEvent.click(screen.getByRole("button", { name: "Reset QR code" }));
+    fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Reset QR code" }));
     expect(texts(sock).at(-1)).toBe("reset the qr code");
-    confirm.mockRestore();
   });
 });
 
@@ -150,12 +158,12 @@ describe("removing guests", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Settings" }));
     openGroup(/TV screen/);
     expect(screen.queryByRole("button", { name: "Reset QR code" })).toBeNull();
-    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
     fireEvent.click(screen.getByRole("button", { name: "New QR code · remove guests" }));
     fireEvent.click(screen.getByRole("button", { name: "Remove every other phone" }));
+    expect(texts(sock)).toEqual([]); // both ask first
+    fireEvent.click(screen.getByRole("button", { name: "New QR code" }));
+    fireEvent.click(screen.getByRole("button", { name: "Remove phones" }));
     expect(texts(sock)).toEqual(["reset the qr code", "remove every other phone"]);
-    expect(confirm).toHaveBeenCalledTimes(2);
-    confirm.mockRestore();
   });
 });
 
@@ -223,7 +231,7 @@ describe("settings layout", () => {
   it("opens the activity log from Settings (it is no longer in the header)", async () => {
     await openSettings();
     expect(screen.queryByRole("button", { name: /^Log/ })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: /Activity log/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Activity/ }));
     expect(screen.queryByRole("dialog", { name: "Settings" })).toBeNull();
     expect(screen.getByRole("dialog", { name: /log/i })).toBeInTheDocument();
   });

@@ -123,6 +123,33 @@ def test_no_topic_still_switches_off() -> None:
     assert out["action"] == "switched_off" and sns.sent == []
 
 
+class OneBadDay(FakeCloudWatch):
+    """Little all month, a flood on one day."""
+
+    def __init__(self, before: float, flood: float, flooded: dt.datetime) -> None:
+        super().__init__(0, 0)
+        self.points = [
+            {"Sum": before, "Timestamp": dt.datetime(2026, 11, 3, tzinfo=dt.UTC)},
+            {"Sum": flood, "Timestamp": flooded.replace(hour=0)},
+        ]
+
+    def get_metric_statistics(self, **kw: Any) -> dict[str, Any]:
+        return {"Datapoints": self.points if kw["MetricName"] == "MessageCount" else []}
+
+
+def test_one_bad_day_costs_that_day_and_not_the_month() -> None:
+    env = {**ENV, "DAILY_SHARE_PERCENT": "10"}
+    api, lam, sns = FakeApiGw(), FakeLambda(), FakeSns()
+    out = spend_guard.run(api, lam, OneBadDay(200, 150, NOW), sns, env, NOW)
+    assert out["action"] == "switched_off" and api.settings["ThrottlingRateLimit"] == 0
+    assert "midnight" in sns.sent[0]["Subject"]
+    again = spend_guard.run(api, lam, OneBadDay(200, 150, NOW), sns, env, NOW)
+    assert again["action"] == "none" and len(sns.sent) == 1
+    tomorrow = NOW.replace(hour=0) + dt.timedelta(days=1, minutes=5)
+    out = spend_guard.run(api, lam, OneBadDay(200, 150, NOW), sns, env, tomorrow)
+    assert out["action"] == "switched_on" and api.settings["ThrottlingRateLimit"] == 20
+
+
 class _CfnLoader(yaml.SafeLoader):
     pass
 
@@ -136,9 +163,11 @@ def test_template_wires_the_guard() -> None:
         _CfnLoader,
     )
     assert tpl["Parameters"]["MonthlyMessageCap"]["Default"] > 0
+    assert 0 < tpl["Parameters"]["DailySharePercent"]["Default"] < 100
+    assert tpl["Parameters"]["MessagesPerSourcePerDay"]["Default"] > 0
     fn = tpl["Resources"]["SpendGuardFunction"]["Properties"]
     assert fn["Handler"] == "spend_guard.handler"
-    assert fn["Events"]["Hourly"]["Properties"]["Schedule"] == "rate(1 hour)"
+    assert fn["Events"]["Hourly"]["Properties"]["Schedule"] == "rate(5 minutes)"
     # the budget's notification list must stay as deployed: changing it makes CloudFormation replace the budget
     notes = tpl["Resources"]["CostBudget"]["Properties"]["NotificationsWithSubscribers"]
     assert [n["Notification"]["NotificationType"] for n in notes] == ["ACTUAL"]
@@ -161,3 +190,21 @@ def test_alarms_email_only_for_lasting_problems() -> None:
         assert "OKActions" not in alarm and "InsufficientDataActions" not in alarm, name
     assert "Subscription" not in res["AlarmTopic"]["Properties"]
     assert res["AlarmEmailSubscription"]["Properties"]["Protocol"] == "email"
+
+
+def test_a_function_that_cannot_be_stopped_is_tried_again_and_the_email_still_goes() -> None:
+    class Broken(FakeLambda):
+        broken = True
+
+        def put_function_concurrency(self, FunctionName: str, **kw: Any) -> None:  # noqa: N803
+            if self.broken and FunctionName == "connect-fn":
+                raise RuntimeError("TooManyRequests")
+            super().put_function_concurrency(FunctionName=FunctionName, **kw)
+
+    api, lam, sns = FakeApiGw(), Broken(), FakeSns()
+    spend_guard.run(api, lam, FakeCloudWatch(900, 100), sns, ENV, NOW)
+    assert api.settings["ThrottlingRateLimit"] == 0 and len(sns.sent) == 1
+    assert lam.concurrency == {"router-fn": 0}
+    lam.broken = False
+    spend_guard.run(api, lam, FakeCloudWatch(900, 100), sns, ENV, NOW)
+    assert lam.concurrency == {"connect-fn": 0, "router-fn": 0} and len(sns.sent) == 1

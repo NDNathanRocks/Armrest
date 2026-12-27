@@ -49,7 +49,8 @@
     <!-- Phones on the same Wi-Fi reach the PC directly when the internet is down (LAN mode). -->
     <desktop2:Extension Category="windows.firewallRules">
       <desktop2:FirewallRules Executable="Armrest.exe">
-        <desktop2:Rule Direction="in" IPProtocol="TCP" LocalPortMin="8765" LocalPortMax="8765" Profile="private" />
+        <!-- the usual port and the ones lan_port.py tries when another program has it -->
+        <desktop2:Rule Direction="in" IPProtocol="TCP" LocalPortMin="8765" LocalPortMax="8774" Profile="private" />
       </desktop2:FirewallRules>
     </desktop2:Extension>
   </Extensions>

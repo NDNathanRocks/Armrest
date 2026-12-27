@@ -82,7 +82,7 @@ PHRASES: dict[str, dict[str, tuple[str, ...]]] = {
         "brief": ("previous",),
     },
     "volume": {
-        "jarvis": ("volume adjusted", "volume is now {level} percent"),
+        "jarvis": ("volume adjusted", "the volume is changed"),
         "friendly": ("volume changed", "how's that"),
         "brief": ("volume",),
     },
@@ -136,6 +136,11 @@ PHRASES: dict[str, dict[str, tuple[str, ...]]] = {
         "friendly": ("skipped", "there you go"),
         "brief": ("skipped",),
     },
+    "timer_off": {
+        "jarvis": ("timer cancelled", "the timer is off"),
+        "friendly": ("timer's off", "no more timer"),
+        "brief": ("timer cancelled",),
+    },
     "timer": {
         "jarvis": ("timer set", "I'll keep an eye on the time"),
         "friendly": ("timer's set", "I'll let you know"),
@@ -145,6 +150,11 @@ PHRASES: dict[str, dict[str, tuple[str, ...]]] = {
         "jarvis": ("turning the screen off", "screen off"),
         "friendly": ("screen off", "lights out"),
         "brief": ("screen off",),
+    },
+    "screen_on": {
+        "jarvis": ("the screen is back on", "screen on"),
+        "friendly": ("screen's back on", "and we're back"),
+        "brief": ("screen on",),
     },
     "lock": {
         "jarvis": ("locking the PC",),
@@ -245,10 +255,14 @@ def _clause(step: ActionStep, plan: IntentPlan) -> Clause | None:
         return Clause("volume_level", level=int(a.get("level", 0)))
     if op == "seek":
         return Clause("seek")
-    if op == "timer_start":
+    if op in ("timer_start", "timer_add"):
         return Clause("timer")
+    if op == "timer_cancel":
+        return Clause("timer_off")
     if op == "sleep_display":
         return Clause("screen_off")
+    if op == "wake_display":
+        return Clause("screen_on")
     if op == "show_qr":
         return Clause("qr")
     if op == "power":
@@ -280,8 +294,10 @@ def _clause(step: ActionStep, plan: IntentPlan) -> Clause | None:
 
 def clauses_for(plan: IntentPlan) -> list[Clause]:
     found: list[Clause] = []
-    for step in plan.steps:
+    for step, after in zip(plan.steps, [*plan.steps[1:], None], strict=True):
         clause = _clause(step, plan)
+        if after is not None and after.op == "page_search" and step.op == "navigate":
+            continue  # going there is part of searching there
         if clause is not None and clause not in found:
             found.append(clause)
     return found

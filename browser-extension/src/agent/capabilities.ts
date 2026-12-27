@@ -21,9 +21,16 @@ export const EXTENSION_CAPABILITIES: Capability[] = [
   "invite",
   "remove_guests",
   "tab_list",
+  "tab_reopen",
   "shared_buttons",
+  "phone_remove",
+  "phone_names",
+  "phone_roles",
   "bookmarks",
   "timers",
+  "timer_cancel",
+  "timer_back",
+  "timer_seen",
   "panic",
 ];
 
@@ -40,6 +47,6 @@ export function capabilities(pageInput: boolean, ua?: string): AgentInfo {
   return {
     kind: "extension",
     name: `${browserLabel(ua)} extension`,
-    capabilities: pageInput ? [...EXTENSION_CAPABILITIES, "page_pointer", "page_keyboard"] : [...EXTENSION_CAPABILITIES],
+    capabilities: pageInput ? [...EXTENSION_CAPABILITIES, "page_pointer", "page_keyboard", "ordered_typing"] : [...EXTENSION_CAPABILITIES],
   };
 }

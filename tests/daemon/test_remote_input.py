@@ -12,6 +12,7 @@ from agent.fastpath import plan_button, plan_text
 from contracts import (
     PHONE_TO_SERVER_TYPES,
     CmdButtonPayload,
+    DevicePresence,
     ErrorMsg,
     InputKey,
     InputPointer,
@@ -212,3 +213,88 @@ async def test_new_tab_does_not_close_anything(env: AgentEnv) -> None:
     )
     assert result.ok
     assert env.browser.calls == ["browser_nav:new_tab"]
+
+
+# ---------------------------------------------------------------- a drag whose phone goes away
+
+
+def _actions(env: AgentEnv) -> list[object]:
+    return [entry[1] for entry in env.os.pointer_log if entry[0] == "action"]
+
+
+async def _settle() -> None:
+    for _ in range(5):
+        await asyncio.sleep(0)
+
+
+@pytest.mark.parametrize("how", ["disconnect", "revoke", "guest", "cloud"])
+async def test_the_mouse_button_is_let_go_when_the_dragging_phone_leaves(
+    svc: CommandService, env: AgentEnv, how: str
+) -> None:
+    """Otherwise Windows keeps the left button held and every move selects or drags something."""
+    if how != "cloud":  # a phone on the Wi-Fi is gone when its socket is, whatever the relay says
+        svc.device_connected("d1", "Phone")
+    await svc.handle_envelope(pointer(action="drag_start"), "d1")
+    if how == "disconnect":
+        svc.device_disconnected("d1")
+    elif how == "revoke":
+        svc.revoke_device("d1")
+    elif how == "guest":
+        svc.set_role("d1", "guest")
+    else:
+        svc.set_cloud_devices(
+            [DevicePresence(device_id="d1", name="Phone", online=False, last_seen=1.0)]
+        )
+    await _settle()
+    assert _actions(env) == ["drag_start", "drag_end"]
+
+
+async def test_another_phone_leaving_does_not_end_the_drag(
+    svc: CommandService, env: AgentEnv
+) -> None:
+    svc.device_connected("d1", "Phone")
+    svc.device_connected("d2", "Other")
+    await svc.handle_envelope(pointer(action="drag_start"), "d1")
+    svc.device_disconnected("d2")
+    await _settle()
+    assert _actions(env) == ["drag_start"]
+    await svc.handle_envelope(pointer(action="drag_end"), "d1")
+    svc.device_disconnected("d1")
+    await _settle()
+    assert _actions(env) == ["drag_start", "drag_end"]  # already let go: nothing more to send
+
+
+async def test_a_drag_that_goes_silent_is_let_go(
+    svc: CommandService, env: AgentEnv, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("service.DRAG_SILENCE_S", 0.05)
+    await svc.handle_envelope(pointer(action="drag_start"), "d1")
+    await asyncio.sleep(0.15)
+    assert _actions(env) == ["drag_start", "drag_end"]
+
+
+async def test_letting_go_gets_through_when_the_phone_has_sent_too_much(
+    svc: CommandService, env: AgentEnv
+) -> None:
+    """Refused, the button stayed down, and every move after it kept the drag alive."""
+    await svc.handle_envelope(pointer(action="drag_start"), "d1")
+    for _ in range(400):
+        await svc.handle_envelope(pointer(dx=1), "d1")
+    assert await svc.handle_envelope(pointer(dx=1), "d1")  # refused: too much
+    assert not await svc.handle_envelope(pointer(action="drag_end"), "d1")
+    assert _actions(env) == ["drag_start", "drag_end"]
+
+
+# ---------------------------------------------------------------- one phone, two sockets
+
+
+async def test_a_phone_that_reconnected_stays_online_when_its_old_socket_closes(
+    svc: CommandService,
+) -> None:
+    """Wi-Fi roaming: the new socket opens before the PC notices that the old one died."""
+    svc.device_connected("d1", "Phone")
+    svc.device_connected("d1", "Phone")
+    svc.device_disconnected("d1")
+    assert [d.online for d in svc.state.state.devices] == [True]
+    svc.device_disconnected("d1")
+    assert [d.online for d in svc.state.state.devices] == [False]

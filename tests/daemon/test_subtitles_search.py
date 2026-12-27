@@ -9,6 +9,7 @@ import pytest
 from agent.fastpath import plan_button, plan_text
 from command_queue import CommandRequest
 from contracts import CmdButtonPayload, CmdResultPayload
+from executors.base import ActionResult
 from support import AgentEnv
 
 STREAMING = "https://heartivelovestv.pages.dev/#/tv/1418"
@@ -185,3 +186,19 @@ async def test_no_subtitles_anywhere_ends_with_a_clear_message(env: AgentEnv) ->
     assert not result.ok
     assert "subtitle" in result.message.lower()
     assert env.vlm.image_calls == 1  # no retry loop over a missing control
+
+
+async def test_a_search_on_a_named_site_starts_from_its_front_page(
+    env: AgentEnv, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    asked: list[tuple[str, bool]] = []
+    navigate = env.browser.navigate
+
+    async def spy(url: str, *, to_search: bool = False) -> ActionResult:
+        asked.append((url, to_search))
+        return await navigate(url, to_search=to_search)
+
+    monkeypatch.setattr(env.browser, "navigate", spy)
+    await env.runner().run(text("search netflix for dune"))
+    await env.runner().run(text("open netflix"))
+    assert asked == [("https://www.netflix.com/", True), ("https://www.netflix.com/", False)]

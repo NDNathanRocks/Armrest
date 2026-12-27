@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import re
+import socket
 from pathlib import Path
 
 import pytest
 
 import app_entry
+import lan_port
 from config import Settings, resource_root
 
 
@@ -96,3 +99,34 @@ def test_open_settings_opens_the_window_of_a_running_app(
 
 def test_open_running_ui_is_false_when_nothing_answers() -> None:
     assert app_entry.open_running_ui("Status", port=1) is False
+
+
+def test_a_taken_port_moves_to_the_next_one_and_the_second_launch_finds_it(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr("app_dirs.local_dir", lambda: tmp_path)
+    with socket.socket() as other:
+        other.bind(("127.0.0.1", 0))
+        other.listen()
+        taken = other.getsockname()[1]
+        free = lan_port.pick("127.0.0.1", taken)
+        assert free != taken
+    lan_port.remember(free)
+    assert lan_port.running(8765) == free
+    lan_port.forget()
+    assert lan_port.running(8765) == 8765
+
+
+def test_when_no_port_is_free_the_wanted_one_is_kept(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(lan_port, "is_free", lambda _host, _port: False)
+    assert lan_port.pick("127.0.0.1", 8765) == 8765
+
+
+def test_the_store_package_opens_every_port_the_app_may_use() -> None:
+    from config import Settings
+
+    manifest = Path(__file__).resolve().parents[2] / "installer" / "msix" / "AppxManifest.xml"
+    ports = re.search(r'LocalPortMin="(\d+)" LocalPortMax="(\d+)"', manifest.read_text("utf-8"))
+    assert ports is not None
+    first = Settings.model_fields["lan_port"].default
+    assert (int(ports[1]), int(ports[2])) == (first, first + lan_port.TRIES - 1)

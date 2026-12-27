@@ -48,9 +48,9 @@ const setup = (refuse: string[] = []) => {
 };
 
 describe("lock-screen controls", () => {
-  it("is on until switched off, and remembers the choice", () => {
+  it("remembers the choice, and that there was none", () => {
     localStorage.clear();
-    expect(loadLockScreen()).toBe(true);
+    expect(loadLockScreen()).toBeNull();
     saveLockScreen(false);
     expect(loadLockScreen()).toBe(false);
     saveLockScreen(true);
@@ -181,8 +181,8 @@ describe("lock-screen controls", () => {
   it("colours the cover art by app, and falls back to the TV's name", () => {
     expect(lookFor({ title: "x", app: "Spotify" })).toEqual({ label: "Spotify", tint: "#1ed760" });
     expect(lookFor({ title: "x", source: "ytmusic" }).label).toBe("YouTube Music");
-    expect(lookFor({ title: "x", app: "Plex" })).toEqual({ label: "Plex", tint: "#5b68f0" });
-    expect(lookFor(null, "Living room")).toEqual({ label: "Living room", tint: "#5b68f0" });
+    expect(lookFor({ title: "x", app: "Some player" })).toEqual({ label: "Some player", tint: "#ffc65c" });
+    expect(lookFor(null, "Living room")).toEqual({ label: "Living room", tint: "#ffc65c" });
     expect(drawArtwork({ label: "x", tint: "#000000" }, { createElement: () => ({}) } as unknown as Document)).toBeNull(); // no canvas: no art
   });
 

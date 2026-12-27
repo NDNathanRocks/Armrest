@@ -10,34 +10,73 @@ add a step to MIGRATIONS (version -> function), bump DATA_VERSION, and test it a
 
 from __future__ import annotations
 
+import codecs
 import contextlib
 import json
 import logging
 import os
 import tempfile
+import time
 from collections.abc import Callable
 from pathlib import Path
 
 log = logging.getLogger(__name__)
 
 DATA_VERSION = 1
+READ_TRIES = 20
+READ_WAIT_S = 0.1
+WRITE_TRIES = 10  # shorter than reading: the phones wait while a change is being saved
 SCHEMA_FILE = "schema.json"
 # from-version -> step that upgrades the folder to from-version + 1
 MIGRATIONS: dict[int, Callable[[Path], None]] = {}
 
 
-def atomic_write_text(path: Path, text: str) -> None:
-    """Replace a file in one step: a crash or full disk never leaves half a file."""
+def atomic_write_text(
+    path: Path, text: str, newline: str | None = None, *, patient: bool = True
+) -> None:
+    """Replace a file in one step: a crash or full disk never leaves half a file, and a program
+    that holds the old one for a moment (a virus scanner, a sync tool) does not lose the change.
+    Only this user can read it (mkstemp). Not ``patient``: counters and the like, which the next
+    save carries anyway, never keep the phones waiting."""
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}-", suffix=".tmp")
     try:
-        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+        with os.fdopen(fd, "w", encoding="utf-8", newline=newline) as fh:
             fh.write(text)
+        for _ in range(WRITE_TRIES - 1 if patient else 0):
+            try:
+                os.replace(tmp, path)
+                return
+            except PermissionError:
+                time.sleep(READ_WAIT_S)
         os.replace(tmp, path)
     except OSError:
         with contextlib.suppress(OSError):
             os.unlink(tmp)
         raise
+
+
+def read_saved(path: Path) -> str:
+    """A file this app saved. A virus scanner or a sync tool may hold it for a moment, mostly as
+    the PC starts: that must not read as "nothing saved", or the next save would wipe it."""
+    for _ in range(READ_TRIES - 1):
+        try:
+            return path.read_text(encoding="utf-8")
+        except PermissionError:
+            time.sleep(READ_WAIT_S)
+    return path.read_text(encoding="utf-8")
+
+
+def read_user_text(path: Path) -> str:
+    """A text file the user may have saved with any editor: Notepad and PowerShell also write
+    UTF-16, UTF-8 with a mark in front, or the old Windows code page."""
+    raw = path.read_bytes()
+    if raw.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):
+        return raw.decode("utf-16", errors="replace")
+    try:
+        return raw.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return raw.decode("cp1252", errors="replace")
 
 
 def stored_version(folder: Path) -> int:

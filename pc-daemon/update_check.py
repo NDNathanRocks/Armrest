@@ -18,7 +18,10 @@ from version import __version__
 
 log = logging.getLogger(__name__)
 
-RELEASES_API = "https://api.github.com/repos/NDNathanRocks/couch-jarvis/releases/latest"
+REPO = "NDNathanRocks/Armrest"
+RELEASES_API = f"https://api.github.com/repos/{REPO}/releases/latest"
+# where a person downloads it (the phone links to the same page: web-remote/src/App.tsx)
+RELEASES_PAGE = f"https://github.com/{REPO}/releases/latest"
 CHECK_EVERY_S = 24 * 3600
 RETRY_AFTER_S = 3600  # no internet yet, or GitHub unreachable
 _TAG = re.compile(r"^v?(\d{1,4})\.(\d{1,4})\.(\d{1,4})$")
@@ -43,6 +46,8 @@ async def fetch_latest(client: httpx.AsyncClient) -> str | None:
     try:
         resp = await client.get(
             RELEASES_API,
+            # a renamed repository answers with a redirect: refused, nobody hears of an update
+            follow_redirects=True,
             headers={
                 "Accept": "application/vnd.github+json",
                 "User-Agent": f"Armrest/{__version__}",
@@ -62,7 +67,7 @@ async def run_update_check(
     sleep: Callable[[float], asyncio.Future[None] | asyncio.Task[None] | object] = asyncio.sleep,
 ) -> None:
     """Check now and then daily, forever. `on_update` gets the newer version or None."""
-    http = client or httpx.AsyncClient(timeout=10.0, follow_redirects=False)
+    http = client or httpx.AsyncClient(timeout=10.0)
     try:
         while True:
             latest = await fetch_latest(http)

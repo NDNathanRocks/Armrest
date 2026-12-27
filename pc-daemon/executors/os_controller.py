@@ -36,6 +36,7 @@ HWND_BROADCAST = 0xFFFF
 WM_SYSCOMMAND = 0x0112
 SC_MONITORPOWER = 0xF170
 MONITOR_OFF = 2
+SMTO_ABORTIFHUNG = 0x0002
 
 MOUSEEVENTF_MOVE = 0x0001
 MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP = 0x0002, 0x0004
@@ -117,6 +118,17 @@ ERROR_NO_SHUTDOWN_IN_PROGRESS = 1116
 ERROR_SHUTDOWN_IS_SCHEDULED = 1190
 
 
+class _LastInput(ctypes.Structure):
+    _fields_ = (("cbSize", ctypes.c_uint), ("dwTime", ctypes.c_uint))
+
+
+def _last_input() -> int:
+    """When a key or the mouse was last used, in Windows' own milliseconds."""
+    info = _LastInput(ctypes.sizeof(_LastInput), 0)
+    ctypes.windll.user32.GetLastInputInfo(ctypes.byref(info))
+    return int(info.dwTime)
+
+
 def _lock() -> ActionResult:
     if not ctypes.windll.user32.LockWorkStation():
         return ActionResult(False, "os", "Windows would not lock")
@@ -152,6 +164,7 @@ class WindowsOS:
     def __init__(self) -> None:
         if sys.platform != "win32":
             raise RuntimeError("WindowsOS requires Windows")
+        self._off_since: int | None = None  # the last input before we turned the screen off
 
     async def _run(self, fn: Callable[[], ActionResult]) -> ActionResult:
         try:
@@ -225,6 +238,7 @@ class WindowsOS:
         def press() -> ActionResult:
             import pyautogui
 
+            pyautogui.FAILSAFE = False
             pyautogui.hotkey(*keys)
             return ActionResult(True, "os")
 
@@ -285,12 +299,34 @@ class WindowsOS:
 
     async def sleep_display(self) -> ActionResult:
         def off() -> ActionResult:
-            ctypes.windll.user32.SendMessageW(
-                HWND_BROADCAST, WM_SYSCOMMAND, SC_MONITORPOWER, MONITOR_OFF
+            # with a limit: SendMessage would wait for ever for one window that hangs
+            ctypes.windll.user32.SendMessageTimeoutW(
+                HWND_BROADCAST,
+                WM_SYSCOMMAND,
+                SC_MONITORPOWER,
+                MONITOR_OFF,
+                SMTO_ABORTIFHUNG,
+                500,
+                None,
             )
+            self._off_since = _last_input()
             return ActionResult(True, "os")
 
         return await self._run(off)
+
+    async def wake_display(self) -> ActionResult:
+        def on() -> ActionResult:
+            self._off_since = None
+            for dx in (1, -1):  # what wakes it is a mouse that moves
+                ctypes.windll.user32.mouse_event(MOUSEEVENTF_MOVE, dx, 0, 0, 0)
+            return ActionResult(True, "os")
+
+        return await self._run(on)
+
+    def display_off(self) -> bool:
+        if self._off_since is not None and _last_input() != self._off_since:
+            self._off_since = None  # a key or the mouse, here or from a phone: it is on again
+        return self._off_since is not None
 
     async def power(self, action: PowerAction) -> ActionResult:
         if action == "lock":

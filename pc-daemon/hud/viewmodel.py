@@ -6,12 +6,16 @@ the toast queue, QR policy, timers and status text are unit-testable without a d
 
 from __future__ import annotations
 
+import re
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from typing import Any, Literal
 
+from agent.fastpath import rings_by_the_clock
+
 ToastKind = Literal["ok", "error", "info"]
+Moment = Literal["film", "friend"]
 Tone = Literal["good", "warn", "bad"]
 
 
@@ -20,6 +24,13 @@ class ToastItem:
     text: str
     kind: ToastKind
     expires_at: float
+    shown_at: float = 0.0  # when it appeared: the overlay fades it in from here
+    # a film starts, a friend sits down: a bigger card, with the name in it and a word about it
+    moment: Moment | None = None
+    name: str = ""
+    detail: str = ""
+    hue: int = 0  # the friend's colour, as on every phone
+    slider: bool = False  # a volume or timeline drag: its next value takes this one's place
 
 
 @dataclass(frozen=True)
@@ -48,13 +59,27 @@ class HudFrame:
 
 
 BADGE_FADE_S = 2.0
+TOAST_FADE_S = 0.3  # the overlay fades a toast out in its last moments
+LEVEL_S = 2.0  # how long a slider's value stays after the finger stops
 
 
 def format_remaining(seconds: float) -> str:
     left = max(0, int(seconds + 0.999))
     h, rem = divmod(left, 3600)
     m, s = divmod(rem, 60)
-    return f"{h}:{m:02d}:{s:02d}" if h else f"{m}:{s:02d}"
+    if h:  # nobody waits for the seconds of an hour
+        return f"{h} h {m} min" if m else f"{h} h"
+    return f"{m}:{s:02d}"
+
+
+def called(timer: dict[str, Any]) -> str:
+    """A sleep timer is one, on the phones and here: "40 minutes" beside its clock says nothing."""
+    label = str(timer.get("label", "Timer"))
+    if timer.get("action") == "notify" and rings_by_the_clock(label):
+        return f"Alarm {label.lower()}"
+    if timer.get("alarm"):
+        return f"Alarm: {label}"
+    return "Sleep timer" if timer.get("action") == "pause" and label[:1].isdigit() else label
 
 
 class HudViewModel:
@@ -93,12 +118,21 @@ class HudViewModel:
         self._timers: list[dict[str, Any]] = []
         self._devices: dict[str, dict[str, Any]] = {}
         self._seen_state = False
+        self._first_timers: set[str] = set()  # paired just now, not greeted yet
 
     # ------------------------------------------------------------------ inputs
+
+    def new_phone(self, name: str) -> None:
+        """The PC has met this phone for the first time (one it knows is not greeted again after
+        every start): when it comes online the TV says who sat down."""
+        self._first_timers.add(name)
 
     def touch(self) -> None:
         """A phone did something: bring the status pill back for another while."""
         self._active_at = self._clock()
+
+    def forget_progress(self) -> None:
+        self._progress.clear()
 
     def request_qr(self, seconds: float | None = None) -> None:
         """Show the pairing QR for a while (e.g. a friend asked to join)."""
@@ -129,10 +163,33 @@ class HudViewModel:
     def _wants_qr(self, now: float) -> bool:
         return self._pinned or now < self._qr_until or not (self._ever_online or self._suppressed)
 
-    def toast(self, text: str, kind: ToastKind = "info", ttl_s: float | None = None) -> None:
+    def toast(
+        self,
+        text: str,
+        kind: ToastKind = "info",
+        ttl_s: float | None = None,
+        moment: Moment | None = None,
+        name: str = "",
+        detail: str = "",
+        hue: int | None = None,
+    ) -> None:
         now = self._clock()
-        item = ToastItem(text, kind, now + (ttl_s or self._ttl))
+        item = ToastItem(
+            text, kind, now + (ttl_s or self._ttl), now, moment, name, detail, hue=hue or 0
+        )
         self._toasts = [t for t in self._toasts if t.text != text] + [item]
+        self._toasts = self._toasts[-self._max :]
+
+    def level(self, text: str) -> None:
+        """A slider moved on a phone: one line on the TV that follows it, not one per value."""
+        now = self._clock()
+        self.touch()
+        for i, t in enumerate(self._toasts):
+            if t.slider and t.expires_at - now > TOAST_FADE_S:
+                self._toasts[i] = replace(t, text=text, expires_at=now + LEVEL_S)
+                return
+        self._toasts = [t for t in self._toasts if not t.slider]
+        self._toasts.append(ToastItem(text, "info", now + LEVEL_S, now, slider=True))
         self._toasts = self._toasts[-self._max :]
 
     def handle_event(self, event_type: str, payload: dict[str, Any]) -> None:
@@ -143,15 +200,24 @@ class HudViewModel:
             self._seen_state = True
         elif event_type == "state.patch":
             self._apply_state(payload, announce=True)
+        elif event_type == "cmd.ack" and payload.get("status") == "rejected":
+            self._progress.pop(str(payload.get("command_id", "")), None)  # no result will follow
         elif event_type == "cmd.result":
             self._progress.pop(str(payload.get("command_id", "")), None)
             message = str(payload.get("message", "")).strip()
-            if message:
+            started = re.fullmatch(r"Playing (?!at )(.+)", message)
+            if started and payload.get("ok"):
+                self.toast(message, "ok", None, "film", started.group(1), "Now playing")
+            elif message:
                 self.toast(message, "ok" if payload.get("ok") else "error")
         elif event_type == "agent.progress":
             node, status = str(payload.get("node", "")), str(payload.get("status", ""))
             if node == "timer" and status == "fired":
-                self.toast(f"Timer done: {payload.get('detail', '')}".strip(), "info", ttl_s=10.0)
+                label = str(payload.get("detail", ""))
+                over = (
+                    f"It's {label.lower()}" if rings_by_the_clock(label) else f"Time's up: {label}"
+                )
+                self.toast(over, "info", ttl_s=10.0)
             elif status == "start":
                 self._progress[str(payload.get("command_id", ""))] = _progress_label(node)
 
@@ -166,9 +232,16 @@ class HudViewModel:
             after = {i for i, d in self._devices.items() if d.get("online")}
             if announce:
                 for device_id in sorted(after - before):
-                    self.toast(
-                        f"{self._devices[device_id].get('name', 'A phone')} connected", "info"
-                    )
+                    device = self._devices[device_id]
+                    name = str(device.get("name") or "A phone")
+                    if name not in self._first_timers:
+                        self.toast(f"{name} connected", "info")
+                    else:  # a friend sat down
+                        self._first_timers.discard(name)
+                        guest = device.get("role") == "guest"
+                        joined = "Joined as a guest" if guest else "Has the remote"
+                        hue = device.get("hue")
+                        self.toast(f"{name} connected", "info", None, "friend", name, joined, hue)
             if after:
                 if announce and after - before and self._wants_qr(self._clock()):
                     # someone just scanned it: show it worked for a moment, then clear the picture
@@ -182,39 +255,46 @@ class HudViewModel:
     def online_count(self) -> int:
         return sum(1 for d in self._devices.values() if d.get("online"))
 
+    def pairing_url(self) -> str | None:
+        """The address in the code, for the PC window: the same one the TV shows."""
+        card = self._code_now()
+        return card.url if card else None
+
     def _qr_card(self, now: float) -> QrCard | None:
         if not self._wants_qr(now):
             return None  # nobody is asking for it: keep the picture clear
+        card = self._code_now()
+        return card and replace(card, code=self._pair_code(card.transport))
+
+    def _code_now(self) -> QrCard | None:
         lan, cloud = self._lan_url(), self._cloud_url()
         # With the internet down only the LAN address can work, so it wins.
         if self._mode == "lan" and lan:
-            card = QrCard(lan, "lan", "Scan to pair · local network")
-        elif cloud:
-            card = QrCard(cloud, "cloud", "Scan to pair")
-        elif lan:
-            card = QrCard(lan, "lan", "Scan to pair · local network")
-        else:
-            return None
-        return replace(card, code=self._pair_code(card.transport))
+            return QrCard(lan, "lan", "Scan to pair · local network")
+        if cloud:
+            return QrCard(cloud, "cloud", "Scan to pair")
+        return QrCard(lan, "lan", "Scan to pair · local network") if lan else None
+
+    def now(self) -> float:
+        return self._clock()
+
+    def status_line(self) -> tuple[str, Tone]:
+        """The status pill's words and colour (no side effects: the tray reads it too)."""
+        friends = self.online_count
+        if self._mode == "lan":
+            return f"Local mode · {friends} connected", "warn"
+        if friends:
+            return f"Online · {friends} connected", "good"
+        return "Waiting for a phone", "warn"
 
     def frame(self) -> HudFrame:
         now = self._clock()
         self._toasts = [t for t in self._toasts if t.expires_at > now]
         timers = tuple(
-            TimerRow(
-                str(t.get("label", "Timer")), format_remaining(float(t.get("ends_at", now)) - now)
-            )
+            TimerRow(called(t), format_remaining(float(t.get("ends_at", now)) - now))
             for t in sorted(self._timers, key=lambda t: float(t.get("ends_at", 0)))
         )
-        friends = self.online_count
-        status: str
-        tone: Tone
-        if self._mode == "lan":
-            status, tone = f"Local mode · {friends} connected", "warn"
-        elif friends:
-            status, tone = f"Online · {friends} connected", "good"
-        else:
-            status, tone = "Waiting for a phone", "warn"
+        status, tone = self.status_line()
         progress = next(reversed(self._progress.values()), None) if self._progress else None
         if (
             self._last_status and status != self._last_status

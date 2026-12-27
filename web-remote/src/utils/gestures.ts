@@ -17,13 +17,22 @@ export interface GestureOptions {
   naturalScroll?: boolean;
   /** Pointer acceleration: 0 = none (1:1), 1 = like a laptop touchpad. */
   accel?: number;
+  /** Press and hold, then drag, holds the mouse button down. Off: the pad only moves and taps. */
+  holdToDrag?: boolean;
 }
 
 const TAP_MAX_MS = 260;
 const TAP_MAX_MOVE_PX = 10;
-const HOLD_MS = 450;
+/** A finger must rest this long, and this still, before it holds the mouse button down: slow aiming is not that. */
+export const HOLD_MS = 600;
+const HOLD_MAX_MOVE_PX = 3;
+/** Letting go is said again after these: the relay may lose a message, and the button would stay down. */
+export const DRAG_END_AGAIN_MS = [300, 1000];
 const FLUSH_MS = 40; // batch movement so a drag is ~25 messages/s, not one per touch event
 const SCROLL_PX_PER_NOTCH = 28;
+/** While a finger holds something still, say so this often: a TV that hears nothing for 20 s lets
+ * the button go, in case the phone is gone. */
+export const STILL_HOLDING_MS = 5_000;
 
 interface Touch {
   x: number;
@@ -53,7 +62,11 @@ export class TouchpadGesture {
   private pendingDy = 0;
   private flushTimer: ReturnType<typeof setTimeout> | null = null;
   private holdTimer: ReturnType<typeof setTimeout> | null = null;
-  private dragging = false;
+  /** The finger that holds the mouse button down. */
+  private dragId: number | null = null;
+  private readonly holdToDrag: boolean;
+  private endAgain: ReturnType<typeof setTimeout>[] = [];
+  private holding: ReturnType<typeof setInterval> | null = null;
   private maxFingers = 0;
   private moved = false;
 
@@ -63,6 +76,7 @@ export class TouchpadGesture {
     this.speed = opts.speed ?? 1.6;
     this.scrollSign = opts.naturalScroll === false ? -1 : 1;
     this.accel = opts.accel ?? 0;
+    this.holdToDrag = opts.holdToDrag ?? true;
   }
 
   down(id: number, x: number, y: number): void {
@@ -71,7 +85,7 @@ export class TouchpadGesture {
     this.maxFingers = Math.max(this.maxFingers, this.touches.size);
     if (this.touches.size === 1) {
       this.moved = false;
-      this.holdTimer = setTimeout(() => this.beginDrag(), HOLD_MS);
+      if (this.holdToDrag) this.holdTimer = setTimeout(() => this.beginDrag(id), HOLD_MS);
     } else {
       this.cancelHold();
     }
@@ -85,15 +99,18 @@ export class TouchpadGesture {
     t.x = x;
     t.y = y;
     const wasMoved = this.moved;
-    if (Math.hypot(x - t.startX, y - t.startY) > TAP_MAX_MOVE_PX) {
-      this.moved = true;
-      if (!this.dragging) this.cancelHold();
-    }
-    if (this.touches.size >= 2) {
+    const far = Math.hypot(x - t.startX, y - t.startY);
+    if (far > HOLD_MAX_MOVE_PX) this.cancelHold();
+    // too late for a tap: the smallest step is somebody aiming
+    const slack = this.now() - t.startAt > TAP_MAX_MS ? HOLD_MAX_MOVE_PX : TAP_MAX_MOVE_PX;
+    if (far > slack) this.moved = true;
+    if (this.dragId !== null) {
+      if (id === this.dragId) this.moveBy(dx, dy); // another finger on the pad changes nothing
+    } else if (this.touches.size >= 2) {
       this.scrollBy(dy / this.touches.size); // average of the fingers
-    } else if (this.moved || this.dragging) {
+    } else if (this.moved) {
       // the tap dead zone swallowed the first pixels: catch the cursor up once it is a drag
-      if (!wasMoved && !this.dragging) this.moveBy(x - t.startX, y - t.startY);
+      if (!wasMoved) this.moveBy(x - t.startX, y - t.startY);
       else this.moveBy(dx, dy);
     }
   }
@@ -102,35 +119,49 @@ export class TouchpadGesture {
     const t = this.touches.get(id);
     if (!t) return;
     this.touches.delete(id);
+    if (this.dragId !== null) {
+      this.flush();
+      this.endDrag(); // whichever finger it was: nothing is held any more
+      this.moved = true; // and what is left on the pad is no tap
+    }
     if (this.touches.size > 0) return; // wait for the last finger
     this.cancelHold();
     this.flush();
-    if (this.dragging) {
-      this.dragging = false;
-      this.emit({ action: "drag_end" });
-    } else if (!this.moved && this.now() - t.startAt <= TAP_MAX_MS) {
+    if (!this.moved && this.now() - t.startAt <= TAP_MAX_MS) {
       this.emit({ action: this.maxFingers >= 2 ? "right_click" : "click" });
     }
     this.maxFingers = 0;
     this.accX = this.accY = this.accScroll = 0;
   }
 
+  /** Is a finger on the pad, as far as we know? */
+  get busy(): boolean {
+    return this.touches.size > 0;
+  }
+
   cancel(): void {
     this.cancelHold();
     this.touches.clear();
     this.flush();
-    if (this.dragging) {
-      this.dragging = false;
-      this.emit({ action: "drag_end" });
-    }
+    if (this.dragId !== null) this.endDrag();
     this.maxFingers = 0;
   }
 
-  private beginDrag(): void {
+  private endDrag(): void {
+    this.dragId = null;
+    if (this.holding !== null) clearInterval(this.holding);
+    this.holding = null;
+    this.emit({ action: "drag_end" });
+    this.endAgain = DRAG_END_AGAIN_MS.map((ms) => setTimeout(() => this.emit({ action: "drag_end" }), ms));
+  }
+
+  private beginDrag(id: number): void {
     this.holdTimer = null;
     if (this.touches.size === 1 && !this.moved) {
-      this.dragging = true;
+      this.dragId = id;
+      this.endAgain.forEach(clearTimeout); // they were about the drag before
       this.emit({ action: "drag_start" });
+      this.holding = setInterval(() => this.emit({ dx: 0, dy: 0 }), STILL_HOLDING_MS);
     }
   }
 
