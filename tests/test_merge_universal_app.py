@@ -78,3 +78,68 @@ def test_a_file_in_only_one_build_stops_the_merge(tmp_path: Path) -> None:
     intel = build(tmp_path / "b", THIN_X86)
     with pytest.raises(SystemExit, match="stray.txt"):
         merge_app.merge(arm, intel, tmp_path / "u" / "Armrest.app", lipo=lambda a, b, o: None)
+
+
+def _joined(a: Path, b: Path, out: Path) -> None:
+    out.write_bytes(FAT)
+
+
+def test_a_library_only_one_architecture_needs_is_copied(tmp_path: Path) -> None:
+    """A wheel may bring a library for one architecture only (libiomp5, libX11 on Intel)."""
+    arm = build(tmp_path / "a", THIN_ARM)
+    intel = build(tmp_path / "b", THIN_X86)
+    (intel / "Contents" / "Frameworks" / "libiomp5.dylib").write_bytes(THIN_X86)
+    out = tmp_path / "u" / "Armrest.app"
+    merge_app.merge(arm, intel, out, lipo=_joined)
+    assert (out / "Contents" / "Frameworks" / "libiomp5.dylib").read_bytes() == THIN_X86
+
+
+@pytest.mark.parametrize(
+    ("name", "content"),
+    [("av/_core.abi3.so", THIN_X86), ("libnote.dylib", b"not a library")],
+)
+def test_a_module_missing_from_one_build_still_stops_the_merge(
+    tmp_path: Path, name: str, content: bytes
+) -> None:
+    arm = build(tmp_path / "a", THIN_ARM)
+    intel = build(tmp_path / "b", THIN_X86)
+    path = intel / "Contents" / "Frameworks" / name
+    path.parent.mkdir(exist_ok=True)
+    path.write_bytes(content)
+    with pytest.raises(SystemExit, match=path.name):
+        merge_app.merge(arm, intel, tmp_path / "u" / "Armrest.app", lipo=_joined)
+
+
+def test_a_link_goes_with_the_library_it_points_to(tmp_path: Path) -> None:
+    arm = build(tmp_path / "a", THIN_ARM)
+    intel = build(tmp_path / "b", THIN_X86)
+    modules = intel / "Contents" / "Frameworks" / "ossl-modules"
+    modules.mkdir()
+    (modules / "legacy.dylib").write_bytes(THIN_X86)
+    links = intel / "Contents" / "Resources"
+    try:
+        os.symlink("../Frameworks/ossl-modules", links / "ossl-modules", target_is_directory=True)
+    except OSError:
+        pytest.skip("Windows makes links only with developer mode on")
+    out = tmp_path / "u" / "Armrest.app"
+    merge_app.merge(arm, intel, out, lipo=_joined)
+    assert (out / "Contents" / "Resources" / "ossl-modules").is_symlink()
+    os.symlink("../Info.plist", links / "stray")
+    with pytest.raises(SystemExit, match="stray"):
+        merge_app.merge(arm, intel, out, lipo=_joined)
+
+
+def test_labels_that_name_the_architecture_may_differ(tmp_path: Path) -> None:
+    arm = build(tmp_path / "a", THIN_ARM)
+    intel = build(tmp_path / "b", THIN_X86)
+    bom = Path("Contents/Resources/cryptography-51.0.1.dist-info/sboms")
+    driver = Path("Contents/Resources/playwright/driver")
+    for app, arch in ((arm, "arm64"), (intel, "universal2")):
+        for folder, name in ((bom, "rust.json"), (driver, "README.md")):
+            (app / folder).mkdir(parents=True)
+            (app / folder / name).write_text(arch)
+    (arm / bom / "sbom.json").write_text("arm64 only")
+    out = tmp_path / "u" / "Armrest.app"
+    merge_app.merge(arm, intel, out, lipo=_joined)
+    assert (out / driver / "README.md").read_text() == "arm64"
+    assert (out / bom / "sbom.json").is_file()

@@ -7,9 +7,12 @@ then this walks the two bundles side by side:
 - a Mach-O file in both builds -> ``lipo -create`` (one file, both architectures);
   already-universal files (Qt, Sparkle) are copied as they are;
 - any other file -> copied; it must be the same in both builds, apart from PyInstaller's
-  per-build archive files, each wheel's own labels and the seals of the signatures, which are taken
-  from the arm64 build (the app is signed again afterwards);
-- a file in only one build -> a mistake in a build: stop, and name it.
+  per-build archive files, the labels that name an architecture and the seals of the signatures,
+  which are taken from the arm64 build (the app is signed again afterwards);
+- a shared library (.dylib) in only one build -> copied: some wheels bring one for one architecture
+  only, and only that half of the app asks for it. It is named in the build log;
+- any other file in only one build, a Python module above all -> a mistake in a build: stop, and
+  name it.
 
 python scripts/merge_universal_app.py ARM64.app X86_64.app OUT.app
 """
@@ -37,11 +40,14 @@ PER_BUILD = {"base_library.zip", "PYZ-00.pyz"}
 
 
 def per_build(rel: Path) -> bool:
-    """May differ: archives, a wheel's WHEEL and RECORD (they name its architecture and hashes),
-    and _CodeSignature (hashes of the code, which PyInstaller seals per build)."""
+    """May differ: archives, a wheel's WHEEL, RECORD and parts lists (they name its architecture and
+    hashes), the Playwright driver's one-line label, and _CodeSignature (hashes of the code, which
+    PyInstaller seals per build)."""
     return (
         rel.name in PER_BUILD
         or (rel.parent.suffix == ".dist-info" and rel.name in ("WHEEL", "RECORD"))
+        or (rel.parent.name == "sboms" and rel.parent.parent.suffix == ".dist-info")
+        or rel.parts[-3:] == ("playwright", "driver", "README.md")
         or "_CodeSignature" in rel.parts
     )
 
@@ -69,6 +75,14 @@ def walk(root: Path) -> Iterator[Path]:
             yield (here / name).relative_to(root)
 
 
+def one_architecture(path: Path) -> bool:
+    """A shared library, or a link to one or to a folder of them: fine in one build only."""
+    if path.is_dir():
+        files = [p for p in path.rglob("*") if not p.is_dir()]
+        return bool(files) and all(one_architecture(p) for p in files)
+    return path.resolve().suffix == ".dylib" and is_macho(path)
+
+
 Lipo = Callable[[Path, Path, Path], None]
 
 
@@ -80,15 +94,22 @@ def merge(arm: Path, intel: Path, out: Path, lipo: Lipo = _lipo) -> list[str]:
     """Merge two app bundles; returns what was lipo'd (for the build log)."""
     arm_files = set(walk(arm))
     intel_files = set(walk(intel))
-    only = sorted(str(p) for p in arm_files ^ intel_files)
-    if only:
-        raise SystemExit("files in only one build:\n  " + "\n  ".join(only[:40]))
+    single = {p: arm if p in arm_files else intel for p in arm_files ^ intel_files}
+    wrong = sorted(
+        str(p) for p, app in single.items() if not per_build(p) and not one_architecture(app / p)
+    )
+    if wrong:
+        raise SystemExit("files in only one build:\n  " + "\n  ".join(wrong))
     if out.exists():
         shutil.rmtree(out)
     merged: list[str] = []
-    for rel in sorted(arm_files):
+    for rel in sorted(arm_files | intel_files):
         src_a, src_b, dst = arm / rel, intel / rel, out / rel
         dst.parent.mkdir(parents=True, exist_ok=True)
+        if rel in single:
+            print(f"only in {single[rel].parent.name}: {rel}")
+            shutil.copy2(single[rel] / rel, dst, follow_symlinks=False)
+            continue
         if src_a.is_symlink():
             os.symlink(os.readlink(src_a), dst)
             continue
