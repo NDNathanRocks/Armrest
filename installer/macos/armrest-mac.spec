@@ -64,6 +64,8 @@ excludes = [
     "pymsgbox", "mouseinfo",  # GPLv3 extras pyautogui imports optionally; unused
     "litellm", "transformers", "boto3", "botocore", "s3transfer", "openai", "anthropic",
     "tiktoken", "magika", "headroom", "langchain", "torch", "tensorflow", "jax",
+    # the type checker, pulled in by pydantic's optional plugin for it
+    "mypy", "mypyc", "ast_serialize", "librt", "pydantic.mypy", "pydantic.v1.mypy",
     # Windows-only
     "pycaw", "comtypes", "winrt",
 ]  # fmt: skip

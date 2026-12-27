@@ -186,7 +186,7 @@ function Assert-NotShipped {
     # never imports (they only reach a build through the venv's tooling): fail if PyInstaller kept one.
     param([string]$Dir)
     $found = Get-ChildItem -LiteralPath (Join-Path $Dir '_internal') -Directory -ErrorAction SilentlyContinue |
-        Where-Object { $_.Name -match '^(edge_tts|pymsgbox|mouseinfo|litellm|transformers|boto3|botocore|openai|anthropic|tiktoken|torch|magika|headroom)([-.]|$)' }
+        Where-Object { $_.Name -match '^(edge_tts|pymsgbox|mouseinfo|litellm|transformers|boto3|botocore|openai|anthropic|tiktoken|torch|magika|headroom|mypy|mypyc|ast_serialize|librt)([-.]|$)' }
     if ($found) { throw "Excluded package(s) ended up in the build: $($found.Name -join ', ')" }
 }
 

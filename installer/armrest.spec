@@ -78,6 +78,8 @@ excludes = [
     # sentry integrations that import them); the size gate in build.ps1 fails if they come back.
     "litellm", "transformers", "boto3", "botocore", "s3transfer", "openai", "anthropic", "tiktoken",
     "magika", "headroom", "langchain", "torch", "tensorflow", "jax",
+    # the type checker, pulled in by pydantic's optional plugin for it
+    "mypy", "mypyc", "ast_serialize", "librt", "pydantic.mypy", "pydantic.v1.mypy",
 ]  # fmt: skip
 
 a = Analysis(
