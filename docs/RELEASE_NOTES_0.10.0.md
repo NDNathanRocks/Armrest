@@ -1,7 +1,20 @@
-# Armrest: the next release
+# Armrest 0.10.0
 
-Draft: rename the file and give it a number when releasing. Below 1.0.0 the app stays the free preview; 1.0.0 starts
-the trial and licences.
+Your phone is the remote for the computer on your TV. This version brings a new design, timers and alarms, undo, names for
+your friends, and a touchpad that lets go when you do. It is the first release since 0.6.0.
+
+**Free preview:** 0.x versions stay free, with no trial and no licence key.
+
+## Install
+
+1. Download **Armrest-Setup.exe** below and run it on the Windows 10 or 11 PC that is connected to your TV.
+2. If Windows says it protected your PC, choose **More info**, then **Run anyway**: this early version is not signed yet.
+3. Leave **Open Armrest now** ticked. Scan the QR code on the TV with your phone's camera, and you are paired.
+
+**Updating?** Install over the version you have. Settings and paired phones stay. Versions up to 0.9.0 do not tell you about
+this update by themselves: they looked for it at an old address. From 0.10.0 on, the app tells you again.
+
+**Portable:** unzip into a new folder, never over an older copy.
 
 ## One look, everywhere
 
@@ -81,7 +94,6 @@ the trial and licences.
 - On its side, the phone keeps play and volume at hand while you browse, and all arrow keys can be reached.
 - Friends who have left are folded away under *Connected*.
 - In the PC window, *Phones* says who is an owner and who is a guest, with a button to change it.
-- Text on the TV is larger, for the sofa.
 - Pausing no longer turns the film's clock back a few seconds.
 - A guest's phone keeps playing its own music. Lock-screen controls are there for guests too: switch them on in Settings.
 - Scanning the TV's QR code again no longer turns an owner into a guest, and a phone that forgets a TV leaves its list.
@@ -110,6 +122,10 @@ the trial and licences.
 - Short timers in the browser extension ring on time.
 - With the internet down, the code in the PC window opens the address that works on your Wi-Fi, as the one on the TV does.
 - "Previous" on Netflix goes back to the start through Netflix's own player.
+
+- **An update clears away the older version's files.** Left behind, they could stop every button with "Something went wrong on
+  the PC".
+- The app hears about new versions again.
 
 ## Safer
 

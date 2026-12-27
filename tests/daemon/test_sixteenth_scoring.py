@@ -22,6 +22,7 @@ FULL = {
     "published": "1 January 2027",
     "law": "Ontario, Canada",
     "refunds": "within 14 days on request",
+    "windows_download": "https://example.com/Armrest-Setup.exe",
     "microsoft_store": "https://example.com/store",
     "chrome_store": "https://example.com/chrome",
     "edge_store": "https://example.com/edge",
@@ -53,6 +54,7 @@ def test_the_publisher_is_named_everywhere_once_known() -> None:
     assert "early" not in text("terms.html")
     assert "Email help@example.com" in text("support.html")
     assert "https://example.com/buy" in text("get.html")
+    assert "https://example.com/Armrest-Setup.exe" in text("get.html")
     assert "not in the stores yet" not in text("get.html")
 
 

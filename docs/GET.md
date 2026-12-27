@@ -21,10 +21,21 @@ touchpad and a keyboard. No accounts and no Wi-Fi setup.
 
 One licence key works with both.
 
-<!-- if not microsoft_store chrome_store edge_store mac_download -->
+<!-- if not windows_download microsoft_store chrome_store edge_store mac_download -->
 ## Where to get it
 
 Armrest is not in the stores yet. The downloads are listed here from the day it is released.
+<!-- end -->
+
+<!-- if windows_download -->
+## Windows
+
+[Download Armrest for Windows]({{windows_download}}), for Windows 10 and 11. Run it and follow the steps. It installs just
+for you, and an update goes over the version you have: settings and paired phones stay.
+
+Windows may say that it protected your PC, because this early version is not signed yet. Choose "More info", then "Run
+anyway". The [release page](https://github.com/NDNathanRocks/Armrest/releases/latest) tells what is new and lists the
+checksums.
 <!-- end -->
 
 <!-- if mac_download -->

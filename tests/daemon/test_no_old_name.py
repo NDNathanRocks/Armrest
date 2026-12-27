@@ -31,9 +31,6 @@ ALLOWED = {
     "scripts/test_installer_upgrade.ps1": 25,  # installs the old app and checks the move
     "web-remote/src/brand.ts": 1,  # why phone storage keeps its keys
     "web-remote/src/utils/storage.ts": 1,  # the IndexedDB name
-    # until the GitHub repo is renamed (GitHub then redirects the old address)
-    "pc-daemon/update_check.py": 1,
-    "web-remote/src/App.tsx": 1,
     "web-remote/public/appcast-mac.xml": 2,  # the Mac release download and its notes
 }
 

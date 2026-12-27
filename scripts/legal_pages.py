@@ -41,7 +41,8 @@ NAV = {
 SOURCE = ROOT / "shared" / "design" / "tokens.json"
 FONT = "familjen-grotesk-latin.woff2"
 PUBLISHER = ROOT / "docs" / "publisher.json"
-LINKS = ("microsoft_store", "chrome_store", "edge_store", "mac_download", "checkout")
+STORES = ("microsoft_store", "chrome_store", "edge_store")
+LINKS = ("windows_download", *STORES, "mac_download", "checkout")
 
 NOTE = "/* Written by scripts/legal_pages.py: edit that. */\n"
 

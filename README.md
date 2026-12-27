@@ -29,7 +29,7 @@ YouTube"*, drag the volume slider, skip the intro, or use your phone as a touchp
 
 | | |
 |---|---|
-| **Windows installer** | Download `Armrest-Setup.exe` from the [latest release](https://github.com/NDNathanRocks/couch-jarvis/releases/latest) and run it. Updates install over the top; your settings and paired phones stay. |
+| **Windows installer** | Download `Armrest-Setup.exe` from the [latest release](https://github.com/NDNathanRocks/Armrest/releases/latest) and run it. Updates install over the top; your settings and paired phones stay. |
 | **Microsoft Store** | Coming soon. |
 | **Mac** | `Armrest-<version>.dmg` from the latest release (Apple silicon and Intel, notarized). Drag it to Applications; it lives in the menu bar and updates itself. |
 | **Browser extension** | Chrome Web Store / Edge Add-ons (coming soon), for Chrome, Edge, Brave and Arc on Windows, Mac, Linux and ChromeOS. Media, tabs, search and a touchpad inside the TV's tab; the app adds the whole computer. |

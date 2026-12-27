@@ -75,7 +75,7 @@ const TABS: readonly { id: Tab; label: string; aria?: string }[] = [
   { id: "keys", label: "Keys", aria: "Keys & shortcuts" },
 ];
 
-const RELEASES_URL = "https://github.com/NDNathanRocks/couch-jarvis/releases/latest";
+const RELEASES_URL = "https://github.com/NDNathanRocks/Armrest/releases/latest";
 
 /** How long the mic stays open for the answer to a spoken question. */
 const ASK_LISTEN_MS = 8000;
