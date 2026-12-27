@@ -165,5 +165,5 @@ use stay owners. Older phones and PCs keep working together; new buttons show on
 
 | File | SHA-256 |
 |---|---|
-| `Armrest-Setup.exe` (recommended) | `8f87e3cb58c4cc362a99bb33bdbe08b350d4fd7a2923beabb444bfb5f5b7dd18` |
-| `Armrest-portable-0.10.0.zip` | `dfda4d6f85e1f8f1e156445e823df4817e569a316f5fda6172cec809704f1383` |
+| `Armrest-Setup.exe` (recommended) | `686684d7dc5cd566bf580bdc5b9e469d20f4834e198ea02207d5c186c46ed3ca` |
+| `Armrest-portable-0.10.0.zip` | `2c7e476da780f9062faa4e87711f67f89f8aa2d2e4fdee97fd8029e6c635e02d` |
