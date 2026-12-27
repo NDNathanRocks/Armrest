@@ -2,9 +2,13 @@ from __future__ import annotations
 
 import json
 
+from command_queue import CommandRequest
 from executors.base import ActionResult
 from support import AgentEnv
 
+FULLSCREEN = CommandRequest(
+    command_id="c", idempotency_key="k", device_id="d1", kind="text", text="fullscreen"
+)
 HIT = json.dumps({"found": True, "bbox_norm": [0.9, 0.9, 1.0, 1.0], "mark_id": 96})
 
 
@@ -84,3 +88,13 @@ async def test_close_ad_vision_targets_the_skip_control(env: AgentEnv) -> None:
     result = await env.fullscreener.run("close_ad")
     assert result.ok and result.tier == "vision"
     assert "Skip" in env.vlm.calls[0][1]
+
+
+async def test_a_failed_fullscreen_never_presses_escape_or_reloads(env: AgentEnv) -> None:
+    """Escape closes a player that lies over its page, and a reload loses the film."""
+    env.browser.dom_fail_reason = "overlay"
+    env.vlm.replies = [json.dumps({"found": False})] * 5
+    result = await env.runner().run(FULLSCREEN)
+    assert not result.ok
+    assert env.browser.calls.count("fullscreen_dom") > 1  # it did try again
+    assert not {"dismiss_overlays", "reload"} & set(env.browser.calls)

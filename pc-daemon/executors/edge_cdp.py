@@ -40,7 +40,12 @@ SKIP_AD_SELECTORS = ", ".join(
         ".ytp-ad-skip-button",
         ".ytp-ad-skip-button-modern",
         ".ytp-ad-overlay-close-button",
-        "button[aria-label^='Skip']",
+        # not YouTube's hidden "Skip navigation", nor a player's "Skip forward 10 seconds"
+        "button[aria-label^='Skip']"
+        + "".join(
+            f":not([aria-label*='{word}' i])"
+            for word in ("navigation", "content", "forward", "back", "second")
+        ),
     ]
 )
 
@@ -255,6 +260,19 @@ FULLSCREEN_SELECTORS = ", ".join(
         "[role='button'][class*='fullscreen' i]",
     ]
 )
+
+# The player's own fullscreen button: one that shows, else a real button in a bar that is hidden
+# just now (pressed from script it works all the same). Never a hidden label, a link, or "exit".
+JS_FULLSCREEN_BUTTON = """(selectors) => {
+  const shows = (e) => {
+    const r = e.getBoundingClientRect(), s = getComputedStyle(e);
+    return r.width > 3 && r.height > 3 && s.visibility !== 'hidden';
+  };
+  const all = [...document.querySelectorAll(selectors)].filter((e) => !e.disabled
+    && !e.closest('a[href]')
+    && !/exit|leave/i.test((e.getAttribute('aria-label') || '') + (e.getAttribute('title') || '')));
+  return all.find(shows) || all.find((e) => e.matches('button, [role=button]')) || null;
+}"""
 
 # Finds the main thing worth hovering/fullscreening: the biggest <video>, else the biggest iframe.
 JS_PLAYER_BOX = """() => {
@@ -577,6 +595,14 @@ async def _safe_count(locator: Any, *, timeout_s: float = 2.0) -> int:
 
 
 SNAPSHOT_TIMEOUT_S = 3.0
+# Fullscreen on a site with ads: how long to look for the player's button (an ad may lie on the
+# player, and the controls must be woken again once it is gone), how often to press it, how long
+# the player may take to answer (pressed again too early, it would go straight back), and how long
+# an ad's tab may take to close.
+FULLSCREEN_LOOK_S = 2.5
+FULLSCREEN_PRESSES = 3
+FULLSCREEN_ANSWER_S = 1.2
+AD_TAB_CLOSES_S = 4.5
 FRAME_PROBE_TIMEOUT_S = 1.5
 # Learning a tab's CDP target id attaches a session, which waits for the tab's renderer: a busy
 # page ("page unresponsive", a runaway ad script) made it wait forever, and since every tab is
@@ -1445,12 +1471,40 @@ class EdgeCDP:
         # (class or aria state). A control that did nothing is a failure, not a success.
         return bool(await control.evaluate(signature) != before)
 
+    async def _player_frame(self, page: Any) -> Any:
+        """The <iframe> in the page that holds the film, or None when the page plays it itself.
+        The biggest frame is no guide: that is often a see-through ad on top of the player."""
+
+        async def media(frame: Any) -> tuple[int, Any]:
+            try:
+                state = await asyncio.wait_for(
+                    frame.evaluate(JS_VIDEO_STATE), FRAME_PROBE_TIMEOUT_S
+                )
+            except Exception:
+                return 0, frame
+            return (0 if state is None else 2 if state["duration_s"] else 1), frame
+
+        frames = [page.main_frame, *(f for f in page.frames[1:] if _frame_worth_probing(f.url))]
+        found = await asyncio.gather(*(media(f) for f in frames))
+        rank, frame = max(found, key=lambda one: one[0])  # (the page itself, when it is a tie)
+        if not rank or frame == page.main_frame:
+            return None
+        while frame.parent_frame != page.main_frame:
+            frame = frame.parent_frame
+        return await frame.frame_element()
+
     async def wake_controls(self) -> None:
         """Move the pointer over the player: most players hide their control bar until it moves."""
         try:
             page = await self._page()
             await page.bring_to_front()
-            box = await page.evaluate(JS_PLAYER_BOX)
+            holder = await self._player_frame(page)
+            at = await holder.bounding_box() if holder is not None else None
+            box = (
+                {"x": at["x"], "y": at["y"], "w": at["width"], "h": at["height"]}
+                if at
+                else await page.evaluate(JS_PLAYER_BOX)
+            )
             cx, cy = box["x"] + box["w"] / 2, box["y"] + box["h"] / 2
             for dx, dy in ((-40, -15), (30, 20), (0, 0)):
                 await page.mouse.move(cx + dx, cy + dy, steps=5)
@@ -1679,9 +1733,16 @@ class EdgeCDP:
         try:
             allow = self._free_to_open(opener.url)
             if not allow:
+                # another site is an ad as soon as its address is known: do not wait for its page
                 with contextlib.suppress(Exception):
-                    await popup.wait_for_load_state("domcontentloaded", timeout=4000)
+                    await popup.wait_for_url(
+                        lambda url: not _is_new_tab(url), wait_until="commit", timeout=4000
+                    )
                 allow = opens_freely(opener.url, popup.url, adblock=True)
+                if allow:  # its own site may still send it on to an ad
+                    with contextlib.suppress(Exception):
+                        await popup.wait_for_load_state("domcontentloaded", timeout=4000)
+                    allow = opens_freely(opener.url, popup.url, adblock=True)
             if allow:
                 await popup.bring_to_front()
                 self._adopt(popup)
@@ -1697,12 +1758,11 @@ class EdgeCDP:
 
     async def close_ad_dom(self) -> ActionResult:
         async def run(page: Any) -> ActionResult:
-            for frame in page.frames:  # ad UIs sometimes live in child frames
-                button = frame.locator(SKIP_AD_SELECTORS).first
-                if await _safe_count(button):
-                    await button.click(timeout=2000)
-                    return ActionResult(True, "dom")
-            return ActionResult(False, "dom", "no skip control found", "selector_timeout")
+            button = await self._visible_in_frames(page, SKIP_AD_SELECTORS)
+            if button is None:
+                return ActionResult(False, "dom", "no skip control found", "selector_timeout")
+            await _click_itself(button)
+            return ActionResult(True, "dom")
 
         return await self._guard(run)
 
@@ -1718,36 +1778,85 @@ class EdgeCDP:
 
         return await self._guard(run, "js")
 
+    async def _fullscreen_button(self, page: Any) -> Any:
+        """The player's fullscreen button, in the page or in the frame that holds the player."""
+
+        async def look(frame: Any) -> Any:
+            try:
+                call = frame.evaluate_handle(JS_FULLSCREEN_BUTTON, FULLSCREEN_SELECTORS)
+                return (await asyncio.wait_for(call, FRAME_PROBE_TIMEOUT_S)).as_element()
+            except Exception:  # an ad frame that never finished loading, or just went away
+                return None
+
+        frames = [page.main_frame, *(f for f in page.frames[1:] if _frame_worth_probing(f.url))]
+        found = await asyncio.gather(*(look(f) for f in frames))
+        return next((button for button in found if button is not None), None)
+
+    async def _ad_tabs_closed(self, page: Any) -> None:
+        """A press on some players opens an ad in a new tab: wait until it is closed again."""
+        if not self._popup_tasks:
+            return
+        await asyncio.wait(set(self._popup_tasks), timeout=AD_TAB_CLOSES_S)
+        await _show(page)
+
+    async def _stays_fullscreen(self, page: Any) -> bool:
+        """The player answered the press, and no ad's tab threw it out again."""
+        until = time.monotonic() + FULLSCREEN_ANSWER_S
+        while not await page.evaluate("() => !!document.fullscreenElement"):
+            if self._judging or time.monotonic() > until:
+                return False
+            await asyncio.sleep(0.1)
+        await asyncio.sleep(0.3)
+        await self._ad_tabs_closed(page)
+        return bool(await page.evaluate("() => !!document.fullscreenElement"))
+
     async def fullscreen_dom(self) -> ActionResult:
+        """Press the player's own button. An ad may lie on the player, or open in a new tab at the
+        first press; the controls hide again meanwhile. So look, press, check, and wake them anew."""
+
         async def run(page: Any) -> ActionResult:
-            for frame in page.frames:  # the player is often inside a child frame
-                button = frame.locator(FULLSCREEN_SELECTORS).first
-                if not await _safe_count(button):
-                    continue
-                async with self._hold_origin(page):  # ad scripts hijack clicks on some players
-                    try:
-                        await button.click(timeout=2500)
-                    except Exception:
-                        await button.click(timeout=1500, force=True)
-                return ActionResult(True, "dom")
+            until, presses = time.monotonic() + FULLSCREEN_LOOK_S, 0
+            while presses < FULLSCREEN_PRESSES:
+                await self._ad_tabs_closed(page)
+                button = await self._fullscreen_button(page)
+                if button is not None:
+                    async with self._hold_origin(page):  # ad scripts hijack clicks on some players
+                        # from script first: no ad can be in the way of that, and none gets the click
+                        with contextlib.suppress(Exception):  # the bar went away under the press
+                            if presses % 2:
+                                await button.click(timeout=1000)
+                            else:
+                                await button.evaluate("e => e.click()")
+                    presses += 1
+                    if await self._stays_fullscreen(page):
+                        return ActionResult(True, "dom")
+                elif time.monotonic() > until:
+                    break
+                await self.wake_controls()
+            if presses:
+                return ActionResult(False, "dom", "the fullscreen button did nothing", "no_effect")
             return ActionResult(False, "dom", "no fullscreen control found", "selector_timeout")
 
         return await self._guard(run)
 
     async def fullscreen_js(self) -> ActionResult:
         async def run(page: Any) -> ActionResult:
-            # requestFullscreen needs a user gesture; CDP can assert one.
-            session = await page.context.new_cdp_session(page)
-            try:
-                await session.send(
-                    "Runtime.evaluate",
-                    {
-                        "expression": f"({ALLOWLISTED_JS['request_fullscreen']})()",
-                        "userGesture": True,
-                    },
-                )
-            finally:
-                await session.detach()
+            holder = await self._player_frame(page)
+            if holder is not None:  # (Playwright's evaluate counts as a user gesture)
+                await holder.evaluate("e => { e.requestFullscreen().catch(() => {}); }")
+            else:
+                # requestFullscreen needs a user gesture; CDP can assert one.
+                session = await page.context.new_cdp_session(page)
+                try:
+                    await session.send(
+                        "Runtime.evaluate",
+                        {
+                            "expression": f"({ALLOWLISTED_JS['request_fullscreen']})()",
+                            "userGesture": True,
+                        },
+                    )
+                finally:
+                    await session.detach()
             # The call only starts the request; report what actually happened, not that no
             # exception was raised (a pending or rejected request is not a success).
             await asyncio.sleep(0.3)

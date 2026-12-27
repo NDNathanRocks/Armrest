@@ -5,23 +5,23 @@
   --radius-*: initial;
   --shadow-*: initial;
   --ease-*: initial;
-  --color-canvas: #0e1815;
-  --color-surface: #17241f;
-  --color-well: #09110e;
-  --color-key: #263a33;
-  --color-key-2: #34493f;
-  --color-line: #2c3f38;
+  --color-canvas: #141f1b;
+  --color-surface: #1d2b26;
+  --color-well: #0d1713;
+  --color-key: #2c423a;
+  --color-key-2: #3a5147;
+  --color-line: #334840;
   --color-fg: #f4f0e4;
   --color-fg-2: #d0d6cb;
-  --color-muted: #a9bbb1;
-  --color-accent: #ffc65c;
+  --color-muted: #b2c3b9;
+  --color-accent: #ffcc70;
   --color-ink: #241a05;
   --color-good: #8fdcae;
   --color-warn: #ffad73;
   --color-bad: #ff9a8f;
   --color-bad-fill: #b5382e;
   --color-on-bad: #ffffff;
-  --color-lamp: rgb(255 198 92 / 0.3);
+  --color-lamp: rgb(255 204 112 / 0.28);
   --color-scrim: rgb(4 9 7 / 0.72);
   --shadow-key: inset 0 1px 0 rgb(255 255 255 / 0.08), 0 1px 1px rgb(0 0 0 / 0.45), 0 4px 10px -5px rgb(0 0 0 / 0.55);
   --shadow-card: inset 0 1px 0 rgb(255 255 255 / 0.04), 0 12px 28px -18px rgb(0 0 0 / 0.75);
@@ -66,7 +66,7 @@
 
 :root[data-theme="light"] {
   color-scheme: light;
-  --color-canvas: #e9eee6;
+  --color-canvas: #eef2ec;
   --color-surface: #f7f9f4;
   --color-well: #d5dfd3;
   --color-key: #ffffff;
@@ -90,15 +90,15 @@
 
 :root[data-theme="pink"] {
   color-scheme: light;
-  --color-canvas: #fbe8f0;
-  --color-surface: #fdf6f9;
-  --color-well: #edd3de;
+  --color-canvas: #fcedf4;
+  --color-surface: #fef8fb;
+  --color-well: #edd7e2;
   --color-key: #ffffff;
-  --color-key-2: #efd7e1;
-  --color-line: #e5c7d4;
+  --color-key-2: #f0dbe5;
+  --color-line: #e6ccd7;
   --color-fg: #2a1520;
   --color-fg-2: #451c2f;
-  --color-muted: #853b5c;
+  --color-muted: #853c5d;
   --color-accent: #c81e68;
   --color-ink: #ffffff;
   --color-good: #17663f;
@@ -114,15 +114,15 @@
 
 :root[data-theme="purple"] {
   color-scheme: light;
-  --color-canvas: #efedfd;
-  --color-surface: #f9f8fe;
-  --color-well: #ddd8ef;
+  --color-canvas: #f3f1fe;
+  --color-surface: #fafaff;
+  --color-well: #e1dcf0;
   --color-key: #ffffff;
-  --color-key-2: #e1dcf2;
-  --color-line: #d4cde8;
+  --color-key-2: #e4e0f3;
+  --color-line: #d7d1e9;
   --color-fg: #1c1a2e;
   --color-fg-2: #2e224b;
-  --color-muted: #5f458d;
+  --color-muted: #5f458e;
   --color-accent: #7d3fd0;
   --color-ink: #ffffff;
   --color-good: #17663f;
@@ -138,15 +138,15 @@
 
 :root[data-theme="blue"] {
   color-scheme: light;
-  --color-canvas: #e4f0fd;
-  --color-surface: #f5f9fe;
-  --color-well: #cbddf0;
+  --color-canvas: #ebf4fe;
+  --color-surface: #f7fbff;
+  --color-well: #d1e1f1;
   --color-key: #ffffff;
-  --color-key-2: #d0e1f3;
-  --color-line: #bed3e9;
+  --color-key-2: #d6e4f3;
+  --color-line: #c3d6ea;
   --color-fg: #0c1e2e;
   --color-fg-2: #082b4e;
-  --color-muted: #195595;
+  --color-muted: #195695;
   --color-accent: #0262d1;
   --color-ink: #ffffff;
   --color-good: #17663f;
@@ -162,15 +162,15 @@
 
 :root[data-theme="teal"] {
   color-scheme: light;
-  --color-canvas: #dff4f0;
-  --color-surface: #f3fbf9;
-  --color-well: #c7e2de;
+  --color-canvas: #e7f7f4;
+  --color-surface: #f6fcfb;
+  --color-well: #cee5e2;
   --color-key: #ffffff;
-  --color-key-2: #cbe5e2;
-  --color-line: #bad8d5;
+  --color-key-2: #d3e8e5;
+  --color-line: #c1dbd8;
   --color-fg: #02231e;
   --color-fg-2: #03332f;
-  --color-muted: #1b615f;
+  --color-muted: #1c6260;
   --color-accent: #0a7272;
   --color-ink: #ffffff;
   --color-good: #17663f;
@@ -186,15 +186,15 @@
 
 :root[data-theme="green"] {
   color-scheme: light;
-  --color-canvas: #e7f4e5;
-  --color-surface: #f6fbf5;
-  --color-well: #cee3cf;
+  --color-canvas: #edf7ec;
+  --color-surface: #f8fcf8;
+  --color-well: #d3e5d5;
   --color-key: #ffffff;
-  --color-key-2: #d3e6d3;
-  --color-line: #c0d9c3;
+  --color-key-2: #d8e8d9;
+  --color-line: #c5dbc9;
   --color-fg: #14210f;
   --color-fg-2: #0e3314;
-  --color-muted: #1b6531;
+  --color-muted: #1b6532;
   --color-accent: #0a7436;
   --color-ink: #ffffff;
   --color-good: #17663f;
@@ -210,12 +210,12 @@
 
 :root[data-theme="orange"] {
   color-scheme: light;
-  --color-canvas: #fdebe4;
-  --color-surface: #fef7f5;
-  --color-well: #eed6cb;
+  --color-canvas: #fef0eb;
+  --color-surface: #fff9f7;
+  --color-well: #efdbd1;
   --color-key: #ffffff;
-  --color-key-2: #f1dad0;
-  --color-line: #e6cbbe;
+  --color-key-2: #f2ded6;
+  --color-line: #e7cfc3;
   --color-fg: #2c1610;
   --color-fg-2: #451e0b;
   --color-muted: #824019;

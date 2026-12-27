@@ -3,17 +3,17 @@ export const TINTS = ["pink", "purple", "blue", "teal", "green", "orange"] as co
 export type Tint = (typeof TINTS)[number];
 /** The browser bar's colour for each theme. */
 export const THEME_COLOR: Record<"dark" | "light" | Tint, string> = {
-  dark: "#0e1815",
-  light: "#e9eee6",
-  pink: "#fbe8f0",
-  purple: "#efedfd",
-  blue: "#e4f0fd",
-  teal: "#dff4f0",
-  green: "#e7f4e5",
-  orange: "#fdebe4",
+  dark: "#141f1b",
+  light: "#eef2ec",
+  pink: "#fcedf4",
+  purple: "#f3f1fe",
+  blue: "#ebf4fe",
+  teal: "#e7f7f4",
+  green: "#edf7ec",
+  orange: "#fef0eb",
 };
 /** The lamp's own light, whatever the theme. */
-export const LAMP = "#ffc65c";
+export const LAMP = "#ffcc70";
 /** The motion curves, for animations started from code. */
 export const EASE_OUT = "cubic-bezier(0.23, 1, 0.32, 1)";
 export const EASE_SHEET = "cubic-bezier(0.32, 0.72, 0, 1)";

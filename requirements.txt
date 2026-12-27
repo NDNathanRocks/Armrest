@@ -14,6 +14,8 @@ comtypes>=1.4; sys_platform == "win32"
 pillow>=13,<14
 PyJWT>=2.9,<3
 faster-whisper>=1.0,<2
+# used by faster-whisper: 1.23 is the last for Intel Macs, and both halves of the Mac app need the same one
+onnxruntime>=1.23,<1.24; sys_platform == "darwin"
 # faster-whisper 1.2 calls av.open(metadata_errors=...), which PyAV 19 removed: voice decoding
 # fails on every request with a TypeError. Found by decoding real browser audio in Phase 3.
 av>=14,<19

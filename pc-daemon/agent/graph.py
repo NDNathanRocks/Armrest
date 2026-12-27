@@ -1633,16 +1633,20 @@ def build_graph(deps: AgentDeps) -> Any:
         last = state.outcomes[-1] if state.outcomes else None
         os_step_failed = last is not None and not last.ok and last.tier == "os"
         os_check_failed = state.verify is not None and state.verify.predicate in OS_PREDICATES
-        if not os_step_failed and not os_check_failed:
+        steps = state.plan.steps
+        missed = max((i for i, s in enumerate(steps) if s.expect), default=len(steps) - 1)
+        tried = steps[state.cursor if state.cursor < len(steps) else missed].op
+        if tried in ("fullscreen", "close_ad"):
+            # Escape would close a player that lies over its page, and a reload would lose the film
+            await deps.browser.refocus()
+        elif not os_step_failed and not os_check_failed:
             await deps.browser.refocus()
             await deps.browser.dismiss_overlays()
             if state.attempts >= 1:
                 await deps.browser.reload()
-        steps = state.plan.steps
         if state.cursor < len(steps):  # this step did not work: go on from it
             plan, cursor = state.plan, state.cursor
         else:  # all ran, but one did not do what it should: only that one again, not the timer too
-            missed = max((i for i, s in enumerate(steps) if s.expect), default=len(steps) - 1)
             again = [*steps[:missed], *steps[missed + 1 :], steps[missed]]
             plan, cursor = state.plan.model_copy(update={"steps": again}), len(steps) - 1
         return {

@@ -35,6 +35,9 @@ class FakePage:
     async def bring_to_front(self) -> None:
         self.fronted = True
 
+    async def wait_for_url(self, *_: Any, **__: Any) -> None:
+        return None
+
     async def wait_for_load_state(self, *_: Any, **__: Any) -> None:
         return None
 

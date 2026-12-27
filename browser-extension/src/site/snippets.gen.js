@@ -2,7 +2,7 @@
 // Do not edit: change the Python constants and run the script.
 /* eslint-disable */
 
-export const SKIP_AD_SELECTORS = ".ytp-skip-ad-button, .ytp-ad-skip-button, .ytp-ad-skip-button-modern, .ytp-ad-overlay-close-button, button[aria-label^='Skip']";
+export const SKIP_AD_SELECTORS = ".ytp-skip-ad-button, .ytp-ad-skip-button, .ytp-ad-skip-button-modern, .ytp-ad-overlay-close-button, button[aria-label^='Skip']:not([aria-label*='navigation' i]):not([aria-label*='content' i]):not([aria-label*='forward' i]):not([aria-label*='back' i]):not([aria-label*='second' i])";
 export const FULLSCREEN_SELECTORS = ".ytp-fullscreen-button, button[aria-label*='ullscreen' i], button[aria-label*='full screen' i], [title*='ullscreen' i], [title*='full screen' i], .vjs-fullscreen-control, .plyr__control[data-plyr='fullscreen'], .jw-icon-fullscreen, button[class*='fullscreen' i], [role='button'][class*='fullscreen' i]";
 export const SUBTITLE_CONTROLS = "[aria-label*='ubtitle' i], [aria-label*='aption' i], [title*='ubtitle' i], [title*='aption' i], .vjs-subs-caps-button, .jw-icon-cc, [data-plyr='captions'], button[class*='subtitle' i], button[class*='caption' i], [data-testid*='ubtitle' i]";
 export const SEARCH_INPUTS = "input[type='search'], [role='searchbox'], input[name='q'], input[name='search_query'], input[name*='search' i], input[id*='search' i], input[placeholder*='search' i], input[aria-label*='search' i], textarea[placeholder*='search' i], textarea[aria-label*='search' i]";
