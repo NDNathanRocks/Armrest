@@ -2,38 +2,38 @@
   <!-- The Status page's picture (control/room.py). {lamp}, {tv} and {phone} are how brightly each is lit, 0 to 1.
        The same drawing as the phone's first page: web-remote/src/components/Room.tsx -->
   <defs>
-    <radialGradient id="light"><stop offset="0" stop-color="#ffc65c" stop-opacity="0.42"/><stop offset="1" stop-color="#ffc65c" stop-opacity="0"/></radialGradient>
+    <radialGradient id="light"><stop offset="0" stop-color="#ffcc70" stop-opacity="0.42"/><stop offset="1" stop-color="#ffcc70" stop-opacity="0"/></radialGradient>
   </defs>
   <circle cx="312" cy="46" r="128" fill="url(#light)" opacity="{lamp}"/>
-  <rect x="14" y="124" width="222" height="20" rx="6" fill="#263a33"/>
-  <path d="M30 144h10l-3 14h-5zM210 144h10l-2 14h-5z" fill="#263a33"/>
-  <path d="M100 124l5-12h32l5 12z" fill="#34493f"/>
-  <rect x="31" y="9" width="180" height="106" rx="10" fill="#09110e" stroke="#34493f" stroke-width="2"/>
+  <rect x="14" y="124" width="222" height="20" rx="6" fill="#2c423a"/>
+  <path d="M30 144h10l-3 14h-5zM210 144h10l-2 14h-5z" fill="#2c423a"/>
+  <path d="M100 124l5-12h32l5 12z" fill="#3a5147"/>
+  <rect x="31" y="9" width="180" height="106" rx="10" fill="#0d1713" stroke="#3a5147" stroke-width="2"/>
   <g opacity="{tv}">
-    <rect x="37" y="15" width="168" height="94" rx="5" fill="#263a33"/>
-    <circle cx="150" cy="60" r="21" fill="#ffc65c"/>
-    <path d="M37 78c24-20 44-20 66-4s44 12 62-2 28-10 40-2v34a5 5 0 0 1-5 5H42a5 5 0 0 1-5-5z" fill="#34493f"/>
-    <path d="M37 96c30-14 58-12 88-4s56 4 80-6v18a5 5 0 0 1-5 5H42a5 5 0 0 1-5-5z" fill="#09110e"/>
-    <rect x="49" y="97" width="144" height="4" rx="2" fill="#34493f"/>
-    <rect x="49" y="97" width="62" height="4" rx="2" fill="#ffc65c"/>
+    <rect x="37" y="15" width="168" height="94" rx="5" fill="#2c423a"/>
+    <circle cx="150" cy="60" r="21" fill="#ffcc70"/>
+    <path d="M37 78c24-20 44-20 66-4s44 12 62-2 28-10 40-2v34a5 5 0 0 1-5 5H42a5 5 0 0 1-5-5z" fill="#3a5147"/>
+    <path d="M37 96c30-14 58-12 88-4s56 4 80-6v18a5 5 0 0 1-5 5H42a5 5 0 0 1-5-5z" fill="#0d1713"/>
+    <rect x="49" y="97" width="144" height="4" rx="2" fill="#3a5147"/>
+    <rect x="49" y="97" width="62" height="4" rx="2" fill="#ffcc70"/>
   </g>
-  <path d="M322 62v80" stroke="#34493f" stroke-width="4"/>
-  <path d="M309 24h26l14 40h-54z" fill="#34493f"/>
-  <path d="M309 24h26l14 40h-54z" fill="#ffc65c" opacity="{lamp}"/>
-  <path d="M232 158v-16a24 24 0 0 1 24-24h80a24 24 0 0 1 24 24v16z" fill="#263a33"/>
-  <path d="M240 139a18 18 0 0 1 17-14h78a18 18 0 0 1 17 14" stroke="#34493f" stroke-width="2" stroke-linecap="round"/>
+  <path d="M322 62v80" stroke="#3a5147" stroke-width="4"/>
+  <path d="M309 24h26l14 40h-54z" fill="#3a5147"/>
+  <path d="M309 24h26l14 40h-54z" fill="#ffcc70" opacity="{lamp}"/>
+  <path d="M232 158v-16a24 24 0 0 1 24-24h80a24 24 0 0 1 24 24v16z" fill="#2c423a"/>
+  <path d="M240 139a18 18 0 0 1 17-14h78a18 18 0 0 1 17 14" stroke="#3a5147" stroke-width="2" stroke-linecap="round"/>
   <g transform="rotate(-13 272 86)">
-    <rect x="249" y="44" width="46" height="84" rx="9" fill="#0e1815" stroke="#d0d6cb" stroke-width="2"/>
+    <rect x="249" y="44" width="46" height="84" rx="9" fill="#141f1b" stroke="#d0d6cb" stroke-width="2"/>
     <g opacity="{phone}">
-      <rect x="256" y="53" width="13" height="13" rx="3" fill="#34493f"/>
+      <rect x="256" y="53" width="13" height="13" rx="3" fill="#3a5147"/>
       <path d="M273 56.500h15M273 62.500h9" stroke="#d0d6cb" stroke-width="2.500" stroke-linecap="round"/>
-      <rect x="260" y="73" width="24" height="18" rx="6" fill="#ffc65c"/>
+      <rect x="260" y="73" width="24" height="18" rx="6" fill="#ffcc70"/>
       <path d="M269.500 78v8M274.500 78v8" stroke="#241a05" stroke-width="2.500" stroke-linecap="round"/>
-      <path d="M257 100h30" stroke="#34493f" stroke-width="4" stroke-linecap="round"/>
-      <path d="M257 100h17" stroke="#ffc65c" stroke-width="4" stroke-linecap="round"/>
-      <rect x="256" y="108" width="14" height="11" rx="3.500" fill="#263a33"/>
-      <rect x="274" y="108" width="14" height="11" rx="3.500" fill="#263a33"/>
+      <path d="M257 100h30" stroke="#3a5147" stroke-width="4" stroke-linecap="round"/>
+      <path d="M257 100h17" stroke="#ffcc70" stroke-width="4" stroke-linecap="round"/>
+      <rect x="256" y="108" width="14" height="11" rx="3.500" fill="#2c423a"/>
+      <rect x="274" y="108" width="14" height="11" rx="3.500" fill="#2c423a"/>
     </g>
   </g>
-  <path d="M238 63a16 16 0 0 0-8 12M231 52a30 30 0 0 0-14 20" stroke="#ffc65c" stroke-width="3" stroke-linecap="round" opacity="{phone}"/>
+  <path d="M238 63a16 16 0 0 0-8 12M231 52a30 30 0 0 0-14 20" stroke="#ffcc70" stroke-width="3" stroke-linecap="round" opacity="{phone}"/>
 </svg>

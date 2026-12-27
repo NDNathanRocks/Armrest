@@ -1,12 +1,12 @@
 /* Written by scripts/legal_pages.py: edit that. */
-:root { color-scheme: dark; --canvas: #0e1815; --surface: #17241f; --fg: #f4f0e4; --muted: #a9bbb1; --line: #2c3f38; --accent: #ffc65c; --lamp: rgb(255 198 92 / 0.3); }
-[data-theme="light"] { color-scheme: light; --canvas: #e9eee6; --surface: #f7f9f4; --fg: #14211c; --muted: #4f6058; --line: #cbd6ca; --accent: #1c6250; --lamp: rgb(255 205 110 / 0.5); }
-[data-theme="pink"] { color-scheme: light; --canvas: #fbe8f0; --surface: #fdf6f9; --fg: #2a1520; --muted: #853b5c; --line: #e5c7d4; --accent: #c81e68; --lamp: rgb(255 205 110 / 0.5); }
-[data-theme="purple"] { color-scheme: light; --canvas: #efedfd; --surface: #f9f8fe; --fg: #1c1a2e; --muted: #5f458d; --line: #d4cde8; --accent: #7d3fd0; --lamp: rgb(255 205 110 / 0.5); }
-[data-theme="blue"] { color-scheme: light; --canvas: #e4f0fd; --surface: #f5f9fe; --fg: #0c1e2e; --muted: #195595; --line: #bed3e9; --accent: #0262d1; --lamp: rgb(255 205 110 / 0.5); }
-[data-theme="teal"] { color-scheme: light; --canvas: #dff4f0; --surface: #f3fbf9; --fg: #02231e; --muted: #1b615f; --line: #bad8d5; --accent: #0a7272; --lamp: rgb(255 205 110 / 0.5); }
-[data-theme="green"] { color-scheme: light; --canvas: #e7f4e5; --surface: #f6fbf5; --fg: #14210f; --muted: #1b6531; --line: #c0d9c3; --accent: #0a7436; --lamp: rgb(255 205 110 / 0.5); }
-[data-theme="orange"] { color-scheme: light; --canvas: #fdebe4; --surface: #fef7f5; --fg: #2c1610; --muted: #824019; --line: #e6cbbe; --accent: #b04c00; --lamp: rgb(255 205 110 / 0.5); }
+:root { color-scheme: dark; --canvas: #141f1b; --surface: #1d2b26; --fg: #f4f0e4; --muted: #b2c3b9; --line: #334840; --accent: #ffcc70; --lamp: rgb(255 204 112 / 0.28); }
+[data-theme="light"] { color-scheme: light; --canvas: #eef2ec; --surface: #f7f9f4; --fg: #14211c; --muted: #4f6058; --line: #cbd6ca; --accent: #1c6250; --lamp: rgb(255 205 110 / 0.5); }
+[data-theme="pink"] { color-scheme: light; --canvas: #fcedf4; --surface: #fef8fb; --fg: #2a1520; --muted: #853c5d; --line: #e6ccd7; --accent: #c81e68; --lamp: rgb(255 205 110 / 0.5); }
+[data-theme="purple"] { color-scheme: light; --canvas: #f3f1fe; --surface: #fafaff; --fg: #1c1a2e; --muted: #5f458e; --line: #d7d1e9; --accent: #7d3fd0; --lamp: rgb(255 205 110 / 0.5); }
+[data-theme="blue"] { color-scheme: light; --canvas: #ebf4fe; --surface: #f7fbff; --fg: #0c1e2e; --muted: #195695; --line: #c3d6ea; --accent: #0262d1; --lamp: rgb(255 205 110 / 0.5); }
+[data-theme="teal"] { color-scheme: light; --canvas: #e7f7f4; --surface: #f6fcfb; --fg: #02231e; --muted: #1c6260; --line: #c1dbd8; --accent: #0a7272; --lamp: rgb(255 205 110 / 0.5); }
+[data-theme="green"] { color-scheme: light; --canvas: #edf7ec; --surface: #f8fcf8; --fg: #14210f; --muted: #1b6532; --line: #c5dbc9; --accent: #0a7436; --lamp: rgb(255 205 110 / 0.5); }
+[data-theme="orange"] { color-scheme: light; --canvas: #fef0eb; --surface: #fff9f7; --fg: #2c1610; --muted: #824019; --line: #e7cfc3; --accent: #b04c00; --lamp: rgb(255 205 110 / 0.5); }
 @font-face { font-family: "Familjen Grotesk"; font-weight: 400 700; font-display: swap; src: url("/fonts/familjen-grotesk-latin.woff2") format("woff2"); }
 :root { --font: "Familjen Grotesk", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
 * { box-sizing: border-box; }

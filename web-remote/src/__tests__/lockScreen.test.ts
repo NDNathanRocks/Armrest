@@ -181,8 +181,8 @@ describe("lock-screen controls", () => {
   it("colours the cover art by app, and falls back to the TV's name", () => {
     expect(lookFor({ title: "x", app: "Spotify" })).toEqual({ label: "Spotify", tint: "#1ed760" });
     expect(lookFor({ title: "x", source: "ytmusic" }).label).toBe("YouTube Music");
-    expect(lookFor({ title: "x", app: "Some player" })).toEqual({ label: "Some player", tint: "#ffc65c" });
-    expect(lookFor(null, "Living room")).toEqual({ label: "Living room", tint: "#ffc65c" });
+    expect(lookFor({ title: "x", app: "Some player" })).toEqual({ label: "Some player", tint: "#ffcc70" });
+    expect(lookFor(null, "Living room")).toEqual({ label: "Living room", tint: "#ffcc70" });
     expect(drawArtwork({ label: "x", tint: "#000000" }, { createElement: () => ({}) } as unknown as Document)).toBeNull(); // no canvas: no art
   });
 

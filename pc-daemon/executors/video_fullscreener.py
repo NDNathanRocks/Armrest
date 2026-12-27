@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
 from collections.abc import Awaitable, Callable
 from typing import Literal
 
@@ -14,6 +15,8 @@ from telemetry import Telemetry
 log = logging.getLogger(__name__)
 
 Op = Literal["fullscreen", "close_ad"]
+
+AD_PATIENCE = 12  # times the settling time (0.4 s)
 
 VISION_TARGETS: dict[str, str] = {
     "fullscreen": "the fullscreen (expand) button in the video player control bar",
@@ -89,6 +92,20 @@ class VideoFullscreener:
         """Tiers 1 and 2. A failure carries the DOM-tier (root cause) fallback reason."""
         if _satisfied(op, await self._browser.snapshot()):
             return ActionResult(True, "dom", observed={"already": True})
+        if op == "close_ad":
+            return await self._skip_ads()
+        return await self._try_both(op)
+
+    async def _skip_ads(self) -> ActionResult:
+        """Ads come in pairs, and their button a moment after they start: stay with it a while."""
+        until = time.monotonic() + AD_PATIENCE * self._settle_s
+        while True:
+            result = await self._try_both("close_ad")
+            if result.ok or time.monotonic() >= until:
+                return result
+            await asyncio.sleep(self._settle_s)
+
+    async def _try_both(self, op: Op) -> ActionResult:
         await self._wake(op)
         dom = self._browser.fullscreen_dom if op == "fullscreen" else self._browser.close_ad_dom
         js = self._browser.fullscreen_js if op == "fullscreen" else self._browser.close_ad_js

@@ -370,3 +370,33 @@ def test_voice_degrades_gracefully_without_a_secure_context(
     expect(page.get_by_text("Tap the mic on your keyboard")).to_be_visible()
     page.get_by_label("Type a command").fill("play lofi")  # what dictation would type; no Enter
     expect(page.get_by_text("Playing lofi").first).to_be_visible(timeout=10_000)
+
+
+# ---------------------------------------------------------------------------- a phone with a notch
+def test_the_tabs_sit_under_the_header_and_clear_the_notch_when_scrolled(
+    phone: PhoneFactory, daemon: Daemon
+) -> None:
+    """The room for the notch showed as an empty strip between the header and the tabs."""
+    page = phone()
+    pair(page, daemon)
+    page.context.new_cdp_session(page).send(
+        "Emulation.setSafeAreaInsetsOverride", {"insets": {"top": 59}}
+    )
+    settings = page.get_by_role("button", name="Settings")
+    got_it = page.get_by_role("button", name="Got it")
+    if got_it.count():
+        got_it.click()
+        expect(got_it).to_have_count(0)
+    top = "s => document.querySelector(s).getBoundingClientRect()"
+    page.wait_for_function(
+        f"""() => {{ const box = {top};
+        const gap = box('[role=tablist]').top - box('header').bottom; return gap >= 4 && gap <= 16; }}"""
+    )
+    settings.click()  # (the bar's unseen part lies over it)
+    page.get_by_role("dialog").first.wait_for()
+    page.keyboard.press("Escape")
+    expect(page.get_by_role("dialog")).to_have_count(0)
+    page.evaluate("scrollTo(0, 500)")
+    page.wait_for_function(
+        f"() => {{ const y = ({top})('[role=tablist]').top; return y >= 59 && y < 80; }}"
+    )

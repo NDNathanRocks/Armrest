@@ -867,8 +867,10 @@ export default function App() {
             </aside>
           )}
 
-          <div ref={barRef} className={`tabs-bar sticky top-0 z-20 -my-2 pb-2 pt-[calc(env(safe-area-inset-top)+0.5rem)] ${oneRow ? "short:order-first short:pr-18" : ""}`} data-stuck={!barLoose}>
-          <nav role="tablist" aria-label="Views" onKeyDown={arrowKeys} className="well relative grid auto-cols-fr grid-flow-col rounded-bed p-1 md:mx-auto md:w-full md:max-w-md">
+          {/* the room for the clock and notch is only wanted once the bar holds on to the top edge:
+              until then it lies over the header, unseen and out of the way of its buttons */}
+          <div ref={barRef} className={`tabs-bar pointer-events-none sticky top-0 z-20 -mb-2 -mt-[calc(env(safe-area-inset-top)+1rem)] pb-2 pt-[calc(env(safe-area-inset-top)+0.5rem)] ${oneRow ? "short:order-first short:-mt-2 short:pr-18" : ""}`} data-stuck={!barLoose}>
+          <nav role="tablist" aria-label="Views" onKeyDown={arrowKeys} className="well pointer-events-auto relative grid auto-cols-fr grid-flow-col rounded-bed p-1 md:mx-auto md:w-full md:max-w-md">
             <span
               aria-hidden
               className="tab-pill absolute inset-y-1 left-1 rounded-key bg-key shadow-key"
