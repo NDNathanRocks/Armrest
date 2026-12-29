@@ -38,7 +38,7 @@ def frame_popup(page: Page, popup_url: str) -> None:
         Your phone is<br>the remote.</div>
         <div style="position:absolute;left:82px;top:420px;color:#b2c3b9;font:24px/1.4 F,system-ui">
         Scan once. Play, pause, volume and subtitles<br>from the sofa.</div>
-        <iframe src="{popup_url}" style="position:absolute;right:50px;top:92px;width:340px;height:316px;
+        <iframe src="{popup_url}" style="position:absolute;right:50px;top:92px;width:340px;height:372px;
         zoom:1.6;border:0;border-radius:16px;box-shadow:0 30px 80px rgba(0,0,0,.6)"></iframe></body></html>"""
     )
 

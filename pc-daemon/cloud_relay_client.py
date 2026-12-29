@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import datetime as dt
 import json
 import logging
 import random
@@ -48,6 +49,7 @@ from contracts import (
 )
 from event_bus import EventBus
 from pair_codes import PairCodes
+from relay_diet import RelayDiet
 from room import RoomStore
 from service import CommandService
 from telemetry import Telemetry
@@ -123,6 +125,23 @@ def backoff_delay(
     return max(floor, rng() * ceiling)
 
 
+REFUSED_BASE_S = 60.0
+REFUSED_CAP_S = 900.0
+KEEPALIVE = '{"type":"keepalive"}'
+
+
+def refused_delay(times: int, *, rng: Callable[[], float] = random.random) -> float:
+    """After the relay itself said no (429, 5xx, not our room) trying again soon cannot help and is
+    how a small trouble becomes a flood: 1, 2, 4... up to 15 minutes, at least half of it."""
+    return min(REFUSED_CAP_S, REFUSED_BASE_S * 2.0 ** min(times, 10)) * (0.5 + rng() / 2)
+
+
+def until_tomorrow(now: dt.datetime, *, rng: Callable[[], float] = random.random) -> float:
+    """Seconds until the relay counts anew (midnight UTC), and up to 10 minutes, not all at once."""
+    midnight = (now + dt.timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
+    return (midnight - now).total_seconds() + rng() * 600
+
+
 class CloudRelayClient:
     def __init__(
         self,
@@ -134,6 +153,7 @@ class CloudRelayClient:
         telemetry: Telemetry | None = None,
         on_status: Callable[[Status], None] | None = None,
         ping_interval_s: float = 240.0,
+        keepalive_interval_s: float = 480.0,
         stable_after_s: float = 30.0,
         rng: Callable[[], float] = random.random,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
@@ -157,6 +177,9 @@ class CloudRelayClient:
         self._telemetry = telemetry or Telemetry(None)
         self._on_status = on_status
         self._ping_interval_s = ping_interval_s
+        self._keepalive_interval_s = keepalive_interval_s
+        self._relay_keepalive = False  # this relay swallows keepalive frames (relay.info)
+        self._used_up = False  # the relay said today's free limit is reached
         self._stable_after_s = stable_after_s
         self._rng = rng
         self._sleep = sleep
@@ -179,8 +202,10 @@ class CloudRelayClient:
 
     async def run(self) -> None:
         attempt = 0
+        refused = 0  # times in a row the relay itself said no
         while True:
             started = self._clock()
+            said_no = False
             reason, rejected = "closed", False
             try:
                 await self._session()
@@ -190,10 +215,10 @@ class CloudRelayClient:
             except InvalidStatus as exc:
                 code = exc.response.status_code
                 reason = f"handshake rejected ({code})"
+                said_no = True
                 if code in (401, 403):
                     rejected = True
                     self._set_status("rejected")  # wrong pc_key / room owned by another PC
-                    attempt = max(attempt, 6)  # no point hammering: go straight to the slow cadence
             except (OSError, WebSocketException, TimeoutError) as exc:
                 reason = f"{type(exc).__name__}"
             except Exception as exc:
@@ -205,6 +230,13 @@ class CloudRelayClient:
             if self._clock() - started >= self._stable_after_s:
                 attempt = 0
             delay = backoff_delay(attempt, rng=self._rng)
+            if self._used_up:
+                self._used_up = False
+                reason = "daily limit"
+                delay = until_tomorrow(dt.datetime.now(dt.UTC), rng=self._rng)
+            elif said_no:
+                delay = refused_delay(refused, rng=self._rng)
+            refused = refused + 1 if said_no else 0
             attempt += 1
             with self._telemetry.span(
                 "relay.reconnect",
@@ -254,6 +286,7 @@ class CloudRelayClient:
             self.phones_online = None  # a new connection: wait for the relay's presence
             self._service.relay_unicast = False  # until this relay says otherwise (relay.info)
             self._takes_usage = asyncio.Event()
+            self._relay_keepalive = False
             self._set_status("up")
             # hello -> room.key, presence and (relay 0.8.0+) relay.info
             # A PC sharing usage counts its own results: the relay then leaves them out of its own
@@ -311,9 +344,16 @@ class CloudRelayClient:
         await ws.send(data)
 
     async def _heartbeat(self, ws: ClientConnection, room_id: str) -> None:
-        while True:  # API Gateway drops connections idle for 10 minutes
+        """API Gateway drops connections idle for 10 minutes. A keepalive ends there: half as many
+        messages as a ping, which is answered, and no Lambda. (A dead line shows by itself: the
+        WebSocket library's own pings go unanswered.)"""
+        while True:
             await asyncio.sleep(self._ping_interval_s)  # real time, independent of backoff
-            await ws.send(dump_message(envelope(Ping, room_id, {})))
+            if not self._relay_keepalive:
+                await ws.send(dump_message(envelope(Ping, room_id, {})))
+                continue
+            await asyncio.sleep(max(0.0, self._keepalive_interval_s - self._ping_interval_s))
+            await ws.send(KEEPALIVE)
 
     async def _report_usage(self, ws: ClientConnection, room_id: str) -> None:
         """Send the Wi-Fi usage totals (usage_report.py) now and every few hours, if this relay
@@ -329,15 +369,37 @@ class CloudRelayClient:
             await asyncio.sleep(self._report_every_s)  # real time, independent of backoff
 
     async def _forward_events(self, ws: ClientConnection) -> None:
+        diet = RelayDiet()
+        loop = asyncio.get_running_loop()
+        catch_up_at: float | None = None  # when to send the state that was held back
         async with self._bus.subscribe() as queue:
             while True:
-                event = await queue.get()
+                try:
+                    left = None if catch_up_at is None else max(0.0, catch_up_at - loop.time())
+                    event = await asyncio.wait_for(queue.get(), left)
+                except TimeoutError:
+                    catch_up_at = None
+                    if self.phones_online is not False:
+                        diet.wait_s()
+                        diet.forget()
+                        await self._send_snapshot(ws)
+                    continue
                 if self._bus.consume_lag(queue):  # events were dropped: resync the phones
                     await self._send_snapshot(ws)
                 if self.phones_online is False and event.type not in RELAY_CONTROL_TYPES:
                     # Nobody would receive it, and the relay is paid per message. A phone that
                     # connects asks for the full state (state.sync) anyway.
+                    diet.forget()
+                    catch_up_at = None
                     continue
+                if event.type == "state.patch":
+                    patch = json.loads(event.data)["payload"]
+                    if catch_up_at is not None or diet.plays_on(patch):
+                        continue  # (what is held back goes out whole in a moment)
+                    if wait := diet.wait_s():
+                        catch_up_at = loop.time() + wait
+                        continue
+                    diet.told(patch)
                 await self._send(ws, event.data)
 
     async def _answer(self, ws: ClientConnection, msg: Message, device_id: str) -> None:
@@ -364,6 +426,7 @@ class CloudRelayClient:
                 self._store.set_room_key(msg.payload.key)
             elif isinstance(msg, RelayInfo):
                 self._service.relay_unicast = "unicast" in msg.payload.features
+                self._relay_keepalive = "keepalive" in msg.payload.features
                 if "usage_report" in msg.payload.features:
                     self._takes_usage.set()
             elif isinstance(msg, RoomDeleted):
@@ -405,3 +468,5 @@ class CloudRelayClient:
                     await self._answer(ws, msg, msg.from_)
             elif isinstance(msg, ErrorMsg):
                 log.warning("relay error: %s %s", msg.payload.code, msg.payload.message)
+                if msg.payload.code == "daily_limit":  # it closes the connection now
+                    self._used_up = True

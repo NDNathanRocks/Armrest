@@ -1,8 +1,9 @@
 /**
- * The extension's service worker: Armrest's agent for this browser. It keeps one connection to
- * the relay, answers the phones and drives the TV's tab. Chrome may stop a service worker at
- * any time; everything here is rebuilt from chrome.storage when it starts again, and an alarm
- * wakes it every minute to make sure the connection is up.
+ * The extension's service worker: Armrest's agent for this browser. While a session lasts
+ * (session.ts: somebody pressed Connect or a QR button) it keeps one connection to the relay,
+ * answers the phones and drives the TV's tab. Chrome may stop a service worker at any time;
+ * everything here is rebuilt from chrome.storage when it starts again, and during a session an
+ * alarm wakes it every minute to make sure the connection is up.
  */
 import { capabilities } from "../agent/capabilities";
 import { shareableUrl } from "../agent/policy";
@@ -12,14 +13,16 @@ import { CrashReporter } from "./crash";
 import { type Env, Executor, hostOf, type NavAction, type Outcome, type QrAction, type TabInfo } from "./executor";
 import { IdentityStore, pairingUrl, sha256Hex } from "./identity";
 import { PageInput, inputAllowed, setInputAllowed } from "./input";
+import { PatchOutbox } from "./outbox";
 import { PairCodes } from "./pairCodes";
 import { RelayConnection } from "./relay";
 import { type Names, type Roles, meet, nameAll, roleOf, splitRemoved, toRemove } from "./roles";
 import { savePage } from "./savedPages";
 import { AgentService, type Role, describeFailure } from "./service";
+import { UseSession } from "./session";
 import { type Draft, type SharedButton, loadShared, share as shareButtons, shareMessage } from "./sharedButtons";
 import { StateStore } from "./state";
-import { chromeLocal } from "./store";
+import { chromeLocal, chromeSession } from "./store";
 import { SleepTimers } from "./timers";
 import { NoPageError, call, callAnyFrame, hasPageAccess, isNewTab, netflixSeek, registerMediaHook, restricted, track, tvTab, watchWindows, windowTabs } from "./tv";
 import type { UiRequest, UiStatus } from "./ui";
@@ -43,9 +46,16 @@ let given: Record<string, string> = {};
 let bookmarks: Bookmark[] = [];
 let lastTvTab: number | null = null;
 const ui = new Set<chrome.runtime.Port>();
+const session = new UseSession(chromeSession);
+/** Until when the relay asked to be left alone. */
+let limitedUntil = 0;
 
+const outbox = new PatchOutbox(
+  (patch) => relay.send(envelope("state.patch", roomId, patch)),
+  () => relay.connected && devices.some((d) => d.online),
+);
 const state = new StateStore((patch) => {
-  relay.send(envelope("state.patch", roomId, patch));
+  outbox.push(patch);
   pushStatus();
 });
 
@@ -58,12 +68,15 @@ const relay = new RelayConnection({
   },
   onOpen: (send) => {
     removalSaid.clear();
+    limitedUntil = 0;
+    outbox.forget();
     send(envelope("state.snapshot", roomId, state.snapshot()));
     timers.connected();
     void codes.fresh().then(() => codes.announce());
   },
   onMessage: (msg) => void onRelayMessage(msg),
   onStatus: () => pushStatus(),
+  stayAwake: () => void chrome.runtime.getPlatformInfo(),
 });
 
 // --------------------------------------------------------------------------- relay messages
@@ -83,6 +96,10 @@ async function onRelayMessage(msg: Envelope): Promise<void> {
       case "room.deleted":
         return;
       case "error":
+        if (p["code"] === "daily_limit") {
+          limitedUntil = (Math.floor(Date.now() / 86_400_000) + 1) * 86_400_000; // midnight UTC
+          await rest();
+        }
         return;
       default:
         break;
@@ -90,6 +107,7 @@ async function onRelayMessage(msg: Envelope): Promise<void> {
     if (!FROM_PHONES.has(msg.type)) return;
     const id = await identity.load();
     if (id.revoked.includes(msg.from)) return; // the relay refuses them too; belt and braces
+    void session.used();
     const replies = await service.handle(msg, msg.from);
     for (const reply of replies) {
       // answers to one phone stay with that phone when the relay can address it
@@ -113,6 +131,8 @@ function onPresence(everyone: DevicePresence[], revoked: string[], removed: stri
     removalSaid.set(id, Date.now());
     relay.send(envelope("device.revoke", roomId, { device_id: id }));
   }
+  const here = new Set(devices.flatMap((d) => (d.online ? [d.device_id] : [])));
+  if (list.some((d) => d.online && !here.has(d.device_id))) void session.used();
   const ids = new Set(list.map((d) => d.device_id));
   if (knownDevices && [...ids].some((i) => !knownDevices!.has(i))) void codes.rotate(); // a phone just paired: that code is used up
   knownDevices = ids;
@@ -337,6 +357,32 @@ const timers = new SleepTimers({
   },
 });
 
+// --------------------------------------------------------------------------- connected or resting
+/** Somebody here wants to use a phone: connect. ``again``: with a new QR secret. */
+async function wake(again = false): Promise<void> {
+  if (!RELAY_URL) return;
+  await session.begin();
+  if (again) relay.stop();
+  await connect();
+}
+
+async function connect(): Promise<void> {
+  relay.ensure();
+  await chrome.alarms.create("keepalive", { periodInMinutes: 1 });
+  pushStatus();
+}
+
+/** Nobody uses it any more: not a message until the next press. */
+async function rest(): Promise<void> {
+  await session.end();
+  relay.stop();
+  stopPolling();
+  devices = devices.map((d) => ({ ...d, online: false }));
+  publishDevices();
+  await chrome.alarms.clear("keepalive");
+  pushStatus();
+}
+
 // --------------------------------------------------------------------------- the QR page
 const ANSWER_GRACE_MS = 1000;
 const TV_PAGE = () => chrome.runtime.getURL("tv.html");
@@ -354,7 +400,7 @@ async function qr(action: QrAction, asker?: string): Promise<void> {
     // the relay learns the new secret's hash on the next login; a phone that asked hears the
     // answer first, which would be lost with the connection
     if (asker) setTimeout(() => relay.restart(), ANSWER_GRACE_MS);
-    else relay.restart();
+    else await wake(true);
     pushStatus();
     return;
   }
@@ -563,10 +609,13 @@ async function status(): Promise<UiStatus> {
     version: __VERSION__,
     relayConfigured: !!RELAY_URL,
     relay: relay.status,
+    awake: session.active,
+    limited: limitedUntil > Date.now(),
     pairingUrl: pairingUrl(APP_URL, id),
     code: relay.status === "up" ? await codes.shown() : null,
     devices: state.current.devices ?? [],
     devicesKnown: knownDevices !== null,
+    paired: Object.keys(names).length > 0,
     pageAccess: await hasPageAccess(),
     pageInput: await inputAllowed(),
     crashReports: crash.enabled,
@@ -612,7 +661,14 @@ async function onUi(req: UiRequest): Promise<void> {
       crash.enabled = req.on;
       await chrome.storage.local.set({ "crash.v1": req.on });
       break;
+    case "connect":
+      await wake();
+      break;
+    case "rest":
+      await rest();
+      break;
     case "show-qr":
+      await wake(); // first: the page it opens shows the code
       await qr("show");
       break;
     case "status":
@@ -634,7 +690,7 @@ async function refreshAgent(): Promise<void> {
   state.update({ agent: capabilities(await inputAllowed()), remote_input: true });
 }
 
-const loaded = loadSaved();
+const loaded = Promise.all([loadSaved(), session.load()]);
 
 async function start(): Promise<void> {
   await loaded;
@@ -645,14 +701,17 @@ async function start(): Promise<void> {
   codes.onChange = pushStatus;
   watchWindows();
   void registerMediaHook().catch(() => undefined);
-  relay.start();
-  await chrome.alarms.create("keepalive", { periodInMinutes: 1 });
+  if (session.active) await connect(); // Chrome had stopped this worker in the middle of one
+  else await chrome.alarms.clear("keepalive");
 }
 
 chrome.alarms.onAlarm.addListener((alarm) => {
   if (alarm.name === "keepalive") {
-    relay.ensure();
-    void loaded.then(pushStatus); // a page left open shows a new code before the old one runs out
+    void loaded.then(() => {
+      if (!session.active) return rest();
+      relay.ensure();
+      pushStatus(); // a page left open shows a new code before the old one runs out
+    });
   }
   else if (alarm.name.startsWith("timer:")) void timers.done(alarm.name.slice(6), alarm.scheduledTime / 1000);
   else if (alarm.name.startsWith("bell:")) void timers.seen(alarm.name.slice(5));
@@ -680,7 +739,7 @@ chrome.tabs.onMoved.addListener(() => polling && void publishTabs());
 chrome.runtime.onInstalled.addListener((details) => {
   if (details.reason === "install") void chrome.tabs.create({ url: chrome.runtime.getURL("setup.html") });
 });
-self.addEventListener("online", () => relay.restart());
+self.addEventListener("online", () => session.active && relay.restart());
 self.addEventListener("error", (e) => void crash.report((e as ErrorEvent).error ?? (e as ErrorEvent).message, "worker"));
 self.addEventListener("unhandledrejection", (e) => void crash.report((e as PromiseRejectionEvent).reason, "promise"));
 

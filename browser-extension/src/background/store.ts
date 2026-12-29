@@ -5,6 +5,20 @@ export interface KeyValueStore {
   remove(key: string): Promise<void>;
 }
 
+/** In memory until the browser closes; it outlives a stopped service worker. */
+export const chromeSession: KeyValueStore = {
+  async get(key) {
+    const got = await chrome.storage.session.get(key);
+    return got[key];
+  },
+  async set(key, value) {
+    await chrome.storage.session.set({ [key]: value });
+  },
+  async remove(key) {
+    await chrome.storage.session.remove(key);
+  },
+};
+
 export const chromeLocal: KeyValueStore = {
   async get(key) {
     const got = await chrome.storage.local.get(key);

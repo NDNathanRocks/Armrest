@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Qr } from "./Qr";
+import { Resting } from "./Resting";
 import { useStatus } from "./useStatus";
 
 /**
@@ -17,7 +18,7 @@ async function closeThisTab(): Promise<void> {
 }
 
 function Tv() {
-  const { status } = useStatus();
+  const { status, send } = useStatus();
   const [paired, setPaired] = useState<string | null>(null);
   const seen = useRef<Set<string> | null>(null);
 
@@ -49,11 +50,16 @@ function Tv() {
     <main className="flex min-h-screen flex-col items-center justify-center gap-10 p-12 text-center">
       {/* a phone pairs and the lamp comes on */}
       <div className="lamp" data-lights={paired ? "up" : "low"} aria-hidden />
-      <h1 key={paired} className="fade text-4xl font-bold tracking-tight">{paired ? `${paired} is paired` : "Scan to use your phone as the remote"}</h1>
+      <h1 key={paired ?? String(status.awake)} className="fade text-4xl font-bold tracking-tight">{paired ? `${paired} is paired` : status.awake ? "Scan to use your phone as the remote" : "Armrest is resting"}</h1>
       {paired ? (
         <p role="status" className="text-3xl text-good">
           You&apos;re all set. This screen closes by itself.
         </p>
+      ) : !status.awake ? (
+        <>
+          <Resting status={status} label="Show the code" onConnect={() => send({ do: "connect" })} big />
+          <p className="text-2xl text-muted">Press Esc to close.</p>
+        </>
       ) : (
         <>
           <div className="h-[min(54vh,54vw)] w-[min(54vh,54vw)]">

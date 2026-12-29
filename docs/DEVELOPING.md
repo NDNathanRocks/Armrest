@@ -140,6 +140,23 @@ alerts; confirm the email AWS sends, or the alerts go nowhere). Copy the **WebSo
 (on-demand) stay inside the always-free allowances for a household; API Gateway WebSocket costs cents per month at this
 traffic. Measured cost and load numbers are in `plan.md` section 13.2.
 
+### Limits, from the inside out
+
+The relay is free for everybody and paid per message. Each layer stops an accident before the next one has to:
+
+| Layer | Limit | Where |
+|---|---|---|
+| Phone | touchpad 8 messages/s, at most 12/s of anything (60 at once); retries 15 s to 5 min | `web-remote/src/connection/relayManners.ts` |
+| PC | no updates for a film that plays on; busy state once per 5 s; 1 to 15 min after a refusal | `pc-daemon/relay_diet.py`, `cloud_relay_client.py` |
+| Extension | connected only after a button press | `session.ts`, `outbox.ts` |
+| One connection | 15 messages/s, 90 at once; more is dropped | `infra/lambdas/common/budget.py` |
+| One home | `MessagesPerSourcePerDay`; a connect counts as 4 | the same |
+| Everybody, a second | `ThrottleRatePerSecond`, `ThrottleBurst` | API Gateway |
+| Everybody, a day and a month | `DailySharePercent`, `MonthlyMessageCap`: the relay switches off | `spend_guard.py`, every 5 minutes |
+
+At a home's or everybody's daily limit phones and PCs wait until midnight UTC. The home Wi-Fi link has no limits.
+Before lowering a cap, compare it with this month's `MessageCount`: one that is already passed switches the relay off.
+
 ## Deploy the phone app
 
 The phone app is hosted on **Cloudflare Pages**, project `armrest-app`, at https://armrest-app.pages.dev (free,
@@ -248,7 +265,9 @@ Manifest V3, TypeScript, React pages, built with esbuild (`node build.mjs`; `--z
 | Path | What |
 |---|---|
 | `src/background/index.ts` | the service worker: relay connection, state, timers, setup pages' port |
-| `src/background/relay.ts` | logs in with WebSocket subprotocols (`armrest.v1`, `k.<pc key>`, `h.<secret hash>`), keepalive every 25 s |
+| `src/background/relay.ts` | logs in with WebSocket subprotocols (`armrest.v1`, `k.<pc key>`, `h.<secret hash>`); keeps the worker awake with a free Chrome call every 25 s and the socket with a keepalive every 8 min |
+| `src/background/session.ts` | when it is connected at all: from Connect or a QR button until 10 min without a phone, or 3 h after one was used |
+| `src/background/outbox.ts` | which state changes go out, and how often |
 | `src/background/service.ts` | the phone messages: ack/result, queue, rate limits, guests, licence, invites |
 | `src/background/executor.ts` | runs fast-path plans in the browser; whole-computer steps answer `needs_app` |
 | `src/background/input.ts` | "Typing and clicks": trusted input through `debugger` (required: Chrome refuses it as optional), used only while the setup switch is on; where Chrome refuses to attach (another extension's frame in the tab) it falls back to page events from `site/inject.ts` (`synth*`) |

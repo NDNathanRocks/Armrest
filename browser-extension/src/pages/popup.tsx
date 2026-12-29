@@ -1,5 +1,6 @@
 import { createRoot } from "react-dom/client";
 import { Qr } from "./Qr";
+import { Resting } from "./Resting";
 import { useStatus } from "./useStatus";
 
 /** The toolbar button: are we online, pair a phone, open setup. */
@@ -15,8 +16,8 @@ function Popup() {
         <img src="icons/icon-48.png" alt="" className="h-9 w-9" />
         <h1 className="flex-1 text-lg font-bold">Armrest</h1>
         <p role="status" className="flex items-center gap-2 text-sm text-fg-2">
-          <span aria-hidden className={`h-2.5 w-2.5 rounded-full ${online ? "bg-good" : "breathe bg-warn"}`} />
-          {online ? (phones ? `${phones} ${phones === 1 ? "phone" : "phones"} connected` : "Online") : "Connecting…"}
+          <span aria-hidden className={`h-2.5 w-2.5 rounded-full ${!status.awake ? "bg-muted" : online ? "bg-good" : "breathe bg-warn"}`} />
+          {!status.awake ? "Resting" : online ? (phones ? `${phones} ${phones === 1 ? "phone" : "phones"} connected` : "Online") : "Connecting…"}
         </p>
       </header>
       {!status.pageAccess ? (
@@ -25,6 +26,10 @@ function Popup() {
           <button type="button" onClick={setup} className="press keycap keycap-lit mt-3 min-h-11 w-full font-semibold">
             Finish setup
           </button>
+        </section>
+      ) : !status.awake ? (
+        <section className="card-surface rounded-card p-4">
+          <Resting status={status} label="Connect" onConnect={() => send({ do: "connect" })} />
         </section>
       ) : (
         <section className="card-surface flex items-center gap-4 rounded-card p-4" aria-label="Pair a phone">
@@ -44,6 +49,11 @@ function Popup() {
         <button type="button" onClick={setup} className="press keycap min-h-11 text-sm font-semibold">
           Settings
         </button>
+        {status.awake && (
+          <button type="button" onClick={() => send({ do: "rest" })} className="press keycap col-span-2 min-h-11 text-sm font-semibold">
+            Disconnect
+          </button>
+        )}
       </div>
     </main>
   );

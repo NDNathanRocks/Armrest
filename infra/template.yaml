@@ -24,11 +24,14 @@ Parameters:
     Description: Monthly budget. Emails at 80% of actual spend (an alert only; MonthlyMessageCap is the hard cap).
   ThrottleRatePerSecond:
     Type: Number
-    Default: 500
-    Description: Messages per second for ALL customers together (each PC/phone also has its own limits).
+    Default: 20
+    Description: >
+      Messages per second for ALL customers together (each connection and home also has its own limit). Suits the
+      default cap: a flood needs over 10 minutes for a day's share, and spend_guard looks every 5. Raise both together.
+      Do not give one route its own throttle: spend_guard switches the relay off through this default.
   ThrottleBurst:
     Type: Number
-    Default: 1000
+    Default: 40
   ReservedConcurrency:
     Type: Number
     Default: 0

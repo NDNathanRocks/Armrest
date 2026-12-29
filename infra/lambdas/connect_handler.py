@@ -21,7 +21,7 @@ import time
 from typing import Any
 
 from common import auth
-from common.budget import source_of, spent
+from common.budget import CONNECT_COST, source_of, spend, spent
 from common.ddb import Store
 from common.models import HEX64_RE, ROOM_ID_RE
 from common.presence import broadcast_presence
@@ -80,6 +80,8 @@ def handler(event: dict[str, Any], context: Any = None) -> dict[str, Any]:
         return _reject(429, "too many connections")
     if ip is not None and spent(store, ip):
         return _reject(429, "used up today's share of the relay")
+    if ip is not None:  # refused ones too: a loop of those is as much of a flood
+        spend(store, ip, CONNECT_COST)
     if code is not None:
         if role != "phone" or query.get("pair") != "1":
             return _reject(400, "a code is only for pairing a phone")

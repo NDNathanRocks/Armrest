@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import datetime as dt
 import json
 import socket
 from collections.abc import AsyncIterator, Callable
@@ -21,6 +22,8 @@ from cloud_relay_client import (
     Status,
     backoff_delay,
     fit_frame,
+    refused_delay,
+    until_tomorrow,
 )
 from contracts import (
     CmdButton,
@@ -329,9 +332,10 @@ async def test_repeated_failures_back_off_exponentially_then_reset(
     await until(lambda: rig.statuses == ["up"])
     relay.reject_with = 503  # relay unavailable
     await relay.drop_all()
-    await until(lambda: len(rig.sleeps) >= 5)
-    assert rig.sleeps[:5] == sorted(rig.sleeps[:5]) and rig.sleeps[4] > rig.sleeps[0]
-    assert all(s <= 60 for s in rig.sleeps)
+    await until(lambda: len(rig.sleeps) >= 8)
+    # the drop is tried again at once; after that the relay itself said no, so minutes, not seconds
+    assert rig.sleeps[0] <= 1.0
+    assert rig.sleeps[1:7] == [60, 120, 240, 480, 900, 900]
     relay.reject_with = None
     await until(lambda: rig.statuses[-1] == "up")
 
@@ -344,9 +348,8 @@ async def test_rejected_credentials_are_reported_and_slow_retried(
     await relay.drop_all()
     await until(lambda: "rejected" in rig.statuses)
     await until(lambda: len(rig.sleeps) >= 1)
-    assert rig.sleeps[-1] >= 0.5 and rig.client.status == "rejected"
-    # a rejected PC jumps straight to the slow retry cadence (attempt >= 6 -> ceiling 60 s)
-    assert backoff_delay(6, rng=lambda: 1.0) == 60.0
+    await until(lambda: 60.0 in rig.sleeps)  # straight to the slow cadence
+    assert rig.client.status == "rejected"
 
 
 async def test_unreachable_relay_never_crashes_the_client(env: AgentEnv, tmp_path: Path) -> None:
@@ -813,3 +816,90 @@ def test_a_page_with_a_huge_picture_address_cannot_cost_the_connection() -> None
     data = fit_frame(dump_message(envelope(StateSnapshot, "r", state)))
     assert len(data.encode()) <= MAX_FRAME_BYTES
     assert json.loads(data)["payload"]["now_playing"]["title"] == "t"
+
+
+# --------------------------------------------------------------------------- the relay is paid per message
+def test_a_relay_that_says_no_is_left_alone_for_minutes() -> None:
+    assert [refused_delay(n, rng=lambda: 1.0) for n in range(6)] == [60, 120, 240, 480, 900, 900]
+    assert refused_delay(0, rng=lambda: 0.0) == 30  # never sooner, whatever the dice say
+    assert refused_delay(500) <= 900
+
+
+def test_after_the_daily_limit_it_waits_for_the_new_day() -> None:
+    late = dt.datetime(2026, 12, 31, 23, 0, tzinfo=dt.UTC)
+    assert until_tomorrow(late, rng=lambda: 0.0) == 3600
+    assert until_tomorrow(late, rng=lambda: 1.0) == 4200  # not everybody at the same second
+
+
+async def test_the_daily_limit_stops_the_reconnecting(rig: Rig, relay: FakeRelay) -> None:
+    await until(lambda: rig.statuses == ["up"])
+    room = rig.store.identity.room_id
+    text = "Today's free limit is used up. It works again tomorrow."
+    await relay.push(envelope(ErrorMsg, room, {"code": "daily_limit", "message": text}))
+    await relay.drop_all()
+    await until(lambda: len(rig.sleeps) >= 1)
+    assert rig.sleeps[0] == pytest.approx(
+        until_tomorrow(dt.datetime.now(dt.UTC), rng=lambda: 1.0), abs=5
+    )
+
+
+async def test_a_relay_that_swallows_keepalives_gets_those_and_no_pings(
+    relay: FakeRelay, rig: Rig
+) -> None:
+    await until(lambda: rig.statuses == ["up"])
+    rig.client._ping_interval_s, rig.client._keepalive_interval_s = 0.05, 0.1
+    relay.features = ["keepalive"]
+    before = len(relay.received)
+    await relay.drop_all()
+    await until(lambda: relay.types()[before:].count("keepalive") >= 2)
+    assert "ping" not in relay.types()[before:]
+
+
+def _film(at: float, **more: Any) -> dict[str, Any]:
+    return {"title": "Film", "is_playing": True, "position_s": at, "duration_s": 7200, **more}
+
+
+async def test_a_film_that_plays_on_is_not_sent_every_few_seconds(
+    rig: Rig, relay: FakeRelay
+) -> None:
+    room = rig.store.identity.room_id
+    await until(lambda: "state.snapshot" in relay.types())
+    await relay.push(_presence(room, online=True))
+    await until(lambda: rig.client.phones_online is True)
+
+    await asyncio.sleep(0.3)  # the refresh a phone's arrival asks for writes the state as well
+    before = len(relay.received)
+
+    def positions() -> list[float]:
+        patches = [m["payload"] for m in relay.received[before:] if m["type"] == "state.patch"]
+        return [p["now_playing"]["position_s"] for p in patches if p.get("now_playing")]
+
+    rig.service.state.update(now_playing=_film(100))
+    await until(lambda: positions() == [100])
+    rig.service.state.update(now_playing=_film(101))  # as the phone's own clock says
+    rig.service.state.update(now_playing=_film(900))  # somebody jumped
+    await until(lambda: positions() == [100, 900])
+    rig.service.state.update(now_playing=_film(900, is_playing=False))  # paused: news
+    await until(lambda: positions() == [100, 900, 900])
+
+
+async def test_state_that_never_stops_changing_ends_in_the_right_state_with_few_messages(
+    rig: Rig, relay: FakeRelay, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("relay_diet.EVERY_S", 0.3)
+    room = rig.store.identity.room_id
+    await until(lambda: "state.snapshot" in relay.types())
+    await relay.push(_presence(room, online=True))
+    await until(lambda: rig.client.phones_online is True)
+    before = len(relay.received)
+    for n in range(500):
+        rig.service.state.update(volume=n % 100)
+        if n % 50 == 0:
+            await asyncio.sleep(0.01)
+
+    def last_volume() -> int | None:
+        told = [m["payload"]["volume"] for m in relay.received if "volume" in m["payload"]]
+        return told[-1] if told else None
+
+    await until(lambda: relay.types()[before:].count("state.snapshot") >= 1 and last_volume() == 99)
+    assert len(relay.received) - before < 45
