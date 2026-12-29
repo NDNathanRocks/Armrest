@@ -607,6 +607,10 @@ AD_TAB_CLOSES_S = 4.5
 # A tab that opens on the site itself and only then goes to an ad (or sends the tab it came from
 # there, with the film in the new one) does so within this long.
 LATE_AD_S = 8.0
+# ...and the tab it was opened from at once, if at all: later than this it is someone going on.
+SWAPPED_AD_S = 3.0
+# Chrome's words for a page left by a link or a form, not by a script of the page.
+LEFT_BY_HAND = frozenset({"anchorClick", "formSubmissionGet", "formSubmissionPost"})
 FRAME_PROBE_TIMEOUT_S = 1.5
 # Learning a tab's CDP target id attaches a session, which waits for the tab's renderer: a busy
 # page ("page unresponsive", a runaway ad script) made it wait forever, and since every tab is
@@ -1215,6 +1219,7 @@ class EdgeCDP:
             return ActionResult(False, "dom", "I can't open that address.", "blocked")
 
         async def go(page: Any) -> ActionResult:
+            self._going_elsewhere()
             if urlsplit(url).path in ("", "/") and not _is_new_tab(page.url):
                 page, as_it_is = await self._tab_for_site(page, url, reuse=not to_search)
                 if as_it_is:
@@ -1249,6 +1254,7 @@ class EdgeCDP:
         """Search; with play=False stop on the results page so the user can choose what to open."""
 
         async def go(page: Any) -> ActionResult:
+            self._going_elsewhere()
             if source == "ytmusic":
                 await page.goto(
                     f"https://music.youtube.com/search?q={quote_plus(query)}",
@@ -1335,6 +1341,7 @@ class EdgeCDP:
             return ActionResult(False, "dom", "I can only open web pages.", "blocked")
 
         async def go(page: Any) -> ActionResult:
+            self._going_elsewhere()
             film = None if _is_new_tab(page.url) else await self.snapshot()
             in_film = film is not None and bool(film.is_playing or film.duration_s)
             # a film keeps its tab, as with "open Netflix"; a page of its own site is the next pick
@@ -1761,6 +1768,7 @@ class EdgeCDP:
 
         async def run(page: Any) -> ActionResult:
             if action in ("back", "forward"):
+                self._going_elsewhere()
                 # not held to the site it starts on: the last page is often on another one
                 try:
                     moved = await step_history(page, -1 if action == "back" else 1)
@@ -1803,7 +1811,7 @@ class EdgeCDP:
                 await asyncio.sleep(0.3)
                 return ActionResult(True, "dom")
             if action in ("next_tab", "prev_tab"):
-                tabs = [p for p in self._in_order(page.context.pages) if not p.is_closed()]
+                _, tabs = await self._open_pages()  # no ad's tab that is about to close
                 if len(tabs) < 2:
                     return ActionResult(True, "dom")  # nothing to switch to
                 step = 1 if action == "next_tab" else -1
@@ -1848,9 +1856,21 @@ class EdgeCDP:
     async def _late_ad(self, opener: Any, popup: Any, site: str) -> None:
         """The site opened a tab of its own. If one of the two leaves for another site right
         after, that one is the ad: close it, and the film is in the other."""
-        until = time.monotonic() + LATE_AD_S
-        while time.monotonic() < until and not (popup.is_closed() or opener.is_closed()):
-            for page, film in ((popup, opener), (opener, popup)):
+        began, by_hand = time.monotonic(), asyncio.Event()
+
+        def going(event: dict[str, Any]) -> None:
+            if event.get("reason") in LEFT_BY_HAND:
+                by_hand.set()
+
+        with contextlib.suppress(Exception):  # it ends with its tab
+            session = await popup.context.new_cdp_session(popup)
+            session.on("Page.frameRequestedNavigation", going)
+            await asyncio.wait_for(session.send("Page.enable"), 2.0)
+        while (since := time.monotonic() - began) < LATE_AD_S:
+            if popup.is_closed() or opener.is_closed() or by_hand.is_set():
+                return
+            swapped = since < SWAPPED_AD_S and self._page_ref is popup
+            for page, film in ((popup, opener), (opener, popup))[: 2 if swapped else 1]:
                 if blocks_navigation(site, page.url) and not opens_freely(
                     site, page.url, adblock=self._adblock()
                 ):
@@ -1859,6 +1879,11 @@ class EdgeCDP:
                     await self._turn_away(page)
                     return
             await asyncio.sleep(0.2)
+
+    def _going_elsewhere(self) -> None:
+        """A phone asked for another page: a tab that leaves its site now is no ad."""
+        for task in self._late_tasks:
+            task.cancel()
 
     async def _turn_away(self, page: Any) -> None:
         """Close an ad's tab, and make sure of it: a page may be too busy to answer."""

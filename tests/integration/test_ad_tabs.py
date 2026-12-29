@@ -14,6 +14,7 @@ import httpx
 import pytest
 
 from edge_support import free_port
+from executors import edge_cdp
 from executors.edge_cdp import EdgeCDP
 
 pytestmark = pytest.mark.edge
@@ -36,7 +37,8 @@ FILM = """<!doctype html><title>Film</title>
 <button id="under" onclick="window.open('/film?copy');
   setTimeout(() => { location = AD + '/ad'; }, 1200)">a</button>
 <iframe id="frame" src="http://localhost:PORT/frame"></iframe>
-<a id="own" target="_blank" rel="noopener" href="/film?2">episode 2</a>"""
+<a id="own" target="_blank" rel="noopener" href="/film?2">episode 2</a>
+<a id="leave" href="http://localhost:PORT/ad?mine">another site</a>"""
 
 PAGES = {
     "/ad": "<title>Ad</title>WIN",
@@ -169,3 +171,46 @@ async def test_ads_of_a_tab_no_command_went_to_yet(film: Any, edge_port: int, si
     await asyncio.sleep(2)
     assert not any("/ad" in url for url in await asyncio.to_thread(listed, edge_port))
     assert (await cdp.snapshot()).url == site + "/film?other"
+
+
+async def own_tab(cdp: EdgeCDP, page: Any, site: str) -> Any:
+    """The site opens a tab of its own, and Armrest follows it there."""
+    await page.click("#own")
+    for _ in range(50):
+        if (await cdp.snapshot()).url == site + "/film?2":
+            return next(p for p in page.context.pages if p.url == site + "/film?2")
+        await asyncio.sleep(0.1)
+    raise AssertionError("the site's own tab was not followed")
+
+
+async def test_another_site_asked_for_right_after_is_no_ad(
+    film: Any, edge_port: int, site: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    cdp, page = film
+    await own_tab(cdp, page, site)
+    monkeypatch.setattr(edge_cdp, "url_allowed", lambda _url: True)
+    mine = site.replace("127.0.0.1", "localhost") + "/ad?mine"
+    assert (await cdp.navigate(mine)).ok
+    await asyncio.sleep(1.5)
+    assert mine in await asyncio.to_thread(listed, edge_port)
+    assert (await cdp.snapshot()).url == mine
+
+
+async def test_a_link_clicked_right_after_is_no_ad(film: Any, edge_port: int, site: str) -> None:
+    cdp, page = film
+    tab = await own_tab(cdp, page, site)
+    await asyncio.sleep(0.5)
+    async with tab.expect_navigation():
+        await tab.click("#leave", no_wait_after=True)
+    await asyncio.sleep(1.5)
+    mine = site.replace("127.0.0.1", "localhost") + "/ad?mine"
+    assert mine in await asyncio.to_thread(listed, edge_port)
+
+
+async def test_next_tab_never_shows_an_ad_not_yet_judged(film: Any, site: str) -> None:
+    cdp, page = film
+    await page.click("#blank", no_wait_after=True)  # empty for a while: an ad, or not?
+    await asyncio.sleep(0.5)
+    assert cdp._judging  # noqa: SLF001
+    assert (await cdp.browser_action("next_tab")).ok
+    assert (await cdp.snapshot()).url == site + "/film"
