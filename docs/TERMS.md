@@ -6,7 +6,8 @@ Last updated: {{published}}
 > These are early terms, for people who try Armrest before its release.
 <!-- end -->
 
-The Microsoft Store version is also covered by the Microsoft Store terms.
+Armrest is free. There is nothing to buy, no trial and no subscription. The Microsoft Store version is also covered by the
+Microsoft Store terms.
 
 By installing or using Armrest ("the app"), from the Microsoft Store or our website, you agree to these terms.
 
@@ -15,9 +16,6 @@ By installing or using Armrest ("the app"), from the Microsoft Store or our webs
 {{name|The publisher of Armrest}} grants you a personal, non-transferable licence to install and use the app on PCs you own or are
 allowed to control, with phones you and the people you invite use. The app is licensed, not sold.
 
-- **Free trial.** The app can be tried free for the period shown in the app. After it ends, phones can still connect
-  but commands stop until you buy a licence.
-- **Licence keys** (website version) are for one household. Do not share or publish them.
 - You may not copy, resell, rent, reverse engineer or redistribute the app, except as the law allows despite this.
 
 ## Using the app responsibly
@@ -28,6 +26,12 @@ allowed to control, with phones you and the people you invite use. The app is li
 - Follow the terms of the streaming services you use. The app does not give you access to content you are not entitled
   to, and it does not remove or block advertising.
 - Keep any API keys you add private. You are responsible for their use and for any charges from their providers.
+
+## The free relay
+
+Away from your home Wi-Fi, your phone reaches the TV through a small relay that we pay for. So that it stays free, each
+home has a daily limit and all homes together have a daily and a monthly one. When a limit is reached, the relay
+rests until the next day or the next month, and Armrest keeps working on your home Wi-Fi. The limits can change.
 
 ## Third-party services
 
@@ -52,13 +56,6 @@ particular purpose and uninterrupted or error-free operation.
 To the extent the law allows, {{name|the publisher of Armrest}} is not liable for indirect, incidental or consequential damages, or
 for lost data or profits. Our total liability is limited to the amount you paid for the app. Some places do not allow
 these limits, so they may not apply to you.
-
-## Refunds
-
-Store purchases are refunded under the Microsoft Store's refund policy.
-<!-- if refunds -->
-Website purchases: {{refunds}}.
-<!-- end -->
 
 ## Ending these terms
 

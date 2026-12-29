@@ -24,7 +24,6 @@ export function emptyState(): RoomState {
     voice: { enabled: false, style: "jarvis", voice: "british_male", buttons: false, engine: "none" },
     browser: { adblock: false },
     bookmarks: [],
-    license: null,
     agent: null,
     rev: 0,
   };

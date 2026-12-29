@@ -11,7 +11,6 @@ import pytest
 import datafiles
 from bookmarks import BookmarkStore
 from contracts import SharedButtonDraft
-from licensing import LicenceFile, LicenceManager
 from room import RoomStore
 from shared_buttons import SharedButtonStore
 
@@ -62,19 +61,6 @@ def test_shared_buttons_outlive_a_long_hold(tmp_path: Path, hold: Hold) -> None:
     late = SharedButtonStore(path)
     late.share([SharedButtonDraft(kind="say", text="play jazz")], "Pixel")
     assert [b.text for b in SharedButtonStore(path).items()] == ["play lofi", "play jazz"]
-
-
-async def test_a_paid_key_outlives_a_long_hold(tmp_path: Path, hold: Hold) -> None:
-    path = tmp_path / "license.json"
-    saved = '{"key": "a-paid-key", "first_run": 1, "last_seen": 1}'
-    path.write_text(saved, encoding="utf-8")
-    hold(datafiles.READ_TRIES)
-    manager = LicenceManager("direct", False, LicenceFile(path))
-    assert manager.allows()  # nobody is locked out meanwhile
-    before = manager.current
-    hold(datafiles.READ_TRIES)
-    assert await manager.refresh() == before
-    assert path.read_text(encoding="utf-8") == saved
 
 
 @pytest.fixture

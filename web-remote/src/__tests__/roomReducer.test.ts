@@ -257,14 +257,14 @@ describe("suggestions from the PC", () => {
 
 describe("an error answers the command it is about", () => {
   const asked = run(initialView, { type: "sent", messageId: "m1", commandId: "c1", label: "Sending...", at: 1 });
-  const refusal = (code: string, to = "m1") => msg("error", { code, message: "Trial ended", retryable: false } as never, { reply_to: to } as never);
+  const refusal = (code: string, to = "m1") => msg("error", { code, message: "Slow down", retryable: false } as never, { reply_to: to } as never);
 
   it("ends it at once, so no false 'No answer from the PC' follows", () => {
-    const v = run(asked, refusal("trial_ended"));
+    const v = run(asked, refusal("bad_message"));
     expect(v.pending).toEqual({});
-    expect(v.toasts.map((t) => t.text)).toEqual(["Trial ended"]);
+    expect(v.toasts.map((t) => t.text)).toEqual(["Slow down"]);
     const later = run(v, { type: "expire", now: 99_000_000, maxAgeMs: 45_000 });
-    expect(later.toasts.map((t) => t.text)).toEqual(["Trial ended"]);
+    expect(later.toasts.map((t) => t.text)).toEqual(["Slow down"]);
   });
 
   it("is said once when both ends of a recording are refused", () => {

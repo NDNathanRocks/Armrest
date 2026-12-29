@@ -17,6 +17,7 @@ devices can do. Tick each on the release candidate; note the phone/OS versions u
 | VoiceOver / TalkBack: every button on the Remote tab is announced with a useful name | ☐ | ☐ |
 | A friend's phone as a guest: media works; touchpad, keys, invite and "show QR" are refused with a message | ☐ | ☐ |
 | Browse tab: the TV's tabs are listed (on-screen one first); tapping one shows it on the TV, ✕ closes it, New tab opens one | ☐ | ☐ |
+| On the TV, press Edge's own + (New tab) three times and play a YouTube video in each: Fullscreen on the phone fills the screen with that video, never the tab before it | ☐ | ☐ |
 | A second phone pairs as a guest by itself; Settings > TV screen > New QR code · remove guests cuts it off, yours keeps working | ☐ | ☐ |
 | On its side: play and volume are on the first screen; the touchpad fills the left | ☐ | ☐ |
 | Set two timers, cancel one with its cross and the other by voice: both leave the TV and every phone | ☐ | ☐ |
@@ -74,7 +75,6 @@ devices can do. Tick each on the release candidate; note the phone/OS versions u
 - ☐ Say "shut down the PC": every phone counts down; Cancel on an owner's phone stops it.
 - ☐ "Forget this browser": every phone must pair again; a new QR is shown.
 
-## Licence (each agent; build with a version >= 1.0.0 or a test key pair)
+## Free (each agent)
 
-- ☐ Trial days left show on the phone; an expired trial refuses commands with Buy; Buy opens the site on the TV.
-- ☐ The same licence key works in the Windows app, the Mac app and the extension.
+- ☐ Nothing asks to buy, start a trial or enter a key: the Armrest window, the phone and the extension.

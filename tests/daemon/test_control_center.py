@@ -18,7 +18,6 @@ from contracts import DevicePresence, NowPlaying, RoomState  # noqa: E402
 from control import diagnostics, settings_file  # noqa: E402
 from control.health import LOOK, Health, Row, at_a_glance, rows  # noqa: E402
 from control.ui_state import FRESH_ROOM_S, UiState, needs_welcome  # noqa: E402
-from licensing import Licence  # noqa: E402
 
 # ----------------------------------------------------------------------------- settings file
 
@@ -133,9 +132,6 @@ def status(health: Health, **kw: object) -> dict[str, Row]:
     args: dict[str, object] = {
         "relay": "up",
         "browser_ok": True,
-        "licence_status": "active",
-        "licence_days": None,
-        "licence_source": "store",
         "phones_online": 1,
     } | kw
     return {r.name: r for r in rows(health, **args)}  # type: ignore[arg-type]
@@ -164,27 +160,19 @@ def test_each_problem_offers_its_fix() -> None:
         Health(brain_state="not_installed", speech="failed"),
         relay="down",
         browser_ok=False,
-        licence_status="expired",
-        licence_days=0,
-        licence_source="trial",
         phones_online=0,
     )
     assert got["Internet"].fix == "reconnect"
     assert got["TV browser"].fix == "open_browser"
     assert got["AI helper"].fix == "brain_key" and "free-form" in got["AI helper"].text
     assert got["Voice"].tone == "bad"
-    assert got["Licence"].fix == "buy"
+    assert "Licence" not in got  # Armrest is free: nothing to buy or unlock
     assert got["Phones"].tone == "warn"
 
 
 def test_a_gemini_key_counts_as_a_working_brain() -> None:
     got = status(Health(brain_state="not_installed", gemini_key=True))
     assert got["AI helper"].tone == "good"
-
-
-def test_trial_rows_say_the_days_left() -> None:
-    got = status(Health(), licence_status="trial", licence_days=9, licence_source="trial")
-    assert got["Licence"].text == "Free trial: 9 days left." and got["Licence"].fix == "enter_key"
 
 
 # ----------------------------------------------------------------------------- diagnostics
@@ -276,7 +264,6 @@ class FakeBackend:
         self.revoked: list[str] = []
         self.guests: dict[str, bool] = {}
         self.opened: list[str] = []
-        self.lic = Licence("trial", "trial", 5)
         self.room_state = RoomState(
             pc_online=True,
             volume=35,
@@ -315,21 +302,6 @@ class FakeBackend:
 
     def set_guest(self, device_id: str, guest: bool) -> None:
         self.guests[device_id] = guest
-
-    def licence(self) -> Licence:
-        return self.lic
-
-    def uses_store(self) -> bool:
-        return False
-
-    def enter_key(self, text: str) -> bool:
-        if text != "ARMREST1.good.key":
-            return False
-        self.lic = Licence("active", "key", holder="Jane")
-        return True
-
-    def buy(self) -> str:
-        return "The Armrest website is open on the TV."
 
     async def open_browser(self) -> bool:
         return True
@@ -476,21 +448,6 @@ def test_phones_page_lists_and_removes_phones(qapp, tmp_path: Path) -> None:  # 
 
 
 @pytest.mark.gui
-def test_licence_page_activates_a_key(qapp, tmp_path: Path) -> None:  # type: ignore[no-untyped-def]
-    from control.window import ControlWindow
-
-    backend = FakeBackend(tmp_path)
-    window = ControlWindow(backend)
-    window.show_licence()
-    assert "5 days left" in window._licence_text.text() and not window.buy_button.isHidden()
-    window.key_input.setText("nope")
-    assert not window.activate_key()
-    window.key_input.setText("ARMREST1.good.key")
-    assert window.activate_key()
-    assert "licensed to Jane" in window._licence_text.text() and window.buy_button.isHidden()
-
-
-@pytest.mark.gui
 async def test_status_page_draws_rows_and_routes_fixes(qapp, tmp_path: Path) -> None:  # type: ignore[no-untyped-def]
     from PySide6.QtWidgets import QPushButton
 
@@ -501,8 +458,8 @@ async def test_status_page_draws_rows_and_routes_fixes(qapp, tmp_path: Path) -> 
     window.show_status(await backend.status())
     labels = [b.text() for b in window.findChildren(QPushButton)]
     assert "Open the TV browser" in labels
-    window.run_fix("buy")
-    assert window.stack.currentIndex() == PAGES.index("Licence")
+    window.run_fix("brain_key")
+    assert window.stack.currentIndex() == PAGES.index("Settings")
     window.hide()
 
 
@@ -864,9 +821,9 @@ def test_a_refusal_stays_until_there_is_newer_news(qapp, tmp_path: Path) -> None
     window = ControlWindow(backend)
     window.show_remote()
     assert "Playing lofi" in window._ask_note.text()
-    window._ask_note.setText("Your trial has ended.")
+    window._ask_note.setText("That was too fast.")
     window.show_remote()  # one second later
-    assert window._ask_note.text() == "Your trial has ended."
+    assert window._ask_note.text() == "That was too fast."
     backend.log.started("b", "This PC", "text", None, "louder")
     window.show_remote()
     assert "louder" in window._ask_note.text()
@@ -950,7 +907,7 @@ def test_every_control_has_a_name_for_screen_readers(qapp, tmp_path: Path) -> No
         assert any(c.isascii() and c.isalpha() for c in name), button.objectName()
     for widget in (*window.findChildren(QAbstractSlider), *window.inputs.values()):
         assert isinstance(widget, QScrollBar) or widget.accessibleName(), widget
-    for edit in (window.ask_input, window.key_input):
+    for edit in (window.ask_input,):
         assert isinstance(edit, QLineEdit) and edit.accessibleName()
     window.hide()
 

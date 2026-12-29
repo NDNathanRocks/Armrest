@@ -61,6 +61,7 @@ it("all timers leave the alarm that wakes someone; everything is everything", as
 });
 
 it("an alarm with a name is one", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 0, 1, 12) }); // near 7 pm, 5 minutes more is past 24 hours
   const { say, timers, now } = await tv([], []);
   await say("set an alarm for 7 pm called medicine");
   expect(timers.running().map((t) => [t.label, isAlarm(t)])).toEqual([["Medicine", true]]);

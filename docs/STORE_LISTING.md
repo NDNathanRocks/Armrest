@@ -1,6 +1,6 @@
 # Microsoft Store listing and certification notes (draft)
 
-Draft for review. Items in `[BRACKETS]` need the user (price, links, names from Partner Center). Keep claims to what
+Draft for review. Items in `[BRACKETS]` need the user (links, names from Partner Center). Keep claims to what
 the app really does today; the Store rejects listings that overpromise.
 
 ## Name and short text
@@ -8,7 +8,7 @@ the app really does today; the Store rejects listings that overpromise.
 - **Name:** Armrest
 - **Tagline (max 100 chars):** Your PC, within arm's reach: turn any phone into the remote for the PC on your TV.
 - **Category:** Utilities & tools (alternative: Entertainment)
-- **Price:** free trial, then `[PRICE]`. The trial length is shown in the app (14 days on the website build).
+- **Price:** free, with no in-app purchases.
 
 ## Description (Store "Description", plain text)
 
@@ -60,7 +60,7 @@ remote control, tv remote, voice remote, phone remote, media remote, couch, htpc
 | Violence, sexual content, language, drugs, gambling | None, the app contains no such content of its own |
 | User-generated content or social features | No (phones only control one PC; there is no chat or sharing) |
 | Shares user location | No |
-| Allows purchases | Yes (the app licence) |
+| Allows purchases | No |
 | Unrestricted internet access | Yes: it opens web pages in Edge on the user's request, so say so (this can raise the rating) |
 
 Expected rating: PEGI 3 / ESRB Everyone, possibly raised because of web browsing.

@@ -44,11 +44,9 @@ SHAPES = {
     # only on the PC
     "pulse": '<path d="M3 12h4l2.5-6.5 4.5 13L16.5 12H21"/>',
     "clock": _CLOCK,
-    "ticket": '<path d="M4 8a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 1-2 2H6a2 2 '
-    '0 0 1-2-2v-2a2 2 0 0 0 0-4z"/><path d="M14 9.5v5"/>',
     "help": _HELP,
 }
-PC_ONLY = frozenset({"pulse", "clock", "ticket", "help"})
+PC_ONLY = frozenset({"pulse", "clock", "help"})
 
 
 def icon_pixmap(name: str, color: str, size: int, ratio: float = 2.0) -> QPixmap:

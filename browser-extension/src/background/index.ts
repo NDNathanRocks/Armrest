@@ -12,7 +12,6 @@ import { CrashReporter } from "./crash";
 import { type Env, Executor, hostOf, type NavAction, type Outcome, type QrAction, type TabInfo } from "./executor";
 import { IdentityStore, pairingUrl, sha256Hex } from "./identity";
 import { PageInput, inputAllowed, setInputAllowed } from "./input";
-import { LicenceManager } from "./licence";
 import { PairCodes } from "./pairCodes";
 import { RelayConnection } from "./relay";
 import { type Names, type Roles, meet, nameAll, roleOf, splitRemoved, toRemove } from "./roles";
@@ -27,12 +26,10 @@ import type { UiRequest, UiStatus } from "./ui";
 
 const RELAY_URL = __RELAY_URL__;
 const APP_URL = __APP_URL__;
-const BUY_URL = `${APP_URL}/get.html`;
 const POLL_MS = 2000;
 
 const identity = new IdentityStore();
 const codes = new PairCodes();
-const licence = new LicenceManager(chromeLocal, __VERSION__);
 const crash = new CrashReporter(__CRASH_DSN__, __VERSION__);
 const input = new PageInput();
 let roomId = "";
@@ -414,11 +411,6 @@ const service = new AgentService({
     await removePhone(id);
     pushStatus();
   },
-  licence,
-  buy: async () => {
-    await open(BUY_URL, { newTab: true });
-    return "The Armrest website is open on the TV.";
-  },
   inviteCode: () => codes.invite(),
   unicast: () => relay.features.has("unicast"),
   onlineDevices: () => devices,
@@ -578,7 +570,6 @@ async function status(): Promise<UiStatus> {
     pageAccess: await hasPageAccess(),
     pageInput: await inputAllowed(),
     crashReports: crash.enabled,
-    licence: licence.current,
     appUrl: APP_URL,
   };
 }
@@ -621,12 +612,6 @@ async function onUi(req: UiRequest): Promise<void> {
       crash.enabled = req.on;
       await chrome.storage.local.set({ "crash.v1": req.on });
       break;
-    case "key": {
-      const got = await licence.enterKey(req.key);
-      for (const port of ui) port.postMessage({ keyResult: got ? "ok" : "bad" });
-      state.update({ license: licence.state() });
-      break;
-    }
     case "show-qr":
       await qr("show");
       break;
@@ -653,8 +638,6 @@ const loaded = loadSaved();
 
 async function start(): Promise<void> {
   await loaded;
-  await licence.refresh();
-  state.update({ license: licence.state() });
   await refreshAgent();
   const id = await identity.load();
   roomId = id.roomId;
@@ -670,8 +653,6 @@ chrome.alarms.onAlarm.addListener((alarm) => {
   if (alarm.name === "keepalive") {
     relay.ensure();
     void loaded.then(pushStatus); // a page left open shows a new code before the old one runs out
-    // a trial can run out while this worker stays alive for days
-    void loaded.then(() => licence.refresh()).then(() => state.update({ license: licence.state() }));
   }
   else if (alarm.name.startsWith("timer:")) void timers.done(alarm.name.slice(6), alarm.scheduledTime / 1000);
   else if (alarm.name.startsWith("bell:")) void timers.seen(alarm.name.slice(5));

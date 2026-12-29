@@ -33,7 +33,6 @@ LANGS = ROOT / "browser-extension" / "src" / "agent" / "languages.gen.json"
 NOT_PLANNED = {
     "volume_set",
     "seek_to",
-    "buy",
     "invite",
     "tab_activate",
     "tab_close",

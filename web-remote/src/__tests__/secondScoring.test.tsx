@@ -122,7 +122,7 @@ describe("what the TV could not do", () => {
   const typed = (): RoomView => roomReducer(initialView, { type: "sent", messageId: "m1", commandId: "c1", at: 1000, text: "play a long typed sentence" });
 
   it("typed words come back for every kind of no", () => {
-    for (const code of ["pc_offline", "rate_limited", "trial_ended"]) {
+    for (const code of ["pc_offline", "rate_limited"]) {
       const msg = incoming("error", { code, message: "x", retryable: true }, { reply_to: "m1" });
       expect(roomReducer(typed(), { type: "msg", msg }).failed?.text).toBe("play a long typed sentence");
     }

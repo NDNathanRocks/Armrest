@@ -159,9 +159,6 @@ class Settings(BaseSettings):
     # relay never sees) for the owner's usage stats. Counts only: see usage_report.py.
     share_usage: bool = True
     crash_dsn: str | None = None
-    # Direct download: paste the licence key you bought here (the Control Center will do it).
-    license_key: SecretStr | None = None
-    license_file: Path = Field(default_factory=lambda: _roaming_app_dir() / "license.json")
 
     # Spoken replies ("Now playing X on YouTube Music"). Preferences are changed from the phone and
     # saved per TV. ElevenLabs is optional (its free plan is ~10k credits a month); without a key

@@ -1,4 +1,4 @@
-"""Build channels (dev / direct / store) and the licensing guards for a product that is sold."""
+"""Build channels (dev / direct / store) and the licensing guards for an app given to others."""
 
 from __future__ import annotations
 

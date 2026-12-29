@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useId, useState } from "react";
+import { type ReactNode, useEffect, useId } from "react";
 import { createRoot } from "react-dom/client";
 import { browserLabel } from "../agent/capabilities";
 import type { UiStatus } from "../background/ui";
@@ -127,60 +127,8 @@ function Phones({ status, send }: { status: UiStatus; send: ReturnType<typeof us
   );
 }
 
-function Licence({ status, send, keyResult }: { status: UiStatus; send: ReturnType<typeof useStatus>["send"]; keyResult: "ok" | "bad" | null }) {
-  const [key, setKey] = useState("");
-  const id = useId();
-  const l = status.licence;
-  if (l.source === "preview") return <p>This is the free preview of Armrest. Everything is unlocked.</p>;
-  return (
-    <div className="space-y-3">
-      <p>
-        {l.status === "active"
-          ? `Licensed${l.holder ? ` to ${l.holder}` : ""}. Thank you!`
-          : l.status === "trial"
-            ? `Free trial: ${l.daysLeft} ${l.daysLeft === 1 ? "day" : "days"} left.`
-            : "Your free trial has ended."}{" "}
-        One licence key works with the Armrest app and this extension.
-      </p>
-      {l.status !== "active" && (
-        <form
-          className="flex flex-wrap gap-2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            send({ do: "key", key });
-          }}
-        >
-          <label htmlFor={id} className="sr-only">
-            Licence key
-          </label>
-          <input
-            id={id}
-            value={key}
-            onChange={(e) => setKey(e.target.value)}
-            placeholder="ARMREST1.…"
-            className="field min-w-0 flex-1 text-base"
-            autoComplete="off"
-            spellCheck={false}
-          />
-          <button type="submit" className="press keycap keycap-lit min-h-11 px-4 font-semibold">
-            Add key
-          </button>
-          <a href={`${status.appUrl}/get.html`} target="_blank" rel="noopener noreferrer" className="press keycap min-h-11 px-4 font-semibold">
-            Buy
-          </a>
-          {keyResult && (
-            <p role="alert" className={keyResult === "ok" ? "w-full text-good" : "w-full text-bad"}>
-              {keyResult === "ok" ? "Key added." : "That key isn't valid. Check it was copied in full."}
-            </p>
-          )}
-        </form>
-      )}
-    </div>
-  );
-}
-
 function Setup() {
-  const { status, send, keyResult } = useStatus();
+  const { status, send } = useStatus();
   const inputNote = useId();
   const crashNote = useId();
   useEffect(() => {
@@ -264,15 +212,6 @@ function Setup() {
         <a href={`${status.appUrl}/get.html`} target="_blank" rel="noopener noreferrer" className="press keycap mt-3 inline-flex min-h-11 px-5 font-semibold">
           Get the Armrest app
         </a>
-      </section>
-
-      <section aria-labelledby="licence-h" className="card-surface rounded-card p-6">
-        <h2 id="licence-h" className="text-xl font-semibold tracking-tight">
-          Licence
-        </h2>
-        <div className="mt-2 text-base text-fg-2">
-          <Licence status={status} send={send} keyResult={keyResult} />
-        </div>
       </section>
 
       <section aria-labelledby="privacy-h" className="card-surface rounded-card p-6">

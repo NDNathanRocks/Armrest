@@ -1,10 +1,8 @@
-import { getPublicKeyAsync, signAsync, utils } from "@noble/ed25519";
 import { describe, expect, it, vi } from "vitest";
 import { capabilities } from "../src/agent/capabilities";
 import { guestRefusal, keyComboAllowed, sanitizeTypedText, sharedUrlAllowed, urlAllowed } from "../src/agent/policy";
 import { CrashReporter, frames, parseDsn, scrub } from "../src/background/crash";
 import { IdentityStore, pairingUrl, sha256Hex, tokenUrlsafe } from "../src/background/identity";
-import { KEY_PREFIX, LicenceManager, isPreview, trialLicence, verifyKey } from "../src/background/licence";
 import { ALPHABET, CODE_TTL_S, PairCodes, codeHash, displayCode } from "../src/background/pairCodes";
 import { StateStore } from "../src/background/state";
 import { MemoryStore } from "../src/background/store";
@@ -98,42 +96,6 @@ describe("the rules every agent shares", () => {
     expect(off.capabilities).not.toContain("page_pointer");
     expect(capabilities(true, "Mozilla/5.0 Chrome/131 Edg/131").capabilities).toContain("page_pointer");
     expect(capabilities(true, "Mozilla/5.0 Chrome/131 Edg/131").name).toBe("Edge extension");
-  });
-});
-
-describe("the licence", () => {
-  it("is free before 1.0.0", async () => {
-    expect(isPreview("0.8.0")).toBe(true);
-    const l = new LicenceManager(new MemoryStore(), "0.8.0");
-    expect((await l.refresh()).source).toBe("preview");
-    expect(l.state()).toBeNull();
-  });
-
-  it("counts 14 days from the first run and is not fooled by a clock turned back", async () => {
-    let now = 1_000_000;
-    const store = new MemoryStore();
-    const l = new LicenceManager(store, "1.0.0", () => now);
-    expect((await l.refresh()).daysLeft).toBe(14);
-    now += 15 * 86_400;
-    expect((await l.refresh()).status).toBe("expired");
-    expect(l.allows()).toBe(false);
-    now -= 15 * 86_400; // clock turned back
-    expect((await l.refresh()).status).toBe("expired");
-    expect(trialLicence(0, 86_400 * 13.5).daysLeft).toBe(1);
-  });
-
-  it("accepts a key signed like scripts/license_keys.py does, and nothing else", async () => {
-    const priv = utils.randomSecretKey();
-    const pub = await getPublicKeyAsync(priv);
-    const b64 = (u: Uint8Array) => btoa(String.fromCharCode(...u)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-    const body = b64(new TextEncoder().encode(JSON.stringify({ n: "Sam", o: "A-1", i: "2026-12-08" })));
-    const key = `${KEY_PREFIX}${body}.${b64(await signAsync(new TextEncoder().encode(body), priv))}`;
-    expect(await verifyKey(key, b64(pub))).toEqual({ name: "Sam", order: "A-1" });
-    const at = key.length - 40; // in the middle of the signature: another character, always
-    expect(await verifyKey(`${key.slice(0, at)}${key[at] === "A" ? "B" : "A"}${key.slice(at + 1)}`, b64(pub))).toBeNull();
-    expect(await verifyKey(key)).toBeNull(); // not signed by Armrest's key
-    const l = new LicenceManager(new MemoryStore(), "1.0.0", () => 1, b64(pub));
-    expect((await l.enterKey(`  ${key.slice(0, 20)}\n${key.slice(20)} `))?.holder).toBe("Sam");
   });
 });
 

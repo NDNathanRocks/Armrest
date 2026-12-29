@@ -95,7 +95,6 @@ def room(role: str = "owner") -> dict[str, Any]:
             {"timer_id": "t2", "label": "x", "ends_at": time.time() + 1},
         ],
         "bookmarks": [{"id": "b1", "title": WORD, "url": "https://example.com/" + "y" * 200}],
-        "license": {"status": "trial", "days_left": 1},
     }
 
 

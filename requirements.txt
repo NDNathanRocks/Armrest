@@ -25,11 +25,10 @@ segno>=1.6,<2
 # opt-in crash reports (off unless the user turns them on). Not 3.x yet: it replaces
 # send_default_pii=False with defaults that collect more about the user.
 sentry-sdk>=2.20,<3
-cryptography>=43,<52  # checks licence keys of the direct download (Ed25519, offline)
-# the Microsoft Store licence and trial (only used inside the Store package)
+cryptography>=43,<52  # encrypts the room secret on a Mac (macos/keychain.py)
+# what other media apps play (media_sessions.py)
 winrt-runtime>=3,<5; sys_platform == "win32"
 winrt-Windows.Foundation>=3; sys_platform == "win32"
-winrt-Windows.Services.Store>=3; sys_platform == "win32"
 # what Spotify, VLC and other media apps are playing, and their play/pause/next (media_sessions.py)
 winrt-Windows.Media.Control>=3; sys_platform == "win32"
 winrt-Windows.Storage.Streams>=3; sys_platform == "win32"  # types the media properties reference

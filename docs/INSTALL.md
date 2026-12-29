@@ -140,10 +140,9 @@ else the app needs an AI model ("the brain"). Without one you will hear *"That n
 
 Open **Armrest** from the Start menu, or click its tray icon, while it is running to get its window:
 
-- **Status**: the relay, the TV browser, the AI, voice, the licence and phones, each with a fix-it button.
+- **Status**: the relay, the TV browser, the AI, voice and phones, each with a fix-it button.
 - **Phones**: every paired phone, with **Remove**, and the QR code to pair a new one.
 - **Settings**: keys, voice, the TV screen, privacy. **Save and restart** applies them.
-- **Licence**: trial days left, **Buy**, and a box for a licence key (direct download).
 - **Help**: support, a diagnostics file to send (nothing private in it), privacy, terms, licences, and
   **Delete my cloud data**.
 
@@ -192,15 +191,6 @@ Logs are in `%LOCALAPPDATA%\Armrest\logs`. They never contain pairing links or s
 | `ARMREST_CRASH_REPORTS` | `false` | Send anonymous crash reports (the welcome window asks) |
 | `ARMREST_EDGE_PATH` | auto | Path to `msedge.exe` if it isn't found |
 | `ARMREST_LOG_LEVEL` | `INFO` | `DEBUG` for more detail |
-
-## Free trial and licence
-
-- **From the Microsoft Store:** the Store runs the free trial and the purchase. When the trial ends, the phone shows
-  **Buy**, which opens the Store page on the TV.
-- **From the website (direct download):** the app is free for 14 days from its first start. After that it still pairs
-  phones and shows what is playing, but commands stop until a licence key is added. Paste the key you received in the
-  window's **Licence** page (or put `ARMREST_LICENSE_KEY=ARMREST1....` in your settings file and restart the app).
-  The key is checked on the PC, offline.
 
 ## Updating and uninstalling
 
@@ -271,28 +261,16 @@ Playwright's browsers are **not** bundled either; the app drives the Edge alread
 
 Before sharing a build, test it on a PC (or Windows user account) that has no Python, Node or Visual C++ runtime installed. So far it has been verified on the development PC: a silent install into a temp folder, launching the installed app (serves the phone app, connects to the relay, creates its settings, refuses a second copy), and a clean uninstall that leaves your settings alone. A truly clean machine has not been tried yet.
 
-### Licence keys (direct download)
-
-Keys are signed with a private key that never leaves your PC and never enters the repository:
-
-```
-python scripts/license_keys.py new-keypair      # once; it is already done if %USERPROFILE%\.armrest exists
-python scripts/license_keys.py issue --name "Jane Doe" --order 1042
-python scripts/license_keys.py check ARMREST1....
-```
-
-**Back up `%USERPROFILE%\.armrest\licence-signing-key.pem`** (a password manager or an encrypted USB stick).
-Without it no new keys can be issued; anyone who has it can make keys. The app contains only the public half
-(`PUBLIC_KEY_B64` in `pc-daemon/licensing.py`).
-
 ### What every install shares (read this before handing it out)
 
 All installs use **your** cloud relay and **your** hosted phone app, but each install gets its own private room, secret and
 keys the first time it runs, so people can't see or control each other's PCs. What you take on by sharing:
 
-- **Cost.** Lambda and DynamoDB are effectively free at household scale. API Gateway WebSocket is free for the first
-  12 months, then charges per message (the touchpad sends many small messages). Keep the budget alarm on (`BudgetEmail`)
-  and watch usage if many people install it.
+- **Cost.** Armrest is free, so the relay is on you. AWS bills per message, so the relay has hard limits: 150,000 messages a
+  month for everybody (about 0.30 USD), a tenth of that in one day, and 5,000 a day for one home. At a limit it rests
+  until the next day or month and phones keep working on the home Wi-Fi. That is enough for a handful of homes; for more,
+  raise `MonthlyMessageCap` (about 2 USD per million messages). `scripts/deploy_relay.ps1` keeps the values that are live
+  unless you pass `-Set`.
 - **Availability.** If your AWS relay or the Cloudflare Pages site goes down, every install stops working remotely (the local-network mode
   still works). People can self-host by changing the two URLs in `config.env`.
 - **Abuse.** Anyone with the installer can create rooms on your relay. Throttling is on, but there are no accounts. If it

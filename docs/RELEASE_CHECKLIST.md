@@ -13,7 +13,7 @@ a store submission, or an outward-facing deploy.
 
 - [ ] `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/deploy_web.ps1`: ships the "Get the Armrest app"
       prompt, the updated privacy and get pages, and `appcast-mac.xml`.
-- [ ] Fill in `docs/publisher.json` (your name, place, support email, date, governing law, refunds, store and download
+- [ ] Fill in `docs/publisher.json` (your name, place, support email, date, governing law, store and download
       links), run `python scripts/legal_pages.py`, read the pages, set `reviewed` to `true` and run it again.
       `python scripts/legal_pages.py --release` must say "ready" before Armrest is announced. Until then the pages leave
       out what is blank and call themselves an early version.
@@ -61,4 +61,4 @@ a store submission, or an outward-facing deploy.
 ## 7. Before announcing
 
 - [ ] Work through `docs/MANUAL_TEST_CHECKLIST.md` on an iPhone, an Android phone, a Mac and a Windows PC.
-- [ ] Licence sales: from 1.0.0 the trial and keys apply on every agent; before 1.0.0 everything is a free preview.
+- [ ] Armrest is free on every agent. Look at the relay's usage: its monthly cap serves only a handful of homes.

@@ -47,9 +47,8 @@ screen) are processed on your PC. Nothing in this list leaves your PC unless a s
 ## The browser extension
 
 The extension keeps everything it needs in the browser's own extension storage on that computer: this TV's pairing
-identity, paired phones, their roles and names, saved pages, shared buttons, timers, your crash-report choice and any
-licence key. Removing
-the extension deletes it all.
+identity, paired phones, their roles and names, saved pages, shared buttons, timers and your crash-report choice.
+Removing the extension deletes it all.
 
 - **Page access** (asked for in setup, optional): lets Armrest play, pause, seek, change the volume and find buttons on
   the page in the TV's tab, only when a paired phone asks. It also places a small script on the pages
@@ -116,7 +115,7 @@ company and handled under its own privacy policy:
 | Sentry (crash reports) | you turn on crash reports (app or extension) | the error and where in the app it happened, the app version and the Windows, macOS or browser version. Names, web addresses, IP, keys and what you watch are removed first |
 | GitHub | Windows direct download only, unless you turn it off | a daily check for a newer version (no personal data) |
 | Sparkle update check | Mac app | a daily request for our update list, with the app and macOS version (no personal data) |
-| Microsoft Store | Store version | your purchase and trial status, handled by Microsoft |
+| Microsoft Store | Store version | the installation and its updates, handled by Microsoft |
 
 The streaming sites you open (YouTube, Netflix and others) see what any web browser shows them. Your use of them is
 covered by their terms and privacy policies.

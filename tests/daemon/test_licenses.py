@@ -18,7 +18,7 @@ _spec.loader.exec_module(licenses)
     "licence",
     ["MIT", "BSD-3-Clause", "Apache-2.0 OR MIT", "LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only"],
 )
-def test_licences_a_paid_app_may_ship(licence: str) -> None:
+def test_licences_the_app_may_ship(licence: str) -> None:
     assert licenses.allowed(licence)
 
 

@@ -774,7 +774,6 @@
             "subtitles",
             "volume_set",
             "seek_to",
-            "buy",
             "exit_fullscreen",
             "duplicate_tab",
             "pc_lock",
@@ -1749,37 +1748,6 @@
         "expires_s"
       ],
       "title": "Invite",
-      "type": "object"
-    },
-    "LicenseState": {
-      "additionalProperties": false,
-      "description": "Shown while the app is not fully licensed (absent = paid, or a PC older than 1.0.0).",
-      "properties": {
-        "days_left": {
-          "anyOf": [
-            {
-              "type": "integer"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Days Left"
-        },
-        "status": {
-          "enum": [
-            "trial",
-            "expired"
-          ],
-          "title": "Status",
-          "type": "string"
-        }
-      },
-      "required": [
-        "status"
-      ],
-      "title": "LicenseState",
       "type": "object"
     },
     "NowPlaying": {
@@ -2921,17 +2889,6 @@
           ],
           "default": null,
           "title": "Driver"
-        },
-        "license": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/LicenseState"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null
         },
         "mode": {
           "default": "cloud",

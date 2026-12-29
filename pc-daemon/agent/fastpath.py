@@ -2023,8 +2023,6 @@ def plan_button(
     """Map a Quick Deck button to its single-step plan."""
     if action in ("volume_set", "seek_to"):
         raise ValueError(f"{action} is a slider: the service applies it directly")
-    if action == "buy":
-        raise ValueError("buy is handled by the service (licensing), never by the agent")
     if action == "invite":
         raise ValueError("invite is handled by the service (pairing codes), never by the agent")
     if action in (

@@ -42,7 +42,7 @@ SOURCE = ROOT / "shared" / "design" / "tokens.json"
 FONT = "familjen-grotesk-latin.woff2"
 PUBLISHER = ROOT / "docs" / "publisher.json"
 STORES = ("microsoft_store", "chrome_store", "edge_store")
-LINKS = ("windows_download", *STORES, "mac_download", "checkout")
+LINKS = ("windows_download", *STORES, "mac_download")
 
 NOTE = "/* Written by scripts/legal_pages.py: edit that. */\n"
 

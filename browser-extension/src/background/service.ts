@@ -5,7 +5,6 @@
  * - commands are acknowledged at once and run one at a time; sliders, touchpad and keys skip
  *   the line and have their own rate limits;
  * - guests get media, volume and search, not the keyboard, settings or invites;
- * - an expired licence still shows the TV but refuses commands (Buy still works);
  * - anything only the desktop app can do answers "Get the Armrest app for full control".
  */
 import { type Bells, normalize, type Plan, planAnswer, planButton, planMoment, planText, planWithoutAi } from "../agent/fastpath";
@@ -20,7 +19,6 @@ import { within } from "./within";
 /** Longer than a slow page takes to load, with a step or two after it. */
 export const COMMAND_LIMIT_MS = 45_000;
 
-const SHOP_AGAIN_MS = 10_000;
 /** This long, the next words of the phone that was asked something are taken as its answer. */
 const ANSWER_WITHIN_MS = 60_000;
 
@@ -57,8 +55,6 @@ export interface ServiceDeps {
   /** What a phone wants to be called; the name it got ("Nick 2" when there is a Nick). */
   setName: (deviceId: string, name: string) => Promise<string>;
   removePhone: (deviceId: string) => Promise<void>;
-  licence: { allows(): boolean; refusal(): string };
-  buy: () => Promise<string>;
   inviteCode: () => Promise<[string, number] | null>;
   /** The relay can address one phone (relay.info "unicast"). */
   unicast: () => boolean;
@@ -105,7 +101,6 @@ export class AgentService {
   /** What each phone was just asked. */
   private readonly asked = new Map<string, { question: string; choices: string[]; at: number }>();
   private running: AbortController | null = null;
-  private shopOpened = -Infinity;
   /** phone -> its keys and text, and the clock that runs while an earlier one is missing */
   private readonly typing = new Map<string, { line: TypingOrder<Envelope>; wait: ReturnType<typeof setTimeout> | null }>();
 
@@ -178,15 +173,7 @@ export class AgentService {
     const action = String(p["action"] ?? "") as QuickAction;
     const args = (p["args"] ?? {}) as Record<string, string | number | boolean>;
     if (action === "invite") return this.invite(commandId, from, msg.id);
-    if (action === "buy") {
-      // any phone may ask, so tapping on opens no second page
-      const again = performance.now() - this.shopOpened < SHOP_AGAIN_MS;
-      if (!again) this.shopOpened = performance.now();
-      const message = again ? "The shop page is already open on the TV." : await this.deps.buy();
-      return [this.result(from, commandId, { ok: true, message }, performance.now())];
-    }
     if (action === "phone_remove") return this.removePhone(msg, from, commandId, String(args["device_id"] ?? ""));
-    if (!this.deps.licence.allows()) return [this.error("trial_ended", this.deps.licence.refusal(), msg.id)];
     if (SLIDERS.has(action)) {
       if (!this.sliders.allow(from)) return [this.error("rate_limited", "Slow down", msg.id, true)];
       const value = Number(action === "volume_set" ? args["level"] : args["position_s"]);
@@ -238,7 +225,6 @@ export class AgentService {
   private async text(msg: Envelope, from: string, p: Record<string, unknown>): Promise<Envelope[]> {
     const commandId = String(p["command_id"] ?? "");
     const said = String(p["text"] ?? "").slice(0, 500);
-    if (!this.deps.licence.allows()) return [this.error("trial_ended", this.deps.licence.refusal(), msg.id)];
     if (!this.buttons.allow(from)) return [this.error("rate_limited", "Slow down", msg.id, true)];
     const asked = this.asked.get(from);
     const answer = asked && performance.now() - asked.at < ANSWER_WITHIN_MS ? planAnswer(asked.question, asked.choices, said) : null;

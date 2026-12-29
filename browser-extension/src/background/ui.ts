@@ -1,6 +1,5 @@
 /** Messages between the extension's pages (setup, popup, TV) and its service worker. */
 import type { DevicePresence } from "../protocol";
-import type { Licence } from "./licence";
 import type { RelayStatus } from "./relay";
 import type { Role } from "./service";
 
@@ -17,7 +16,6 @@ export interface UiStatus {
   pageAccess: boolean;
   pageInput: boolean;
   crashReports: boolean;
-  licence: Licence;
   appUrl: string;
 }
 
@@ -29,5 +27,4 @@ export type UiRequest =
   | { do: "forget" }
   | { do: "crash"; on: boolean }
   | { do: "input"; on: boolean }
-  | { do: "key"; key: string }
   | { do: "show-qr" };

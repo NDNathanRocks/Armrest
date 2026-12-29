@@ -1,4 +1,4 @@
-"""Third-party notices for the shipped app, and a licence gate for a product that is sold.
+"""Third-party notices for the shipped app, and a licence gate for a closed-source app.
 
 python scripts/licenses.py                 # check only (exit 1 on a licence we may not ship)
 python scripts/licenses.py --write FILE    # also write THIRD_PARTY_NOTICES.txt
@@ -21,7 +21,7 @@ ROOT = Path(__file__).resolve().parent.parent
 # Excluded from every build (installer/armrest.spec "excludes"): edge-tts (its service is not
 # licensed for a product), and the GPLv3 helpers pyautogui imports only if present.
 NOT_SHIPPED = {"edge-tts", "pymsgbox", "mouseinfo"}
-# Licences a closed-source paid app cannot include (LGPL is fine: see the module docstring).
+# Licences a closed-source app cannot include (LGPL is fine: see the module docstring).
 FORBIDDEN = re.compile(
     r"(?<!L)GPL|AGPL|GNU General Public|Affero|SSPL|non-?commercial|CC-BY-NC|research licen", re.I
 )

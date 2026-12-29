@@ -64,7 +64,7 @@ def handler(event: dict[str, Any], context: Any = None) -> dict[str, Any]:
     room_id = str(conn["room_id"])
     source = conn.get("source")  # (connections made before this was kept have none)
     if source is not None and not spend(store, str(source), 2):  # this one, and what it causes
-        text = "Too much was sent from here today. It works again tomorrow."
+        text = "Today's free limit is used up. It works again tomorrow."
         _error(gw, conn_id, room_id, "rate_limited", text)
         gw.close(conn_id)
         return OK

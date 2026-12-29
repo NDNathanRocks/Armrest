@@ -115,8 +115,6 @@ function deps(over: Partial<ServiceDeps> = {}) {
     setRole: vi.fn(async () => undefined),
     setName: vi.fn(async (_id: string, name: string) => name),
     removePhone: vi.fn(async () => undefined),
-    licence: { allows: () => true, refusal: () => "Trial ended" },
-    buy: async () => "The Armrest website is open on the TV.",
     inviteCode: async () => ["K7QM4XPA", 540],
     unicast: () => true,
     onlineDevices: () => [],
@@ -209,13 +207,6 @@ describe("answering phones", () => {
     expect((await s.handle(envelope("input.key", "r1", { key: "a", mods: [] }), "guest"))[0]!.payload).toMatchObject({ code: "guest" });
     expect((await s.handle(text("press f11"), "guest"))[0]!.payload).toMatchObject({ code: "guest" });
     expect((await s.handle(button("mute"), "guest"))[0]!.type).toBe("cmd.ack");
-  });
-
-  it("an expired trial refuses commands but Buy still works", async () => {
-    const { d } = deps({ licence: { allows: () => false, refusal: () => "Trial ended" } });
-    const s = new AgentService(d);
-    expect((await s.handle(button("mute"), "dev-1"))[0]!.payload).toMatchObject({ code: "trial_ended" });
-    expect((await s.handle(button("buy"), "dev-1"))[0]!.payload).toMatchObject({ ok: true });
   });
 
   it("invites go to the owner that asked only, and never to a guest", async () => {
@@ -553,13 +544,6 @@ describe("what the fifth review found", () => {
     const out = await new Executor(env).run(planText("play lofi on youtube")!, "", stop.signal);
     expect(out).toMatchObject({ ok: false, message: "Stopped" });
     expect(env.page).not.toHaveBeenCalledWith("playFirstResult");
-  });
-
-  it("tapping Buy again opens one page", async () => {
-    const buy = vi.fn(async () => "open");
-    const s = new AgentService(deps({ buy }).d);
-    for (let i = 0; i < 20; i++) await s.handle(button("buy"), "guest");
-    expect(buy).toHaveBeenCalledTimes(1);
   });
 
   it("a saved page opens and goes by its id, which is what the phone sends", async () => {

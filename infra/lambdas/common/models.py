@@ -109,7 +109,6 @@ QUICK_ACTIONS = frozenset(
         "subtitles",
         "volume_set",
         "seek_to",
-        "buy",
         "exit_fullscreen",
         "duplicate_tab",
         "pc_lock",

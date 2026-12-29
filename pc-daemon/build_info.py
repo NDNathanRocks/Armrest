@@ -4,7 +4,7 @@ The channel is baked in by installer\\build.ps1 as ``installer/build_info.json``
 bundled defaults. Code asks *what a channel may do* (the helpers below), never the channel name,
 so the rules for each channel live in this one file:
 
-- ``store``: the Microsoft Store updates the app and sells the licence. No GitHub update notice,
+- ``store``: the Microsoft Store updates the app. No GitHub update notice,
   no script that downloads and runs another installer, only services licensed for commercial use.
 - ``direct``: the installer from the website. Its own update notice and the brain setup script,
   same licensing rules as the Store.

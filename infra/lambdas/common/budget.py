@@ -16,7 +16,7 @@ import os
 from common.ddb import Store
 
 DAY_S = 86400
-MESSAGES_PER_SOURCE_PER_DAY = int(os.environ.get("MESSAGES_PER_SOURCE_PER_DAY", "100000"))
+MESSAGES_PER_SOURCE_PER_DAY = int(os.environ.get("MESSAGES_PER_SOURCE_PER_DAY", "5000"))
 # One write per this many messages: a busy touchpad must not cost a write per move. What is counted
 # here and not yet written is lost with the instance; that is a rounding error.
 BATCH = 50

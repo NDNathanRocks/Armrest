@@ -16,7 +16,6 @@ from config import Settings, resource_root, user_config_file
 from contracts import DevicePresence, RoomState
 from control import diagnostics, settings_file
 from control.health import Health, Row, rows
-from licensing import LICENSED_DEV, Licence, LicenceManager
 from version import __version__
 
 
@@ -91,12 +90,7 @@ class RuntimeBackend:
 
     # ------------------------------------------------------------------ status
 
-    def _manager(self) -> LicenceManager | None:
-        gate = self._service.licence
-        return gate if isinstance(gate, LicenceManager) else None
-
     async def status(self) -> list[Row]:
-        lic = self.licence()
         cloud = self._cloud()
         relay = getattr(cloud, "status", None) if cloud is not None else None
         self._health.gemini_key = self._settings.gemini_api_key is not None
@@ -106,9 +100,6 @@ class RuntimeBackend:
             self._health,
             relay=relay,
             browser_ok=await self._probe(),
-            licence_status=lic.status,
-            licence_days=lic.days_left,
-            licence_source=lic.source,
             phones_online=sum(1 for d in devices if d.online),
             browser_name=browser_label(self._settings.edge_path),
             accessibility=accessibility_state(),
@@ -123,27 +114,6 @@ class RuntimeBackend:
 
     def set_guest(self, device_id: str, guest: bool) -> None:
         self._service.set_role(device_id, "guest" if guest else "owner")
-
-    # ------------------------------------------------------------------ licence
-
-    def licence(self) -> Licence:
-        manager = self._manager()
-        return manager.current if manager is not None else LICENSED_DEV
-
-    def uses_store(self) -> bool:
-        manager = self._manager()
-        return manager.uses_store if manager is not None else False
-
-    def enter_key(self, text: str) -> bool:
-        manager = self._manager()
-        if manager is None or manager.enter_key(text) is None:
-            return False
-        self._service.state.update(license=manager.state())
-        return True
-
-    def buy(self) -> str:
-        manager = self._manager()
-        return manager.buy() if manager is not None else "This build is always licensed."
 
     # ------------------------------------------------------------------ actions
 
@@ -221,7 +191,6 @@ class RuntimeBackend:
                 self._settings.gemini_api_key,
                 self._settings.groq_api_key,
                 self._settings.elevenlabs_api_key,
-                self._settings.license_key,
             )
             if s is not None
         ]
