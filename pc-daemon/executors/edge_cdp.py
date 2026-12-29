@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import itertools
 import logging
 import re
 import time
@@ -610,6 +611,11 @@ FRAME_PROBE_TIMEOUT_S = 1.5
 TARGET_ID_TIMEOUT_S = 2.0
 # Playwright attaches to every tab on connect and waited 180 s per try for a busy one.
 CONNECT_TIMEOUT_MS = 10_000
+# A new connection to reach a tab the old one was never told about. The old one stays a while: what
+# is still running on it (a command takes 25 s at most) may finish.
+FETCH_TIMEOUT_MS = 6_000
+FETCH_AGAIN_S = 10.0
+RETIRE_AFTER_S = 30.0
 # Switching the window back from fullscreen goes through the TV tab's own session.
 WINDOW_RESTORE_TIMEOUT_S = 3.0
 # Frames that never hold the player: ad and sign-in frames, which often have no script context
@@ -791,6 +797,10 @@ class EdgeCDP:
         self._page_ref: Any = None
         self._opened_at = -SEARCH_DRAWN_S  # when navigate() last loaded a page (monotonic)
         self._lock = asyncio.Lock()
+        self._unfetchable: set[str] = set()  # tabs that a new connection does not show either
+        self._fetch_again_at = 0.0  # no new connection before this (monotonic): the last failed
+        self._tab_order: list[str] = []  # tab ids as they were opened, from the connections before
+        self._retiring: set[asyncio.Task[None]] = set()  # old connections about to be closed
         self._window_fs: int | None = None  # Edge window we made fullscreen: undo when video exits
 
     # ------------------------------------------------------------------ connection
@@ -806,9 +816,7 @@ class EdgeCDP:
             last: BaseException | None = None
             for attempt in range(self._attempts):
                 try:
-                    self._browser = await self._pw.chromium.connect_over_cdp(
-                        self._cdp_url, timeout=CONNECT_TIMEOUT_MS
-                    )
+                    self._browser = await self._open_connection(CONNECT_TIMEOUT_MS)
                     return
                 except Exception as exc:
                     last = exc
@@ -817,7 +825,92 @@ class EdgeCDP:
                     await asyncio.sleep(0.5 * 2**attempt)
             raise ConnectionError(f"cannot reach Edge CDP at {self._cdp_url}") from last
 
+    async def _open_connection(self, timeout_ms: int = FETCH_TIMEOUT_MS) -> Any:
+        return await self._pw.chromium.connect_over_cdp(self._cdp_url, timeout=timeout_ms)
+
+    async def _untold_tab(self, pages: list[Any], order: list[str]) -> str | None:
+        """The tab on screen, when Playwright was never told about it.
+
+        Edge keeps the next new-tab page loaded out of sight. Playwright turns that away (it is
+        not a page yet) and hears nothing when the New tab button puts it on screen, so all that
+        the user opens in it is missing from `context.pages`. An advert's tab can be missing too,
+        for a moment, but Playwright is attached to that one and about to tell us."""
+        ids = {t for t in await asyncio.gather(*(self._target_id(p) for p in pages)) if t}
+        ahead = list(itertools.takewhile(lambda target: target not in ids, order))
+        ahead = [
+            t
+            for t in ahead
+            if t not in self._unfetchable
+            and (url := self._listed_urls.get(t)) is not None
+            and (url.startswith(("http://", "https://")) or _is_new_tab(url))
+        ]
+        if not ahead or self._popup_tasks:
+            return None
+        try:
+            async with asyncio.timeout(TARGET_ID_TIMEOUT_S):
+                session = await self._browser.new_browser_cdp_session()
+                try:
+                    targets = (await session.send("Target.getTargets"))["targetInfos"]
+                finally:
+                    await session.detach()
+        except Exception:
+            return None
+        untold = {t["targetId"] for t in targets if t["type"] == "page" and not t["attached"]}
+        return next((t for t in ahead if t in untold), None)
+
+    async def _fetch_tab(self, tab_id: str) -> None:
+        """Connect anew: a new connection is told about every tab there is."""
+        seen = self._browser
+        async with self._lock:
+            if self._browser is not seen:
+                return  # somebody else just did
+            if time.monotonic() < self._fetch_again_at:
+                raise ConnectionError("the tab on the TV isn't answering")
+            try:
+                fresh = await self._open_connection()
+            except Exception as exc:
+                self._fetch_again_at = time.monotonic() + FETCH_AGAIN_S
+                # the tab we had is not the one on screen: better to do nothing than to act there
+                raise ConnectionError("the tab on the TV isn't answering") from exc
+            log.info("connected to Edge again: the tab on screen was missing")
+            hooked = {await self._target_id(p) for p in self._hooked.values()}
+            before = [p for context in seen.contexts[:1] for p in context.pages]
+            self._tab_order = [
+                t
+                for t in await asyncio.gather(*(self._target_id(p) for p in self._in_order(before)))
+                if t is not None
+            ]
+            self._browser, self._page_ref = fresh, None
+            self._hooked.clear()  # the old connection's tabs report their popups to nobody now
+            task = asyncio.ensure_future(self._retire(seen))
+            self._retiring.add(task)
+            task.add_done_callback(self._retiring.discard)
+            pages = list(fresh.contexts[0].pages) if fresh.contexts else []
+            ids = await asyncio.gather(*(self._target_id(p) for p in pages))
+            for page, known in zip(pages, ids, strict=True):
+                if known is not None and known in hooked:
+                    self._hook(page)
+            if tab_id not in ids and None not in ids:
+                self._unfetchable.add(tab_id)
+
+    def _in_order(self, pages: list[Any]) -> list[Any]:
+        """The tabs as they were opened: a new connection lists those it finds in any order."""
+        place = {tab_id: n for n, tab_id in enumerate(self._tab_order)}
+
+        def at(page: Any) -> int:
+            known = self._target_ids.get(id(page))
+            return place.get(known[1], len(place)) if known and known[0] is page else len(place)
+
+        return sorted(pages, key=at)  # (stable: tabs opened since then follow, in their own order)
+
+    async def _retire(self, browser: Any) -> None:
+        await asyncio.sleep(RETIRE_AFTER_S)
+        with contextlib.suppress(Exception):
+            await browser.close()  # only our connection: Edge itself stays open
+
     async def close(self) -> None:
+        for task in list(self._retiring):
+            task.cancel()
         if self._http is not None:
             await self._http.aclose()
             self._http = None
@@ -835,14 +928,12 @@ class EdgeCDP:
         order = await self._recent_tabs()
         if not order and sticky is not None:
             return sticky  # Edge could not say which tab is shown: keep what we had
-        context = (
-            self._browser.contexts[0]
-            if self._browser.contexts
-            else await self._browser.new_context()
-        )
-        self._watch(context)
-        # A tab a site just opened is not ours until _on_popup has judged it (ads get closed).
-        pages = [p for p in context.pages if not p.is_closed() and id(p) not in self._judging]
+        context, pages = await self._open_pages()
+        untold = await self._untold_tab(context.pages, order)
+        if untold is not None:
+            await self._fetch_tab(untold)
+            sticky = self._page_ref
+            context, pages = await self._open_pages()
         page = await self._most_recent(pages, order)
         if page is not None and page is sticky:
             return page
@@ -859,6 +950,20 @@ class EdgeCDP:
                 page = pages[-1] if pages else await context.new_page()
         self._adopt(page)  # ad scripts open popups when the player is clicked: close them
         return page
+
+    async def _open_pages(self) -> tuple[Any, list[Any]]:
+        context = (
+            self._browser.contexts[0]
+            if self._browser.contexts
+            else await self._browser.new_context()
+        )
+        self._watch(context)
+        # A tab a site just opened is not ours until _on_popup has judged it (ads get closed).
+        return context, [
+            p
+            for p in self._in_order(context.pages)
+            if not p.is_closed() and id(p) not in self._judging
+        ]
 
     async def _recent_tabs(self) -> list[str]:
         """Tab target ids, the one shown last first. Edge's /json/list keeps this order (a tab
@@ -1691,7 +1796,7 @@ class EdgeCDP:
                 await asyncio.sleep(0.3)
                 return ActionResult(True, "dom")
             if action in ("next_tab", "prev_tab"):
-                tabs = [p for p in page.context.pages if not p.is_closed()]
+                tabs = [p for p in self._in_order(page.context.pages) if not p.is_closed()]
                 if len(tabs) < 2:
                     return ActionResult(True, "dom")  # nothing to switch to
                 step = 1 if action == "next_tab" else -1
@@ -1706,6 +1811,9 @@ class EdgeCDP:
     def _adopt(self, page: Any) -> None:
         """Make this the tab we control from now on (and keep closing its ad popups)."""
         self._page_ref = page
+        self._hook(page)
+
+    def _hook(self, page: Any) -> None:
         if self._hooked.get(id(page)) is not page:
             self._hooked[id(page)] = page
             page.on("popup", lambda popup: self._judge(page, popup))
@@ -1716,6 +1824,8 @@ class EdgeCDP:
             del self._hooked[id(page)]
 
     def _judge(self, opener: Any, popup: Any) -> None:
+        if self._hooked.get(id(opener)) is not opener:
+            return  # a tab of the connection before this one: the new one tells us as well
         self._judging.add(id(popup))  # at once, so _page never picks it up in the meantime
         task = asyncio.ensure_future(self._on_popup(opener, popup))
         self._popup_tasks.add(task)  # asyncio itself keeps only a weak reference

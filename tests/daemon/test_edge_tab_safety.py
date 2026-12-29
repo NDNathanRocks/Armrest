@@ -568,3 +568,122 @@ async def test_opening_a_site_never_costs_anyone_the_film_they_are_in(
     # a preview on its front page, or music that plays there, goes on
     tv, ctx, _ = await open_netflix(playing, at="https://www.netflix.com/browse")
     assert tv.visited == [] and ran == [] and len(ctx.pages) == 1
+
+
+# ---- a tab Playwright was never told about (Edge had its new-tab page ready, out of sight)
+
+
+class ToldBrowser(FakeBrowser):
+    """A connection that also answers Target.getTargets, as Edge's browser session does."""
+
+    def __init__(self, pages: list[Any], targets: list[dict[str, Any]]) -> None:
+        super().__init__(pages)
+        self.targets, self.closed = targets, False
+
+    async def new_browser_cdp_session(self) -> Any:
+        browser = self
+
+        class Session:
+            async def send(self, method: str) -> Any:
+                assert method == "Target.getTargets"
+                return {"targetInfos": browser.targets}
+
+            async def detach(self) -> None:
+                return None
+
+        return Session()
+
+    async def close(self) -> None:
+        self.closed = True
+
+
+def missed_tab(attached: bool) -> tuple[EdgeCDP, FakePage, FakePage, list[ToldBrowser]]:
+    """Edge shows `new`; our connection knows only `old`. A fresh connection knows both."""
+    old, new = FakePage("https://www.youtube.com/watch?v=1"), FakePage("https://www.youtube.com/2")
+    cdp = cdp_with([old], [new, old])
+    targets = [{"targetId": f"t{id(new)}", "type": "page", "attached": attached}]
+    first, fresh = ToldBrowser([old], targets), ToldBrowser([old, new], targets)
+    cdp._browser = first
+    made: list[ToldBrowser] = []
+
+    async def recent() -> list[str]:
+        cdp._listed_urls = {f"t{id(p)}": p.url for p in (new, old)}
+        return [f"t{id(new)}", f"t{id(old)}"]
+
+    async def connect() -> Any:
+        made.append(fresh)
+        return fresh
+
+    cdp._recent_tabs = recent  # type: ignore[method-assign]
+    cdp._open_connection = connect  # type: ignore[method-assign]
+    return cdp, old, new, made
+
+
+async def test_a_tab_playwright_never_heard_of_is_fetched_with_a_new_connection() -> None:
+    cdp, old, new, made = missed_tab(attached=False)
+    cdp._adopt(old)
+    assert await cdp._page() is new
+    assert await cdp._page() is new and len(made) == 1  # once, not at every look
+
+
+async def test_an_ads_tab_that_is_still_being_announced_is_not_fetched() -> None:
+    """Edge lists an advert's tab before Playwright tells us of it. That one is attached: wait
+    for the news and judge it, instead of taking it for the user's."""
+    cdp, old, _new, made = missed_tab(attached=True)
+    cdp._adopt(old)
+    assert await cdp._page() is old and not made
+
+
+async def test_popups_of_the_old_tab_are_still_judged_after_a_new_connection() -> None:
+    cdp, old, new, _made = missed_tab(attached=False)
+    cdp._adopt(old)
+    assert await cdp._page() is new
+    popup = FakePage("https://casino.example/")
+    old.handlers["popup"](popup)
+    await asyncio.sleep(0)
+    await asyncio.sleep(0)
+    assert popup.closed
+
+
+async def test_the_wrong_tab_is_left_alone_when_the_shown_one_cannot_be_reached() -> None:
+    cdp, old, _new, _made = missed_tab(attached=False)
+    cdp._adopt(old)
+
+    async def refuse() -> Any:
+        raise TimeoutError
+
+    cdp._open_connection = refuse  # type: ignore[method-assign]
+    result = await cdp.fullscreen_dom()
+    assert not result.ok and "tab" in (result.error or "")
+
+
+async def test_a_tab_no_connection_can_drive_does_not_reconnect_forever() -> None:
+    cdp, old, new, made = missed_tab(attached=False)
+    cdp._adopt(old)
+    fresh_context = [old]
+
+    async def connect() -> Any:
+        made.append(ToldBrowser(fresh_context, cdp._browser.targets))
+        return made[-1]
+
+    cdp._open_connection = connect  # type: ignore[method-assign]
+    for _ in range(3):
+        assert await cdp._page() is not new
+    assert len(made) == 1
+
+
+@pytest.mark.usefixtures("quick_lookups")
+async def test_a_new_connection_keeps_the_order_of_the_tabs() -> None:
+    """It lists the tabs in any order; "previous tab" must still be the one opened before."""
+    a, b, new = (ShownPage(f"https://{name}.example/") for name in ("a", "b", "new"))
+    cdp, ctx = cdp_over_real_lookup([a, b], [new, b, a], stuck=[])
+    new.context = ctx
+    targets = [{"targetId": f"t{id(new)}", "type": "page", "attached": False}]
+    cdp._browser = ToldBrowser([a, b], targets)
+
+    async def connect() -> Any:
+        return ToldBrowser([new, b, a], targets)
+
+    cdp._open_connection = connect  # type: ignore[method-assign]
+    assert await cdp._page() is new
+    assert cdp._in_order(cdp._browser.contexts[0].pages) == [a, b, new]
