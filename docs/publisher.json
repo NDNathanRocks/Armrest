@@ -1,8 +1,8 @@
 {
   "about": "What the website's privacy, terms, support and download pages say about the publisher. Fill these in, run python scripts/legal_pages.py, read the pages, then set reviewed to true. What is blank is left out of the pages; python scripts/legal_pages.py --release lists what is still missing.",
-  "name": "",
+  "name": "Nathan Nicholas D'Souza",
   "place": "",
-  "email": "",
+  "email": "naythandsouza@gmail.com",
   "published": "",
   "law": "",
   "refunds": "",
