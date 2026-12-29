@@ -376,21 +376,25 @@ describe("reconnecting", () => {
 });
 
 describe("liveness", () => {
-  it("sends a heartbeat ping every 25 s while open", async () => {
-    const r = setup();
-    await r.conn.start(null);
-    FakeSocket.last.open();
-    r.advance(25_000);
-    FakeSocket.last.receive(incoming("pong", {}));
-    r.advance(25_000);
-    expect(FakeSocket.last.types()).toEqual(["state.sync", "ping", "ping"]);
+  it("sends a heartbeat ping every 25 s on the home Wi-Fi, and every minute over the relay", async () => {
+    for (const [transport, every] of [["lan", 25_000], ["cloud", 60_000]] as const) {
+      const r = setup(saved, () => 1, transport);
+      await r.conn.start(null);
+      FakeSocket.last.open();
+      r.advance(every);
+      FakeSocket.last.receive(incoming("pong", {}));
+      r.advance(every - 1);
+      expect(FakeSocket.last.types()).toEqual(["state.sync", "ping"]);
+      r.advance(1);
+      expect(FakeSocket.last.types()).toEqual(["state.sync", "ping", "ping"]);
+    }
   });
 
   it("times the round trip of a ping by the pong that names it, and smooths it", async () => {
     const r = setup();
     await r.conn.start(null);
     FakeSocket.last.open();
-    r.advance(25_000);
+    r.advance(60_000);
     const ping = FakeSocket.last.sent.at(-1)!;
     expect(ping["type"]).toBe("ping");
     FakeSocket.last.receive(incoming("pong", {}, { reply_to: "someone-else" })); // not ours: ignored
@@ -419,7 +423,7 @@ describe("liveness", () => {
   });
 
   it("a half-open socket (no traffic for 70 s) is torn down and replaced", async () => {
-    const r = setup();
+    const r = setup(saved, () => 1, "lan");
     await r.conn.start(null);
     const dead = FakeSocket.last;
     dead.open();

@@ -6,15 +6,17 @@
  *   hash travel as WebSocket subprotocols ("armrest.v1", "k.<key>", "h.<hash>"). The relay
  *   answers with "armrest.v1" only, so the key is never echoed.
  * - Keepalive: Chrome stops an idle extension service worker after 30 s, and its socket with
- *   it. Something must cross the socket more often than that. A relay that lists "keepalive"
- *   in relay.info swallows {"type":"keepalive"} in API Gateway (no Lambda, no reply); an older
- *   relay gets a ping instead.
+ *   it. While a session lasts (session.ts), a call to Chrome itself every 25 s keeps it, which
+ *   costs nothing. The relay only needs a word every few minutes, as API Gateway drops a socket
+ *   idle for 10. A relay that lists "keepalive" in relay.info swallows {"type":"keepalive"} there
+ *   (no Lambda, no reply); an older relay gets a ping instead.
  */
 import { type Envelope, envelope, parseEnvelope } from "../protocol";
 import { byteLength } from "./savedPages";
 
 export type RelayStatus = "connecting" | "up" | "down";
-export const KEEPALIVE_MS = 25_000;
+export const AWAKE_MS = 25_000;
+export const KEEPALIVE_MS = 8 * 60_000;
 const MAX_FRAME_BYTES = 30 * 1024; // API Gateway's frame limit is 32 KB
 /** The lists a phone can do without the end of, and the end it misses least (as on the desktop
  * app): the oldest saved pages, the tabs furthest from the one on screen, the last buttons. */
@@ -60,6 +62,8 @@ export interface RelayOptions {
   onMessage: (msg: Envelope) => void;
   onOpen: (send: (msg: Envelope) => boolean) => void;
   onStatus?: (status: RelayStatus) => void;
+  /** Any call to an extension API: it keeps the service worker running for another 30 s. */
+  stayAwake?: () => void;
   socket?: (url: string, protocols: string[]) => WebSocket;
   rng?: () => number;
   now?: () => number;
@@ -69,6 +73,7 @@ export class RelayConnection {
   private ws: WebSocket | null = null;
   private attempt = 0;
   private openedAt = 0;
+  private spokeAt = 0;
   private retry: ReturnType<typeof setTimeout> | null = null;
   private keepalive: ReturnType<typeof setInterval> | null = null;
   private stopped = true;
@@ -173,7 +178,8 @@ export class RelayConnection {
       this.setStatus("up");
       // hello: the relay answers with room.key, presence and (0.8.0+) relay.info
       this.send(envelope("state.sync", creds.roomId, { relay_info: true }));
-      this.keepalive = setInterval(() => this.beat(), KEEPALIVE_MS);
+      this.spokeAt = this.openedAt;
+      this.keepalive = setInterval(() => this.beat(), AWAKE_MS);
       this.opts.onOpen((msg) => this.send(msg));
     };
     ws.onmessage = (event) => {
@@ -202,13 +208,19 @@ export class RelayConnection {
 
   private beat(): void {
     if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
+    this.opts.stayAwake?.();
+    const now = (this.opts.now ?? Date.now)();
+    if (now - this.spokeAt < KEEPALIVE_MS) return;
+    this.spokeAt = now;
     if (this.features.has("keepalive")) this.ws.send('{"type":"keepalive"}');
     else this.send(envelope("ping", this.roomId, {}));
   }
 
   private scheduleRetry(): void {
     if (this.stopped || this.retry) return;
-    const delay = backoffDelay(this.attempt++, this.opts.rng) * 1000;
+    // (a browser does not say why it was refused: after many tries, leave it for longer)
+    const delay = backoffDelay(this.attempt, this.opts.rng, 1, this.attempt > 8 ? 300 : 60) * 1000;
+    this.attempt++;
     this.retry = setTimeout(() => {
       this.retry = null;
       void this.connect();

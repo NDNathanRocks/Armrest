@@ -4,6 +4,7 @@ import { browserLabel } from "../agent/capabilities";
 import type { UiStatus } from "../background/ui";
 import { AskFirst } from "./AskFirst";
 import { Qr } from "./Qr";
+import { Resting } from "./Resting";
 import { requestPageAccess, useStatus } from "./useStatus";
 
 function Tick() {
@@ -55,8 +56,8 @@ function Step({ n, title, done, children, id }: { n: number; title: string; done
 }
 
 function Connection({ status }: { status: UiStatus }) {
-  const text = !status.relayConfigured ? "Not set up for a relay" : status.relay === "up" ? "Online" : status.relay === "connecting" ? "Connecting…" : "Offline, retrying";
-  const dot = status.relay === "up" ? "bg-good" : status.relay === "connecting" ? "bg-warn breathe" : "bg-bad";
+  const text = !status.relayConfigured ? "Not set up for a relay" : !status.awake ? "Resting" : status.relay === "up" ? "Online" : status.relay === "connecting" ? "Connecting…" : "Offline, retrying";
+  const dot = !status.awake ? "bg-muted" : status.relay === "up" ? "bg-good" : status.relay === "connecting" ? "bg-warn breathe" : "bg-bad";
   return (
     <p role="status" aria-live="polite" className="flex items-center gap-2 text-sm font-medium">
       <span aria-hidden className={`h-2.5 w-2.5 rounded-full ${dot}`} />
@@ -162,8 +163,8 @@ function Setup() {
         )}
       </Step>
 
-      <Step n={2} id="step-pair" title="Pair your phone" done={status.devices.length > 0}>
-        {status.relayConfigured ? <Pairing status={status} onShow={() => send({ do: "show-qr" })} /> : <p>This build has no relay address, so phones can&apos;t reach it.</p>}
+      <Step n={2} id="step-pair" title="Pair your phone" done={status.devices.length > 0 || status.paired}>
+        {!status.relayConfigured ? <p>This build has no relay address, so phones can&apos;t reach it.</p> : status.awake ? <Pairing status={status} onShow={() => send({ do: "show-qr" })} /> : <Resting status={status} label="Show my QR code" onConnect={() => send({ do: "connect" })} />}
       </Step>
 
       <Step n={3} id="step-input" title="Typing and clicks (optional)" done={status.pageInput}>
@@ -252,7 +253,7 @@ function Setup() {
           />
         </div>
         {status.relayConfigured && status.relay !== "up" && (
-          <p className="mt-3 text-sm text-muted">Forgetting this browser needs the internet, so the relay can forget your phones too.</p>
+          <p className="mt-3 text-sm text-muted">Forgetting this browser {status.awake ? "needs the internet" : "needs a connection: press Show my QR code first"}, so the relay can forget your phones too.</p>
         )}
       </section>
 

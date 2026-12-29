@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type Env, Executor, matchText, pickItem } from "../src/background/executor";
-import { KEEPALIVE_MS, RelayConnection, backoffDelay, fitFrame } from "../src/background/relay";
+import { AWAKE_MS, KEEPALIVE_MS, RelayConnection, backoffDelay, fitFrame } from "../src/background/relay";
 import { AgentService, COMMAND_LIMIT_MS, type ServiceDeps, describeFailure } from "../src/background/service";
 import type { Plan } from "../src/agent/fastpath";
 import { splitRemoved } from "../src/background/roles";
@@ -79,13 +79,13 @@ describe("the relay connection", () => {
     await vi.advanceTimersByTimeAsync(0);
     const ws = FakeSocket.last;
     ws.open();
-    await vi.advanceTimersByTimeAsync(KEEPALIVE_MS);
+    await vi.advanceTimersByTimeAsync(KEEPALIVE_MS + AWAKE_MS);
     expect(JSON.parse(ws.sent.at(-1)!).type).toBe("ping");
     ws.receive(envelope("relay.info", "r", { features: ["unicast", "keepalive"] }));
     expect(relay.features.has("unicast")).toBe(true);
-    await vi.advanceTimersByTimeAsync(KEEPALIVE_MS);
+    await vi.advanceTimersByTimeAsync(KEEPALIVE_MS + AWAKE_MS);
     expect(ws.sent.at(-1)).toBe('{"type":"keepalive"}');
-    expect(KEEPALIVE_MS).toBeLessThan(30_000); // Chrome stops an idle worker at 30 s
+    expect(AWAKE_MS).toBeLessThan(30_000); // Chrome stops an idle worker at 30 s
   });
 
   it("reconnects with jittered backoff after a drop", async () => {

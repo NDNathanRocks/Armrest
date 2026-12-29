@@ -21,8 +21,8 @@ Turn your phone into a remote for the browser on your TV: play, pause, volume, s
 
 > Your computer is on the TV and the keyboard is across the room. Armrest turns any phone into a remote for this browser.
 >
-> Open Armrest, scan the QR code with your phone's camera, and you're paired. No account, no app to install on the
-> phone, no Wi-Fi settings. It keeps working when your phone locks, and from anywhere with internet.
+> Open Armrest, press Connect, scan the QR code with your phone's camera, and you're paired. No account, no app to
+> install on the phone, no Wi-Fi settings. It works from anywhere with internet, and rests when you stop using it.
 >
 > **On your phone:**
 > - Play, pause, skip, seek with a slider, and change the volume of what's playing
@@ -60,7 +60,7 @@ Lets the user control media and browsing in this browser from their own phone, w
 | Permission | Why Armrest needs it |
 |---|---|
 | `storage` | Keeps this browser's pairing (room ID and secret, generated on the computer), the paired phones and their roles, saved pages, timers and settings, so pairing survives a restart. |
-| `alarms` | Sleep timers ("pause in 30 minutes") and a once-a-minute check that the connection to the user's phones is still up after the browser idles the extension. |
+| `alarms` | Sleep timers ("pause in 30 minutes") and, only while the user has pressed Connect and uses a phone, a once-a-minute check that the connection to it is still up. It ends by itself when no phone is used. |
 | `scripting` | When a paired phone presses play, pause, volume, seek, subtitles or "skip ad", Armrest runs its own bundled script in the active tab to press that control on the video player. No remote code is ever run. |
 | Host permission `<all_urls>` (optional, asked in setup) | Videos play on many sites (YouTube, Netflix, Prime Video, Twitch, local media servers). Armrest needs access to whichever tab is on the TV to control its player. It is requested at runtime with an explanation, only acts when a paired phone asks, and reads nothing beyond the title and playback position it shows on the phone. |
 | `debugger` (declared at install because Chrome does not allow it as an optional permission; unused until the user turns on "Typing and clicks" in setup, which is off by default) | Delivers the phone's touchpad taps and keyboard input to the TV's tab as real input events (`Input.dispatchMouseEvent`, `Input.dispatchKeyEvent`, `Input.insertText`), so the user can sign in to a site or type a search from the sofa. Pages ignore script-generated input, so there is no narrower API that works. Armrest attaches only to the TV's active tab, only while the user is using the touchpad, sends input commands only (it never reads the page or network through it), and detaches after a minute of inactivity. The browser shows its "is debugging this browser" bar the whole time, and the setup page explains it before the user opts in. |
@@ -79,6 +79,6 @@ that select one of the extension's own functions.
 
 ## Edge Add-ons notes for certification
 
-Testing notes: "Open the extension's setup page (it opens on install). Choose Allow for page access. Scan the QR code
+Testing notes: "Open the extension's setup page (it opens on install). Choose Allow for page access. Press "Show my QR code" (the extension connects only then). Scan the QR code
 with a phone, or open the pairing link shown in the popup in another browser window as a stand-in for the phone. On
 the phone page, press play/pause while a YouTube video is open in the original window."

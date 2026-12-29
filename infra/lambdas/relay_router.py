@@ -11,7 +11,7 @@ from typing import Any
 
 from common import auth
 from common.apigw import Gateway
-from common.budget import spend
+from common.budget import spend, too_fast
 from common.ddb import Store
 from common.models import (
     APP_KEYS,
@@ -56,6 +56,8 @@ def _error(
 
 def handler(event: dict[str, Any], context: Any = None) -> dict[str, Any]:
     conn_id: str = event["requestContext"]["connectionId"]
+    if too_fast(conn_id):  # a client in a loop: drop it here, before it costs a database read
+        return OK
     store, gw = get_store(), get_gateway(event)
     conn = store.get_connection(conn_id)
     if conn is None:  # expired TTL row or a race with $disconnect
@@ -65,7 +67,7 @@ def handler(event: dict[str, Any], context: Any = None) -> dict[str, Any]:
     source = conn.get("source")  # (connections made before this was kept have none)
     if source is not None and not spend(store, str(source), 2):  # this one, and what it causes
         text = "Today's free limit is used up. It works again tomorrow."
-        _error(gw, conn_id, room_id, "rate_limited", text)
+        _error(gw, conn_id, room_id, "daily_limit", text)
         gw.close(conn_id)
         return OK
     try:

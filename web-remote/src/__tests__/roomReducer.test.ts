@@ -125,7 +125,7 @@ describe("commands, progress and toasts", () => {
     expect(v.toasts).toEqual([]);
     v = run(v, msg("error", { code: "unauthorized", message: "mine", retryable: false }, { reply_to: "msg-mine" }));
     v = run(v, msg("error", { code: "pc_offline", message: "raw", retryable: true }));
-    expect(v.toasts.map((t) => t.text)).toEqual(["mine", "The PC is offline"]);
+    expect(v.toasts.map((t) => t.text)).toEqual(["mine", "The PC is offline. Using the browser extension? Press Connect there."]);
   });
 
   it("keeps only the newest three problems and supports dismiss", () => {
@@ -270,7 +270,7 @@ describe("an error answers the command it is about", () => {
   it("is said once when both ends of a recording are refused", () => {
     let v = run(asked, { type: "sent", messageId: "m2", commandId: "c1", label: "Sending...", at: 1 });
     v = run(v, refusal("pc_offline"), refusal("pc_offline", "m2"));
-    expect(v.toasts.map((t) => t.text)).toEqual(["The PC is offline"]);
+    expect(v.toasts.map((t) => t.text)).toEqual(["The PC is offline. Using the browser extension? Press Connect there."]);
   });
 
   it("a button pressed too fast says so; a touchpad burst stays quiet", () => {

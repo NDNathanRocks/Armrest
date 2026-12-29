@@ -9,6 +9,7 @@ Needs Node (to build the extension) and Playwright's Chromium. Run with: pytest 
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import os
 import shutil
@@ -156,6 +157,16 @@ def browser(built: Path, tmp_path: Path) -> Iterator[BrowserContext]:
         ctx.close()
 
 
+def press_connect(ctx: BrowserContext) -> None:
+    """Nothing connects by itself: somebody presses the button, as here in setup."""
+    base = ctx.service_workers[0].url.rsplit("/", 1)[0]
+    page = ctx.new_page()
+    page.goto(f"{base}/setup.html")
+    page.get_by_role("button", name="Show my QR code").click()
+    page.get_by_role("img", name="Pairing QR code").wait_for(timeout=10_000)
+    page.close()
+
+
 def identity(ctx: BrowserContext) -> dict[str, str]:
     worker = ctx.service_workers[0] if ctx.service_workers else ctx.wait_for_event("serviceworker")
     for _ in range(100):
@@ -163,6 +174,7 @@ def identity(ctx: BrowserContext) -> dict[str, str]:
             "chrome.storage.local.get('identity.v1').then(r => r['identity.v1'] || null)"
         )
         if got:
+            press_connect(ctx)
             return dict(got)
         ctx.pages[0].wait_for_timeout(100) if ctx.pages else None
     raise AssertionError("the extension never made a room")
@@ -300,6 +312,16 @@ def test_the_phone_plays_and_pauses_a_video_in_the_tv_tab(
             async def phone_side() -> list[dict[str, Any]]:
                 phone = await pair_phone(relay, room, ident["roomSecret"])
                 results = []
+                told: list[dict[str, Any]] = []  # what the phone has heard about the film
+
+                async def hear(wanted: str) -> dict[str, Any]:
+                    while True:
+                        got = json.loads(await phone.recv())
+                        if got["type"] == "state.patch" and got["payload"].get("now_playing"):
+                            told.append(got["payload"]["now_playing"])
+                        if got["type"] == wanted:
+                            return dict(got)
+
                 for i, action in enumerate(["play_pause", "play_pause"]):
                     cmd = {
                         "command_id": f"p{i}",
@@ -308,15 +330,21 @@ def test_the_phone_plays_and_pauses_a_video_in_the_tv_tab(
                         "args": {},
                     }
                     await phone.send(frame("cmd.button", cmd, room))
-                    results.append((await receive(phone, "cmd.result"))["payload"])
+                    async with asyncio.timeout(10):
+                        results.append((await hear("cmd.result"))["payload"])
                     if i == 0:
                         paused = results[-1]
-                # now playing reaches the phone (polled while a phone is online)
+                # now playing reaches the phone, and says it plays again
                 async with asyncio.timeout(10):
-                    while True:
-                        patch = await receive(phone, "state.patch")
-                        if (patch["payload"].get("now_playing") or {}).get("source") == "other":
-                            break
+                    while not (told and told[-1]["source"] == "other" and told[-1]["is_playing"]):
+                        await hear("state.patch")
+                # from here the phone counts the seconds itself: nothing more is sent
+                before = len(told)
+                with contextlib.suppress(TimeoutError):
+                    async with asyncio.timeout(7):
+                        while True:
+                            await hear("state.patch")
+                assert len(told) - before <= 1, told[before:]
                 await phone.close()
                 assert paused["ok"], paused
                 return results

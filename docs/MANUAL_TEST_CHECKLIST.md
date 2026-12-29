@@ -68,8 +68,9 @@ devices can do. Tick each on the release candidate; note the phone/OS versions u
 - ☐ Ask for something only the app can do ("lock the computer"): the phone offers "Get the Armrest app".
 - ☐ Typing and clicks: turn on; the browser's debugging bar appears while the touchpad is used and goes away about a
   minute later; tap and type work in the tab; cancelling the bar is handled (next tap re-attaches).
-- ☐ Close the browser for 10 minutes, reopen: the extension reconnects without opening anything.
-- ☐ Leave it idle for an hour with a phone paired: commands still answer at once (the service worker stays awake).
+- ☐ Close the browser and reopen it: the extension rests (grey light) until Connect is pressed; then a paired phone works again.
+- ☐ Use a phone, leave it for an hour: commands still answer at once. Three hours after the last use it rests.
+- ☐ Press Connect and use no phone: it rests after ten minutes.
 - ☐ Remove a phone in setup: it can't control the TV any more and must scan again.
 - ☐ Scan the TV's QR again with a phone that is already paired: it says "Already paired with this TV" and an owner stays the owner.
 - ☐ Say "shut down the PC": every phone counts down; Cancel on an owner's phone stops it.

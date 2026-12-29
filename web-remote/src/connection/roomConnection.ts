@@ -14,6 +14,7 @@ import type { RoomAction } from "../state/roomReducer";
 import { backoffMs, type Endpoint } from "../utils/config";
 import type { Recording } from "../utils/audioRecorder";
 import type { Pairing, PairingStorage } from "../utils/storage";
+import { MoveBatcher, RELAY_HEARTBEAT_MS, RELAY_STALE_MS, SendBudget, slowRetryMs, untilTomorrowMs, type Move } from "./relayManners";
 
 export const WS_CONNECTING = 0;
 export const WS_OPEN = 1;
@@ -98,6 +99,9 @@ const REMOVED = 4403;
 /** The same from the relay, which cannot close with a code of its own. From a PC it may be about
  * another phone: up to 0.9 its answer to one went to all of them. */
 const REVOKED = "revoked";
+/** This home used up its share of the relay: it lets nobody from here in before tomorrow. */
+const DAILY_LIMIT = "daily_limit";
+const TOO_FAST = "That was a lot at once. Try again in a moment.";
 const NO_ANSWER = "Couldn't reach the TV. Check your connection and try the code again.";
 
 export class RoomConnection {
@@ -135,12 +139,22 @@ export class RoomConnection {
   /** Keys and text are numbered per connection when this TV can put them back in order. */
   private typing: { run: string; next: number } | null = null;
   private orderedTyping = false;
+  /** Tries since "unreachable", each a longer wait on the relay. */
+  private slowTries = 0;
+  /** The relay said the day's share is used up: leave it alone until then. */
+  private restUntil = 0;
+  private readonly paid: boolean;
+  private readonly budget: SendBudget;
+  private readonly moves: MoveBatcher;
   private readonly rng: () => number;
   private readonly now: () => number;
 
   constructor(private readonly opts: ConnectionOptions) {
     this.rng = opts.rng ?? Math.random;
     this.now = opts.now ?? Date.now;
+    this.paid = opts.endpoint.transport === "cloud";
+    this.budget = new SendBudget(this.now);
+    this.moves = new MoveBatcher((m) => void this.sendMove(m), this.now);
   }
 
   // ------------------------------------------------------------------ lifecycle
@@ -332,8 +346,12 @@ export class RoomConnection {
     this.clearWatch();
     this.attempts = 0;
     this.handshakeFailures = 0;
+    this.slowTries = 0;
     const msg = parseIncoming(data);
     if (!msg) return;
+    if (msg.type === "error" && msg.from === "relay" && msg.payload.code === DAILY_LIMIT) {
+      this.restUntil = this.now() + untilTomorrowMs(this.now(), this.rng); // it closes the socket now
+    }
     if (msg.type === "pair.denied" && this.useSpare()) return;
     if (this.mode.kind === "token" && this.spare && msg.type === "state.snapshot") {
       this.spare = null; // it does
@@ -487,7 +505,7 @@ export class RoomConnection {
     if (this.handshakeFailures >= (this.lastChance ? 1 : 2) && this.useSpare(false)) return;
     const unreachable = this.handshakeFailures >= TOKEN_FAILURES_BEFORE_REPAIR_HINT;
     this.opts.dispatch({ type: "connection", connection: unreachable ? "unreachable" : "offline", at: this.now() });
-    this.scheduleReconnect(unreachable ? SLOW_RETRY_MS : undefined);
+    this.scheduleReconnect(this.resting() || (unreachable ? this.slowRetry() : undefined));
   }
 
   /** The scanned TV does not answer: back to the one this phone has, or keep trying without one. */
@@ -500,7 +518,17 @@ export class RoomConnection {
       return;
     }
     this.opts.dispatch({ type: "connection", connection: "offline", at: this.now() });
-    this.scheduleReconnect(SLOW_RETRY_MS);
+    this.scheduleReconnect(this.slowRetry());
+  }
+
+  private slowRetry(): number {
+    return this.paid ? slowRetryMs(this.slowTries++) : SLOW_RETRY_MS;
+  }
+
+  /** How long the relay asked to be left alone, if it did. */
+  private resting(): number | undefined {
+    const left = this.restUntil - this.now();
+    return left > 0 ? left : undefined;
   }
 
   private scheduleReconnect(fixedDelayMs?: number): void {
@@ -517,8 +545,8 @@ export class RoomConnection {
 
   private startHeartbeat(): void {
     this.stopHeartbeat();
-    const every = this.opts.heartbeatMs ?? 25_000;
-    const stale = this.opts.staleMs ?? 70_000;
+    const every = this.opts.heartbeatMs ?? (this.paid ? RELAY_HEARTBEAT_MS : 25_000);
+    const stale = this.opts.staleMs ?? (this.paid ? RELAY_STALE_MS : 70_000);
     this.heartbeatTimer = setInterval(() => {
       if (this.now() - this.lastMessageAt > stale) {
         this.forceReconnect(); // half-open socket: the network died without a close frame
@@ -579,6 +607,7 @@ export class RoomConnection {
   onVisible(): void {
     if (this.mode.kind === "none") return;
     const sock = this.socket;
+    if (!sock && this.resting()) return; // ("Try now" still tries)
     if (!sock || sock.readyState > WS_OPEN) {
       this.attempts = 0;
       this.clearReconnect();
@@ -601,6 +630,7 @@ export class RoomConnection {
   }
 
   onOnline(): void {
+    this.restUntil = 0; // perhaps from another address, with a share of its own
     // a socket begun on the old network will not open on the new one
     if (this.mode.kind !== "none" && this.socket?.readyState === WS_CONNECTING) this.forceReconnect();
     else this.onVisible();
@@ -629,15 +659,17 @@ export class RoomConnection {
   private send<K extends OutgoingType>(type: K, payload: OutgoingPayloads[K]): string | null {
     const sock = this.socket;
     if (!sock || sock.readyState !== WS_OPEN) return null;
+    if (this.paid && !this.budget.take()) return null;
     const env = makeEnvelope(type, this.roomId(), this.from(), payload, this.now);
     sock.send(JSON.stringify(env));
     return env.id;
   }
 
   private notConnected(): false {
+    const open = this.socket?.readyState === WS_OPEN; // then it was this phone's own limit
     this.opts.dispatch({
       type: "toast",
-      toast: { id: uuid(), kind: "error", text: "Not connected yet. Try again in a moment.", mine: true, offline: true },
+      toast: { id: uuid(), kind: "error", text: open ? TOO_FAST : "Not connected yet. Try again in a moment.", mine: true, ...(open ? {} : { offline: true }) },
     });
     return false;
   }
@@ -690,6 +722,17 @@ export class RoomConnection {
 
   /** Touchpad movement/clicks. Fire-and-forget: never tracked, never toasts. */
   sendPointer(p: { dx?: number; dy?: number; scroll?: number; action?: PointerAction }): boolean {
+    if (!this.paid) return this.sendMove(p);
+    if (this.socket?.readyState !== WS_OPEN) return false;
+    if (!p.action) {
+      this.moves.push(p);
+      return true;
+    }
+    this.moves.flush();
+    return this.sendMove(p);
+  }
+
+  private sendMove(p: Move & { action?: PointerAction }): boolean {
     const payload: OutgoingPayloads["input.pointer"] = {};
     if (p.dx) payload.dx = Math.max(-400, Math.min(400, Math.round(p.dx)));
     if (p.dy) payload.dy = Math.max(-400, Math.min(400, Math.round(p.dy)));
@@ -754,6 +797,7 @@ export class RoomConnection {
   }
 
   private detachSocket(code: number): void {
+    this.moves.drop();
     const sock = this.socket;
     this.socket = null;
     if (sock) {

@@ -117,13 +117,16 @@ GENEROUS_LIMITS = {
 @contextlib.contextmanager
 def _generous_limits() -> Iterator[None]:
     import connect_handler
+    from common import budget
 
     saved = {name: getattr(connect_handler, name) for name in GENEROUS_LIMITS}
+    share, budget.MESSAGES_PER_SOURCE_PER_DAY = budget.MESSAGES_PER_SOURCE_PER_DAY, 0
     for name, value in GENEROUS_LIMITS.items():
         setattr(connect_handler, name, value)
     try:
         yield
     finally:
+        budget.MESSAGES_PER_SOURCE_PER_DAY = share
         for name, value in saved.items():
             setattr(connect_handler, name, value)
 

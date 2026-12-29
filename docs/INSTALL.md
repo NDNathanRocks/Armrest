@@ -64,8 +64,9 @@ computer (Spotify, the computer's volume, lock and sleep, the full assistant).
 
 1. Install **Armrest** from the Chrome Web Store (Chrome, Brave, Arc) or Microsoft Edge Add-ons.
 2. The setup page opens. Click **Allow** so Armrest can control the videos you play.
-3. Scan the QR code with your phone. (Later: the Armrest toolbar button shows it again, and **Show on the TV** puts it
-   full screen.)
+3. Press **Show my QR code** and scan it with your phone. (Later: the Armrest toolbar button and **Connect**, or **Show on
+   the TV** for full screen.) The extension stays connected while a phone is used and for three hours after, then it rests.
+   A phone cannot wake it: press **Connect** on the computer. It never connects by itself, so it costs the free relay nothing.
 4. Optional: switch on **Typing and clicks** to use the phone's touchpad and keyboard inside the TV's tab. While you
    use them, the browser shows a bar saying Armrest "started debugging this browser": that is this feature.
 

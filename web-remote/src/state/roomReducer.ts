@@ -671,7 +671,7 @@ function reduceMessage(view: RoomView, msg: Incoming): RoomView {
         // the invite sheet says why, instead of a toast each time it would ask again
         return { ...view, inviteAsked: null, invite: null, inviteBlocked: msg.payload.message };
       }
-      const text = msg.payload.code === "pc_offline" ? "The PC is offline" : msg.payload.code === "rate_limited" ? TOO_FAST : msg.payload.message;
+      const text = msg.payload.code === "pc_offline" ? pcAway(view) : msg.payload.code === "rate_limited" ? TOO_FAST : msg.payload.message;
       return withLog(
         {
           ...view,
@@ -704,6 +704,13 @@ export function selectDevices(view: RoomView): DevicePresence[] {
     const here = known.get(d.device_id); // its name here too: "iPhone 2"
     return here?.role ? { ...d, role: here.role, name: here.name || d.name, hue: here.hue } : d;
   });
+}
+
+/** The browser extension connects only when asked to, on the computer: say where. */
+function pcAway(view: RoomView): string {
+  const kind = view.room.agent?.kind;
+  if (kind === "extension") return "Armrest is resting on the computer. Click its button in the browser, then Connect.";
+  return kind ? "The PC is offline" : "The PC is offline. Using the browser extension? Press Connect there.";
 }
 
 /** The PC is "online" if the relay says so, or (LAN) if we hold a recent snapshot from it. */
