@@ -4,7 +4,8 @@
     python scripts/legal_pages.py --check   # exit 1 if one is out of date (not licenses.html)
     python scripts/legal_pages.py --release # exit 1 while the publisher's details are missing
 
-Pages: privacy, terms, get, support (from docs/) and licenses (from the installed web packages).
+Pages: privacy, terms, support (from docs/), get (docs/site/get.html, already HTML; its own look and
+script are web-remote/public/site/) and licenses (from the installed web packages).
 
 docs/PRIVACY.md and docs/TERMS.md are the source; this turns the small Markdown subset they use
 (headings, paragraphs, lists, tables, quotes, bold, code, links) into pages in the app's own look
@@ -27,17 +28,18 @@ PUBLIC = ROOT / "web-remote" / "public"
 PAGES = {
     "privacy.html": ROOT / "docs" / "PRIVACY.md",
     "terms.html": ROOT / "docs" / "TERMS.md",
-    "get.html": ROOT / "docs" / "GET.md",
+    "get.html": ROOT / "docs" / "site" / "get.html",
     "support.html": ROOT / "docs" / "SUPPORT.md",
 }
 
-NAV = {
-    "get.html": "Get it",
-    "support.html": "Support",
+NAV = {"get.html": "Get Armrest", "support.html": "Support", "": "Open the remote"}
+FOOT = {
     "privacy.html": "Privacy",
     "terms.html": "Terms",
     "licenses.html": "Licences",
 }
+SITE = "https://armrest-app.pages.dev"  # pc-daemon/brand.py SITE_URL
+TAGLINE = "Turn any phone into the remote for the computer on your TV. Free, with no account."
 SOURCE = ROOT / "shared" / "design" / "tokens.json"
 FONT = "familjen-grotesk-latin.woff2"
 PUBLISHER = ROOT / "docs" / "publisher.json"
@@ -51,13 +53,19 @@ LAYOUT = """
 body { margin: 0; background: radial-gradient(60rem 26rem at 50% -14rem, var(--lamp), transparent)
        no-repeat var(--canvas); color: var(--fg); font-family: var(--font); font-size: 1rem;
        line-height: 1.6; -webkit-text-size-adjust: 100%; }
-header, main { max-width: 46rem; margin: 0 auto; padding-inline: 1rem; }
+header, main, footer { max-width: 46rem; margin: 0 auto; padding-inline: 1rem; }
 header { display: flex; flex-wrap: wrap; align-items: center; gap: 0 1.25rem; padding-top: 1rem; }
 header a { display: inline-flex; align-items: center; min-height: 2.75rem; color: var(--muted);
            font-size: .875rem; font-weight: 600; text-decoration: none; }
 header a[aria-current] { color: var(--fg); box-shadow: inset 0 -2px var(--accent); }
 header .home { gap: .625rem; margin-right: auto; color: var(--fg); font-size: 1.125rem; }
 .home img { width: 1.75rem; height: 1.75rem; border-radius: .5rem; }
+footer { display: flex; flex-wrap: wrap; gap: 0 1.5rem; padding-block: 1rem 2.5rem;
+         border-top: 1px solid var(--line); }
+footer a { display: inline-flex; align-items: center; min-height: 2.75rem; color: var(--muted);
+           font-size: .875rem; text-decoration: none; }
+footer a[aria-current] { color: var(--fg); }
+header a:hover, footer a:hover { color: var(--fg); }
 nav { display: flex; flex-wrap: wrap; gap: 0 1.25rem; }
 main { padding-block: 1.5rem 4rem; }
 h1 { margin: 1rem 0; font-size: 1.75rem; line-height: 1.2; }
@@ -99,7 +107,8 @@ def style() -> str:
     from export_tokens import themes
 
     tokens = json.loads(SOURCE.read_text(encoding="utf-8"))
-    used = ("canvas", "surface", "fg", "muted", "line", "accent", "lamp")
+    used = ("canvas", "surface", "key", "key-2", "fg", "fg-2", "muted", "line", "accent", "ink")
+    used += ("lamp", "shadow-key", "shadow-card")
     out = [NOTE]
     for name, colors in themes(tokens).items():
         where = ":root" if name == "dark" else f'[data-theme="{name}"]'
@@ -230,30 +239,54 @@ def to_html(markdown: str) -> tuple[str, str]:
 
 
 def page(name: str, title: str, body: str) -> str:
-    here = ' aria-current="page"'
-    links = "".join(
-        f'<a href="/{file}"{here if file == name else ""}>{label}</a>'
-        for file, label in NAV.items()
+    def links(of: dict[str, str]) -> str:
+        here = ' aria-current="page"'
+        return "".join(
+            f'<a href="/{file}"{here if file == name else ""}>{label}</a>'
+            for file, label in of.items()
+        )
+
+    home = name == "get.html"
+    about = TAGLINE if home else f"Armrest: {title}"
+    extra = (
+        f'<meta property="og:title" content="{html.escape(title)}">\n'
+        f'<meta property="og:description" content="{TAGLINE}">\n'
+        f'<meta property="og:image" content="{SITE}/site/share.png">\n'
+        f'<meta property="og:url" content="{SITE}/get.html">\n'
+        '<meta name="twitter:card" content="summary_large_image">\n'
+        '<link rel="stylesheet" href="/site/get.css">\n<script src="/site/get.js"></script>\n'
+        if home
+        else ""
     )
     return (
         '<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n'
         '<meta name="viewport" content="width=device-width, initial-scale=1">\n'
-        f'<meta name="description" content="Armrest: {html.escape(title)}">\n'
+        f'<meta name="description" content="{html.escape(about)}">\n'
         '<link rel="icon" type="image/png" href="/icons/icon-192.png">\n'
         f"<title>{html.escape(title)}</title>\n"
         '<script src="/page.js"></script>\n<link rel="stylesheet" href="/page.css">\n'
-        '</head>\n<body>\n<header><a class="home" href="/">'
+        f'{extra}</head>\n<body>\n<header><a class="home" href="/get.html">'
         '<img src="/icons/icon-192.png" alt="" width="28" height="28">Armrest</a>'
-        f"<nav>{links}</nav></header>\n<main>\n{body}\n</main>\n</body>\n</html>\n"
+        f"<nav>{links(NAV)}</nav></header>\n<main>\n{body}\n</main>\n"
+        f'<footer>{links(FOOT)}<a href="https://github.com/NDNathanRocks/Armrest">GitHub</a>'
+        "</footer>\n</body>\n</html>\n"
     )
+
+
+def rendered(src: Path, have: dict[str, str]) -> tuple[str, str]:
+    """(title, body html) of one source, Markdown or HTML, for these details."""
+    text = fill(src.read_text(encoding="utf-8"), have)
+    if src.suffix == ".html":
+        return "Armrest: your phone is the remote for the computer on your TV", text.strip()
+    return to_html(text)
 
 
 def legal_pages() -> dict[str, str]:
     have = details()
-    return {
-        name: page(name, *to_html(fill(src.read_text(encoding="utf-8"), have)))
-        for name, src in PAGES.items()
-    } | {"page.css": style(), "page.js": SCRIPT}
+    return {name: page(name, *rendered(src, have)) for name, src in PAGES.items()} | {
+        "page.css": style(),
+        "page.js": SCRIPT,
+    }
 
 
 def licences_page() -> str:

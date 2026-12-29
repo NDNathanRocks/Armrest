@@ -1,7 +1,7 @@
 # Armrest
 
-**Your computer, within arm's reach.** Turn any phone into the remote for the computer on your TV: Windows, Mac, or
-any browser with the Armrest extension.
+**Your computer, within arm's reach.** Turn any phone into the remote for the computer on your TV: Windows, or
+any browser with the Armrest extension (coming to the stores).
 
 <p align="center">
   <img src="docs/store/phone-remote-medium.png" alt="The Armrest remote on a phone: now playing with a seek bar, play controls, a volume slider and favourite buttons" width="300">
@@ -29,9 +29,9 @@ YouTube"*, drag the volume slider, skip the intro, or use your phone as a touchp
 
 | | |
 |---|---|
-| **Windows installer** | Download `Armrest-Setup.exe` from the [latest release](https://github.com/NDNathanRocks/Armrest/releases/latest) and run it. Updates install over the top; your settings and paired phones stay. |
+| **Windows installer** | [Download Armrest](https://armrest-app.pages.dev/get.html) and run it. Updates install over the top; your settings and paired phones stay. |
 | **Microsoft Store** | Coming soon. |
-| **Mac** | `Armrest-<version>.dmg` from the latest release (Apple silicon and Intel, notarized). Drag it to Applications; it lives in the menu bar and updates itself. |
+| **Mac** | Not released yet. The browser extension will work there. |
 | **Browser extension** | Chrome Web Store / Edge Add-ons (coming soon), for Chrome, Edge, Brave and Arc on Windows, Mac, Linux and ChromeOS. Media, tabs, search and a touchpad inside the TV's tab; the app adds the whole computer. |
 | **Phone** | Nothing to install. Scan the QR code on your TV. Optionally use *Add to Home Screen* for an app icon. |
 

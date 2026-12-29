@@ -37,7 +37,7 @@ def test_no_page_shows_a_gap(source: Path, have: dict[str, str]) -> None:
     text = legal_pages.fill(source.read_text(encoding="utf-8"), have)
     for mark in ("{{", "}}", "<!--", "[PUBLISHER", "[SUPPORT", "BRACKET", "raft for the publisher"):
         assert mark not in text
-    _, body = legal_pages.to_html(text)
+    _, body = legal_pages.rendered(source, have)
     assert "<h2></h2>" not in body and "[" not in body
 
 
@@ -58,7 +58,8 @@ def test_the_publisher_is_named_everywhere_once_known() -> None:
             page
         )
     assert "https://example.com/Armrest-Setup.exe" in text("get.html")
-    assert "not in the stores yet" not in text("get.html")
+    assert "not released yet" not in text("get.html")
+    assert "on its way to the Chrome" not in text("get.html")
 
 
 def test_the_privacy_page_names_the_publisher_before_the_place_is_known() -> None:

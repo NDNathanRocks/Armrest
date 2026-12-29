@@ -3,27 +3,129 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="Armrest: Get Armrest">
+<meta name="description" content="Turn any phone into the remote for the computer on your TV. Free, with no account.">
 <link rel="icon" type="image/png" href="/icons/icon-192.png">
-<title>Get Armrest</title>
+<title>Armrest: your phone is the remote for the computer on your TV</title>
 <script src="/page.js"></script>
 <link rel="stylesheet" href="/page.css">
+<meta property="og:title" content="Armrest: your phone is the remote for the computer on your TV">
+<meta property="og:description" content="Turn any phone into the remote for the computer on your TV. Free, with no account.">
+<meta property="og:image" content="https://armrest-app.pages.dev/site/share.png">
+<meta property="og:url" content="https://armrest-app.pages.dev/get.html">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="/site/get.css">
+<script src="/site/get.js"></script>
 </head>
 <body>
-<header><a class="home" href="/"><img src="/icons/icon-192.png" alt="" width="28" height="28">Armrest</a><nav><a href="/get.html" aria-current="page">Get it</a><a href="/support.html">Support</a><a href="/privacy.html">Privacy</a><a href="/terms.html">Terms</a><a href="/licenses.html">Licences</a></nav></header>
+<header><a class="home" href="/get.html"><img src="/icons/icon-192.png" alt="" width="28" height="28">Armrest</a><nav><a href="/get.html" aria-current="page">Get Armrest</a><a href="/support.html">Support</a><a href="/">Open the remote</a></nav></header>
 <main>
-<h1>Get Armrest</h1>
-<p>Your computer, within arm's reach: any phone becomes the remote for the computer on your TV, by voice, buttons, a touchpad and a keyboard. No accounts and no Wi-Fi setup.</p>
-<h2>What you need</h2>
-<ul><li>A computer connected to your TV: Windows 10 or 11 with Microsoft Edge, a Mac (macOS 12 or later) with Chrome, Edge or Brave, or any computer with Chrome, Edge, Brave or Arc for the browser extension.</li><li>A phone with a camera and a web browser. Friends' phones work too.</li></ul>
-<h2>Which one?</h2>
-<div class="table"><table><tr><th scope="col"></th><th scope="col">Windows or Mac app</th><th scope="col">Browser extension</th></tr><tr><th scope="row">Play, pause, volume, seek, subtitles, fullscreen, tabs, search</th><td>Yes</td><td>Yes</td></tr><tr><th scope="row">Touchpad and keyboard</th><td>Anywhere on the computer</td><td>Inside the TV's browser tab</td></tr><tr><th scope="row">Spotify and other apps, the computer's volume, lock and sleep</th><td>Yes</td><td>No</td></tr><tr><th scope="row">Say anything (the AI assistant)</th><td>Yes</td><td>Common phrases</td></tr><tr><th scope="row">Install</th><td>An app</td><td>Two clicks, also on Linux and ChromeOS</td></tr></table></div>
-<p>Both are free: nothing to buy, no trial, no account. You can use one or both.</p>
-<h2>Windows</h2>
-<p><a href="https://github.com/NDNathanRocks/Armrest/releases/latest/download/Armrest-Setup.exe">Download Armrest for Windows</a>, for Windows 10 and 11. Run it and follow the steps. It installs just for you, and an update goes over the version you have: settings and paired phones stay.</p>
-<p>Windows may say that it protected your PC, because this early version is not signed yet. Choose "More info", then "Run anyway". The <a href="https://github.com/NDNathanRocks/Armrest/releases/latest">release page</a> tells what is new and lists the checksums.</p>
-<h2>How to start</h2>
-<ul><li>Install Armrest on the PC and open it.</li><li>A QR code appears on the TV.</li><li>Scan it with your phone's camera and open the link. You only do this once.</li></ul>
+<section class="hero" aria-labelledby="title">
+<div class="pitch">
+<h1 id="title">Your computer, within arm’s reach</h1>
+<p class="lead">Armrest turns any phone into the remote for the computer on your TV. Play, pause, search, type or just say it, without leaving the sofa.</p>
+<div class="actions">
+<a class="key lit big" id="download" href="https://github.com/NDNathanRocks/Armrest/releases/latest/download/Armrest-Setup.exe">Download for Windows</a>
+<button class="key big" id="share" type="button" hidden>Send the link to my computer</button>
+</div>
+<p class="small">Free. Version 0.10.3, 142 MB, for Windows 10 and 11. <a href="https://github.com/NDNathanRocks/Armrest/releases/latest">What’s new</a></p>
+<p class="small other">Not on Windows? <a href="#which">See the browser extension</a>.</p>
+<div class="after" id="after" role="status" hidden>
+<p><strong>Your download has started.</strong> Open Armrest-Setup.exe when it is done.</p>
+<p>Windows may say it protected your PC, because this early version is not signed yet. Choose <strong>More info</strong>, then <strong>Run anyway</strong>.</p>
+</div>
+</div>
+
+<div class="room" id="room" data-lights="up" role="group" aria-label="Try the remote: a phone that controls the TV beside it">
+<div class="glow"></div>
+<svg class="lamp-stand" viewBox="0 0 120 300" aria-hidden="true"><path d="M60 88v204" stroke="var(--key-2)" stroke-width="7"/><path d="M34 296h52" stroke="var(--key-2)" stroke-width="8" stroke-linecap="round"/><path class="shade" d="M36 8h48l28 84H8z"/></svg>
+<div class="tv">
+<div class="screen" id="screen">
+<svg viewBox="0 0 640 360" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+<defs>
+<linearGradient id="night" x2="0" y2="1"><stop stop-color="#0c1a24"/><stop offset="1" stop-color="#274a4b"/></linearGradient>
+<linearGradient id="day" x2="0" y2="1"><stop stop-color="#5b9c98"/><stop offset=".72" stop-color="#f3cf8e"/></linearGradient>
+</defs>
+<rect width="640" height="360" fill="url(#night)"/>
+<g fill="#f4f0e4" opacity=".8"><circle cx="70" cy="52" r="1.6"/><circle cx="142" cy="96" r="1.2"/><circle cx="212" cy="38" r="1.8"/><circle cx="305" cy="72" r="1.2"/><circle cx="388" cy="34" r="1.5"/><circle cx="452" cy="92" r="1.2"/><circle cx="530" cy="48" r="1.8"/><circle cx="596" cy="104" r="1.3"/></g>
+<rect class="day" width="640" height="360" fill="url(#day)"/>
+<circle class="sun" r="34" fill="#ffcc70"/>
+<path d="M0 226c70-52 128-58 204-14s138 34 206-10 148-52 230 2v156H0z" fill="#35594f"/>
+<path d="M0 274c96-42 190-34 288-8s214 16 352-22v116H0z" fill="#1f3a33"/>
+<path d="M0 322c120-26 250-18 372-4s190 2 268-12v54H0z" fill="#10211c"/>
+</svg>
+<p class="note" id="note" role="status"></p>
+<p class="caption" id="caption" hidden></p>
+<div class="off" aria-hidden="true"></div>
+</div>
+<div class="foot"></div>
+</div>
+<div class="board"></div>
+
+<div class="phone">
+<div class="now"><span class="thumb" aria-hidden="true"></span><span><strong>A slow morning</strong><span id="state">Paused</span></span></div>
+<input class="bar" id="seek" type="range" min="0" max="120" value="26" aria-label="Seek">
+<div class="times"><span id="at">0:26</span><span id="left">-1:34</span></div>
+<div class="deck">
+<button class="key" id="back" type="button" aria-label="Back 10 seconds"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5v5h5"/><path d="M4.600 10A8 8 0 1 1 4 13"/><text x="12.300" y="16">10</text></svg></button>
+<button class="key lit" id="play" type="button" aria-label="Play"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="is-paused" d="M8 5.500v13l11-6.500z"/><path class="is-playing" d="M7 5h3.500v14H7zM13.500 5H17v14h-3.500z"/></svg></button>
+<button class="key" id="forward" type="button" aria-label="Forward 10 seconds"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 5v5h-5"/><path d="M19.400 10A8 8 0 1 0 20 13"/><text x="11.700" y="16">10</text></svg></button>
+</div>
+<div class="loud"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.500v5h3.500L12 18V6L7.500 9.500zM15.500 9a4.500 4.500 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11"/></svg><input class="bar" id="volume" type="range" min="0" max="100" value="50" aria-label="Volume"><span id="percent">50%</span></div>
+<div class="say"><span id="said">Tap to say something</span><button class="key lit" id="mic" type="button" aria-label="Say a command"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3.500" width="6" height="11" rx="3"/><path d="M5.500 11.500a6.500 6.500 0 0 0 13 0M12 18v3"/></svg></button></div>
+<div class="pair"><button class="key" id="subs" type="button" aria-pressed="false">Subtitles</button><button class="key" id="dark" type="button" aria-pressed="false">Screen off</button></div>
+</div>
+<p class="try" id="try" hidden>This remote works. Press play.</p>
+</div>
+</section>
+
+<section class="steps" aria-labelledby="start">
+<h2 id="start">Scan once, and it’s your remote</h2>
+<ol>
+<li><h3>Install it on the computer at your TV</h3><p>Run the download and follow the steps. An update goes over the version you have and keeps your settings and phones.</p></li>
+<li><h3>A QR code appears on the TV</h3><p>There is no account to make, and no Wi-Fi settings to type.</p></li>
+<li><h3>Scan it with your phone’s camera</h3><p>The remote opens in your phone’s browser. Nothing to install there.</p></li>
+</ol>
+</section>
+
+<section class="shots" aria-labelledby="phone">
+<h2 id="phone">What you get on the phone</h2>
+<ul>
+<li><h3>The buttons you reach for</h3><p>Play, seek and volume, plus favourites you choose: subtitles, skip ad, fullscreen, screen off.</p><img src="/site/remote.webp" alt="The remote: a song playing with a seek bar, play controls, volume, and favourite buttons" width="780" height="1180" loading="lazy"></li>
+<li><h3>A touchpad and keyboard</h3><p>Move the mouse, scroll and type anywhere on the computer, for everything that has no button.</p><img src="/site/touchpad.webp" alt="The touchpad, with scroll and right-click buttons under it" width="780" height="1180" loading="lazy"></li>
+<li><h3>Every tab on the TV</h3><p>See what’s open. Tap to switch, close one, or paste a link to open it on the big screen.</p><img src="/site/tabs.webp" alt="The list of tabs open on the TV, with the one on screen marked" width="780" height="1180" loading="lazy"></li>
+</ul>
+</section>
+
+<section class="words" aria-labelledby="words">
+<div><h2 id="words">Say it the way you’d say it</h2><p>Common requests work straight away, spoken or typed. For anything looser, add a free Gemini key or download the offline AI from the Armrest window.</p></div>
+<ul><li>“Play lofi on YouTube”</li><li>“Go back 30 seconds”</li><li>“Turn on Spanish subtitles”</li><li>“Open Netflix”</li><li>“Put on something relaxing”</li></ul>
+</section>
+
+<section class="facts" aria-label="Good to know">
+<div><h2>Friends get a remote too</h2><p>They scan the same code and join as guests, with playback, volume, tabs and voice. They can’t use the rest of your computer, and you can remove them at any time.</p></div>
+<div><h2>Private</h2><p>No account and no ads. When your phone is away from your Wi-Fi, our server passes its commands to your computer and doesn’t store them. <a href="/privacy.html">Read the privacy policy</a></p></div>
+<div><h2>Free</h2><p>There is nothing to buy. The server that connects phones from outside your home is shared, so it has a daily limit. On your home Wi-Fi there is none.</p></div>
+</section>
+
+<section class="which" id="which" aria-labelledby="which-title">
+<h2 id="which-title">The app or the browser extension?</h2>
+<p>The app controls the whole computer. The extension controls one browser, and also works on Mac, Linux and ChromeOS.</p>
+<div class="table"><table>
+<tr><td></td><th scope="col">App</th><th scope="col">Extension</th></tr>
+<tr><th scope="row">Play, volume, subtitles, fullscreen, tabs and search</th><td>Yes</td><td>Yes</td></tr>
+<tr><th scope="row">Touchpad and keyboard</th><td>Anywhere on the computer</td><td>Inside the browser tab</td></tr>
+<tr><th scope="row">Spotify, the computer’s volume, lock and sleep</th><td>Yes</td><td>No</td></tr>
+<tr><th scope="row">Requests in your own words</th><td>Yes</td><td>Common phrases</td></tr>
+<tr><th scope="row">Works with</th><td>Windows 10 and 11, with Microsoft Edge</td><td>Chrome, Edge, Brave and Arc</td></tr>
+</table></div>
+<div class="actions">
+<a class="key lit" data-download href="https://github.com/NDNathanRocks/Armrest/releases/latest/download/Armrest-Setup.exe">Download for Windows</a>
+</div>
+<p class="small">The extension is on its way to the Chrome and Edge stores. Its buttons will be here.</p>
+<h3>If Windows says it protected your PC</h3>
+<p>This early version is not signed yet, so Windows doesn’t know it. Choose <strong>More info</strong>, then <strong>Run anyway</strong>. The <a href="https://github.com/NDNathanRocks/Armrest/releases/latest">release page</a> lists the checksums if you want to compare the file.</p>
+</section>
 </main>
+<footer><a href="/privacy.html">Privacy</a><a href="/terms.html">Terms</a><a href="/licenses.html">Licences</a><a href="https://github.com/NDNathanRocks/Armrest">GitHub</a></footer>
 </body>
 </html>
