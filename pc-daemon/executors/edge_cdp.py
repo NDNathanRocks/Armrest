@@ -539,7 +539,7 @@ def _is_new_tab(url: str) -> bool:
 
 async def _close_quietly(page: Any) -> None:
     with contextlib.suppress(Exception):  # already gone
-        await page.close()
+        await asyncio.wait_for(page.close(), 3.0)
 
 
 HISTORY_TIMEOUT_S = 4.0
@@ -604,6 +604,9 @@ FULLSCREEN_LOOK_S = 2.5
 FULLSCREEN_PRESSES = 3
 FULLSCREEN_ANSWER_S = 1.2
 AD_TAB_CLOSES_S = 4.5
+# A tab that opens on the site itself and only then goes to an ad (or sends the tab it came from
+# there, with the film in the new one) does so within this long.
+LATE_AD_S = 8.0
 FRAME_PROBE_TIMEOUT_S = 1.5
 # Learning a tab's CDP target id attaches a session, which waits for the tab's renderer: a busy
 # page ("page unresponsive", a runaway ad script) made it wait forever, and since every tab is
@@ -783,6 +786,7 @@ class EdgeCDP:
         self._hooked: dict[int, Any] = {}  # tabs that already report their popups to us
         self._judging: set[int] = set()  # popups not yet allowed or closed
         self._popup_tasks: set[asyncio.Future[None]] = set()
+        self._late_tasks: set[asyncio.Task[None]] = set()
         self.turned_away: set[str] = set()  # ids of the adverts closed here: nobody misses those
         self._target_ids: dict[int, tuple[Any, str]] = {}  # id(page) -> (page, CDP target id)
         self._lookups: dict[int, _Lookup] = {}  # id(page) -> its lookup while it has not answered
@@ -873,7 +877,6 @@ class EdgeCDP:
                 # the tab we had is not the one on screen: better to do nothing than to act there
                 raise ConnectionError("the tab on the TV isn't answering") from exc
             log.info("connected to Edge again: the tab on screen was missing")
-            hooked = {await self._target_id(p) for p in self._hooked.values()}
             before = [p for context in seen.contexts[:1] for p in context.pages]
             self._tab_order = [
                 t
@@ -886,10 +889,9 @@ class EdgeCDP:
             self._retiring.add(task)
             task.add_done_callback(self._retiring.discard)
             pages = list(fresh.contexts[0].pages) if fresh.contexts else []
+            if fresh.contexts:
+                self._watch(fresh.contexts[0])
             ids = await asyncio.gather(*(self._target_id(p) for p in pages))
-            for page, known in zip(pages, ids, strict=True):
-                if known is not None and known in hooked:
-                    self._hook(page)
             if tab_id not in ids and None not in ids:
                 self._unfetchable.add(tab_id)
 
@@ -909,7 +911,7 @@ class EdgeCDP:
             await browser.close()  # only our connection: Edge itself stays open
 
     async def close(self) -> None:
-        for task in list(self._retiring):
+        for task in [*self._retiring, *self._late_tasks]:
             task.cancel()
         if self._http is not None:
             await self._http.aclose()
@@ -1088,11 +1090,16 @@ class EdgeCDP:
         if context is self._watched:
             return
         self._watched = context
+
+        def opened(page: Any) -> None:
+            self._start_lookup(page)
+            self._hook(page)  # every tab's adverts, also those of a tab no command went to yet
+
         on = getattr(context, "on", None)
         if on is not None:
-            on("page", self._start_lookup)
+            on("page", opened)
         for page in list(getattr(context, "pages", [])):
-            self._start_lookup(page)
+            opened(page)
 
     def _start_lookup(self, page: Any) -> _Lookup | None:
         key = id(page)
@@ -1824,10 +1831,10 @@ class EdgeCDP:
             del self._hooked[id(page)]
 
     def _judge(self, opener: Any, popup: Any) -> None:
-        if self._hooked.get(id(opener)) is not opener:
+        if opener is None or self._hooked.get(id(opener)) is not opener:
             return  # a tab of the connection before this one: the new one tells us as well
         self._judging.add(id(popup))  # at once, so _page never picks it up in the meantime
-        task = asyncio.ensure_future(self._on_popup(opener, popup))
+        task = asyncio.ensure_future(self._on_popup(opener, popup, opener.url))
         self._popup_tasks.add(task)  # asyncio itself keeps only a weak reference
         task.add_done_callback(self._popup_tasks.discard)
 
@@ -1837,33 +1844,63 @@ class EdgeCDP:
     def _free_to_open(self, url: str) -> bool:
         return is_search_page(url) or not self._adblock()
 
-    async def _on_popup(self, opener: Any, popup: Any) -> None:
+    async def _late_ad(self, opener: Any, popup: Any, site: str) -> None:
+        """The site opened a tab of its own. If one of the two leaves for another site right
+        after, that one is the ad: close it, and the film is in the other."""
+        until = time.monotonic() + LATE_AD_S
+        while time.monotonic() < until and not (popup.is_closed() or opener.is_closed()):
+            for page, film in ((popup, opener), (opener, popup)):
+                if blocks_navigation(site, page.url) and not opens_freely(
+                    site, page.url, adblock=self._adblock()
+                ):
+                    self._adopt(film)
+                    await _show(film)
+                    await self._turn_away(page)
+                    return
+            await asyncio.sleep(0.2)
+
+    async def _turn_away(self, page: Any) -> None:
+        """Close an ad's tab, and make sure of it: a page may be too busy to answer."""
+        tab_id = None
+        with contextlib.suppress(Exception):
+            if (tab_id := await self._target_id(page)) is not None:
+                self.turned_away.add(tab_id)
+        await _close_quietly(page)
+        if tab_id is not None:
+            with contextlib.suppress(Exception):
+                if any(t["id"] == tab_id for t in await self._listed_tabs() or []):
+                    await self._tab_endpoint("close", tab_id)
+
+    async def _on_popup(self, opener: Any, popup: Any, opened_from: str | None = None) -> None:
         """A page opened a tab. Search results are the user's choice, and so is anything while ad
-        blocking is off; otherwise only a tab on the same site survives."""
+        blocking is off; otherwise only a tab on the same site survives. ``opened_from`` is where
+        the page was when it did: it may be on its way to an ad itself."""
+        site = opener.url if opened_from is None else opened_from
         try:
-            allow = self._free_to_open(opener.url)
+            free = allow = self._free_to_open(site)
             if not allow:
                 # another site is an ad as soon as its address is known: do not wait for its page
                 with contextlib.suppress(Exception):
                     await popup.wait_for_url(
                         lambda url: not _is_new_tab(url), wait_until="commit", timeout=4000
                     )
-                allow = opens_freely(opener.url, popup.url, adblock=True)
+                allow = opens_freely(site, popup.url, adblock=True)
                 if allow:  # its own site may still send it on to an ad
                     with contextlib.suppress(Exception):
                         await popup.wait_for_load_state("domcontentloaded", timeout=4000)
-                    allow = opens_freely(opener.url, popup.url, adblock=True)
+                    allow = opens_freely(site, popup.url, adblock=True)
             if allow:
                 await popup.bring_to_front()
                 self._adopt(popup)
                 self._judging.discard(id(popup))
+                if not free:
+                    task = asyncio.ensure_future(self._late_ad(opener, popup, site))
+                    self._late_tasks.add(task)
+                    task.add_done_callback(self._late_tasks.discard)
                 return
         except Exception:
             pass  # the tab vanished while we looked at it
-        with contextlib.suppress(Exception):
-            if (tab_id := await self._target_id(popup)) is not None:
-                self.turned_away.add(tab_id)
-        await _close_quietly(popup)
+        await self._turn_away(popup)
         self._judging.discard(id(popup))
 
     async def close_ad_dom(self) -> ActionResult:
