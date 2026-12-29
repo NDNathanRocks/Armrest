@@ -220,7 +220,6 @@ def pc(out: Path) -> None:
     from control.health import Health, rows
     from control.window import PAGES, ControlWindow
     from control.wizard import WelcomeWizard
-    from licensing import Licence
     from version import __version__
 
     def grab(widget: QWidget, name: str) -> None:
@@ -233,7 +232,6 @@ def pc(out: Path) -> None:
         backend.autostart_on = True
         # the same facts on every page, and the same as the phone shows
         backend.version = __version__
-        backend.lic = Licence("active", "preview")
         backend.phones[1] = backend.phones[1].model_copy(update={"role": "guest"})
         for cid, who, text, ok, answer, reason in (
             ("c3", "This PC", "open the third one", False, "", "item_not_found"),
@@ -248,18 +246,12 @@ def pc(out: Path) -> None:
             Health(brain_state="ready", brain_detail="Ready.", speech="ready"),
             relay="up",
             browser_ok=True,
-            licence_status="active",
-            licence_days=None,
-            licence_source="preview",
             phones_online=1,
         )
         broken = rows(
             Health(brain_state="not_installed", speech="failed"),
             relay="down",
             browser_ok=False,
-            licence_status="expired",
-            licence_days=0,
-            licence_source="trial",
             phones_online=0,
         )
         for page in PAGES:

@@ -45,7 +45,7 @@ This is for people working on the code. For using the app, see the [README](../R
 | `web-remote/` | The phone web app (Vite + React 19 + Tailwind 4, TypeScript strict) |
 | `shared/contracts/` | JSON Schema exported from `contracts.py`; `web-remote/src/contracts.gen.ts` is generated from it |
 | `installer/` | PyInstaller spec, Inno Setup script, `build.ps1`, MSIX packaging |
-| `scripts/` | Edge profile setup, start/restart wrappers, contract export, legal pages, licence keys, load test |
+| `scripts/` | Edge profile setup, start/restart wrappers, contract export, legal pages, load test |
 | `tests/` | `daemon/` and `infra/` (pytest), `integration/` (real Edge), `e2e/` (real browser + live daemon) |
 | `docs/` | Install guide, command list, legal drafts, Store listing, release notes |
 
@@ -205,7 +205,7 @@ The full text is in `plan.md` section 12.
 One relay, one contract, one phone app. Each agent announces itself in `RoomState.agent` (`kind`: `windows`, `mac`
 or `extension`, plus a `capabilities` list from `contracts.Capability`). The phone gates every control on that list
 (`web-remote/src/utils/capabilities.ts`); an older desktop app without it gets a list derived from its version.
-Pairing, revocation, guest rules, rate limits, pairing codes and licence keys behave the same on every agent.
+Pairing, revocation, guest rules, rate limits and pairing codes behave the same on every agent.
 
 ### Mac (`pc-daemon/macos/`)
 

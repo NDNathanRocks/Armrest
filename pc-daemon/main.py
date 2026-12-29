@@ -33,9 +33,7 @@ from brand import APP_NAME, qr_base_url
 from browser_prefs import BrowserPrefs
 from build_info import (
     allows_hobby_services,
-    channel,
     edge_profile_dir,
-    is_packaged,
     package_family_name,
     shows_update_notice,
 )
@@ -61,7 +59,6 @@ from executors.vision_grounding import VisionGrounder
 from hud.qr import detect_lan_ip
 from hud.viewmodel import HudViewModel
 from lan_auth import LanAuth
-from licensing import Licence, LicenceFile, LicenceManager, is_preview
 from llm.base import TextLLM, VisionLLM
 from llm.fake import DryRunRouter
 from local_api import create_app
@@ -205,7 +202,7 @@ def build_voice(settings: Settings, *, on_change: Callable[[VoiceState], None]) 
                 monthly_chars=settings.elevenlabs_monthly_chars,
             )
         )
-    if allows_hobby_services():  # edge-tts is not licensed for a product we sell
+    if allows_hobby_services():  # edge-tts is not licensed for an app given to others
         providers.append(EdgeProvider())
     providers.append(WindowsProvider())
     engine = TtsEngine(providers, settings.voice_cache_dir)
@@ -343,33 +340,6 @@ def build_runtime(settings: Settings, *, dry_run: bool) -> Runtime:
     return Runtime(service, telemetry, watchdog, room_id, room_store, bus, deps, stt)
 
 
-def start_licensing(rt: Runtime, settings: Settings) -> asyncio.Task[None]:
-    """Check the licence now and then; phones see trial days left, and commands stop at expiry."""
-    manager = LicenceManager(
-        channel(),
-        is_packaged(),
-        LicenceFile(settings.license_file),
-        preview=is_preview(__version__),
-    )
-    key = settings.license_key.get_secret_value() if settings.license_key else None
-    if key and not manager.uses_store:
-        try:
-            if manager.enter_key(key) is None:
-                log.warning("ARMREST_LICENSE_KEY is not a valid %s licence key", APP_NAME)
-        except OSError:  # it is read again at the next start
-            log.warning("the licence key could not be saved", exc_info=True)
-    rt.service.licence = manager
-    service = rt.service
-
-    def on_change(licence: Licence) -> None:
-        log.info(
-            "licence: %s (%s, %s days left)", licence.status, licence.source, licence.days_left
-        )
-        service.state.update(license=manager.state())
-
-    return asyncio.create_task(manager.run(on_change), name="licensing")
-
-
 async def amain(args: argparse.Namespace) -> None:
     init_dpi_awareness()
     settings = get_settings()
@@ -446,8 +416,6 @@ async def amain(args: argparse.Namespace) -> None:
     lifecycle.set_stopper(stop_server)
     await rt.service.start()
     background: list[asyncio.Task[None]] = []
-    if not args.dry_run:
-        background.append(start_licensing(rt, settings))
     if not args.dry_run:  # start/preload the local model now, not during your first command
         background.append(
             asyncio.create_task(prepare_brain(settings, rt.health), name="brain-warm-up")

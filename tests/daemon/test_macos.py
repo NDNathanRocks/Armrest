@@ -208,9 +208,6 @@ def test_the_status_page_shows_the_accessibility_permission_on_a_mac() -> None:
     kw = {
         "relay": "up",
         "browser_ok": True,
-        "licence_status": "active",
-        "licence_days": None,
-        "licence_source": "preview",
         "phones_online": 1,
     }
     windows = rows(Health(), **kw)  # type: ignore[arg-type]

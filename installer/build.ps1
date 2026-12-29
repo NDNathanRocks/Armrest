@@ -134,7 +134,7 @@ Write-Host "==> channel $Channel"
 
 Write-Host '==> licence check and third-party notices'
 Invoke-Native { & $python (Join-Path $repo 'scripts\licenses.py') --write (Join-Path $PSScriptRoot 'THIRD_PARTY_NOTICES.txt') }
-if ($LASTEXITCODE -ne 0) { throw 'A dependency has a licence this paid app may not ship (see above).' }
+if ($LASTEXITCODE -ne 0) { throw 'A dependency has a licence Armrest may not ship (see above).' }
 
 Write-Host '==> installing build tools'
 $requirements = Join-Path $repo 'requirements-build.txt'

@@ -44,10 +44,11 @@ Parameters:
 
   MonthlyMessageCap:
     Type: Number
-    Default: 2000000
+    Default: 150000
     Description: >
       Hard cost cap. Past this many relay messages + connects in a calendar month the relay switches itself off
-      until the 1st (phones keep working on home Wi-Fi). 2M is about 4 USD even with no free tier. 0 = no cap.
+      until the 1st (phones keep working on home Wi-Fi). Armrest is free, so the owner pays: 150,000 is about 0.30 USD a month with
+      no free tier, under 5 USD a year with the connection time of a few homes. 2 USD buys about a million. 0 = no cap.
 
   DailySharePercent:
     Type: Number
@@ -59,9 +60,10 @@ Parameters:
       costs one evening, not the month. 100 = no daily limit (for load tests on staging).
   MessagesPerSourcePerDay:
     Type: Number
-    Default: 100000
+    Default: 5000
     Description: >
       Relay messages (in and out) one source address may cause in a day; then it is refused until midnight UTC.
+      A third of a day's share, so no home can use up everybody's.
       0 = no limit (for load tests on staging).
 
   StatsToken:

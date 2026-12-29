@@ -1,4 +1,4 @@
-"""What the Status page shows: one row per part of the app, in words a buyer understands.
+"""What the Status page shows: one row per part of the app, in plain words.
 
 ``Health`` is filled in by the daemon as things happen (the brain warm-up, the speech model
 loading); ``rows`` turns it and a few live checks into the lines on screen, each with the fix
@@ -11,9 +11,7 @@ from dataclasses import dataclass, field
 from typing import Literal
 
 Tone = Literal["good", "warn", "bad"]
-Fix = Literal[
-    "open_browser", "brain_setup", "brain_key", "reconnect", "buy", "enter_key", "accessibility"
-]
+Fix = Literal["open_browser", "brain_setup", "brain_key", "reconnect", "accessibility"]
 
 
 @dataclass
@@ -44,9 +42,6 @@ def rows(
     *,
     relay: str | None,  # "up" | "down" | "rejected" | None (no relay configured)
     browser_ok: bool,
-    licence_status: str,
-    licence_days: int | None,
-    licence_source: str,
     phones_online: int,
     browser_name: str = "Microsoft Edge",
     accessibility: bool | None = None,  # a Mac's Accessibility permission; None elsewhere
@@ -129,19 +124,6 @@ def rows(
         "off": Row("Voice", "warn", "No speech recognition configured."),
     }[health.speech]
     out.append(speech)
-
-    if licence_status == "active":
-        text = {"dev": "Developer build.", "preview": "Free preview."}.get(
-            licence_source, "Licensed."
-        )
-        out.append(Row("Licence", "good", text))
-    elif licence_status == "trial":
-        s = "s" if licence_days != 1 else ""
-        days = f"{licence_days} day{s} left" if licence_days is not None else "trial"
-        fix: Fix = "enter_key" if licence_source == "trial" else "buy"
-        out.append(Row("Licence", "warn", f"Free trial: {days}.", fix, "Buy or enter a key"))
-    else:
-        out.append(Row("Licence", "bad", "The free trial has ended.", "buy", "Buy"))
 
     phones = f"{phones_online} connected now" if phones_online else "None connected right now"
     out.append(Row("Phones", "good" if phones_online else "warn", phones + "."))

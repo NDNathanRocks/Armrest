@@ -75,7 +75,6 @@ devices can do. Tick each on the release candidate; note the phone/OS versions u
 - ☐ Say "shut down the PC": every phone counts down; Cancel on an owner's phone stops it.
 - ☐ "Forget this browser": every phone must pair again; a new QR is shown.
 
-## Licence (each agent; build with a version >= 1.0.0 or a test key pair)
+## Free (each agent)
 
-- ☐ Trial days left show on the phone; an expired trial refuses commands with Buy; Buy opens the site on the TV.
-- ☐ The same licence key works in the Windows app, the Mac app and the extension.
+- ☐ Nothing asks to buy, start a trial or enter a key: the Armrest window, the phone and the extension.

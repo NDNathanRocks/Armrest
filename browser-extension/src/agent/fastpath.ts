@@ -1488,9 +1488,9 @@ function powerPhrase(t: string): Plan | null {
   return null;
 }
 
-/** A phone button's one-step plan (sliders, buy and invite are handled before this). */
+/** A phone button's one-step plan (sliders and invite are handled before this). */
 export function planButton(action: QuickAction, args: Record<string, ArgValue> = {}): Plan {
-  if (action === "volume_set" || action === "seek_to" || action === "buy" || action === "invite") {
+  if (action === "volume_set" || action === "seek_to" || action === "invite") {
     throw new Error(`${action} is handled by the service, never planned`);
   }
   if (action === "timer_seen") return seen(String(args["timer_id"] ?? ""));

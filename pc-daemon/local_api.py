@@ -65,7 +65,7 @@ MAX_PAIR_FAILURES = 5
 PAIR_DEADLINE_S = 60.0
 MAX_UNPAIRED_SOCKETS = 8
 # Buttons whose answer needs the phone's own socket: not offered over plain HTTP.
-SOCKET_ONLY_ACTIONS = frozenset({"invite", "buy"})
+SOCKET_ONLY_ACTIONS = frozenset({"invite"})
 
 
 class ApiCommandBody(BaseModel):
@@ -125,7 +125,7 @@ def _for_another(event: BusEvent, device_id: str | None) -> bool:
     return to is not None and to != device_id
 
 
-UI_PAGES = frozenset({"Remote", "Status", "Activity", "Phones", "Settings", "Licence", "Help"})
+UI_PAGES = frozenset({"Remote", "Status", "Activity", "Phones", "Settings", "Help"})
 
 
 async def _next_event(
@@ -243,8 +243,6 @@ def create_app(
 
     @app.post("/api/command", status_code=202)
     async def command(body: ApiCommandBody, device: DeviceId) -> dict[str, object]:
-        if service.licence is not None and not service.licence.allows():
-            raise HTTPException(402, service.licence.refusal())
         command_id = body.command_id or new_id()
         if body.type == "cmd.text":
             if not body.text:

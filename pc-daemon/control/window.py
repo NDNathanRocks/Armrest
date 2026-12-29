@@ -1,4 +1,4 @@
-"""The Control Center window: Remote, Status, Activity, Phones, Settings, Licence and Help.
+"""The Control Center window: Remote, Status, Activity, Phones, Settings and Help.
 
 Opened from the Start menu (a second launch of the app), the tray menu, or after the welcome
 wizard. Closing it only hides it: the app keeps running in the tray.
@@ -65,14 +65,13 @@ from hud.tv_overlay import initials, phone_colour
 from look import font, load_fonts
 from service import AT_THE_PC
 
-PAGES = ("Remote", "Status", "Activity", "Phones", "Settings", "Licence", "Help")
+PAGES = ("Remote", "Status", "Activity", "Phones", "Settings", "Help")
 NAV_ICONS = {
     "Remote": "tv",
     "Status": "pulse",
     "Activity": "clock",
     "Phones": "phone",
     "Settings": "gear",
-    "Licence": "ticket",
     "Help": "help",
 }
 # The cover art's colour for apps the phone also tints (web-remote/src/utils/lockScreen.ts).
@@ -269,7 +268,6 @@ class ControlWindow(QWidget):
         self.stack.addWidget(self._activity_page())
         self.stack.addWidget(self._phones_page())
         self.stack.addWidget(self._settings_page())
-        self.stack.addWidget(self._licence_page())
         self.stack.addWidget(self._help_page())
         self.nav.currentRowChanged.connect(self._on_page)
         self.nav.setCurrentRow(0)
@@ -345,8 +343,6 @@ class ControlWindow(QWidget):
             spawn(self.backend.status(), self.show_status, self._status_failed)
         elif page == "Phones":
             self.show_phones()
-        elif page == "Licence":
-            self.show_licence()
 
     # ------------------------------------------------------------------ remote
 
@@ -758,8 +754,6 @@ class ControlWindow(QWidget):
         elif fix == "accessibility":
             backend.allow_accessibility()
             QTimer.singleShot(1500, self.refresh)
-        elif fix in ("buy", "enter_key"):
-            self.open_page("Licence")
 
     # ------------------------------------------------------------------ phones
 
@@ -1124,86 +1118,6 @@ class ControlWindow(QWidget):
         if restart:
             QTimer.singleShot(300, self.backend.restart)
         return changed
-
-    # ------------------------------------------------------------------ licence
-
-    def _licence_page(self) -> QWidget:
-        page, layout = _page("Licence")
-        self._licence_note = _label("", "muted")
-        self._licence_text = _label("")
-        self._licence_text.setStyleSheet("font-size: 12pt;")
-        self._licence_text.setObjectName("licence")
-        card = QFrame()
-        card.setObjectName("card")
-        about = QVBoxLayout(card)
-        about.setContentsMargins(18, 16, 18, 16)
-        about.addWidget(self._licence_text)
-        self._licence_more = _label("", "muted")
-        about.addWidget(self._licence_more)
-        layout.addWidget(card)
-        self.buy_button = _button(f"Buy {APP_NAME}", "primary")
-        self.buy_button.clicked.connect(lambda: self._licence_note.setText(self.backend.buy()))
-        row = QHBoxLayout()
-        row.addWidget(self.buy_button)
-        row.addStretch(1)
-        layout.addLayout(row)
-        self._key_box = QFrame()
-        self._key_box.setObjectName("card")
-        key_layout = QVBoxLayout(self._key_box)
-        key_layout.addWidget(_label("Have a licence key? Paste it here."))
-        key_row = QHBoxLayout()
-        self.key_input = QLineEdit()
-        self.key_input.setAccessibleName("Licence key")
-        self.key_input.setPlaceholderText("ARMREST1....")
-        key_row.addWidget(self.key_input, 1)
-        activate = _button("Activate")
-        activate.clicked.connect(lambda: self.activate_key())
-        key_row.addWidget(activate)
-        key_layout.addLayout(key_row)
-        layout.addWidget(self._key_box)
-        layout.addWidget(self._licence_note)
-        layout.addStretch(1)
-        return page
-
-    def show_licence(self) -> None:
-        lic = self.backend.licence()
-        if lic.status == "active":
-            who = f" to {lic.holder}" if lic.holder else ""
-            text = {
-                "dev": "Developer build: always licensed.",
-                "preview": f"This {APP_NAME} preview is free.",
-            }.get(lic.source, f"{APP_NAME} is licensed{who}. Thank you!")
-        elif lic.status == "trial":
-            text = f"Free trial: {lic.days_left} day{'s' if lic.days_left != 1 else ''} left."
-        else:
-            text = "Your free trial has ended. Buy a licence to keep using your phones as a remote."
-        self._licence_text.setText(text)
-        self._licence_more.setText(
-            "Everything is unlocked: no licence or trial before version 1.0."
-            if lic.source == "preview"
-            else f"One key works for {APP_NAME} on this PC and in the browser extension."
-        )
-        self._licence_more.setVisible(lic.source == "preview" or not self.backend.uses_store())
-        self.buy_button.setVisible(lic.status != "active")
-        self._key_box.setVisible(
-            not self.backend.uses_store() and lic.source not in ("key", "preview")
-        )
-
-    def activate_key(self) -> bool:
-        try:
-            ok = self.backend.enter_key(self.key_input.text())
-        except OSError:
-            self._licence_note.setText(
-                "The key could not be saved: another program is using the file. Try again."
-            )
-            return False
-        self._licence_note.setText(
-            "Activated. Thank you!" if ok else "That key is not valid. Check it was pasted whole."
-        )
-        if ok:
-            self.key_input.clear()
-            self.show_licence()
-        return ok
 
     # ------------------------------------------------------------------ help
 

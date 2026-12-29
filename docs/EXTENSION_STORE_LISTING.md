@@ -15,6 +15,8 @@ Turn your phone into a remote for the browser on your TV: play, pause, volume, s
 
 **Language:** English
 
+**Price:** free, with no in-app purchases (Chrome: "Payments: free of charge")
+
 **Description:**
 
 > Your computer is on the TV and the keyboard is across the room. Armrest turns any phone into a remote for this browser.
@@ -35,8 +37,8 @@ Turn your phone into a remote for the browser on your TV: play, pause, volume, s
 > you visit, has no ads or analytics, and keeps your pairing on this computer.
 >
 > **Want the whole computer?** The Armrest app for Windows and Mac also moves the mouse anywhere, controls Spotify and
-> other apps, sets the computer's volume, locks or sleeps it, and understands anything you say. One licence works for
-> both.
+> other apps, sets the computer's volume, locks or sleeps it, and understands anything you say. Both
+> are free.
 
 **Website:** https://armrest-app.pages.dev/get.html · **Support:** https://armrest-app.pages.dev/support.html ·
 **Privacy policy:** https://armrest-app.pages.dev/privacy.html

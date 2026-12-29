@@ -46,7 +46,6 @@ QuickAction = Literal[
     "subtitles",
     "volume_set",  # args: level 0-100 (the slider; applied at once, never queued)
     "seek_to",  # args: position_s >= 0 (the timeline slider; applied at once)
-    "buy",  # opens where to buy on the TV (Store page or website); PC 1.0.0+, see RoomState.license
     "exit_fullscreen",  # PC 0.4.0+
     "duplicate_tab",  # PC 0.4.0+
     # PC 0.6.0+: owners only; shutdown waits SHUTDOWN_DELAY_S so it can be cancelled
@@ -230,13 +229,6 @@ class Bookmark(_Model):
     url: str = Field(max_length=2000)
 
 
-class LicenseState(_Model):
-    """Shown while the app is not fully licensed (absent = paid, or a PC older than 1.0.0)."""
-
-    status: Literal["trial", "expired"]
-    days_left: int | None = None
-
-
 AgentKind = Literal["windows", "mac", "extension"]
 # What an agent can do; the phone shows a control only when its capability is listed. Unknown
 # names from a newer agent are ignored by an older phone. Keep in step with
@@ -312,7 +304,6 @@ class RoomState(_Model):
     browser: BrowserState = Field(default_factory=BrowserState)
     bookmarks: list[Bookmark] = Field(default_factory=list, max_length=100)
     shared_buttons: list[SharedButton] = Field(default_factory=list, max_length=MAX_SHARED_BUTTONS)
-    license: LicenseState | None = None
     agent: AgentInfo | None = None  # absent: a Windows PC older than 0.8.0 (phone uses the version)
     rev: int = 0
 

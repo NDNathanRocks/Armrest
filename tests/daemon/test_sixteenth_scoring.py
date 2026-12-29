@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import sys
 from pathlib import Path
 
@@ -21,13 +22,11 @@ FULL = {
     "email": "help@example.com",
     "published": "1 January 2027",
     "law": "Ontario, Canada",
-    "refunds": "within 14 days on request",
     "windows_download": "https://example.com/Armrest-Setup.exe",
     "microsoft_store": "https://example.com/store",
     "chrome_store": "https://example.com/chrome",
     "edge_store": "https://example.com/edge",
     "mac_download": "https://example.com/armrest.dmg",
-    "checkout": "https://example.com/buy",
     "reviewed": "yes",
 }
 
@@ -53,7 +52,11 @@ def test_the_publisher_is_named_everywhere_once_known() -> None:
     assert "Last updated: 1 January 2027" in text("terms.html")
     assert "early" not in text("terms.html")
     assert "Email help@example.com" in text("support.html")
-    assert "https://example.com/buy" in text("get.html")
+    assert "free" in text("get.html") and "free" in text("terms.html")
+    for page in legal_pages.PAGES:  # nothing is for sale
+        assert not re.search(r"licence key|refund|trial ends|\[buy|checkout", text(page), re.I), (
+            page
+        )
     assert "https://example.com/Armrest-Setup.exe" in text("get.html")
     assert "not in the stores yet" not in text("get.html")
 
@@ -76,7 +79,9 @@ def test_the_release_check_names_what_is_missing(
     assert legal_pages.main(["--release"]) == 1
     said = capsys.readouterr().out
     assert "email is blank" in said and "reviewed is not true" in said
-    file.write_text(json.dumps({**FULL, "checkout": "buy.exe", "reviewed": True}), encoding="utf-8")
+    file.write_text(
+        json.dumps({**FULL, "mac_download": "armrest.dmg", "reviewed": True}), encoding="utf-8"
+    )
     assert legal_pages.main(["--release"]) == 1
     file.write_text(json.dumps({**FULL, "reviewed": True}), encoding="utf-8")
     assert legal_pages.main(["--release"]) == 0

@@ -19,7 +19,7 @@ touchpad and a keyboard. No accounts and no Wi-Fi setup.
 | Say anything (the AI assistant) | Yes | Common phrases |
 | Install | An app | Two clicks, also on Linux and ChromeOS |
 
-One licence key works with both.
+Both are free: nothing to buy, no trial, no account. You can use one or both.
 
 <!-- if not windows_download microsoft_store chrome_store edge_store mac_download -->
 ## Where to get it
@@ -54,15 +54,7 @@ Applications and open it. Armrest lives in the menu bar; it updates itself.
 <!-- if microsoft_store -->
 ## Microsoft Store (recommended)
 
-[Get Armrest from the Microsoft Store]({{microsoft_store}}). The Store installs updates for you, and the free trial and
-purchase are handled by Microsoft.
-<!-- end -->
-
-<!-- if checkout -->
-## Buy a licence key (website download)
-
-The website version is free to try for 14 days. To keep using it, [buy a licence key]({{checkout}}), then paste it
-in the Armrest window on your PC under Licence.
+[Get Armrest from the Microsoft Store]({{microsoft_store}}). The Store installs updates for you.
 <!-- end -->
 
 ## How to start

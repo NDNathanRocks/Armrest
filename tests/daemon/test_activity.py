@@ -119,22 +119,6 @@ async def test_the_pc_window_controls_the_tv_like_the_owners_phone(
     assert all(r["ok"] for r in results(svc))
 
 
-async def test_the_pc_window_respects_an_ended_trial(svc: CommandService) -> None:
-    class Ended:
-        def allows(self) -> bool:
-            return False
-
-        def refusal(self) -> str:
-            return "Your free trial has ended."
-
-        def buy(self) -> str:
-            return ""
-
-    svc.licence = Ended()
-    assert await svc.local_command(action="next") == "Your free trial has ended."
-    assert svc.activity.entries() == []
-
-
 async def test_typed_commands_from_phones_are_listed_with_their_words(
     svc: CommandService,
 ) -> None:

@@ -1831,10 +1831,11 @@ class EdgeCDP:
             del self._hooked[id(page)]
 
     def _judge(self, opener: Any, popup: Any) -> None:
-        if opener is None or self._hooked.get(id(opener)) is not opener:
+        opened_from = opener.url  # now: the ad may take this tab's place in a moment
+        if self._hooked.get(id(opener)) is not opener:
             return  # a tab of the connection before this one: the new one tells us as well
         self._judging.add(id(popup))  # at once, so _page never picks it up in the meantime
-        task = asyncio.ensure_future(self._on_popup(opener, popup, opener.url))
+        task = asyncio.ensure_future(self._on_popup(opener, popup, opened_from))
         self._popup_tasks.add(task)  # asyncio itself keeps only a weak reference
         task.add_done_callback(self._popup_tasks.discard)
 

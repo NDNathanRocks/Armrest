@@ -518,7 +518,6 @@ export default function App() {
   }, [askId, askLength]);
 
   const update = view.room.update_available;
-  const licence = view.room.license; // absent: paid, or a PC older than 1.0.0
   const inputOff =
     !hasInput && abilities.kind === "extension" ? (
       <GetTheApp detail={`Move the pointer and type anywhere on the computer, or turn on "Typing and clicks" in the ${APP_NAME} extension on the TV for its browser tab.`} />
@@ -836,33 +835,6 @@ export default function App() {
               </span>
               <button type="button" aria-label="Dismiss update notice" onClick={() => setDismissedUpdate(update)} className="press flex size-11 items-center justify-center rounded-key text-muted">
                 <Icon name="close" size={16} />
-              </button>
-            </aside>
-          )}
-
-          {licence && (
-            // only a 1.0.0+ PC sends `license`, so Buy never reaches a PC that cannot handle it
-            <aside
-              className={`card-surface rise flex items-center gap-3 rounded-card p-3 pl-4 text-sm ${licence.status === "expired" ? "ring-2 ring-bad" : ""}`}
-              aria-label="Licence"
-              role={licence.status === "expired" ? "alert" : undefined}
-            >
-              <span className="flex-1">
-                {licence.status === "expired" ? (
-                  <>Your free {APP_NAME} trial has ended.</>
-                ) : (
-                  <>
-                    Free trial: <b>{licence.days_left ?? "a few"}</b> {licence.days_left === 1 ? "day" : "days"} left.
-                  </>
-                )}
-              </span>
-              <button
-                type="button"
-                disabled={!connected}
-                onClick={() => actions.sendButton("buy")}
-                className="press min-h-11 rounded-key bg-accent shadow-key px-4 font-semibold text-ink"
-              >
-                Buy
               </button>
             </aside>
           )}

@@ -34,8 +34,8 @@ hiddenimports += [
         "asyncio", "httpx", "fastapi", "starlette",
     )
 ]  # fmt: skip
-# the Store licence check is imported lazily (licensing.query_store)
-hiddenimports += collect_submodules("winrt.windows.services.store") + [
+# imported lazily with the media sessions below
+hiddenimports += [
     "winrt.runtime",
     "winrt.windows.foundation",
     "winrt.windows.foundation.collections",

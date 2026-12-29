@@ -16,7 +16,7 @@ import time
 import uuid
 from collections.abc import Awaitable, Callable, Coroutine
 from dataclasses import dataclass, field
-from typing import Any, Literal, Protocol
+from typing import Any, Literal
 from urllib.parse import urlsplit, urlunsplit
 
 from pydantic import BaseModel
@@ -174,14 +174,6 @@ def _plain(value: Any) -> Any:
     return value
 
 
-class LicenceGate(Protocol):
-    """What the service needs from licensing.LicenceManager."""
-
-    def allows(self) -> bool: ...
-    def refusal(self) -> str: ...
-    def buy(self) -> str: ...
-
-
 class TokenBucket:
     """Per-key rate limiter: burst immediate actions, refilled at rate per second."""
 
@@ -237,7 +229,6 @@ ANSWER_GRACE_S = 1.0
 # address (local_api). Phones cannot claim these ids: theirs come from the relay or lan_auth.
 AT_THE_PC = frozenset({THIS_PC, "local"})
 SLEEP_TIMER = "timer"  # main.py: what a timer that ran out presses
-SHOP_AGAIN_S = 10.0
 
 
 TAB_ACTIONS = {
@@ -301,7 +292,6 @@ class CommandService:
         self._input_lock = asyncio.Lock()
         self._typing_locks: dict[str, asyncio.Lock] = {}  # phone -> one batch of keys at a time
         self.remote_input_enabled = remote_input
-        self.licence: LicenceGate | None = None  # set by main; None = always licensed (tests)
         self.is_saved: Callable[[str], bool] = lambda _url: False  # set by main (bookmarks.py)
         self._closed_tabs: dict[str, str] = {}  # tab id -> address, for "Undo"; never saved
         self._listed_tabs: dict[str, str] = {}  # ...and of those open when last looked
@@ -321,7 +311,6 @@ class CommandService:
         self._letting_go: asyncio.Task[None] | None = None
         self._cloud_devices: list[DevicePresence] = []
         self.revoked: set[str] = set()
-        self._shop_opened = -SHOP_AGAIN_S
         # Counts what phones do over the Wi-Fi for the owner's stats (set by main; None: off)
         self.wifi_usage: WifiUsage | None = None
         self.activity = ActivityLog()  # recent commands for the Control Center (memory only)
@@ -583,16 +572,6 @@ class CommandService:
             for r in replies
         ]
 
-    def _buy(self) -> str:
-        """Open the shop page on the TV. Any phone may ask, so tapping on opens no second page."""
-        if self.licence is None:
-            return "Already licensed."
-        now = time.monotonic()
-        if now - self._shop_opened < SHOP_AGAIN_S:
-            return "The shop page is already open on the TV."
-        self._shop_opened = now
-        return self.licence.buy()
-
     async def _dispatch(self, msg: Message, device_id: str) -> list[Message]:
         if device_id in self.revoked:
             return [self._error("revoked", "This phone was removed")]
@@ -603,15 +582,10 @@ class CommandService:
         self.on_activity()
         if msg.type == "state.sync":
             return [self.state.snapshot_message()]
-        if isinstance(msg, CmdButton) and msg.payload.action == "buy":
-            self._publish_result(msg.payload.command_id, True, self._buy(), device_id)
-            return []
         if isinstance(msg, CmdButton) and msg.payload.action == "phone_remove":
             return self._handle_leave(
                 msg.payload.command_id, str(msg.payload.args["device_id"]), device_id
             )
-        if self.licence is not None and not self.licence.allows():
-            return [self._error("trial_ended", self.licence.refusal())]
         if isinstance(msg, CmdButton) and msg.payload.action == "invite":
             return self._invite(msg.payload.command_id, device_id)
         if isinstance(msg, CmdButton):
@@ -989,8 +963,6 @@ class CommandService:
         """A button or typed command from the PC's own window, run like a phone's (the owner's).
         Returns why it was refused, or None when it was accepted (the result follows on the bus
         and in the activity log)."""
-        if self.licence is not None and not self.licence.allows():
-            return self.licence.refusal()
         command_id = uuid.uuid4().hex
         if text is not None:
             text = text.strip()[:500]

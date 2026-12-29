@@ -330,26 +330,7 @@ def test_no_route_leaks_a_dependency_alias_as_a_query_parameter(live_app: object
 
 
 # ------------------------------------------------------------------ the HTTP command route
-class _TrialOver:
-    def allows(self) -> bool:
-        return False
-
-    def refusal(self) -> str:
-        return "The free trial has ended."
-
-
-async def test_the_http_command_route_respects_the_licence(live: Live) -> None:
-    live.rt.service.licence = _TrialOver()  # type: ignore[assignment]
-    async with httpx.AsyncClient() as client:
-        r = await client.post(
-            f"{live.http}/api/command",
-            json={"type": "cmd.button", "action": "next", "idempotency_key": "lic"},
-        )
-    assert r.status_code == 402 and "trial" in r.json()["detail"]
-    assert live.rt.service.queue.depth == 0
-
-
-@pytest.mark.parametrize("action", ["volume_set", "open_url", "tab_close", "invite", "buy"])
+@pytest.mark.parametrize("action", ["volume_set", "open_url", "tab_close", "invite"])
 async def test_the_http_command_route_refuses_what_it_cannot_carry(live: Live, action: str) -> None:
     async with httpx.AsyncClient() as client:
         r = await client.post(
