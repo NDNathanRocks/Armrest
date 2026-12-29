@@ -79,7 +79,7 @@ settings, the IndexedDB name `couch-jarvis`, or the voice-style id `jarvis`. The
 
 ### 5K: done and left
 - **Done (drafts):**
-  - `docs/PRIVACY.md`, `docs/TERMS.md`, `docs/GET.md`, `docs/SUPPORT.md`, rendered by `scripts/legal_pages.py` into
+  - `docs/PRIVACY.md`, `docs/TERMS.md`, `docs/site/get.html`, `docs/SUPPORT.md`, rendered by `scripts/legal_pages.py` into
     `web-remote/public/{privacy,terms,get,support,licenses}.html`. Edit the Markdown, then rerun the script.
   - Proprietary `LICENSE`.
   - The publisher's details they need are in `docs/publisher.json`, for the user to fill in.

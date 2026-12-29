@@ -40,6 +40,8 @@ To start it at login, put a shortcut to `Armrest.exe` in `shell:startup` (press 
 
 ## Option C: the Mac app
 
+**Not released yet.** This is how it will work.
+
 You need macOS 12 or later (Apple silicon or Intel) with **Google Chrome**, **Microsoft Edge** or **Brave**.
 
 1. Download **Armrest-x.y.z.dmg**, open it and drag **Armrest** to **Applications**. Open it from Applications.
